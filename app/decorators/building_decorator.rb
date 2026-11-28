@@ -55,15 +55,10 @@ class BuildingDecorator < ApplicationDecorator
   end
 
   def census_records
-    return if object.residents.blank?
-
-    object
-      .residents
-      .group_by(&:year)
-      .each_with_object({}) do |data, hash|
-        hash[data[0]] = data[1].group_by(&:family_id).each_with_object([]) do |family, arr|
-          arr << family[1].map { |item| CensusRecordSerializer.new(item.decorate).as_json }
-        end
+    object.resident_households_by_year.presence&.transform_values do |households|
+      households.map do |household|
+        household.map { |row| CensusRecordSerializer.new(row.decorate).as_json }
       end
+    end
   end
 end

@@ -1,0 +1,8 @@
+div
+  - if transition.transition_type == 'combination'
+    - label = direction == :incoming ? 'Combined from' : 'Combined into'
+  - else
+    - label = direction == :incoming ? 'Split from' : 'Split into'
+  = link_to "#{label} #{other.primary_street_address.squish}", other
+  - if transition.effective_year
+    = " · #{BuildingTransition::YEAR_LABELS.fetch(transition.transition_type)}: #{transition.effective_year}"

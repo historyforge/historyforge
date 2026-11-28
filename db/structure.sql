@@ -418,6 +418,42 @@ ALTER SEQUENCE public.audit_logs_id_seq OWNED BY public.audit_logs.id;
 
 
 --
+-- Name: building_transitions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.building_transitions (
+    id bigint NOT NULL,
+    predecessor_id bigint NOT NULL,
+    successor_id bigint NOT NULL,
+    transition_type character varying NOT NULL,
+    effective_year integer,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT building_transitions_distinct_buildings CHECK ((predecessor_id <> successor_id)),
+    CONSTRAINT building_transitions_known_type CHECK (((transition_type)::text = ANY ((ARRAY['split'::character varying, 'combination'::character varying])::text[])))
+);
+
+
+--
+-- Name: building_transitions_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.building_transitions_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: building_transitions_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.building_transitions_id_seq OWNED BY public.building_transitions.id;
+
+
+--
 -- Name: building_types; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -484,9 +520,7 @@ CREATE TABLE public.buildings (
     investigate_reason character varying,
     notes text,
     locality_id bigint,
-    building_types_mask integer,
-    parent_id bigint,
-    hive_year integer
+    building_types_mask integer
 );
 
 
@@ -3127,6 +3161,13 @@ ALTER TABLE ONLY public.audit_logs ALTER COLUMN id SET DEFAULT nextval('public.a
 
 
 --
+-- Name: building_transitions id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.building_transitions ALTER COLUMN id SET DEFAULT nextval('public.building_transitions_id_seq'::regclass);
+
+
+--
 -- Name: building_types id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -3561,6 +3602,14 @@ ALTER TABLE ONLY public.audios
 
 ALTER TABLE ONLY public.audit_logs
     ADD CONSTRAINT audit_logs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: building_transitions building_transitions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.building_transitions
+    ADD CONSTRAINT building_transitions_pkey PRIMARY KEY (id);
 
 
 --
@@ -4127,6 +4176,20 @@ CREATE INDEX index_audit_logs_on_user_id ON public.audit_logs USING btree (user_
 
 
 --
+-- Name: index_building_transitions_on_predecessor_id_and_successor_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_building_transitions_on_predecessor_id_and_successor_id ON public.building_transitions USING btree (predecessor_id, successor_id);
+
+
+--
+-- Name: index_building_transitions_on_successor_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_building_transitions_on_successor_id ON public.building_transitions USING btree (successor_id);
+
+
+--
 -- Name: index_buildings_building_types_on_building_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4194,13 +4257,6 @@ CREATE INDEX index_buildings_on_lining_type_id ON public.buildings USING btree (
 --
 
 CREATE INDEX index_buildings_on_locality_id ON public.buildings USING btree (locality_id);
-
-
---
--- Name: index_buildings_on_parent_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_buildings_on_parent_id ON public.buildings USING btree (parent_id);
 
 
 --
@@ -5148,14 +5204,6 @@ ALTER TABLE ONLY public.census_1860_records
 
 
 --
--- Name: buildings fk_rails_19450252ab; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.buildings
-    ADD CONSTRAINT fk_rails_19450252ab FOREIGN KEY (parent_id) REFERENCES public.buildings(id);
-
-
---
 -- Name: profession_subgroups fk_rails_1a62b1be4e; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5604,6 +5652,14 @@ ALTER TABLE ONLY public.census_1930_records
 
 
 --
+-- Name: building_transitions fk_rails_990ec3216f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.building_transitions
+    ADD CONSTRAINT fk_rails_990ec3216f FOREIGN KEY (predecessor_id) REFERENCES public.buildings(id) ON DELETE CASCADE;
+
+
+--
 -- Name: census_1950_records fk_rails_992e3f98c6; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5860,6 +5916,14 @@ ALTER TABLE ONLY public.photographs
 
 
 --
+-- Name: building_transitions fk_rails_e9935033a2; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.building_transitions
+    ADD CONSTRAINT fk_rails_e9935033a2 FOREIGN KEY (successor_id) REFERENCES public.buildings(id) ON DELETE CASCADE;
+
+
+--
 -- Name: census_1870_records fk_rails_ea49f2b39b; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5954,6 +6018,7 @@ ALTER TABLE ONLY public.photographs
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261128000000'),
 ('20261126000001'),
 ('20261126000000'),
 ('9'),

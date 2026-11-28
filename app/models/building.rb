@@ -30,8 +30,6 @@
 #  notes                 :text
 #  locality_id           :bigint
 #  building_types_mask   :integer
-#  parent_id             :bigint
-#  hive_year             :integer
 #
 # Indexes
 #
@@ -40,7 +38,6 @@
 #  index_buildings_on_frame_type_id     (frame_type_id)
 #  index_buildings_on_lining_type_id    (lining_type_id)
 #  index_buildings_on_locality_id       (locality_id)
-#  index_buildings_on_parent_id         (parent_id)
 #  index_buildings_on_reviewed_by_id    (reviewed_by_id)
 #
 
@@ -62,8 +59,10 @@ class Building < ApplicationRecord
 
   belongs_to :locality
 
-  belongs_to :parent, class_name: "Building", optional: true, inverse_of: :children
-  has_many :children, class_name: "Building", foreign_key: :parent_id, dependent: :nullify, inverse_of: :parent
+  has_many :incoming_transitions, class_name: 'BuildingTransition', foreign_key: :successor_id,
+                                  inverse_of: :successor, autosave: true
+  has_many :outgoing_transitions, class_name: 'BuildingTransition', foreign_key: :predecessor_id,
+                                  inverse_of: :predecessor
 
   has_many :addresses, dependent: :destroy, autosave: true
   accepts_nested_attributes_for :addresses, allow_destroy: true, reject_if: proc { |p| p["name"].blank? }
@@ -92,7 +91,8 @@ class Building < ApplicationRecord
   validates :name, presence: true, length: { maximum: 255 }
   validates :year_earliest, :year_latest, numericality: { minimum: 1500, maximum: 2100, allow_nil: true }
   validate :validate_primary_address
-  validate :validate_predecessor, if: -> { will_save_change_to_parent_id? || will_save_change_to_locality_id? }
+  validate :validate_predecessor_groups, if: -> { @predecessor_groups }
+  validate :validate_incoming_locality, if: :will_save_change_to_locality_id?
   validates :addresses, length: { minimum: 1, too_short: " - a building must have at least one." }
 
   delegate :name, to: :frame_type, prefix: true, allow_nil: true
@@ -317,24 +317,42 @@ class Building < ApplicationRecord
     lat? ? nearbys(0.1).limit(8).includes(:addresses) : []
   end
 
-  attr_writer :residents
+  def residents=(records)
+    @residents = records
+    @resident_households_by_year = nil
+  end
 
   def residents
-    Buildings::FindResidents.call(building: self)
+    @residents ||= Buildings::FindResidents.call(building: self)
   end
 
-  memoize :residents
-
-  def residents_by_year
-    residents&.group_by(&:year)
-  end
-
-  memoize :residents_by_year
-
-  CensusYears.each do |year|
-    define_method("families_in_#{year}") do
-      residents_by_year[year]&.group_by(&:family_id)
+  def resident_households_by_year
+    @resident_households_by_year ||= residents.group_by(&:year).transform_values do |rows|
+      rows.group_by(&:building_id).values.flat_map do |origin_rows|
+        origin_rows.group_by(&:family_id).values
+      end
     end
+  end
+
+  def predecessor_groups
+    return @predecessor_groups if @predecessor_groups
+
+    groups = incoming_transitions.group_by { |link| [link.transition_type, link.effective_year] }
+    groups.map do |(transition_type, effective_year), links|
+      Buildings::PredecessorGroup.new(transition_type:, effective_year:, predecessor_ids: links.map(&:predecessor_id))
+    end.presence || [Buildings::PredecessorGroup.new(transition_type: 'split')]
+  end
+
+  def predecessor_groups_attributes=(attributes)
+    @predecessor_groups = Buildings::PredecessorGroup.from_attributes(attributes)
+    current_links = incoming_transitions.index_by(&:predecessor_id)
+    @predecessor_groups.each do |group|
+      group.predecessor_ids.each do |id|
+        link = current_links.delete(id) || incoming_transitions.build(predecessor_id: id)
+        link.assign_attributes(transition_type: group.transition_type, effective_year: group.effective_year)
+      end
+    end
+    current_links.each_value(&:mark_for_destruction)
   end
 
   def next_address
@@ -375,13 +393,15 @@ class Building < ApplicationRecord
 
   private
 
-  def validate_predecessor
-    return if parent_id.nil?
+  def validate_predecessor_groups
+    ids = @predecessor_groups.flat_map(&:predecessor_ids)
+    errors.add(:base, 'Select each predecessor only once.') unless ids.uniq.length == ids.length
+  end
 
-    if parent_id == id
-      errors.add(:parent_id, 'must be a different building')
-    elsif parent.nil? || parent.locality_id != locality_id
-      errors.add(:parent_id, 'must be a building in the same locality')
+  def validate_incoming_locality
+    links = incoming_transitions.reject(&:marked_for_destruction?)
+    if links.any? { |link| link.predecessor && link.predecessor.locality_id != locality_id }
+      errors.add(:locality, 'must match the selected predecessors')
     end
   end
 

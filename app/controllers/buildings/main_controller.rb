@@ -200,18 +200,17 @@ module Buildings
         :name, :description, :stories, :block_number,
         :year_earliest, :year_latest, :year_latest_circa, :year_earliest_circa,
         :lining_type_id, :frame_type_id, :locality_id, :lat, :lon, :architects_list,
-        :investigate, :investigate_reason, :notes, :annotations_legacy, :parent_id, :hive_year,
+        :investigate, :investigate_reason, :notes, :annotations_legacy,
         {
           building_type_ids: [],
           photos_attributes: %i[_destroy id photo year_taken caption],
           addresses_attributes: %i[_destroy id is_primary house_number prefix name suffix city postal_code year],
           annotations_attributes: %i[_destroy id map_overlay_id annotation_text],
+          predecessor_groups_attributes: [:transition_type, :effective_year, { predecessor_ids: [] }],
         }
       )
-      predecessor_id = attributes[:parent_id].presence
-      if predecessor_id && predecessor_id.to_i != @building&.parent_id
-        authorize! :read, Building.find(predecessor_id)
-      end
+      predecessor_ids = PredecessorGroup.from_attributes(attributes[:predecessor_groups_attributes]).flat_map(&:predecessor_ids).uniq
+      Building.find(predecessor_ids).each { |predecessor| authorize! :read, predecessor } if predecessor_ids.present?
       attributes
     end
 
