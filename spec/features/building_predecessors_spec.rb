@@ -28,20 +28,20 @@ RSpec.describe 'Building predecessor history' do
 
     sign_in create(:builder)
     visit edit_building_path(successor)
-    expect(page).to have_select('Predecessor building', with_options: [nearby.primary_street_address.squish])
-    expect(page).to have_no_select('Predecessor building', with_options: [successor.primary_street_address.squish])
+    expect(page).to have_select('Suggested predecessor', with_options: [nearby.primary_street_address.squish])
+    expect(page).to have_no_select('Suggested predecessor', with_options: [successor.primary_street_address.squish])
     fill_in 'First year recorded separately', with: '1911'
     fill_in 'Search recorded addresses', with: '115 Mechanic St'
-    option = find('[role=option]', exact_text: option_label)
+    expect(page).to have_css('[role=option]', exact_text: option_label)
     expect(page).to have_no_css('[role=option]', exact_text: other_locality.primary_street_address.squish)
-    option.click
-    expect(page).to have_select('Predecessor building', selected: option_label)
+    find_field('Search recorded addresses').send_keys(:arrow_down, :enter)
+    expect(page).to have_css('ul[aria-label="Selected predecessors"] li', text: option_label)
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_content('Building updated.')
-    expect(successor.reload).to have_attributes(parent_id: predecessor.id, hive_year: 1911)
+    expect(successor.reload.incoming_transitions.sole).to have_attributes(predecessor:, transition_type: 'split', effective_year: 1911)
 
     click_link 'Edit'
-    expect(page).to have_select('Predecessor building', selected: option_label)
+    expect(page).to have_css('ul[aria-label="Selected predecessors"] li', text: option_label)
     expect(page).to have_field('First year recorded separately', with: '1911')
 
     using_session(:guest) do
@@ -61,12 +61,24 @@ RSpec.describe 'Building predecessor history' do
     sign_in create(:builder)
 
     visit edit_building_path(successor)
-    expect(page).to have_select('Predecessor building', with_options: [option_label])
-    expect(page).to have_no_select('Predecessor building', with_options: ['317 Hillview Pl'])
+    expect(page).to have_select('Suggested predecessor', with_options: [option_label])
+    expect(page).to have_no_select('Suggested predecessor', with_options: ['317 Hillview Pl'])
+  end
+
+  scenario 'a primary address with a city is not shown as its own historical address' do
+    predecessor.addresses.find_by!(is_primary: false).destroy!
+    predecessor.address.update!(city: 'Ithaca')
+    successor.incoming_transitions.create!(predecessor:, transition_type: 'split')
+    sign_in create(:builder)
+    visit edit_building_path(successor)
+    within('ul[aria-label="Selected predecessors"]') do
+      expect(page).to have_text('315 Hillview Pl Ithaca')
+      expect(page).to have_no_text('also recorded as')
+    end
   end
 
   scenario 'the cutoff census comes from the successor and an addressless earlier household links to the predecessor' do
-    successor.update!(parent: predecessor, hive_year: 1910)
+    successor.incoming_transitions.create!(predecessor:, transition_type: 'split', effective_year: 1910)
     earlier = census_record(1900, predecessor)
     same_year_at_predecessor = census_record(1910, predecessor)
     same_year_at_successor = census_record(1910, successor, address: { street_house_number: '317', street_name: 'Mechanic', street_suffix: 'St' })
@@ -81,7 +93,7 @@ RSpec.describe 'Building predecessor history' do
   end
 
   scenario 'a guest sees only readable buildings, census years, and rows' do
-    successor.update!(parent: predecessor, hive_year: 1911)
+    successor.incoming_transitions.create!(predecessor:, transition_type: 'split', effective_year: 1911)
     earlier = census_record(1900, predecessor, address: historical_address)
     hidden_year = census_record(1910, predecessor, address: historical_address)
     later = census_record(1920, successor)
@@ -94,13 +106,15 @@ RSpec.describe 'Building predecessor history' do
     expect(page).to have_no_link(href: polymorphic_path(hidden_year))
     expect(page).to have_no_link(href: polymorphic_path(unreviewed))
 
+    successor.update!(notes: 'Confidential test note')
     predecessor.update!(reviewed_at: nil, lat: successor.lat, lon: successor.lon)
     visit building_path(successor)
     expect(page).to have_no_link(href: building_path(predecessor))
     expect(page).to have_no_content('115 Mechanic St')
     map = JSON.parse(find('#miniforge', visible: :all)['data-initial-state']).fetch('buildings')
     expect(map.fetch('buildings').pluck('id')).not_to include(predecessor.id)
-    expect(map.fetch('current').fetch('object')).to include('parent_id' => nil, 'hive_year' => nil)
+    expect(map).not_to have_key('current')
+    expect(page.html).not_to include('Confidential test note')
     expect(page).to have_no_link(href: polymorphic_path(earlier))
     expect_household(later, nil)
   end

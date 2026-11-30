@@ -1,0 +1,184 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe 'Combining building records' do
+  let(:locality) { create(:locality) }
+  let(:unit_a) { dwelling('14', former_number: '4') }
+  let(:unit_b) { dwelling('16', former_number: '6') }
+  let(:combined) { dwelling('15') }
+  let(:label_a) { '14 Cedar Ave (also recorded as 4 Mill St)' }
+  let(:label_b) { '16 Cedar Ave (also recorded as 6 Mill St)' }
+
+  scenario 'an editor records the combination once and a guest follows evidence and links in both directions', :js do
+    alice = census_record(1910, unit_a, 'Alice', '4', 'Mill', 'St')
+    beatrice = census_record(1910, unit_b, 'Beatrice', '6', 'Mill', 'St')
+    celia = census_record(1920, combined, 'Celia', '15', 'Cedar', 'Ave')
+
+    sign_in create(:builder)
+    visit edit_building_path(combined)
+    select 'Combination', from: 'Transition type'
+    pick_address('4 Mill St', label_a)
+    pick_address('6 Mill St', label_b)
+    fill_in 'First year recorded as one dwelling', with: '1920'
+    save_building
+    expect(combined.reload.incoming_transitions.pluck(:predecessor_id, :transition_type, :effective_year))
+      .to contain_exactly([unit_a.id, 'combination', 1920], [unit_b.id, 'combination', 1920])
+
+    click_link 'Edit'
+    expect(page).to have_select('Transition type', selected: 'Combination')
+    expect(page).to have_field('First year recorded as one dwelling', with: '1920')
+    within('ul[aria-label="Selected predecessors"]') do
+      expect(page).to have_text(label_a)
+      expect(page).to have_text(label_b)
+    end
+
+    using_session(:guest) do
+      visit building_path(combined)
+      expect(page).to have_css('.card-header', text: 'Resident Household in 1910', count: 2)
+      expect(page).to have_css('.card-header', text: 'Resident Household in 1920', count: 1)
+      expect_household(alice, '4 Mill St', unit_a)
+      expect_household(beatrice, '6 Mill St', unit_b)
+      expect_household(celia, '15 Cedar Ave')
+      expect(page).to have_link(celia.name, href: polymorphic_path(celia), count: 1)
+
+      [unit_a, unit_b].each do |unit|
+        click_link "Combined from #{unit.name}"
+        expect(page).to have_current_path(building_path(unit))
+        expect(page).to have_no_link(href: polymorphic_path(celia))
+        click_link 'Combined into 15 Cedar Ave'
+        expect(page).to have_current_path(building_path(combined))
+      end
+    end
+
+    expect([alice.reload.building_id, beatrice.reload.building_id, celia.reload.building_id])
+      .to eq([unit_a.id, unit_b.id, combined.id])
+  end
+
+  scenario 'an editor can correct the year and remove one selected unit', :js do
+    link_a = link(unit_a, 1920)
+    link(unit_b, 1920)
+    beatrice = census_record(1910, unit_b, 'Beatrice', '6', 'Mill', 'St')
+    sign_in create(:builder)
+    visit edit_building_path(combined)
+    within(find('li', text: label_b)) { click_button 'Remove' }
+    fill_in 'First year recorded as one dwelling', with: '1919'
+    save_building
+    expect(combined.incoming_transitions.reload.sole).to have_attributes(id: link_a.id, effective_year: 1919)
+
+    using_session(:guest) do
+      visit building_path(combined)
+      expect(page).to have_no_link('Combined from 16 Cedar Ave')
+      expect(page).to have_no_link(href: polymorphic_path(beatrice))
+      visit building_path(unit_b)
+      expect(page).to have_no_link('Combined into 15 Cedar Ave')
+      expect(page).to have_link(beatrice.name, href: polymorphic_path(beatrice))
+    end
+    expect(beatrice.reload.building).to eq(unit_b)
+  end
+
+  scenario 'one building can have transitions with different types and years', :js do
+    link(unit_a, 1920)
+    earlier = census_record(1910, unit_a, 'Earlier', '4', 'Mill', 'St')
+    separate = census_record(1910, combined, 'Separate', '15', 'Cedar', 'Ave')
+    past = census_record(1910, unit_b, 'Past', '6', 'Mill', 'St')
+    sign_in create(:builder)
+    visit edit_building_path(combined)
+    click_button 'Add another transition'
+    within(all('fieldset[data-controller="predecessor-picker"]', count: 2).last) do
+      select label_b, from: 'Suggested predecessor'
+      fill_in 'First year recorded separately', with: '1900'
+    end
+    save_building
+
+    expect(combined.reload.incoming_transitions.pluck(:predecessor_id, :transition_type, :effective_year))
+      .to contain_exactly([unit_a.id, 'combination', 1920], [unit_b.id, 'split', 1900])
+    using_session(:guest) do
+      visit building_path(combined)
+      expect_household(earlier, '4 Mill St', unit_a)
+      expect_household(separate, '15 Cedar Ave')
+      expect(page).to have_no_link(href: polymorphic_path(past))
+    end
+  end
+
+  scenario 'an older edit cannot remove a predecessor added after the form opened' do
+    link(unit_a, 1920)
+    sign_in create(:builder)
+    visit edit_building_path(combined)
+    link(unit_b, 1920)
+    within('.form-actions') { click_button 'Save', exact: true }
+    expect(page).to have_text('Predecessors changed while you were editing')
+    within('.form-actions') { click_button 'Save', exact: true }
+    expect(page).to have_text('Predecessors changed while you were editing')
+    expect(combined.incoming_transitions.reload.pluck(:predecessor_id)).to contain_exactly(unit_a.id, unit_b.id)
+  end
+
+  scenario 'guests only see readable predecessors and enabled census years' do
+    link(unit_a, 1920)
+    link(unit_b, 1920)
+    alice = census_record(1910, unit_a, 'Alice', '4', 'Mill', 'St')
+    beatrice = census_record(1910, unit_b, 'Beatrice', '6', 'Mill', 'St')
+    unit_b.update!(reviewed_at: nil)
+
+    visit building_path(combined)
+    expect_household(alice, '4 Mill St', unit_a)
+    expect(page).to have_no_link(href: building_path(unit_b))
+    expect(page).to have_no_link(href: polymorphic_path(beatrice))
+    expect(page).to have_no_content('6 Mill St')
+
+    Setting.find_by!(key: 'enabled_public_1910').update!(value: '0')
+    Setting.expire_cache
+    visit building_path(combined)
+    expect(page).to have_link('Combined from 14 Cedar Ave', href: building_path(unit_a))
+    expect(page).to have_no_link(href: polymorphic_path(alice))
+  end
+
+  scenario 'an unknown cutoff links the buildings without importing census households' do
+    link(unit_a, nil)
+    link(unit_b, nil)
+    alice = census_record(1910, unit_a, 'Alice', '4', 'Mill', 'St')
+    celia = census_record(1910, combined, 'Celia', '15', 'Cedar', 'Ave')
+
+    visit building_path(combined)
+    expect(page).to have_no_content('First year recorded as one dwelling')
+    expect_household(celia, '15 Cedar Ave')
+    expect(page).to have_no_link(href: polymorphic_path(alice))
+    click_link 'Combined from 14 Cedar Ave'
+    expect(page).to have_link('Combined into 15 Cedar Ave', href: building_path(combined))
+  end
+
+  def dwelling(number, former_number: nil)
+    addresses = [build(:address, prefix: nil, city: nil, house_number: number, name: 'Cedar', suffix: 'Ave')]
+    if former_number
+      addresses << build(:address, is_primary: false, prefix: nil, city: nil, house_number: former_number, name: 'Mill', suffix: 'St')
+    end
+    create(:building, :reviewed, locality:, name: "#{number} Cedar Ave", addresses:, building_type_ids: [3], year_latest: nil)
+  end
+
+  def census_record(year, building, name, street_house_number, street_name, street_suffix)
+    create(:"census#{year}_record", building:, locality:, first_name: name, middle_name: nil, last_name: 'Green',
+           family_id: 1, sex: 'F', reviewed_at: Time.current, street_house_number:, street_name:, street_suffix:)
+  end
+
+  def link(predecessor, effective_year)
+    combined.incoming_transitions.create!(predecessor:, transition_type: 'combination', effective_year:)
+  end
+
+  def pick_address(term, label)
+    search = find_field('Search recorded addresses')
+    scroll_to(search, align: :center)
+    search.set(term)
+    find('[role=option]', exact_text: label).click
+  end
+
+  def save_building
+    within('.form-actions') { click_button 'Save', exact: true }
+    expect(page).to have_content('Building updated.')
+  end
+
+  def expect_household(record, address, origin = nil)
+    header = find('.card-header', text: /Resident Household in #{record.year}\s+#{Regexp.escape(address)}/)
+    expect(header).to have_link(origin.name, href: building_path(origin)) if origin
+    expect(header.find(:xpath, '..')).to have_link(record.name, href: polymorphic_path(record))
+  end
+end

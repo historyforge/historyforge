@@ -1,4 +1,4 @@
-= simple_form_for @building, html: { data: { controller: 'predecessor-picker' } } do |form|
+= simple_form_for @building do |form|
   = error_messages_for @building
   .card.mb-2
     .card-header
@@ -20,14 +20,6 @@
   .card.mb-2
     .card-header Address
     .card-body
-      .row
-        .col-sm-6
-          - predecessor_options = Buildings::PredecessorOptions.new(form.object, current_ability)
-          = form.input :parent_id, collection: predecessor_options.suggestions, include_blank: 'No predecessor', input_html: { data: { target: 'predecessor-picker.predecessor' } }
-          = label_tag :predecessor_search, 'Search recorded addresses'
-          = search_field_tag :predecessor_search, nil, name: nil, class: 'form-control', autocomplete: 'off', data: { controller: 'autocomplete', autocomplete_url: predecessor_options_buildings_path(building_id: form.object.id), autocomplete_locality_field: 'building[locality_id]', target: 'predecessor-picker.search', action: 'autocomplete:selected->predecessor-picker#select' }
-        .col-sm-6
-          = form.input :hive_year
       .nested-form
         .list-group-item
           .row
@@ -45,11 +37,23 @@
         p= add_child_link 'Add alternate, additional, or historical address for this building', form, :addresses, object: form.object.next_address, partial: 'buildings/main/address'
 
   .card.mb-2
+    .card-header Predecessor buildings
+    .card-body.nested-form
+      - if form.object.persisted?
+        = form.hidden_field :predecessor_revision, value: params.dig(:building, :predecessor_revision) || form.object.predecessor_revision
+      - picker = Buildings::PredecessorOptions.new(form.object, current_ability)
+      - picker_locals = { picker: picker, suggestions: picker.suggestions }
+      .nested-form-items
+        = form.simple_fields_for :predecessor_groups do |group|
+          = render 'buildings/main/predecessor_group', form: group, **picker_locals
+      = add_child_link 'Add another transition', form, :predecessor_groups, object: Buildings::PredecessorGroup.new(transition_type: 'split'), partial: 'buildings/main/predecessor_group', locals: picker_locals
+
+  .card.mb-2
     .card-header Geography
     .card-body
       .row
         .col-sm-4
-          = form.input :locality_id, collection: Locality.all, required: true, input_html: { data: { action: 'change->predecessor-picker#clear' } }
+          = form.input :locality_id, collection: Locality.all, required: true
         .col-sm-4
           = form.input :lat
         .col-sm-4

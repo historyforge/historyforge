@@ -18,4 +18,28 @@ RSpec.describe 'Building response formats', type: :request do
     expect(response).to have_http_status(:not_acceptable)
     expect(response.body).to be_empty
   end
+
+  it 'keeps separate households under the census year in the existing Forge JSON' do
+    first, second = create_list(:building, 2, :reviewed, locality: building.locality)
+    [first, second].each do |predecessor|
+      building.incoming_transitions.create!(predecessor:, transition_type: 'combination', effective_year: 1920)
+    end
+    earlier = [first, second].map do |predecessor|
+      create(:census1910_record, building: predecessor, locality: building.locality, family_id: 1, reviewed_at: Time.current)
+    end
+    later = create(:census1920_record, building:, locality: building.locality, reviewed_at: Time.current)
+
+    get building_path(building, format: :json, people: '1910')
+
+    expect(response).to have_http_status(:ok)
+    payload = response.parsed_body
+    expect(payload).not_to have_key('predecessors')
+    households = payload.fetch('census_records')
+    expect(households.keys).to eq(['1910'])
+    expect(households.fetch('1910').map { |household| household.pluck('id') }).to eq(earlier.map { |row| [row.id] })
+    expect(households.fetch('1910').flatten.pluck('id').count).to eq(2)
+
+    get building_path(building, format: :json, people: '1920')
+    expect(response.parsed_body.fetch('census_records').fetch('1920').flatten.pluck('id')).to eq([later.id])
+  end
 end

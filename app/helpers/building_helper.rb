@@ -9,12 +9,10 @@ module BuildingHelper
     readable_nearby_buildings.map { |building| BuildingListingSerializer.new(building) }
   end
 
-  def mini_forge_current_building
-    building = @building.as_json
-    if @building.parent_id && !can?(:read, @building.parent)
-      building.fetch('object').merge!('parent_id' => nil, 'hive_year' => nil)
-    end
-    building
+  def readable_building_transitions(transitions, endpoint)
+    readable = Building.accessible_by(current_ability)
+    transitions.where("#{endpoint}_id" => readable.select(:id))
+               .includes(endpoint => :addresses).order(:effective_year, "#{endpoint}_id")
   end
 
   def mini_forge_layers

@@ -19,7 +19,7 @@ module Buildings
       prepare_filters(@filters)
 
       years = year ? @visible_years & [year] : @visible_years
-      years.flat_map { |visible_year| load_for_year(visible_year).to_a }
+      years.flat_map { |visible_year| load_for_year(visible_year) }
     end
 
     private
@@ -27,16 +27,21 @@ module Buildings
     attr_reader :building, :year
 
     def load_for_year(year)
-      source = building_for_year(year)
-      return [] unless source && @ability.can?(:read, source)
+      ids = sources_for_year(year).filter_map { |source| source.id if @ability.can?(:read, source) }
+      return [] if ids.empty?
 
-      records = source.public_send("census#{year}_records").accessible_by(@ability)
+      records = CensusYears.class_for(year).accessible_by(@ability).where(building_id: ids)
       records = records.ransack(@filters).result if @filters
-      records.in_census_order
+      records.in_census_order.to_a.uniq(&:id)
     end
 
-    def building_for_year(year)
-      building.parent_id && building.hive_year && year < building.hive_year ? building.parent : building
+    def sources_for_year(year)
+      @incoming_transitions ||= building.incoming_transitions.includes(:predecessor).to_a
+      dated = @incoming_transitions.select(&:effective_year)
+      before_cutoff, after_cutoff = dated.partition { |link| year < link.effective_year }
+      sources = before_cutoff.map(&:predecessor)
+      sources << building if dated.empty? || after_cutoff.any?
+      sources
     end
 
     def prepare_filters(filters)

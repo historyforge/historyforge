@@ -1,4 +1,8 @@
 export const layers = function(state = {}, action) {
+  if (action.type === 'BUILDING_MOVED') {
+    return { ...state, center: { lat: action.point.lat, lng: action.point.lon } }
+  }
+
   if (action.type === 'LAYER_TOGGLE') {
     const layerId = parseInt(action.id, 10)
     const layer = state.layers.find(item => item.id === layerId)
@@ -17,12 +21,6 @@ export const buildingTypes = function(state = {}, action) {
 }
 
 export const buildings = function(state = {}, action) {
-  if (action.type === 'BUILDING_MOVED') {
-    return {
-      ...state, current: { ...state.current, ...action.point }
-    }
-  }
-
   if (action.type === 'BUILDING_HIGHLIGHT') {
     return {
       ...state,

@@ -1,0 +1,4 @@
+li.list-group-item.d-flex.align-items-center.justify-content-between data-predecessor-id=id
+  span data-predecessor-label="" = label
+  = form.hidden_field :predecessor_ids, multiple: true, value: id, id: nil
+  button.btn.btn-outline-secondary.btn-sm.ms-2 type="button" data-action="predecessor-picker#remove" aria-label=(label && "Remove #{label}") Remove

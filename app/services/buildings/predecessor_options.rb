@@ -15,13 +15,11 @@ module Buildings
         candidates = @local.includes(:addresses).where(id: ids).index_by(&:id).values_at(*ids).compact
       end
 
-      selected = @readable.includes(:addresses).find_by(id: @building.parent_id) if @building.parent_id
-      ([selected].compact + candidates).uniq.map do |building|
-        primary = building.primary_street_address.squish
-        other_addresses = building.addresses.map { |address| address.address(place: nil).squish }.uniq - [primary]
-        other_addresses.reject!(&:blank?)
-        [label(primary, other_addresses.join(', ')), building.id]
-      end
+      candidates.map { |building| option(building) }
+    end
+
+    def selected(ids)
+      @readable.includes(:addresses).where(id: ids).in_order_of(:id, ids).map { |building| option(building) }
     end
 
     def search(term)
@@ -47,6 +45,12 @@ module Buildings
     end
 
     private
+
+    def option(building)
+      primary = building.primary_street_address.squish
+      other_addresses = building.addresses.reject(&:is_primary?).map { |address| address.address(place: nil).squish }.uniq
+      [label(primary, other_addresses.compact_blank.join(', ')), building.id]
+    end
 
     def nearby_buildings
       return [] unless @building.geocoded?

@@ -82,8 +82,6 @@ en:
         building_type: 'Building type'
         building_type_ids: 'Building type'
         street_address: 'Street Address'
-        hive_year: 'First year recorded separately'
-        parent_id: 'Predecessor building'
         city: 'Place'
       person:
         id: 'ID'
@@ -92,8 +90,6 @@ en:
         pob: 'Place of Birth'
     hints:
       building:
-        parent_id: 'Select a suggested building or search by any recorded address in the selected locality.'
-        hive_year: 'Earlier censuses come from the predecessor. Starting in this year, censuses come from this building. Address “as of” years describe when each address was recorded.'
         address: 'Address'
         architects_list: 'comma-separated list of names'
         year_earliest: 'Year built or first mentioned.'
