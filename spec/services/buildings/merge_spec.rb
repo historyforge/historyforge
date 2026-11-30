@@ -28,6 +28,41 @@ module Buildings
       expect(address.reload).to have_attributes(building_id: source.id, is_primary: true)
     end
 
+    def split(earlier, later, year)
+      BuildingTransition.create!(predecessor: earlier, successor: later, transition_type: 'split', effective_year: year)
+    end
+
+    it 'preserves both directions of building history and coalesces equivalent links' do
+      earlier, later = create_list(:building, 2, locality:)
+      split(earlier, source, 1911)
+      original = split(earlier, target, 1911)
+      forward = split(source, later, nil)
+      run_interaction
+      expect(target.incoming_transitions.sole).to eq(original)
+      expect(forward.reload).to have_attributes(predecessor: target, successor: later, effective_year: nil)
+    end
+
+    it 'transfers a split to a survivor that has no predecessor' do
+      original = split(create(:building, locality:), source, 1911)
+      run_interaction
+      expect(original.reload).to have_attributes(successor: target, effective_year: 1911)
+    end
+
+    it 'retains both buildings and their links when dates conflict' do
+      earlier = create(:building, locality:)
+      split(earlier, source, 1911)
+      split(earlier, target, 1920)
+      expect { run_interaction }.to raise_error(Merge::TransitionConflict, /conflicting/)
+      expect(source.reload.incoming_transitions.sole.effective_year).to eq(1911)
+      expect(target.reload.incoming_transitions.sole.effective_year).to eq(1920)
+    end
+
+    it 'rejects a merge that would turn a historical relationship into a self-link' do
+      original = split(source, target, 1910)
+      expect { run_interaction }.to raise_error(Merge::TransitionConflict, /different building/)
+      expect(original.reload).to have_attributes(predecessor: source, successor: target)
+    end
+
     context 'with the basic case' do
       it 'basically works' do
         target_name = target.name

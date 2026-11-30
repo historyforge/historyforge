@@ -65,6 +65,9 @@ class Building < ApplicationRecord
   belongs_to :parent, class_name: "Building", optional: true, inverse_of: :children
   has_many :children, class_name: "Building", foreign_key: :parent_id, dependent: :nullify, inverse_of: :parent
 
+  has_many :incoming_transitions, class_name: 'BuildingTransition', foreign_key: :successor_id, inverse_of: :successor
+  has_many :outgoing_transitions, class_name: 'BuildingTransition', foreign_key: :predecessor_id, inverse_of: :predecessor
+
   has_many :addresses, dependent: :destroy, autosave: true
   accepts_nested_attributes_for :addresses, allow_destroy: true, reject_if: proc { |p| p["name"].blank? }
 

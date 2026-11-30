@@ -96,3 +96,22 @@ is covered in the [advanced deployment guide](deployment.md#advanced-recovery-an
 
 See [site configuration](configuration.md) for changes to names, email, map
 settings, and public visibility. These changes do not require publishing an image.
+
+## Rolling upgrade for building transitions
+
+Deploy this compatibility release using the normal update command. Predeploy copies
+existing splits, including unknown years, while the previous application continues
+to serve building pages. Building writes can briefly wait during the copy. If
+PostgreSQL cannot acquire the migration lock within three seconds, the migration
+rolls back and the previous release continues serving. Retry the usual deployment.
+
+During the rollout, edits to a single split are visible to both releases.
+Combinations and multiple predecessors remain in the transition table. The
+previous editor shows no parent for those histories and cannot overwrite them
+with a single split. Rolling the application back with the expanded schema in
+place preserves those links for the next deployment.
+
+The first release adds the storage and compatibility bridge and keeps the
+existing editor. The second release moves the editor and building pages to
+the transition table. Keep the bridge during that rollout. Deploy the third
+release to remove the bridge and columns after all processes use the new editor.
