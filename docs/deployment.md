@@ -94,10 +94,6 @@ No production credentials are needed to build or smoke-test an image.
 
 ## Configure and deploy a fleet
 
-For existing sites upgrading across migration `20261128000000`, follow the
-[one-time building transition cutover](operating.md#one-time-upgrade-for-building-transitions)
-per installation before resuming the usual fleet rollout.
-
 Copy `config/deploy.example.json` to ignored `config/deploy.json`. Set your image
 repository and list installations in rollout order, each with a unique name,
 SSH host alias, Dokku app, and public HTTPS URL. The SSH account must be able to

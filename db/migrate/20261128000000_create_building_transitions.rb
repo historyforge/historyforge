@@ -2,15 +2,10 @@
 
 class CreateBuildingTransitions < ActiveRecord::Migration[8.0]
   def up
-    if Rails.env.production? && ENV['BUILDING_TRANSITION_CUTOVER'] != '1'
-      raise ActiveRecord::MigrationError, 'Stop the legacy release before setting BUILDING_TRANSITION_CUTOVER=1 and migrating.'
-    end
-    # Prevent legacy writes between copying the links and removing the columns.
-    execute 'LOCK TABLE buildings IN ACCESS EXCLUSIVE MODE'
-    orphan = select_value('SELECT id FROM buildings WHERE hive_year IS NOT NULL AND parent_id IS NULL LIMIT 1')
-    if orphan
-      raise ActiveRecord::MigrationError, "Building ##{orphan} has a split year without a predecessor. Resolve it before migrating."
-    end
+    # Readers continue using the old columns while the indexed split links are copied.
+    # Serialize writers with the copy and trigger installation so no legacy edit is missed.
+    execute "SET LOCAL lock_timeout = '3s'"
+    execute 'LOCK TABLE buildings IN SHARE ROW EXCLUSIVE MODE'
     check_legacy_cycles
 
     create_table :building_transitions do |t|
@@ -31,12 +26,13 @@ class CreateBuildingTransitions < ActiveRecord::Migration[8.0]
       FROM buildings
       WHERE parent_id IS NOT NULL
     SQL
-    remove_reference :buildings, :parent, foreign_key: { to_table: :buildings }
-    remove_column :buildings, :hive_year
+    install_legacy_writer
+    install_legacy_projection
   end
 
   def down
-    execute 'LOCK TABLE buildings, building_transitions IN ACCESS EXCLUSIVE MODE'
+    execute "SET LOCAL lock_timeout = '3s'"
+    execute 'LOCK TABLE buildings, building_transitions IN SHARE ROW EXCLUSIVE MODE'
     unless select_value(<<~SQL).nil?
       SELECT successor_id FROM building_transitions
       GROUP BY successor_id
@@ -46,18 +42,101 @@ class CreateBuildingTransitions < ActiveRecord::Migration[8.0]
       raise ActiveRecord::IrreversibleMigration, 'The legacy building columns cannot store combinations or multiple predecessors.'
     end
 
-    add_reference :buildings, :parent, foreign_key: { to_table: :buildings }
-    add_column :buildings, :hive_year, :integer
-    execute <<~SQL
-      UPDATE buildings
-      SET parent_id = predecessor_id, hive_year = effective_year
-      FROM building_transitions
-      WHERE buildings.id = successor_id
-    SQL
+    execute 'DROP TRIGGER write_legacy_building_split ON buildings'
     drop_table :building_transitions
+    execute 'DROP FUNCTION write_legacy_building_split()'
+    execute 'DROP FUNCTION project_legacy_building_split()'
   end
 
   private
+
+  # Old app instances can still submit the two legacy fields. Translate those writes
+  # into changes to the canonical links. A legacy form cannot replace a combination.
+  def install_legacy_writer
+    execute <<~SQL
+      CREATE FUNCTION write_legacy_building_split() RETURNS trigger LANGUAGE plpgsql AS $$
+      DECLARE
+        link building_transitions%ROWTYPE;
+      BEGIN
+        SELECT * INTO link FROM building_transitions WHERE successor_id = NEW.id ORDER BY id LIMIT 1;
+        IF link.id IS NULL AND NEW.parent_id IS NULL THEN
+          RETURN NULL;
+        END IF;
+        IF link.transition_type = 'combination' OR EXISTS (
+          SELECT 1 FROM building_transitions WHERE successor_id = NEW.id AND id <> link.id
+        ) THEN
+          IF NEW.parent_id IS NOT NULL THEN
+            RAISE EXCEPTION 'This building history requires the transition editor' USING ERRCODE = '23514';
+          END IF;
+          RETURN NULL;
+        END IF;
+        IF link.predecessor_id IS NOT DISTINCT FROM NEW.parent_id AND
+           link.effective_year IS NOT DISTINCT FROM NEW.hive_year THEN
+          RETURN NULL;
+        END IF;
+
+        IF NEW.parent_id IS NULL THEN
+          DELETE FROM building_transitions WHERE id = link.id;
+          RETURN NULL;
+        END IF;
+
+        IF NEW.parent_id IS DISTINCT FROM link.predecessor_id THEN
+          PERFORM pg_advisory_xact_lock(301, 0);
+          IF EXISTS (SELECT 1 FROM buildings WHERE id = NEW.parent_id AND locality_id IS DISTINCT FROM NEW.locality_id)
+             OR EXISTS (
+               WITH RECURSIVE successors(id) AS (
+                 SELECT NEW.id::bigint
+                 UNION
+                 SELECT t.successor_id FROM successors JOIN building_transitions t ON t.predecessor_id = successors.id
+               )
+               SELECT 1 FROM successors WHERE id = NEW.parent_id
+             ) THEN
+            RAISE EXCEPTION 'Invalid split predecessor for building %', NEW.id USING ERRCODE = '23514';
+          END IF;
+        END IF;
+
+        IF link.id IS NULL THEN
+          INSERT INTO building_transitions (predecessor_id, successor_id, transition_type, effective_year, created_at, updated_at)
+          VALUES (NEW.parent_id, NEW.id, 'split', NEW.hive_year, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+        ELSE
+          UPDATE building_transitions SET predecessor_id = NEW.parent_id, effective_year = NEW.hive_year,
+                 updated_at = CURRENT_TIMESTAMP WHERE id = link.id;
+        END IF;
+        RETURN NULL;
+      END;
+      $$;
+      CREATE TRIGGER write_legacy_building_split AFTER INSERT OR UPDATE OF parent_id, hive_year ON buildings
+      FOR EACH ROW EXECUTE FUNCTION write_legacy_building_split();
+    SQL
+  end
+
+  # The previous release can display exactly one incoming split. It sees a blank
+  # predecessor for richer histories. Updating only changed values ends recursion.
+  def install_legacy_projection
+    execute <<~SQL
+      CREATE FUNCTION project_legacy_building_split() RETURNS trigger LANGUAGE plpgsql AS $$
+      DECLARE
+        affected_id bigint;
+        parent bigint;
+        cutoff integer;
+      BEGIN
+        FOR affected_id IN SELECT DISTINCT id FROM unnest(ARRAY[OLD.successor_id, NEW.successor_id]) ids(id)
+                           WHERE id IS NOT NULL LOOP
+          PERFORM 1 FROM buildings WHERE id = affected_id FOR NO KEY UPDATE;
+          SELECT MIN(predecessor_id), MIN(effective_year) INTO parent, cutoff
+            FROM building_transitions WHERE successor_id = affected_id
+            HAVING COUNT(*) = 1 AND MIN(transition_type) = 'split';
+          UPDATE buildings SET parent_id = parent, hive_year = cutoff
+            WHERE id = affected_id AND (parent_id IS DISTINCT FROM parent OR
+                                        (parent IS NOT NULL AND hive_year IS DISTINCT FROM cutoff));
+        END LOOP;
+        RETURN NULL;
+      END;
+      $$;
+      CREATE TRIGGER project_legacy_building_split AFTER INSERT OR UPDATE OR DELETE ON building_transitions
+      FOR EACH ROW EXECUTE FUNCTION project_legacy_building_split();
+    SQL
+  end
 
   def check_legacy_cycles
     building_id = select_value(<<~SQL)

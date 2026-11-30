@@ -26,9 +26,6 @@ are up to date, read any instructions accompanying the release, and choose a tim
 you can check the site afterward. Do not repeat the installation's schema-loading
 step on an existing database.
 
-Existing sites crossing the building transition migration require a
-[one-time maintenance window](#one-time-upgrade-for-building-transitions).
-
 Set your site details in the server terminal:
 
 ```sh
@@ -100,27 +97,21 @@ is covered in the [advanced deployment guide](deployment.md#advanced-recovery-an
 See [site configuration](configuration.md) for changes to names, email, map
 settings, and public visibility. These changes do not require publishing an image.
 
-## One-time upgrade for building transitions
+## Rolling upgrade for building transitions
 
-Migration `20261128000000` replaces the building columns that older releases use
-to read and edit splits. Dokku runs migrations before switching web traffic.
-Schedule a maintenance window for each existing site crossing this migration.
-Fresh installations that load the current schema can use the usual install steps.
+Deploy this compatibility release using the normal update command. Predeploy copies
+existing splits, including unknown years, while the previous application continues
+to serve building pages. Building writes can briefly wait during the copy. If
+PostgreSQL cannot acquire the migration lock within three seconds, the migration
+rolls back and the previous release continues serving. Retry the usual deployment.
 
-1. Download the new image, retain the previous image digest, and suspend external
-   jobs that access this database. Stop the old app with `dokku ps:stop "$HF_APP"`.
-   Take a database backup after writes have stopped.
-2. Set `dokku config:set --no-restart "$HF_APP" BUILDING_TRANSITION_CUTOVER=1`.
-   Deploy the new image with `dokku git:from-image "$HF_APP" "$HF_IMAGE"`.
-   The migration copies dated and undated splits in one transaction. A cycle
-   or a year with no predecessor aborts the migration and identifies a building
-   to correct in the old release.
-3. After deployment, confirm the running image and process status. Start the new
-   app if needed, visit a building with an existing split, and check its links
-   and citations. Run `dokku config:unset --no-restart "$HF_APP" BUILDING_TRANSITION_CUTOVER`
-   and resume external jobs.
-4. If migration committed but the new app fails to start, keep the old app
-   stopped. Retry the new image, or restore the pre-upgrade database backup
-   before restarting the previous image. Once editors have resumed writing,
-   restoring that backup would discard their changes. The migration's downgrade
-   supports only histories representable as a single incoming split per building.
+During the rollout, edits to a single split are visible to both releases.
+Combinations and multiple predecessors remain in the transition table. The
+previous editor shows no parent for those histories and cannot overwrite them
+with a single split. Rolling the application back with the expanded schema in
+place preserves those links for the next deployment.
+
+The first release adds the storage and compatibility bridge and keeps the
+existing editor. The second release moves the editor and building pages to
+the transition table. Keep the bridge during that rollout. Deploy the third
+release to remove the bridge and columns after all processes use the new editor.

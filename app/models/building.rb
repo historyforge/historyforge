@@ -50,7 +50,7 @@ class Building < ApplicationRecord
   include Flaggable
   include Versioning
 
-  self.ignored_columns += %i[city state postal_code description]
+  self.ignored_columns += %i[city state postal_code description parent_id hive_year]
 
   has_rich_text :description
 
@@ -62,7 +62,7 @@ class Building < ApplicationRecord
   has_many :incoming_transitions, class_name: 'BuildingTransition', foreign_key: :successor_id,
                                   inverse_of: :successor, autosave: true
   has_many :outgoing_transitions, class_name: 'BuildingTransition', foreign_key: :predecessor_id,
-                                  inverse_of: :predecessor
+                                  inverse_of: :predecessor, dependent: :destroy
 
   has_many :addresses, dependent: :destroy, autosave: true
   accepts_nested_attributes_for :addresses, allow_destroy: true, reject_if: proc { |p| p["name"].blank? }
