@@ -1,9 +1,13 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
-require Rails.root.join('db/migrate/20261128000000_create_building_transitions')
+require Rails.root.join('db/migrate/20261130000000_retire_legacy_building_splits')
 
 RSpec.describe CreateBuildingTransitions do
+  before do
+    ActiveRecord::Migration.suppress_messages { RetireLegacyBuildingSplits.new.migrate(:down) }
+  end
+
   let(:legacy) { Class.new(ActiveRecord::Base) { self.table_name = 'buildings' } }
   let(:locality) { create(:locality) }
   let(:first) { create(:building, locality:) }

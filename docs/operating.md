@@ -115,3 +115,18 @@ The first release adds the storage and compatibility bridge and keeps the
 existing editor. The second release moves the editor and building pages to
 the transition table. Keep the bridge during that rollout. Deploy the third
 release to remove the bridge and columns after all processes use the new editor.
+
+The cleanup release drops only the compatibility bridge and the two legacy
+columns. An application rollback to the transition editor still works with the
+cleaned schema. To return to the original single-parent editor, restore the
+bridge using the cleanup migration's downgrade before switching application
+versions. Combinations stay in the transition table.
+
+Before cleanup, check for legacy years recorded without a predecessor. These
+are independent of any stored split. The migration stops before changing
+anything if it finds one. Review the affected records and associate each year
+with its intended split or explicitly clear it if it was entered in error.
+
+```sql
+SELECT id, hive_year FROM buildings WHERE parent_id IS NULL AND hive_year IS NOT NULL;
+```

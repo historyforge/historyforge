@@ -56,92 +56,6 @@ CREATE FUNCTION public.pg_search_dmetaphone(text) RETURNS text
 $_$;
 
 
---
--- Name: project_legacy_building_split(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.project_legacy_building_split() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-DECLARE
-  affected_id bigint;
-  parent bigint;
-  cutoff integer;
-BEGIN
-  FOR affected_id IN SELECT DISTINCT id FROM unnest(ARRAY[OLD.successor_id, NEW.successor_id]) ids(id)
-                     WHERE id IS NOT NULL LOOP
-    PERFORM 1 FROM buildings WHERE id = affected_id FOR NO KEY UPDATE;
-    SELECT MIN(predecessor_id), MIN(effective_year) INTO parent, cutoff
-      FROM building_transitions WHERE successor_id = affected_id
-      HAVING COUNT(*) = 1 AND MIN(transition_type) = 'split';
-    UPDATE buildings SET parent_id = parent, hive_year = cutoff
-      WHERE id = affected_id AND (parent_id IS DISTINCT FROM parent OR
-                                  (parent IS NOT NULL AND hive_year IS DISTINCT FROM cutoff));
-  END LOOP;
-  RETURN NULL;
-END;
-$$;
-
-
---
--- Name: write_legacy_building_split(); Type: FUNCTION; Schema: public; Owner: -
---
-
-CREATE FUNCTION public.write_legacy_building_split() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-DECLARE
-  link building_transitions%ROWTYPE;
-BEGIN
-  SELECT * INTO link FROM building_transitions WHERE successor_id = NEW.id ORDER BY id LIMIT 1;
-  IF link.id IS NULL AND NEW.parent_id IS NULL THEN
-    RETURN NULL;
-  END IF;
-  IF link.transition_type = 'combination' OR EXISTS (
-    SELECT 1 FROM building_transitions WHERE successor_id = NEW.id AND id <> link.id
-  ) THEN
-    IF NEW.parent_id IS NOT NULL THEN
-      RAISE EXCEPTION 'This building history requires the transition editor' USING ERRCODE = '23514';
-    END IF;
-    RETURN NULL;
-  END IF;
-  IF link.predecessor_id IS NOT DISTINCT FROM NEW.parent_id AND
-     link.effective_year IS NOT DISTINCT FROM NEW.hive_year THEN
-    RETURN NULL;
-  END IF;
-
-  IF NEW.parent_id IS NULL THEN
-    DELETE FROM building_transitions WHERE id = link.id;
-    RETURN NULL;
-  END IF;
-
-  IF NEW.parent_id IS DISTINCT FROM link.predecessor_id THEN
-    PERFORM pg_advisory_xact_lock(301, 0);
-    IF EXISTS (SELECT 1 FROM buildings WHERE id = NEW.parent_id AND locality_id IS DISTINCT FROM NEW.locality_id)
-       OR EXISTS (
-         WITH RECURSIVE successors(id) AS (
-           SELECT NEW.id::bigint
-           UNION
-           SELECT t.successor_id FROM successors JOIN building_transitions t ON t.predecessor_id = successors.id
-         )
-         SELECT 1 FROM successors WHERE id = NEW.parent_id
-       ) THEN
-      RAISE EXCEPTION 'Invalid split predecessor for building %', NEW.id USING ERRCODE = '23514';
-    END IF;
-  END IF;
-
-  IF link.id IS NULL THEN
-    INSERT INTO building_transitions (predecessor_id, successor_id, transition_type, effective_year, created_at, updated_at)
-    VALUES (NEW.parent_id, NEW.id, 'split', NEW.hive_year, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
-  ELSE
-    UPDATE building_transitions SET predecessor_id = NEW.parent_id, effective_year = NEW.hive_year,
-           updated_at = CURRENT_TIMESTAMP WHERE id = link.id;
-  END IF;
-  RETURN NULL;
-END;
-$$;
-
-
 SET default_tablespace = '';
 
 --
@@ -606,9 +520,7 @@ CREATE TABLE public.buildings (
     investigate_reason character varying,
     notes text,
     locality_id bigint,
-    building_types_mask integer,
-    parent_id bigint,
-    hive_year integer
+    building_types_mask integer
 );
 
 
@@ -4348,13 +4260,6 @@ CREATE INDEX index_buildings_on_locality_id ON public.buildings USING btree (loc
 
 
 --
--- Name: index_buildings_on_parent_id; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX index_buildings_on_parent_id ON public.buildings USING btree (parent_id);
-
-
---
 -- Name: index_buildings_on_reviewed_by_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5251,20 +5156,6 @@ CREATE UNIQUE INDEX unique_schema_migrations ON public.schema_migrations USING b
 
 
 --
--- Name: building_transitions project_legacy_building_split; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER project_legacy_building_split AFTER INSERT OR DELETE OR UPDATE ON public.building_transitions FOR EACH ROW EXECUTE FUNCTION public.project_legacy_building_split();
-
-
---
--- Name: buildings write_legacy_building_split; Type: TRIGGER; Schema: public; Owner: -
---
-
-CREATE TRIGGER write_legacy_building_split AFTER INSERT OR UPDATE OF parent_id, hive_year ON public.buildings FOR EACH ROW EXECUTE FUNCTION public.write_legacy_building_split();
-
-
---
 -- Name: professions fk_rails_023df2be2a; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5310,14 +5201,6 @@ ALTER TABLE ONLY public.videos
 
 ALTER TABLE ONLY public.census_1860_records
     ADD CONSTRAINT fk_rails_174c870b95 FOREIGN KEY (created_by_id) REFERENCES public.users(id);
-
-
---
--- Name: buildings fk_rails_19450252ab; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.buildings
-    ADD CONSTRAINT fk_rails_19450252ab FOREIGN KEY (parent_id) REFERENCES public.buildings(id);
 
 
 --
@@ -6135,6 +6018,7 @@ ALTER TABLE ONLY public.photographs
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261130000000'),
 ('20261128000000'),
 ('20261126000001'),
 ('20261126000000'),
