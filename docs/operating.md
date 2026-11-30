@@ -99,21 +99,13 @@ settings, and public visibility. These changes do not require publishing an imag
 
 ## Rolling upgrade for building transitions
 
-Deploy this compatibility release using the normal update command. Predeploy copies
-existing splits, including unknown years, while the previous application continues
-to serve building pages. Building writes can briefly wait during the copy. If
-PostgreSQL cannot acquire the migration lock within three seconds, the migration
-rolls back and the previous release continues serving. Retry the usual deployment.
+Use the normal update command. Dokku copies existing splits, including unknown
+years, during predeploy while the previous application serves building pages.
+Building writes can briefly wait during the copy. If PostgreSQL cannot acquire
+the migration lock within three seconds, the deploy can be retried.
 
-During the rollout, edits to a single split are visible to both releases.
-Combinations and multiple predecessors remain in the transition table. The
-previous editor shows no parent for those histories and cannot overwrite them
-with a single split. Rolling the application back with the expanded schema in
-place preserves those links for the next deployment.
-
-The storage release adds the compatibility bridge and keeps the existing editor.
-The editor release moves building pages and edits to the transition table. Sites
-can upgrade directly from the single-parent editor to the current image. The
-additive migration and bridge keep the serving application compatible with the
-database while Dokku starts the new version, even when a site skips the storage
-release. Published upgrades retain the legacy columns and bridge for this path.
+The migration keeps the legacy columns and installs a compatibility bridge, so
+edits from the previous version still reach the transition table while Dokku
+switches versions. The new editor uses the transition table. If the app rolls
+back, the previous editor can still read and write a single split. Combinations
+and multiple predecessors remain available when the new editor is redeployed.
