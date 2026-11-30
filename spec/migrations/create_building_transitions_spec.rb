@@ -43,7 +43,8 @@ RSpec.describe CreateBuildingTransitions do
     child.incoming_transitions.create!(predecessor: first, transition_type: 'split', effective_year: 1920)
     expect(legacy_child).to have_attributes(parent_id: first.id, hive_year: 1920)
     first.destroy!
-    expect(legacy_child).to have_attributes(parent_id: nil, hive_year: nil)
+    expect(legacy_child.parent_id).to be_nil
+    expect(child.incoming_transitions.reload).to be_empty
   end
 
   it 'protects a richer history from a legacy edit and restores the projection when representable' do

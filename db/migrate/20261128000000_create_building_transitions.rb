@@ -26,8 +26,7 @@ class CreateBuildingTransitions < ActiveRecord::Migration[8.0]
       FROM buildings
       WHERE parent_id IS NOT NULL
     SQL
-    install_legacy_writer
-    install_legacy_projection
+    install_legacy_bridge
   end
 
   def down
@@ -42,8 +41,18 @@ class CreateBuildingTransitions < ActiveRecord::Migration[8.0]
       raise ActiveRecord::IrreversibleMigration, 'The legacy building columns cannot store combinations or multiple predecessors.'
     end
 
-    execute 'DROP TRIGGER write_legacy_building_split ON buildings'
+    remove_legacy_bridge
     drop_table :building_transitions
+  end
+
+  def install_legacy_bridge
+    install_legacy_writer
+    install_legacy_projection
+  end
+
+  def remove_legacy_bridge
+    execute 'DROP TRIGGER write_legacy_building_split ON buildings'
+    execute 'DROP TRIGGER project_legacy_building_split ON building_transitions'
     execute 'DROP FUNCTION write_legacy_building_split()'
     execute 'DROP FUNCTION project_legacy_building_split()'
   end
