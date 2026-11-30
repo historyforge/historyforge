@@ -111,7 +111,9 @@ previous editor shows no parent for those histories and cannot overwrite them
 with a single split. Rolling the application back with the expanded schema in
 place preserves those links for the next deployment.
 
-The first release adds the storage and compatibility bridge and keeps the
-existing editor. The second release moves the editor and building pages to
-the transition table. Keep the bridge during that rollout. Deploy the third
-release to remove the bridge and columns after all processes use the new editor.
+The storage release adds the compatibility bridge and keeps the existing editor.
+The editor release moves building pages and edits to the transition table. Sites
+can upgrade directly from the single-parent editor to the current image. The
+additive migration and bridge keep the serving application compatible with the
+database while Dokku starts the new version, even when a site skips the storage
+release. Published upgrades retain the legacy columns and bridge for this path.
