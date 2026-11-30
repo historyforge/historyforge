@@ -2,8 +2,15 @@
 
 class CreateBuildingTransitions < ActiveRecord::Migration[8.0]
   def up
+    if Rails.env.production? && ENV['BUILDING_TRANSITION_CUTOVER'] != '1'
+      raise ActiveRecord::MigrationError, 'Stop the legacy release before setting BUILDING_TRANSITION_CUTOVER=1 and migrating.'
+    end
     # Prevent legacy writes between copying the links and removing the columns.
     execute 'LOCK TABLE buildings IN ACCESS EXCLUSIVE MODE'
+    orphan = select_value('SELECT id FROM buildings WHERE hive_year IS NOT NULL AND parent_id IS NULL LIMIT 1')
+    if orphan
+      raise ActiveRecord::MigrationError, "Building ##{orphan} has a split year without a predecessor. Resolve it before migrating."
+    end
     check_legacy_cycles
 
     create_table :building_transitions do |t|

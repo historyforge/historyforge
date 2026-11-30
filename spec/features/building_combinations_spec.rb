@@ -79,7 +79,9 @@ RSpec.describe 'Combining building records' do
 
   scenario 'one building can have transitions with different types and years', :js do
     link(unit_a, 1920)
-    unit_b
+    earlier = census_record(1910, unit_a, 'Earlier', '4', 'Mill', 'St')
+    separate = census_record(1910, combined, 'Separate', '15', 'Cedar', 'Ave')
+    past = census_record(1910, unit_b, 'Past', '6', 'Mill', 'St')
     sign_in create(:builder)
     visit edit_building_path(combined)
     click_button 'Add another transition'
@@ -91,6 +93,24 @@ RSpec.describe 'Combining building records' do
 
     expect(combined.reload.incoming_transitions.pluck(:predecessor_id, :transition_type, :effective_year))
       .to contain_exactly([unit_a.id, 'combination', 1920], [unit_b.id, 'split', 1900])
+    using_session(:guest) do
+      visit building_path(combined)
+      expect_household(earlier, '4 Mill St', unit_a)
+      expect_household(separate, '15 Cedar Ave')
+      expect(page).to have_no_link(href: polymorphic_path(past))
+    end
+  end
+
+  scenario 'an older edit cannot remove a predecessor added after the form opened' do
+    link(unit_a, 1920)
+    sign_in create(:builder)
+    visit edit_building_path(combined)
+    link(unit_b, 1920)
+    within('.form-actions') { click_button 'Save', exact: true }
+    expect(page).to have_text('Predecessors changed while you were editing')
+    within('.form-actions') { click_button 'Save', exact: true }
+    expect(page).to have_text('Predecessors changed while you were editing')
+    expect(combined.incoming_transitions.reload.pluck(:predecessor_id)).to contain_exactly(unit_a.id, unit_b.id)
   end
 
   scenario 'guests only see readable predecessors and enabled census years' do

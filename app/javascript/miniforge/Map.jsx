@@ -15,7 +15,6 @@ export const Map = () => {
     center,
     layer,
     opacity,
-    current,
     building,
     highlighted,
     editable,
@@ -72,9 +71,9 @@ export const Map = () => {
 
   useEffect(() => {
     if (map && !marker) {
-      setMarker(addMainMarker(map, current, editable, (building) => dispatch(moveBuilding(building))))
+      setMarker(addMainMarker(map, center, editable, (building) => dispatch(moveBuilding(building))))
     }
-  }, [map, marker, current, editable]);
+  }, [map, marker, center, editable]);
 
   useEffect(() => {
     if (map && mapDivRef.current) {
@@ -132,9 +131,9 @@ function addMarkers(map, markers) {
   markers.forEach(marker => marker.addTo(map))
 }
 
-function addMainMarker(map, current, editable, move) {
+function addMainMarker(map, center, editable, move) {
   const marker = L.marker(
-    [current.object.lat, current.object.lon],
+    [center.lat, center.lng],
     { icon: getMainIcon(), zIndexOffset: 12, draggable: editable }
   ).addTo(map);
 

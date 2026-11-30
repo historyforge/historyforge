@@ -1,4 +1,4 @@
-fieldset.nested-form-item.border.rounded.p-3.mb-3 data-controller="predecessor-picker"
+fieldset.nested-form-item.border.rounded.p-3.mb-3 data-controller="predecessor-picker" data-suggestion-locality=@building.locality_id
   .row
     .col-sm-6
       = form.input :transition_type, collection: BuildingTransition::TYPES.map { |type| [type.humanize, type] }, include_blank: false, label: 'Transition type', input_html: { data: { target: 'predecessor-picker.transitionType', action: 'change->predecessor-picker#updateYearLabel' } }
@@ -12,7 +12,7 @@ fieldset.nested-form-item.border.rounded.p-3.mb-3 data-controller="predecessor-p
       - year_labels = BuildingTransition::YEAR_LABELS
       = form.label :effective_year, year_labels.fetch(form.object.transition_type, year_labels.fetch('split')), data: { target: 'predecessor-picker.yearLabel', **year_labels }
       = form.input_field :effective_year, as: :integer, class: 'form-control'
-      p.form-text Censuses before this year use the selected predecessors. This building supplies census households starting in this year. Leave the year blank to link the records without inheriting households. Address “as of” years describe when each address was recorded.
+      p.form-text Censuses before this year use the selected predecessors. This building supplies its own census households starting with its earliest dated transition. Leave the year blank to link the records without inheriting households. Address “as of” years describe when each address was recorded.
   = form.hidden_field :predecessor_ids, multiple: true, value: '', id: nil
   ul.list-group.mt-3 aria-label="Selected predecessors" aria-live="polite" data-target="predecessor-picker.selected"
     - picker.selected(form.object.predecessor_ids).each do |label, id|

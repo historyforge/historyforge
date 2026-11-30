@@ -6,6 +6,7 @@ export default class extends Controller {
   connect() {
     this.localityField = this.element.closest('form').elements.namedItem('building[locality_id]')
     this.localityChanged = () => { this.suggestionsTarget.options.length = 1 }
+    if (this.localityField.value !== this.element.dataset.suggestionLocality) this.localityChanged()
     this.localityField.addEventListener('change', this.localityChanged)
   }
 

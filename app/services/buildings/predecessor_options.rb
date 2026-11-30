@@ -48,7 +48,7 @@ module Buildings
 
     def option(building)
       primary = building.primary_street_address.squish
-      other_addresses = building.addresses.map { |address| address.address(place: nil).squish }.uniq - [primary]
+      other_addresses = building.addresses.reject(&:is_primary?).map { |address| address.address(place: nil).squish }.uniq
       [label(primary, other_addresses.compact_blank.join(', ')), building.id]
     end
 

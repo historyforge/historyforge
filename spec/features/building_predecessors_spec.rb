@@ -65,6 +65,18 @@ RSpec.describe 'Building predecessor history' do
     expect(page).to have_no_select('Suggested predecessor', with_options: ['317 Hillview Pl'])
   end
 
+  scenario 'a primary address with a city is not shown as its own historical address' do
+    predecessor.addresses.find_by!(is_primary: false).destroy!
+    predecessor.address.update!(city: 'Ithaca')
+    successor.incoming_transitions.create!(predecessor:, transition_type: 'split')
+    sign_in create(:builder)
+    visit edit_building_path(successor)
+    within('ul[aria-label="Selected predecessors"]') do
+      expect(page).to have_text('315 Hillview Pl Ithaca')
+      expect(page).to have_no_text('also recorded as')
+    end
+  end
+
   scenario 'the cutoff census comes from the successor and an addressless earlier household links to the predecessor' do
     successor.incoming_transitions.create!(predecessor:, transition_type: 'split', effective_year: 1910)
     earlier = census_record(1900, predecessor)
@@ -94,13 +106,15 @@ RSpec.describe 'Building predecessor history' do
     expect(page).to have_no_link(href: polymorphic_path(hidden_year))
     expect(page).to have_no_link(href: polymorphic_path(unreviewed))
 
+    successor.update!(notes: 'Confidential test note')
     predecessor.update!(reviewed_at: nil, lat: successor.lat, lon: successor.lon)
     visit building_path(successor)
     expect(page).to have_no_link(href: building_path(predecessor))
     expect(page).to have_no_content('115 Mechanic St')
     map = JSON.parse(find('#miniforge', visible: :all)['data-initial-state']).fetch('buildings')
     expect(map.fetch('buildings').pluck('id')).not_to include(predecessor.id)
-    expect(map.fetch('current').fetch('object').keys).not_to include('parent_id', 'incoming_transitions')
+    expect(map).not_to have_key('current')
+    expect(page.html).not_to include('Confidential test note')
     expect(page).to have_no_link(href: polymorphic_path(earlier))
     expect_household(later, nil)
   end

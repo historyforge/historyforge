@@ -37,10 +37,11 @@ module Buildings
 
     def sources_for_year(year)
       @incoming_transitions ||= building.incoming_transitions.includes(:predecessor).to_a
-      sources = @incoming_transitions.filter_map do |link|
-        link.predecessor if link.effective_year && year < link.effective_year
-      end
-      sources.presence || [building]
+      dated = @incoming_transitions.select(&:effective_year)
+      before_cutoff, after_cutoff = dated.partition { |link| year < link.effective_year }
+      sources = before_cutoff.map(&:predecessor)
+      sources << building if dated.empty? || after_cutoff.any?
+      sources
     end
 
     def prepare_filters(filters)

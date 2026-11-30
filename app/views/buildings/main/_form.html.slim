@@ -39,6 +39,8 @@
   .card.mb-2
     .card-header Predecessor buildings
     .card-body.nested-form
+      - if form.object.persisted?
+        = form.hidden_field :predecessor_revision, value: params.dig(:building, :predecessor_revision) || form.object.predecessor_revision
       - picker = Buildings::PredecessorOptions.new(form.object, current_ability)
       - picker_locals = { picker: picker, suggestions: picker.suggestions }
       .nested-form-items

@@ -15,6 +15,9 @@ module Buildings
         flash[:error] = "You can't merge these buildings. They aren't close enough to be the same building."
         redirect_back fallback_location: { action: :new }
       end
+    rescue Buildings::Merge::TransitionConflict => error
+      flash[:error] = error.message
+      redirect_to @target
     end
 
     private

@@ -92,7 +92,7 @@ class Building < ApplicationRecord
   validates :year_earliest, :year_latest, numericality: { minimum: 1500, maximum: 2100, allow_nil: true }
   validate :validate_primary_address
   validate :validate_predecessor_groups, if: -> { @predecessor_groups }
-  validate :validate_incoming_locality, if: :will_save_change_to_locality_id?
+  validate :validate_transition_locality, if: :will_save_change_to_locality_id?
   validates :addresses, length: { minimum: 1, too_short: " - a building must have at least one." }
 
   delegate :name, to: :frame_type, prefix: true, allow_nil: true
@@ -343,6 +343,11 @@ class Building < ApplicationRecord
     end.presence || [Buildings::PredecessorGroup.new(transition_type: 'split')]
   end
 
+  def predecessor_revision
+    Digest::SHA256.hexdigest(incoming_transitions.order(:predecessor_id)
+      .pluck(:predecessor_id, :transition_type, :effective_year).to_json)
+  end
+
   def predecessor_groups_attributes=(attributes)
     @predecessor_groups = Buildings::PredecessorGroup.from_attributes(attributes)
     current_links = incoming_transitions.index_by(&:predecessor_id)
@@ -398,10 +403,13 @@ class Building < ApplicationRecord
     errors.add(:base, 'Select each predecessor only once.') unless ids.uniq.length == ids.length
   end
 
-  def validate_incoming_locality
-    links = incoming_transitions.reject(&:marked_for_destruction?)
-    if links.any? { |link| link.predecessor && link.predecessor.locality_id != locality_id }
+  def validate_transition_locality
+    predecessor_ids = incoming_transitions.reject(&:marked_for_destruction?).map(&:predecessor_id)
+    if Building.where(id: predecessor_ids).where.not(locality_id: locality_id).exists?
       errors.add(:locality, 'must match the selected predecessors')
+    end
+    if persisted? && outgoing_transitions.joins(:successor).where.not(buildings: { locality_id: locality_id }).exists?
+      errors.add(:locality, 'must match the linked successors')
     end
   end
 

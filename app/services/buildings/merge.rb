@@ -2,6 +2,8 @@
 
 module Buildings
   class Merge
+    class TransitionConflict < StandardError; end
+
     def self.call(source:, target:)
       new(source:, target:).call
     end
@@ -12,7 +14,11 @@ module Buildings
     end
 
     def call
+      raise TransitionConflict, 'Choose two different buildings to merge.' if source == target
+
       Building.transaction(requires_new: true) do
+        Building.where(id: [source.id, target.id]).order(:id).lock.load
+        merge_transitions
         merge_census_records
         merge_addresses
         merge_building_data
@@ -29,6 +35,27 @@ module Buildings
     private
 
     attr_reader :source, :target
+
+    def merge_transitions
+      links = BuildingTransition.where(predecessor: source).or(BuildingTransition.where(successor: source))
+      links.order(:id).each do |link|
+        endpoints = {
+          predecessor: link.predecessor_id == source.id ? target : link.predecessor,
+          successor: link.successor_id == source.id ? target : link.successor,
+        }
+        other = BuildingTransition.find_by(endpoints)
+        if other
+          unless other.transition_type == link.transition_type && other.effective_year == link.effective_year
+            raise TransitionConflict, 'The buildings have conflicting historical transitions. Correct the links before merging.'
+          end
+          link.destroy!
+        else
+          link.update!(endpoints)
+        end
+      end
+    rescue ActiveRecord::RecordInvalid => error
+      raise TransitionConflict, "The historical transition cannot be transferred: #{error.record.errors.full_messages.to_sentence}."
+    end
 
     def merge_addresses
       source.addresses.each do |address|

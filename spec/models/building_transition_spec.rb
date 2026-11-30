@@ -17,6 +17,14 @@ RSpec.describe BuildingTransition do
     expect(link.effective_year).to be_nil
   end
 
+  it 'keeps both endpoints in the same locality when a building moves' do
+    described_class.create!(predecessor: first, successor: second, transition_type: 'split')
+    elsewhere = create(:locality)
+    expect(first.update(locality: elsewhere)).to be(false)
+    expect(second.update(locality: elsewhere)).to be(false)
+    expect(first.reload.locality).to eq(second.reload.locality)
+  end
+
   it 'rejects self-links, repeated endpoints, and a cycle of three buildings' do
     described_class.create!(predecessor: first, successor: second, transition_type: 'split')
     described_class.create!(predecessor: second, successor: third, transition_type: 'combination')

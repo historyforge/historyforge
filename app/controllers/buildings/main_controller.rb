@@ -209,6 +209,9 @@ module Buildings
           predecessor_groups_attributes: [:transition_type, :effective_year, { predecessor_ids: [] }],
         }
       )
+      if @building&.persisted? && attributes.key?(:predecessor_groups_attributes)
+        attributes[:predecessor_revision] = params[:building][:predecessor_revision]
+      end
       predecessor_ids = PredecessorGroup.from_attributes(attributes[:predecessor_groups_attributes]).flat_map(&:predecessor_ids).uniq
       Building.find(predecessor_ids).each { |predecessor| authorize! :read, predecessor } if predecessor_ids.present?
       attributes
