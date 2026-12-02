@@ -238,7 +238,7 @@ module CensusRecords
     end
 
     def search_params
-      params.permit!.to_h
+      grid_search_params
     end
 
     def load_census_records
