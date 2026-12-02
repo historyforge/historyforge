@@ -1,0 +1,47 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe 'Census record forms', type: :request do
+  include Devise::Test::IntegrationHelpers
+
+  it 'creates a transcription and carries family and address fields to the next form' do
+    transcriber = create(:census_taker)
+    locality = create(:locality)
+    building = create(:building, locality:)
+    sign_in transcriber
+
+    post census1910_records_path, params: {
+      then: 'family',
+      census_record: {
+        first_name: 'Clara', last_name: 'Bell', county: 'Tompkins', page_number: 3, page_side: 'A',
+        line_number: 4, enum_dist: 12, locality_id: locality.id, building_id: building.id,
+        family_id: 15, dwelling_number: 8, relation_to_head: 'Head', language_spoken: 'English', age: 'nil'
+      }
+    }
+
+    record = Census1910Record.find_by!(first_name: 'Clara', last_name: 'Bell')
+    expect(record).to have_attributes(created_by: transcriber, reviewed_at: nil, age: nil, language_spoken: 'English')
+    expect(response).to have_http_status(:redirect)
+
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+    form = Nokogiri::HTML(response.body)
+    { last_name: 'Bell', dwelling_number: '8', line_number: '5', building_id: building.id.to_s }.each do |field, value|
+      expect(form.at_css("input[name='census_record[#{field}]']")['value']).to eq(value)
+    end
+  end
+
+  it 'maintains manual person matching from a person page for a census taker who edits people' do
+    user = create(:census_taker)
+    user.add_role Role.find_by(name: 'person record editor')
+    person = create(:person)
+    record = create(:census1910_record, created_by: user)
+    sign_in user
+
+    patch census1910_record_path(record), params: { context: 'person', census_record: { person_id: person.id } }
+
+    expect(response).to redirect_to(person)
+    expect(record.reload).to have_attributes(person:, created_by: user, reviewed_at: nil)
+  end
+end

@@ -50,7 +50,7 @@ module CensusRecords
       authorize! :create, resource_class
       @record = resource_class.new
       @record.set_defaults
-      @record.attributes = params.require(:attributes).permit! if params[:attributes]
+      @record.attributes = prefill_params if params[:attributes]
       @record.locality = Locality.first if Locality.count == 1
     end
 
@@ -220,14 +220,41 @@ module CensusRecords
     NULLABLES = %w[on nil].freeze
 
     def resource_params
-      params[:census_record].each do |key2, value|
-        params[:census_record][key2] = nil if NULLABLES.include?(value)
+      fields = census_form_fields
+      fields << :person_id if @record
+      attributes = permitted_census_params(:census_record, fields)
+      attributes.delete(:person_id) if attributes.key?(:person_id) && !can_link_person?(attributes[:person_id])
+      attributes.transform_values do |value|
+        NULLABLES.include?(value) ? nil : value
       end
-      params.require(:census_record).permit!
+    end
+
+    def prefill_params
+      carried_fields = NextCensusRecordAttributes::PREFILL_FIELDS.select { |field| @record.has_attribute?(field) }
+      permitted_census_params(:attributes, (census_form_fields - [:ensure_building]) | carried_fields)
+    end
+
+    def census_form_fields
+      "Census#{year}FormFields".constantize.editable_fields - [:person_id]
+    end
+
+    def permitted_census_params(key, fields)
+      attributes = params.require(key)
+      raise ActionController::ParameterMissing, key unless attributes.is_a?(ActionController::Parameters)
+
+      attributes.permit(*fields)
+    end
+
+    def can_link_person?(person_id)
+      return true if can?(:review, @record)
+      return false unless params[:context] == 'person' && @record.person_id.nil?
+
+      person = Person.find_by(id: person_id)
+      person && can?(:update, person)
     end
 
     def after_saved
-      if params[:context] && params[:context] == 'person'
+      if params[:context] == 'person' && @record.person
         redirect_to @record.person
       elsif params[:then].present?
         attributes = NextCensusRecordAttributes.call(@record, params[:then])
