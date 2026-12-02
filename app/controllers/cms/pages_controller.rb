@@ -66,7 +66,15 @@ class Cms::PagesController < ApplicationController
   private
 
   def resource_params
-    params.require(:cms_page).permit!
+    params.require(:cms_page).permit(
+      :title, :show_title, :automatic_url_alias, :url_path, :published,
+      :controller, :action, :browser_title, :keywords, :description, :template, :notes,
+      widgets_attributes: %i[
+        id type human_name name css_clear css_class css_id access_callback _destroy
+        html file bootstrap_class alignment style width height alt_text caption
+        outlink new_tab nofollow title description embed_url embed_code
+      ]
+    )
   end
 
   def load_page
