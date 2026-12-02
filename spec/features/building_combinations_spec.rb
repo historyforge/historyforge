@@ -38,7 +38,7 @@ RSpec.describe 'Combining building records' do
       click_link 'Edit'
       expect(page).to have_no_button('Split from another building')
       expect(page).to have_button('Combined with another building')
-      click_button 'Edit building history'
+      click_button 'Edit combination'
       expect(page).to have_field('First year recorded as one dwelling', with: '1920')
       within('ul[aria-label="Selected earlier buildings"]') do
         expect(page).to have_text(label_a)
@@ -49,7 +49,9 @@ RSpec.describe 'Combining building records' do
     visit edit_building_path(unit_a)
     expect(page).to have_no_button('Combined with another building')
     expect(page).to have_button('Split from another building')
-    expect(page).to have_link('Combined into 15 Cedar Ave', href: building_path(combined))
+    within('.address-history-rows') do
+      expect(page).to have_link('Combined into 15 Cedar Ave', href: building_path(combined))
+    end
 
     using_session(:guest) do
       visit building_path(combined)
@@ -79,7 +81,7 @@ RSpec.describe 'Combining building records' do
     beatrice = census_record(1910, unit_b, 'Beatrice', '6', 'Mill', 'St')
     sign_in create(:builder)
     visit edit_building_path(combined)
-    click_button 'Edit building history'
+    click_button 'Edit combination'
     within(find('li', text: label_b)) { click_button 'Remove' }
     fill_in 'First year recorded as one dwelling', with: '1919'
     save_building
@@ -106,7 +108,7 @@ RSpec.describe 'Combining building records' do
     visit edit_building_path(combined)
     expect(page).to have_no_button('Split from another building')
     within(find('[data-controller="predecessor-picker"]', text: 'Split off from')) do
-      click_button 'Edit building history'
+      click_button 'Edit split'
     end
     within(find('dialog[open]')) { fill_in 'First year recorded separately', with: '1900' }
     save_building

@@ -846,7 +846,26 @@ abbr[title] {
   }
 }
 
-.address-history-actions:has([data-predecessor-id]) .earlier-building-action {
+.address-history-rows {
+  border: var(--bs-border-width) solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+
+  .list-group-item {
+    border: 0;
+    border-radius: 0;
+  }
+
+  .later-building-row {
+    border-bottom: var(--bs-border-width) solid var(--bs-border-color);
+  }
+
+  #building-addresses .list-group-item + .list-group-item,
+  .earlier-building-row > .list-group-item {
+    border-top: var(--bs-border-width) solid var(--bs-border-color);
+  }
+}
+
+.address-history-editor:has([data-predecessor-id]) .earlier-building-action {
   display: none;
 }
 

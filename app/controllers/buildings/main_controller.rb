@@ -102,7 +102,7 @@ module Buildings
       elsif @building.incoming_transitions.empty?
         @draft_predecessor_group = PredecessorGroup.new(transition_type: 'combination', predecessor_ids: [earlier.id])
       elsif @building.incoming_transitions.exists?(transition_type: 'combination')
-        flash.now[:notice] = 'Use Edit building history on the combination below to include the earlier dwelling.'
+        flash.now[:notice] = 'Use Edit combination below to include the earlier dwelling.'
       else
         flash.now[:notice] = 'This building already has a recorded split. Review its history before choosing a building for the combination.'
       end

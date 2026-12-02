@@ -42,13 +42,17 @@ RSpec.describe 'Building predecessor history' do
     fill_in 'First year recorded separately', with: '1911'
     click_button 'Done'
     expect(page).to have_no_css('dialog[open]')
-    expect(page).to have_text('First year recorded separately 1911')
+    within('.address-history-rows') do
+      expect(page).to have_text("Split off from #{option_label}. First year recorded separately 1911.")
+      expect(page).to have_button('Edit split')
+    end
+    expect(page).to have_css('.address-history-rows + .address-history-actions')
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_content('Building updated.')
     expect(successor.reload.incoming_transitions.sole).to have_attributes(predecessor:, transition_type: 'split', effective_year: 1911)
 
     click_link 'Edit'
-    click_button 'Edit building history'
+    click_button 'Edit split'
     expect(page).to have_css('ul[aria-label="Selected earlier buildings"] li', text: option_label)
     expect(page).to have_field('First year recorded separately', with: '1911')
 
@@ -82,7 +86,7 @@ RSpec.describe 'Building predecessor history' do
     successor.incoming_transitions.create!(predecessor:, transition_type: 'split')
     sign_in create(:builder)
     visit edit_building_path(successor)
-    click_button 'Edit building history'
+    click_button 'Edit split'
     within('ul[aria-label="Selected earlier buildings"]') do
       expect(page).to have_text('315 Hillview Pl Ithaca')
       expect(page).to have_no_text('also recorded as')

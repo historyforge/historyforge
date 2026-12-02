@@ -1,14 +1,19 @@
-div.nested-form-item.mb-2 data-controller="predecessor-picker" data-transition-type=form.object.transition_type data-open-on-connect=local_assigns[:open_on_connect]
+div.nested-form-item.earlier-building-row data-controller="predecessor-picker" data-transition-type=form.object.transition_type data-open-on-connect=local_assigns[:open_on_connect]
   - type = form.object.transition_type
   - selected = picker.selected(form.object.predecessor_ids)
   - title_id = form.field_id(:building_history_title)
-  .mt-2.pt-2.border-top data-target="predecessor-picker.summary" hidden=selected.empty?
-    .d-flex.flex-wrap.align-items-center.justify-content-between.gap-2
-      .small
+  .list-group-item data-target="predecessor-picker.summary" hidden=selected.empty?
+    .row.g-2.align-items-center
+      .col
         strong data-target="predecessor-picker.summaryType"
-        span.d-block data-target="predecessor-picker.summaryAddresses"
-        span.text-muted.d-block data-target="predecessor-picker.summaryYear"
-      button.btn.btn-sm.btn-outline-secondary type="button" data-action="predecessor-picker#open" Edit building history
+        = ' '
+        span data-target="predecessor-picker.summaryAddresses"
+        = '. '
+        span data-target="predecessor-picker.summaryYear"
+        = '.'
+      .col-auto.text-end
+        button.btn.btn-sm.btn-outline-secondary type="button" data-action="predecessor-picker#open"
+          = type == 'combination' ? 'Edit combination' : 'Edit split'
 
   dialog.building-history-dialog.border.rounded.p-3 aria-labelledby=title_id data-target="predecessor-picker.dialog" data-action="keydown->predecessor-picker#preventSubmit"
     h2.h5.mb-2 id=title_id = type == 'combination' ? 'Which buildings were combined?' : 'How did this building come to be?'
