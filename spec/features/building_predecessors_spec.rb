@@ -28,7 +28,7 @@ RSpec.describe 'Building predecessor history' do
 
     sign_in create(:builder)
     visit edit_building_path(successor)
-    click_button 'Add building history'
+    click_button 'Link a split or combination'
     expect(page).to have_no_css('dialog[open] input[type=search]')
     select 'It split off from an earlier building', from: 'How did this building come to be?'
     expect(page).to have_no_field('First year recorded separately')
@@ -70,7 +70,7 @@ RSpec.describe 'Building predecessor history' do
     sign_in create(:builder)
 
     visit edit_building_path(successor)
-    click_button 'Add building history'
+    click_button 'Link a split or combination'
     expect(page).to have_no_css('dialog[open] input[type=search]')
     select 'It split off from an earlier building', from: 'How did this building come to be?'
     expect(page).to have_no_field('First year recorded separately')

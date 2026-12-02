@@ -118,6 +118,7 @@ RSpec.describe "buildings" do
         fill_in 'As of year', with: '1899'
       end
       within(rows.last) { find('button[aria-label="Remove address"]').click }
+      expect(page).to have_css('.d-flex > button.btn-primary', text: 'Link a split or combination')
       click_button 'Add an address'
       within(all('.list-group-item.nested-form-item:not(.removed)', count: 2).last) do
         fill_in 'No.', with: '42'

@@ -22,22 +22,22 @@
     .card-body
       h3.h6 Addresses for this building
       p.form-text Use an “As of” year to record when an address was documented.
-      .nested-form
+      #building-addresses.nested-form
         .nested-form-items.list-group.mb-2
           = form.fields_for :addresses do |address|
             = render 'buildings/main/address', form: address
-        = add_child_link 'Add an address', form, :addresses, object: form.object.next_address, partial: 'buildings/main/address'
 
-      .nested-form.predecessor-groups.mt-3.pt-3.border-top
+      .nested-form
         - if form.object.persisted?
           = form.hidden_field :predecessor_revision, value: params.dig(:building, :predecessor_revision) || form.object.predecessor_revision
         - picker = Buildings::PredecessorOptions.new(form.object, current_ability)
         - picker_locals = { picker: picker, suggestions: picker.suggestions }
+        .d-flex.flex-wrap.gap-2
+          = add_child_link 'Add an address', form, :addresses, object: form.object.next_address, partial: 'buildings/main/address', selector: '#building-addresses'
+          = add_child_link 'Link a split or combination', form, :predecessor_groups, object: Buildings::PredecessorGroup.new, partial: 'buildings/main/predecessor_group', locals: picker_locals.merge(open_on_connect: true)
         .nested-form-items
           = form.simple_fields_for :predecessor_groups do |group|
             = render 'buildings/main/predecessor_group', form: group, **picker_locals
-        .add-predecessor-group
-          = add_child_link 'Add another split or combination', form, :predecessor_groups, object: Buildings::PredecessorGroup.new, partial: 'buildings/main/predecessor_group', locals: picker_locals.merge(open_on_connect: true)
 
   .card.mb-2
     .card-header Geography

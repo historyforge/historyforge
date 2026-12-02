@@ -846,10 +846,6 @@ abbr[title] {
   }
 }
 
-.predecessor-groups:not(:has([data-predecessor-id])) > .add-predecessor-group {
-  display: none;
-}
-
 .add-another-form {
   vertical-align: middle;
 

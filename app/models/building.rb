@@ -340,7 +340,7 @@ class Building < ApplicationRecord
     groups = incoming_transitions.group_by { |link| [link.transition_type, link.effective_year] }
     groups.map do |(transition_type, effective_year), links|
       Buildings::PredecessorGroup.new(transition_type:, effective_year:, predecessor_ids: links.map(&:predecessor_id))
-    end.presence || [Buildings::PredecessorGroup.new]
+    end
   end
 
   def predecessor_revision

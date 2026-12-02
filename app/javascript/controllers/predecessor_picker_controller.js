@@ -3,7 +3,7 @@ import { Controller } from 'stimulus'
 export default class extends Controller {
   static targets = [
     'search', 'selected', 'selectionTemplate', 'transitionType', 'addressStep', 'addressLabel',
-    'yearStep', 'yearLabel', 'year', 'dialog', 'openButton', 'summary', 'summaryType', 'summaryAddresses', 'summaryYear'
+    'yearStep', 'yearLabel', 'year', 'dialog', 'summary', 'summaryType', 'summaryAddresses', 'summaryYear'
   ]
 
   connect() {
@@ -20,7 +20,6 @@ export default class extends Controller {
 
   done() {
     this.dialogTarget.close()
-    this.openButtonTarget.focus()
   }
 
   preventSubmit(event) {
@@ -55,7 +54,6 @@ export default class extends Controller {
     const hasAddresses = addresses.length > 0
     const combined = this.transitionTypeTarget.value === 'combination'
     this.summaryTarget.hidden = !hasAddresses
-    this.openButtonTarget.textContent = hasAddresses ? 'Edit building history' : 'Add building history'
     this.summaryTypeTarget.textContent = combined ? 'Combined from' : 'Split off from'
     this.summaryAddressesTarget.textContent = addresses.join(' · ')
     const year = this.yearTarget.value

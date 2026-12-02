@@ -17,7 +17,7 @@ RSpec.describe 'Combining building records' do
 
     sign_in create(:builder)
     visit edit_building_path(combined)
-    click_button 'Add building history'
+    click_button 'Link a split or combination'
     select 'It was formed by combining earlier dwellings', from: 'How did this building come to be?'
     expect(page).to have_no_field('First year recorded as one dwelling')
     search = find_field('Which buildings were combined?')
@@ -94,7 +94,7 @@ RSpec.describe 'Combining building records' do
     past = census_record(1910, unit_b, 'Past', '6', 'Mill', 'St')
     sign_in create(:builder)
     visit edit_building_path(combined)
-    click_button 'Add another split or combination'
+    click_button 'Link a split or combination'
     within(find('dialog[open]')) do
       select 'It split off from an earlier building', from: 'How did this building come to be?'
       picker = find_field('Which building did it split off from?')
