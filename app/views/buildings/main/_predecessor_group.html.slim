@@ -12,9 +12,16 @@ div.nested-form-item.mb-2 data-controller="predecessor-picker" data-open-on-conn
 
   dialog.building-history-dialog.border.rounded.p-3 aria-labelledby=title_id data-target="predecessor-picker.dialog" data-action="keydown->predecessor-picker#preventSubmit"
     - picker_labels = { split: 'Which building did it split off from?', combination: 'Which buildings were combined?' }
-    - type_options = [['Choose one', '', { disabled: true }], ['It split off from an earlier building', 'split'], ['It was formed by combining earlier dwellings', 'combination']]
-    = form.label :transition_type, 'How did this building come to be?', id: title_id, class: 'h5 d-block mb-2'
-    = form.select :transition_type, type_options, { selected: type.to_s }, class: 'form-select', data: { target: 'predecessor-picker.transitionType', action: 'change->predecessor-picker#updateSteps' }
+    h2.h5.mb-2 id=title_id How did this building come to be?
+    p.small.text-muted.mb-2 Use this to link separate building records when a dwelling split off or several dwellings became one. For a street rename or renumbering, add an address in Address history.
+    = form.hidden_field :transition_type, data: { target: 'predecessor-picker.transitionType' }
+    .row.g-2 role="group" aria-labelledby=title_id
+      - choices = [['split', 'Split off', 'One earlier dwelling became two or more.'], ['combination', 'Combined', 'Two or more earlier dwellings became one.']]
+      - choices.each do |value, label, description|
+        .col-sm-6
+          .border.rounded.p-2.h-100.d-flex.flex-column.gap-2
+            span.small= description
+            button.btn.btn-sm.mt-auto type="button" class=(type == value ? 'btn-primary' : 'btn-outline-primary') aria-pressed=(type == value ? 'true' : 'false') data-target="predecessor-picker.typeChoice" data-type=value data-action="predecessor-picker#chooseType" = label
 
     .mt-3 data-target="predecessor-picker.addressStep" hidden=type.blank?
       - search_id = form.field_id(:predecessor_search)

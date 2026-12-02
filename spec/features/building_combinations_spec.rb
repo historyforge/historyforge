@@ -18,7 +18,7 @@ RSpec.describe 'Combining building records' do
     sign_in create(:builder)
     visit edit_building_path(combined)
     click_button 'Link a split or combination'
-    select 'It was formed by combining earlier dwellings', from: 'How did this building come to be?'
+    click_button 'Combined'
     expect(page).to have_no_field('First year recorded as one dwelling')
     search = find_field('Which buildings were combined?')
     scroll_to(search, align: :center)
@@ -35,7 +35,7 @@ RSpec.describe 'Combining building records' do
 
     click_link 'Edit'
     click_button 'Edit building history'
-    expect(page).to have_select('How did this building come to be?', selected: 'It was formed by combining earlier dwellings')
+    expect(page).to have_css('button[aria-pressed="true"]', exact_text: 'Combined')
     expect(page).to have_field('First year recorded as one dwelling', with: '1920')
     within('ul[aria-label="Selected earlier buildings"]') do
       expect(page).to have_text(label_a)
@@ -96,7 +96,7 @@ RSpec.describe 'Combining building records' do
     visit edit_building_path(combined)
     click_button 'Link a split or combination'
     within(find('dialog[open]')) do
-      select 'It split off from an earlier building', from: 'How did this building come to be?'
+      click_button 'Split off'
       picker = find_field('Which building did it split off from?')
       scroll_to(picker, align: :center)
       picker.click

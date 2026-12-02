@@ -30,7 +30,10 @@ RSpec.describe 'Building predecessor history' do
     visit edit_building_path(successor)
     click_button 'Link a split or combination'
     expect(page).to have_no_css('dialog[open] input[type=search]')
-    select 'It split off from an earlier building', from: 'How did this building come to be?'
+    expect(page).to have_text('For a street rename or renumbering, add an address in Address history.')
+    expect(page).to have_button('Combined')
+    click_button 'Split off'
+    expect(page).to have_css('button[aria-pressed="true"]', exact_text: 'Split off')
     expect(page).to have_no_field('First year recorded separately')
     find_field('Which building did it split off from?').click
     expect(page).to have_css('[role=option]', exact_text: nearby.primary_street_address.squish)
@@ -72,7 +75,7 @@ RSpec.describe 'Building predecessor history' do
     visit edit_building_path(successor)
     click_button 'Link a split or combination'
     expect(page).to have_no_css('dialog[open] input[type=search]')
-    select 'It split off from an earlier building', from: 'How did this building come to be?'
+    click_button 'Split off'
     expect(page).to have_no_field('First year recorded separately')
     find_field('Which building did it split off from?').click
     expect(page).to have_css('[role=option]', exact_text: option_label)
