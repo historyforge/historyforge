@@ -29,13 +29,13 @@ RSpec.describe 'Building predecessor history' do
     sign_in create(:builder)
     visit edit_building_path(successor)
     open_building_history
-    expect(page).to have_select('Suggested earlier buildings', with_options: [nearby.primary_street_address.squish])
-    expect(page).to have_no_select('Suggested earlier buildings', with_options: [successor.primary_street_address.squish])
+    expect(page).to have_button(nearby.primary_street_address.squish)
+    expect(page).to have_no_button(successor.primary_street_address.squish)
     fill_in 'First year recorded separately', with: '1911'
-    fill_in 'Find an earlier building by address', with: '115 Mechanic St'
+    fill_in 'Search by current or historical address', with: '115 Mechanic St'
     expect(page).to have_css('[role=option]', exact_text: option_label)
     expect(page).to have_no_css('[role=option]', exact_text: other_locality.primary_street_address.squish)
-    find_field('Find an earlier building by address').send_keys(:arrow_down, :enter)
+    find_field('Search by current or historical address').send_keys(:arrow_down, :enter)
     expect(page).to have_css('ul[aria-label="Selected earlier buildings"] li', text: option_label)
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_content('Building updated.')
@@ -63,8 +63,8 @@ RSpec.describe 'Building predecessor history' do
 
     visit edit_building_path(successor)
     open_building_history
-    expect(page).to have_select('Suggested earlier buildings', with_options: [option_label])
-    expect(page).to have_no_select('Suggested earlier buildings', with_options: ['317 Hillview Pl'])
+    expect(page).to have_button(option_label)
+    expect(page).to have_no_button('317 Hillview Pl')
   end
 
   scenario 'a primary address with a city is not shown as its own historical address' do

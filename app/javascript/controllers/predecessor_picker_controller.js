@@ -5,8 +5,12 @@ export default class extends Controller {
 
   connect() {
     this.localityField = this.element.closest('form').elements.namedItem('building[locality_id]')
-    this.localityChanged = () => { this.suggestionsTarget.options.length = 1 }
-    if (this.localityField.value !== this.element.dataset.suggestionLocality) this.localityChanged()
+    this.localityChanged = () => {
+      const hasSuggestions = this.suggestionsTarget.querySelector('button')
+      this.suggestionsTarget.hidden = !hasSuggestions || this.localityField.value !== this.element.dataset.suggestionLocality
+    }
+    this.localityChanged()
+    this.updateSuggestions()
     this.localityField.addEventListener('change', this.localityChanged)
   }
 
@@ -19,10 +23,15 @@ export default class extends Controller {
     this.searchTarget.value = ''
   }
 
-  selectSuggestion() {
-    const option = this.suggestionsTarget.selectedOptions[0]
-    if (option?.value) this.add(option.value, option.text)
-    this.suggestionsTarget.selectedIndex = 0
+  selectSuggestion({ currentTarget }) {
+    this.add(currentTarget.dataset.buildingId, currentTarget.textContent.trim())
+  }
+
+  updateSuggestions() {
+    const selectedIds = Array.from(this.selectedTarget.children, item => item.dataset.predecessorId)
+    this.suggestionsTarget.querySelectorAll('button').forEach(button => {
+      button.disabled = selectedIds.includes(button.dataset.buildingId)
+    })
   }
 
   add(id, label) {
@@ -35,10 +44,12 @@ export default class extends Controller {
     item.querySelector('input').value = id
     item.querySelector('button').setAttribute('aria-label', `Remove ${label}`)
     this.selectedTarget.append(item)
+    this.updateSuggestions()
   }
 
   remove({ currentTarget }) {
     currentTarget.closest('[data-predecessor-id]').remove()
+    this.updateSuggestions()
   }
 
   updateYearLabel() {

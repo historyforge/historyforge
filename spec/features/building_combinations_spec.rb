@@ -19,7 +19,10 @@ RSpec.describe 'Combining building records' do
     visit edit_building_path(combined)
     open_building_history
     select 'It was formed by combining earlier dwellings', from: 'How did this dwelling come to be?'
-    pick_address('4 Mill St', label_a)
+    within('[role=group]', text: 'Add an earlier building') do
+      click_button label_a
+      expect(page).to have_button(label_a, disabled: true)
+    end
     pick_address('6 Mill St', label_b)
     fill_in 'First year recorded as one dwelling', with: '1920'
     save_building
@@ -87,7 +90,7 @@ RSpec.describe 'Combining building records' do
     visit edit_building_path(combined)
     click_button 'Add another split or combination'
     within(all('fieldset[data-controller="predecessor-picker"]', count: 2).last) do
-      select label_b, from: 'Suggested earlier buildings'
+      click_button label_b
       fill_in 'First year recorded separately', with: '1900'
     end
     save_building
@@ -170,7 +173,7 @@ RSpec.describe 'Combining building records' do
   end
 
   def pick_address(term, label)
-    search = find_field('Find an earlier building by address')
+    search = find_field('Search by current or historical address')
     scroll_to(search, align: :center)
     search.set(term)
     find('[role=option]', exact_text: label).click
