@@ -79,6 +79,12 @@ RSpec.describe 'Census summaries', type: :request do
     expect(response.body).to include('Found 2 records', 'Sex: Blank')
     page = Nokogiri::HTML(response.body)
     expect(page.at_css('form#new_s input[name="results"]')['value']).to eq('1')
+
+    summary = page.css('a').find { |candidate| candidate.text == 'Summarize it' }
+    get summary['href']
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include('of 2 matching HistoryForge records', 'Sex: Blank')
+
     grid = page.at_css('#grid')
     get grid['data-results-url'], params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
     rows = response.parsed_body

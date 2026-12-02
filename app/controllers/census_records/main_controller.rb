@@ -265,7 +265,7 @@ module CensusRecords
     end
 
     def search_params
-      grid_search_params
+      grid_search_params(summary_rows: {})
     end
 
     def load_census_records
