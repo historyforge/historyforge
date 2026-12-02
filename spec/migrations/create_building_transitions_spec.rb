@@ -6,6 +6,7 @@ require Rails.root.join('db/migrate/20261130000000_retire_legacy_building_splits
 RSpec.describe CreateBuildingTransitions do
   before do
     ActiveRecord::Migration.suppress_messages { RetireLegacyBuildingSplits.new.migrate(:down) }
+    legacy.reset_column_information
   end
 
   let(:legacy) { Class.new(ActiveRecord::Base) { self.table_name = 'buildings' } }
