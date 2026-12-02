@@ -56,6 +56,8 @@ class MapOverlaysController < ApplicationController
   private
 
   def resource_params
-    params.require(:map_overlay).permit!
+    params.require(:map_overlay).permit(
+      :name, :year_depicted, :url, :layers_param, :active, locality_ids: []
+    )
   end
 end
