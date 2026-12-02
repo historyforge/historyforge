@@ -11,34 +11,27 @@ class CensusFacet
   end
 
   def calculate
-    counts = recorded_counts
-    blank = counts.delete(nil).to_i
-    unknown = 0
-    rows = Hash.new(0)
-    counts.each do |value, count|
-      if value.is_a?(String) && value.strip.empty?
-        blank += count
-      elsif unknown?(value)
-        unknown += count
+    totals = Hash.new(0)
+    rows = []
+    recorded_counts(@search.scoped).each do |stored_value, count|
+      value = effective_value(stored_value)
+      status, label = classify(value)
+      if status == 'value'
+        rows << [value, label, count]
       else
-        rows[value] += count
+        totals[status] += count
       end
     end
 
-    matching = rows.values.sum + blank + unknown
-    chart_rows = if calendar_months?
-      (1..12).map { |month| [Date::MONTHNAMES.fetch(month), rows[month]] }
-    elsif school_months?
-      (0..12).map { |month| [month, rows[month]] }
-    elsif buckets
-      grouped_rows(rows)
-    else
-      categorical_rows(rows)
-    end
+    chart_rows = chart_rows_for(rows)
     included = chart_rows.sum(&:last)
+    blank = totals['blank']
+    unknown = totals['unknown']
+    outside_range = totals['outside_range']
+    matching = included + blank + unknown + outside_range
     {
       rows: chart_rows, included:, matching:, blank:, unknown:,
-      outside_range: matching - blank - unknown - included,
+      outside_range:,
       chart: buckets || calendar_months? || school_months? ? :bar : :pie,
       explanation: options[:demographics_explanation],
       description: field_description,
@@ -47,24 +40,94 @@ class CensusFacet
     }
   end
 
+  def matching_records(relation, selector)
+    status, separator, label = selector.to_s.partition(':')
+    if status == 'value'
+      return relation.none if separator.empty?
+    elsif separator.present? || !%w[blank unknown outside_range].include?(status)
+      return relation.none
+    end
+
+    values = recorded_counts(relation).keys.select do |stored_value|
+      row_status, row_label = classify(effective_value(stored_value))
+      row_status == status && (status != 'value' || row_label.to_s == label)
+    end
+    return relation.none if values.empty?
+
+    age_with_months? ? relation.where([:age, :age_months] => values) : relation.where(@facet => values)
+  end
+
   private
 
-  def recorded_counts
-    scope = @search.scoped.except(:order, :limit, :offset, :includes)
-    return scope.group(@facet).count unless @facet == :age && @search.entity_class.column_names.include?('age_months')
+  def recorded_counts(relation)
+    scope = relation.except(:order, :limit, :offset, :includes)
+    age_with_months? ? scope.group(:age, :age_months).count : scope.group(@facet).count
+  end
 
-    scope.group(:age, :age_months).count.each_with_object(Hash.new(0)) do |((years, months), count), ages|
-      age = if months == 12 && (years.nil? || years.zero?)
-        1
-      elsif years.nil? && (0..11).cover?(months)
-        0
-      elsif years.nil? && months == 999
-        999
-      else
-        years
-      end
-      ages[age] += count
+  def age_with_months?
+    @facet == :age && @search.entity_class.column_names.include?('age_months')
+  end
+
+  def effective_value(stored_value)
+    return stored_value unless age_with_months?
+
+    years, months = stored_value
+    return 1 if months == 12 && (years.nil? || years.zero?)
+    return 0 if years.nil? && (0..11).cover?(months)
+    return 999 if years.nil? && months == 999
+
+    years
+  end
+
+  def classify(value)
+    return ['blank'] if value.nil? || (value.is_a?(String) && value.strip.empty?)
+    return ['unknown'] if unknown?(value)
+
+    label = row_label(value)
+    return ['outside_range'] if label.nil? && (calendar_months? || school_months? || buckets)
+
+    ['value', label]
+  end
+
+  def row_label(value)
+    if calendar_months?
+      Date::MONTHNAMES.fetch(value) if (1..12).cover?(value)
+    elsif school_months?
+      value if (0..12).cover?(value)
+    elsif buckets
+      from, to, step = buckets
+      return unless value >= from && value < to + step
+      return 'Under 1 year' if @facet == :age && value.zero?
+
+      bucket_label(from + (value - from).div(step) * step, step)
+    else
+      label_for(value)
     end
+  end
+
+  def chart_rows_for(rows)
+    labels = fixed_labels
+    return categorical_rows(rows) unless labels
+
+    counts = Hash.new(0)
+    rows.each { |_, label, count| counts[label] += count }
+    labels.map { |label| [label, counts[label]] }
+  end
+
+  def fixed_labels
+    return Date::MONTHNAMES.drop(1) if calendar_months?
+    return (0..12).to_a if school_months?
+    return unless buckets
+
+    from, to, step = buckets
+    labels = from.step(to, step).map { |start| bucket_label(start, step) }
+    labels.unshift('Under 1 year') if @facet == :age
+    labels
+  end
+
+  def bucket_label(start, step)
+    first = @facet == :age && start.zero? ? 1 : start
+    "#{first} - #{start + step - 1}"
   end
 
   def options
@@ -90,8 +153,7 @@ class CensusFacet
 
   def categorical_rows(rows)
     ranks = choice_ranks
-    ordered = rows.map do |value, count|
-      label = label_for(value)
+    ordered = rows.map do |value, label, count|
       sort_value = income_amount? ? value : label
       key = [ranks.fetch(value.to_s.downcase, ranks.size), natural_order(sort_value)]
       [key, label, count]
@@ -126,23 +188,6 @@ class CensusFacet
     return [[0, value]] if value.is_a?(Numeric)
 
     value.to_s.downcase.scan(/\d+|\D+/).map { |part| part.match?(/\A\d/) ? [0, part.to_i] : [1, part] }
-  end
-
-  def grouped_rows(rows)
-    from, to, step = buckets
-    counts = Hash.new(0)
-    rows.each do |value, count|
-      next unless value >= from && value < to + step
-      next if @facet == :age && value.zero?
-
-      counts[(value - from).div(step)] += count
-    end
-    groups = from.step(to, step).each_with_index.map do |start, index|
-      first = @facet == :age && start.zero? ? 1 : start
-      ["#{first} - #{start + step - 1}", counts[index]]
-    end
-    groups.unshift(['Under 1 year', rows.fetch(0, 0)]) if @facet == :age
-    groups
   end
 
   def buckets

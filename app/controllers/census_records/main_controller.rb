@@ -78,7 +78,7 @@ module CensusRecords
     end
 
     def edit
-      @navigation_context = explicit_grid_navigation
+      @navigation_context = explicit_grid_navigation(:summary_rows)
       @record = resource_class.find params[:id]
       authorize! :update, @record
     end
@@ -96,7 +96,7 @@ module CensusRecords
     end
 
     def update
-      @navigation_context = explicit_grid_navigation
+      @navigation_context = explicit_grid_navigation(:summary_rows)
       @record = resource_class.find params[:id]
       authorize! :update, @record
       if @record.update(resource_params)
@@ -190,8 +190,14 @@ module CensusRecords
 
     private
 
+    def restore_search
+      return if !params[:reset] && (params[:results] == '1' || params[:summary_rows].present?)
+
+      super
+    end
+
     def load_navigation
-      navigation_params = grid_navigation_params
+      navigation_params = grid_navigation_params(:summary_rows)
       return unless navigation_params
 
       @navigation = CensusRecordSearch.generate(
@@ -259,7 +265,7 @@ module CensusRecords
 
     def render_json
       if params[:from]
-        navigation = grid_navigation_context
+        navigation = grid_navigation_context(:summary_rows)
         render json: @translator.row_data { |id| census_record_path(year:, id:, navigation:) }
       else
         render json: @search.results.map { |record| CensusRecordSerializer.new(record).serializable_hash }.to_a

@@ -14,6 +14,28 @@ class CensusRecordSearch < SearchQueryBuilder
     entity_class.race_filter_params(super)
   end
 
+  SUMMARY_ROW_LABELS = {
+    'blank' => 'Blank', 'unknown' => 'Unknown', 'outside_range' => 'Outside the chart range'
+  }.freeze
+
+  def summary_rows
+    @summary_rows ||= if @requested_summary_rows.is_a?(Hash)
+      @requested_summary_rows.stringify_keys.slice(*facets.map(&:to_s)).select do |_field, row|
+        row.is_a?(String) && (row.start_with?('value:') || SUMMARY_ROW_LABELS.key?(row))
+      end
+    else
+      {}
+    end
+  end
+
+  def summary_row_label(row)
+    SUMMARY_ROW_LABELS.fetch(row) { row.delete_prefix('value:') }
+  end
+
+  def active?
+    super || summary_rows.present?
+  end
+
   def census_scope_search?
     (@s[:enum_dist_eq].present? || entity_class.year < 1880) && @s[:page_number_eq].present? && ([1850, 1860, 1870, 1950].include?(entity_class.year) || @s[:page_side_eq].present?)
   end
@@ -36,7 +58,9 @@ class CensusRecordSearch < SearchQueryBuilder
     add_scopes
     add_sorts
 
-    builder.scoped
+    summary_rows.reduce(builder.scoped) do |relation, (field, row)|
+      CensusFacet.new(self, field).matching_records(relation, row)
+    end
   end
 
   memoize :scoped
@@ -106,6 +130,7 @@ class CensusRecordSearch < SearchQueryBuilder
         s: params[:s],
         f: params[:f],
         g: params[:g],
+        requested_summary_rows: params[:summary_rows],
         sort: params[:sort],
         scope: scope && scope != 'on' ? scope.to_sym : nil,
         from: params[:from]&.to_i,

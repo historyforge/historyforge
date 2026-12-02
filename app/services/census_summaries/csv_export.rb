@@ -13,6 +13,7 @@ module CensusSummaries
       locality_names = @report.localities.map(&:name)
       denominator = statistics[:included]
       filters = @report.search_params.fetch(:s, {}).except('locality_id_in')
+      filters[:summary_rows] = @report.search.summary_rows if @report.search.summary_rows.present?
       context = [
         @report.year, @report.field, Translator.filter(@report.search.entity_class, @report.field), spreadsheet_text(locality_names.to_sentence),
         @report.search_params[:scope], @report.review_status,
