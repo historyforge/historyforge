@@ -2,6 +2,7 @@
 
 module AdvancedRestoreSearch
   extend ActiveSupport::Concern
+  include GridSearchParameters
 
   included do
     before_action :restore_search, only: %i[index], unless: :json_request?

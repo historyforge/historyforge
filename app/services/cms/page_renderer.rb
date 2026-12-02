@@ -17,8 +17,11 @@ module Cms
 
     def initialize(page, template, *args)
       @page, @template = page, template
-      @optional_vars = args.extract_options!
-      @optional_vars.stringify_keys!
+      # Liquid interpolates strings without HTML escaping. Rails-rendered fragments
+      # already carry their HTML safety through capture and the layout yield.
+      @optional_vars = args.extract_options!.stringify_keys.transform_values do |value|
+        value.is_a?(String) ? ERB::Util.html_escape(value) : value
+      end
     end
 
     def run

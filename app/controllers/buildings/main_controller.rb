@@ -211,7 +211,7 @@ module Buildings
     end
 
     def search_params
-      params.permit!.to_h
+      grid_search_params(:people, :near, :peopleParams, :buildingParams, { peopleParams: {}, buildingParams: {} })
     end
   end
 end

@@ -16,6 +16,8 @@ class NextCensusRecordAttributes
                    family_id building_id last_name institution institution_type institution_name]
   }.freeze
 
+  PREFILL_FIELDS = (ALWAYS_FIELDS + AFTER_SAVED_FIELDS.values.flatten + %i[page_number page_side line_number]).uniq.freeze
+
   def self.call(record, action)
     new(record, action).call
   end

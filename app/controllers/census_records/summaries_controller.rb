@@ -2,12 +2,14 @@
 
 module CensusRecords
   class SummariesController < ApplicationController
+    include GridSearchParameters
+
     prepend_before_action :check_access
 
     def show
       authorize! :read, resource_class
       @report = CensusSummaries::Report.new(
-        year:, params: params.permit!.to_h, user: current_user, creator_scope: creator_search_scope(resource_class)
+        year:, params: grid_search_params(:locality_slug, :summary_locality, :facet), user: current_user, creator_scope: creator_search_scope(resource_class)
       )
       @page_title = @report.title
       if request.format.csv?
