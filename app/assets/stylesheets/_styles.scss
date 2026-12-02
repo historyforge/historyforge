@@ -846,6 +846,10 @@ abbr[title] {
   }
 }
 
+.address-history-actions:has([data-predecessor-id]) .earlier-building-action {
+  display: none;
+}
+
 .add-another-form {
   vertical-align: middle;
 

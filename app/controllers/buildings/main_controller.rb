@@ -89,7 +89,24 @@ module Buildings
       @building.ensure_primary_address
     end
 
-    def edit; end
+    def edit
+      return if params[:earlier_building_id].blank?
+
+      earlier = Building.accessible_by(current_ability).where(locality_id: @building.locality_id)
+                        .where.not(id: @building.id).find_by(id: params[:earlier_building_id])
+      return head :not_found unless earlier
+      return if @building.incoming_transitions.exists?(predecessor: earlier)
+
+      if earlier.outgoing_transitions.exists?
+        flash.now[:notice] = 'The earlier building already has a link to a later building.'
+      elsif @building.incoming_transitions.empty?
+        @draft_predecessor_group = PredecessorGroup.new(transition_type: 'combination', predecessor_ids: [earlier.id])
+      elsif @building.incoming_transitions.exists?(transition_type: 'combination')
+        flash.now[:notice] = 'Use Edit building history on the combination below to include the earlier dwelling.'
+      else
+        flash.now[:notice] = 'This building already has a recorded split. Review its history before choosing a building for the combination.'
+      end
+    end
 
     def create
       @building = Buildings::Create.run(building_params, current_user)

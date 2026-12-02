@@ -16,31 +16,40 @@ RSpec.describe 'Combining building records' do
     celia = census_record(1920, combined, 'Celia', '15', 'Cedar', 'Ave')
 
     sign_in create(:builder)
-    visit edit_building_path(combined)
-    click_button 'Link a split or combination'
-    click_button 'Combined'
-    expect(page).to have_no_field('First year recorded as one dwelling')
-    search = find_field('Which buildings were combined?')
-    scroll_to(search, align: :center)
-    search.click
-    find('[role=option]', exact_text: label_a).click
-    search.click
-    expect(page).to have_css('[role=option]', exact_text: label_b)
-    expect(page).to have_no_css('[role=option]', exact_text: label_a)
-    pick_address('6 Mill St', label_b)
-    fill_in 'First year recorded as one dwelling', with: '1920'
-    save_building
-    expect(combined.reload.incoming_transitions.pluck(:predecessor_id, :transition_type, :effective_year))
-      .to contain_exactly([unit_a.id, 'combination', 1920], [unit_b.id, 'combination', 1920])
+    visit edit_building_path(unit_a)
+    click_button 'Combined with another building'
+    fill_in 'Find the later building', with: '15 Cedar Ave'
+    find('[role=option]', exact_text: '15 Cedar Ave').click
+    later_editor = window_opened_by { click_link 'Open later building (new tab)' }
 
-    click_link 'Edit'
-    click_button 'Edit building history'
-    expect(page).to have_css('button[aria-pressed="true"]', exact_text: 'Combined')
-    expect(page).to have_field('First year recorded as one dwelling', with: '1920')
-    within('ul[aria-label="Selected earlier buildings"]') do
-      expect(page).to have_text(label_a)
-      expect(page).to have_text(label_b)
+    within_window(later_editor) do
+      expect(page).to have_css('dialog[open]', text: 'Which buildings were combined?')
+      expect(page).to have_css('ul[aria-label="Selected earlier buildings"] li', text: label_a)
+      search = find_field('Find an earlier dwelling')
+      search.click
+      expect(page).to have_css('[role=option]', exact_text: label_b)
+      expect(page).to have_no_css('[role=option]', exact_text: label_a)
+      pick_address('6 Mill St', label_b)
+      fill_in 'First year recorded as one dwelling', with: '1920'
+      save_building
+      expect(combined.reload.incoming_transitions.pluck(:predecessor_id, :transition_type, :effective_year))
+        .to contain_exactly([unit_a.id, 'combination', 1920], [unit_b.id, 'combination', 1920])
+
+      click_link 'Edit'
+      expect(page).to have_no_button('Split from another building')
+      expect(page).to have_button('Combined with another building')
+      click_button 'Edit building history'
+      expect(page).to have_field('First year recorded as one dwelling', with: '1920')
+      within('ul[aria-label="Selected earlier buildings"]') do
+        expect(page).to have_text(label_a)
+        expect(page).to have_text(label_b)
+      end
     end
+
+    visit edit_building_path(unit_a)
+    expect(page).to have_no_button('Combined with another building')
+    expect(page).to have_button('Split from another building')
+    expect(page).to have_link('Combined into 15 Cedar Ave', href: building_path(combined))
 
     using_session(:guest) do
       visit building_path(combined)
@@ -87,24 +96,19 @@ RSpec.describe 'Combining building records' do
     expect(beatrice.reload.building).to eq(unit_b)
   end
 
-  scenario 'one building can have transitions with different types and years', :js do
+  scenario 'existing transitions with different years remain editable', :js do
     link(unit_a, 1920)
+    combined.incoming_transitions.create!(predecessor: unit_b, transition_type: 'split', effective_year: 1890)
     earlier = census_record(1910, unit_a, 'Earlier', '4', 'Mill', 'St')
     separate = census_record(1910, combined, 'Separate', '15', 'Cedar', 'Ave')
     past = census_record(1910, unit_b, 'Past', '6', 'Mill', 'St')
     sign_in create(:builder)
     visit edit_building_path(combined)
-    click_button 'Link a split or combination'
-    within(find('dialog[open]')) do
-      click_button 'Split off'
-      picker = find_field('Which building did it split off from?')
-      scroll_to(picker, align: :center)
-      picker.click
+    expect(page).to have_no_button('Split from another building')
+    within(find('[data-controller="predecessor-picker"]', text: 'Split off from')) do
+      click_button 'Edit building history'
     end
-    find('[role=option]', exact_text: label_b).click
-    within(find('dialog[open]')) do
-      fill_in 'First year recorded separately', with: '1900'
-    end
+    within(find('dialog[open]')) { fill_in 'First year recorded separately', with: '1900' }
     save_building
 
     expect(combined.reload.incoming_transitions.pluck(:predecessor_id, :transition_type, :effective_year))
@@ -181,7 +185,7 @@ RSpec.describe 'Combining building records' do
   end
 
   def pick_address(term, label)
-    search = find_field('Which buildings were combined?')
+    search = find_field('Find an earlier dwelling')
     scroll_to(search, align: :center)
     search.set(term)
     find('[role=option]', exact_text: label).click

@@ -24,20 +24,31 @@
       p.form-text Use an “As of” year to record when an address was documented.
       #building-addresses.nested-form
         .nested-form-items.list-group.mb-2
-          = form.fields_for :addresses do |address|
+          = form.fields_for :addresses, form.object.addresses.sort do |address|
             = render 'buildings/main/address', form: address
 
-      .nested-form
+      .nested-form.address-history-actions.mt-3
         - if form.object.persisted?
           = form.hidden_field :predecessor_revision, value: params.dig(:building, :predecessor_revision) || form.object.predecessor_revision
+          - later_transitions = readable_building_transitions(form.object.outgoing_transitions, :successor).to_a
         - picker = Buildings::PredecessorOptions.new(form.object, current_ability)
-        - picker_locals = { picker: picker, suggestions: picker.suggestions }
+        - suggestions = picker.suggestions
+        - groups = @draft_predecessor_group ? [@draft_predecessor_group] : form.object.predecessor_groups
+        - picker_locals = { picker: picker, suggestions: suggestions }
         .d-flex.flex-wrap.gap-2
           = add_child_link 'Add an address', form, :addresses, object: form.object.next_address, partial: 'buildings/main/address', selector: '#building-addresses'
-          = add_child_link 'Link a split or combination', form, :predecessor_groups, object: Buildings::PredecessorGroup.new, partial: 'buildings/main/predecessor_group', locals: picker_locals.merge(open_on_connect: true)
+          .earlier-building-action
+            = add_child_link 'Split from another building', form, :predecessor_groups, object: Buildings::PredecessorGroup.new(transition_type: 'split'), partial: 'buildings/main/predecessor_group', locals: picker_locals.merge(open_on_connect: true)
+          - if form.object.persisted? && later_transitions.empty?
+            = render 'buildings/main/later_building', building: form.object, suggestions: suggestions
         .nested-form-items
-          = form.simple_fields_for :predecessor_groups do |group|
-            = render 'buildings/main/predecessor_group', form: group, **picker_locals
+          = form.simple_fields_for :predecessor_groups, groups do |group|
+            = render 'buildings/main/predecessor_group', form: group, **picker_locals.merge(open_on_connect: group.object.equal?(@draft_predecessor_group))
+        - if later_transitions.present?
+          .mt-2.pt-2.border-top
+            h3.h6 Later buildings
+            - later_transitions.each do |transition|
+              = render 'buildings/main/transition', transition: transition, other: transition.successor, direction: :outgoing
 
   .card.mb-2
     .card-header Geography

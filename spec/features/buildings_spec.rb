@@ -111,14 +111,18 @@ RSpec.describe "buildings" do
     visit edit_building_path(building)
     history = find('.card', text: 'Address history')
     within(history) do
-      expect(page).to have_no_text('How did this building come to be?')
+      expect(page).to have_no_css('dialog[open]')
       rows = all('.list-group-item.nested-form-item', count: 2)
       within(rows.first) do
         expect(page).to have_field('Suffix', with: 'St')
         fill_in 'As of year', with: '1899'
       end
       within(rows.last) { find('button[aria-label="Remove address"]').click }
-      expect(page).to have_css('.d-flex > button.btn-primary', text: 'Link a split or combination')
+      within('.address-history-actions') do
+        expect(page).to have_button('Add an address')
+        expect(page).to have_button('Split from another building')
+        expect(page).to have_button('Combined with another building')
+      end
       click_button 'Add an address'
       within(all('.list-group-item.nested-form-item:not(.removed)', count: 2).last) do
         fill_in 'No.', with: '42'

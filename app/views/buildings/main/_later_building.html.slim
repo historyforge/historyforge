@@ -1,0 +1,11 @@
+div data-controller="later-building-picker" data-edit-url=edit_building_path('BUILDING_ID', earlier_building_id: building.id)
+  button.btn.btn-primary type="button" data-action="later-building-picker#open" Combined with another building
+  dialog.building-history-dialog.border.rounded.p-3 aria-labelledby="later-building-title" data-target="later-building-picker.dialog" data-action="keydown->later-building-picker#preventSubmit"
+    h2.h5 id="later-building-title" What did this building become?
+    p.small.text-muted If this dwelling was combined with another, find the resulting building and open its edit form to link the earlier dwellings.
+    - initial_options = suggestions.first(5).map { |label, id| { id: id, name: label } }
+    = label_tag :later_building_search, 'Find the later building'
+    = search_field_tag :later_building_search, nil, name: nil, class: 'form-control', placeholder: 'Choose a suggestion or type an address', autocomplete: 'off', data: { controller: 'autocomplete', autocomplete_url: predecessor_options_buildings_path(building_id: building.id), autocomplete_locality_field: 'building[locality_id]', autocomplete_initial_locality: building.locality_id, autocomplete_initial_options: initial_options.to_json, action: 'input->later-building-picker#clear autocomplete:selected->later-building-picker#select' }
+    .d-flex.flex-wrap.justify-content-end.gap-2.mt-3
+      button.btn.btn-outline-secondary type="button" data-action="later-building-picker#close" Close
+      = link_to 'Open later building (new tab)', '#', target: '_blank', class: 'btn btn-primary d-none', data: { target: 'later-building-picker.editLink' }

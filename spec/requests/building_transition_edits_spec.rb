@@ -63,6 +63,29 @@ RSpec.describe 'Building transition edits', type: :request do
     expect(link.reload.effective_year).to eq(1911)
   end
 
+  it 'opens the later building editor with a combination draft without writing a transition' do
+    sign_in builder
+
+    expect do
+      get edit_building_path(building), params: { earlier_building_id: predecessor.id }
+    end.not_to change(BuildingTransition, :count)
+
+    expect(response).to have_http_status(:ok)
+    draft = Nokogiri::HTML(response.body).at_css('[data-controller="predecessor-picker"][data-open-on-connect]')
+    expect(draft.at_css('input[name$="[transition_type]"]')['value']).to eq('combination')
+    expect(draft.at_css('li[data-predecessor-id]')['data-predecessor-id']).to eq(predecessor.id.to_s)
+  end
+
+  it 'rejects a request to begin a combination with a building from another locality' do
+    sign_in builder
+    elsewhere = create(:building, :reviewed)
+
+    get edit_building_path(building), params: { earlier_building_id: elsewhere.id }
+
+    expect(response).to have_http_status(:not_found)
+    expect(building.incoming_transitions).to be_empty
+  end
+
   it 'does not let a guest search editor-only predecessor options or change a split' do
     link = building.incoming_transitions.create!(predecessor:, transition_type: 'split')
 
