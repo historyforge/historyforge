@@ -9,7 +9,8 @@ export default class extends Controller {
     this.list.className = 'autocomplete-suggestions'
     this.list.setAttribute('role', 'listbox')
     this.list.hidden = true
-    document.body.append(this.list)
+    const container = this.element.closest('dialog') || document.body
+    container.append(this.list)
 
     this.element.setAttribute('role', 'combobox')
     this.element.setAttribute('aria-autocomplete', 'list')
@@ -22,6 +23,10 @@ export default class extends Controller {
     this.element.addEventListener('compositionend', event => this.search(event), options)
     this.element.addEventListener('keydown', event => this.keydown(event), options)
     this.element.addEventListener('blur', () => this.close(), options)
+    if (this.element.dataset.autocompleteInitialOptions) {
+      this.element.addEventListener('focus', () => this.openInitialOptions(), options)
+      this.element.addEventListener('click', () => this.openInitialOptions(), options)
+    }
     this.list.addEventListener('pointerdown', event => event.preventDefault(), options)
     this.list.addEventListener('click', event => {
       const option = event.target.closest('[role=option]')
@@ -59,16 +64,31 @@ export default class extends Controller {
     this.close()
     const term = this.element.value
     const { autocompleteMin = 3, autocompleteDelay = 150 } = this.element.dataset
-    if (event.isComposing || term.length < Number(autocompleteMin)) return
+    if (event.isComposing) return
+    if (!term) this.openInitialOptions()
+    if (term.length < Number(autocompleteMin)) return
     this.timer = setTimeout(() => this.load(term), Number(autocompleteDelay))
+  }
+
+  openInitialOptions() {
+    const { autocompleteInitialOptions, autocompleteInitialLocality, autocompleteLocalityField } = this.element.dataset
+    if (!autocompleteInitialOptions || this.element.value || !this.list.hidden) return
+    const locality = this.element.form.elements.namedItem(autocompleteLocalityField)?.value
+    if (locality === autocompleteInitialLocality) this.render(JSON.parse(autocompleteInitialOptions))
   }
 
   async load(term) {
     this.timer = null
-    const request = new AbortController()
-    this.request = request
     const url = new URL(this.element.dataset.autocompleteUrl, document.baseURI)
     url.searchParams.set('term', term)
+    const localityField = this.element.dataset.autocompleteLocalityField
+    if (localityField) {
+      const locality = this.element.form.elements.namedItem(localityField)?.value
+      if (!locality) return
+      url.searchParams.set('locality_id', locality)
+    }
+    const request = new AbortController()
+    this.request = request
     try {
       const response = await fetch(url, { signal: request.signal, headers: { Accept: 'application/json' } })
       if (!response.ok) return
@@ -83,8 +103,10 @@ export default class extends Controller {
   }
 
   render(items) {
-    this.items = items
-    items.forEach((item, index) => {
+    const excludedIds = JSON.parse(this.element.dataset.autocompleteExcludedIds || '[]')
+    this.active = -1
+    this.items = items.filter(item => !excludedIds.includes(String(item.id)))
+    this.items.forEach((item, index) => {
       const option = document.createElement('div')
       option.className = 'autocomplete-suggestion'
       option.id = `${this.list.id}-${index}`
@@ -106,15 +128,18 @@ export default class extends Controller {
       }
       this.list.append(option)
     })
-    this.list.hidden = items.length === 0
+    this.list.hidden = this.items.length === 0
     this.element.setAttribute('aria-expanded', String(!this.list.hidden))
     this.position()
   }
 
   position() {
     if (this.list.hidden) return
-    const { left, bottom, width } = this.element.getBoundingClientRect()
-    Object.assign(this.list.style, { left: `${left}px`, top: `${bottom}px`, width: `${width}px` })
+    const { left, top, bottom, width } = this.element.getBoundingClientRect()
+    Object.assign(this.list.style, { left: `${left}px`, width: `${width}px` })
+    const height = this.list.offsetHeight
+    const above = bottom + height > window.innerHeight && top >= height
+    this.list.style.top = `${above ? top - height : bottom}px`
   }
 
   keydown(event) {
@@ -123,6 +148,7 @@ export default class extends Controller {
       event.preventDefault()
       this.close()
     }
+    if (this.list.hidden && ['ArrowDown', 'ArrowUp'].includes(event.key)) this.openInitialOptions()
     if (this.list.hidden) return
 
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

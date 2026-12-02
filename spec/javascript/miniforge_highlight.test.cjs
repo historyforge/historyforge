@@ -17,3 +17,16 @@ test('repeated hover or click keeps the same building highlighted until leave', 
     assert.equal(state.highlighted, id)
   }
 })
+
+test('a completed marker move updates the map center and preserves its selected overlay', () => {
+  const reduce = moduleUnderTest.exports.layers
+  const overlay = { id: 12 }
+  const state = { center: { lat: 42.44, lng: -76.50 }, layer: overlay, opacity: 50 }
+  const updated = reduce(state, { type: 'BUILDING_MOVED', point: { lat: 42.45, lon: -76.51 } })
+
+  assert.equal(updated.center.lat, 42.45)
+  assert.equal(updated.center.lng, -76.51)
+  assert.equal(updated.layer, overlay)
+  assert.equal(updated.opacity, 50)
+  assert.equal(state.center.lat, 42.44)
+})

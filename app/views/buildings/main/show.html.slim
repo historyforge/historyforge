@@ -1,4 +1,7 @@
 - set_page_title @building.name || @building.primary_street_address
+- incoming = readable_building_transitions(@building.incoming_history, :predecessor).to_a
+- outgoing = readable_building_transitions(@building.outgoing_history, :successor)
+- predecessor_by_id = incoming.index_by(&:predecessor_id)
 
 = render 'shared/flag_resolution', item: @building
 
@@ -42,23 +45,15 @@ div.mb-3.clearfix.d-flex.justify-content-between
                 dd= @building.name
               dt Address
               dd
-                - if @building.parent_id
-                  = link_to @building.parent do
-                    = "Split from #{@building.parent.address.address_with_locality}"
-                    -if @building.hive_year.present?
-                      = " after #{@building.hive_year}"
-                  br
+                - incoming.each do |transition|
+                  = render 'buildings/main/transition', transition: transition, other: transition.predecessor, direction: :incoming
                 - @building.addresses.each do |address|
                   = address.address_with_locality
                   - if address.year?
                     = " (as of #{address.year})"
                   br
-                - @building.children.each do |child|
-                  = link_to child do
-                    = "#{child.address.address_with_locality} split off"
-                    - if child.hive_year.present?
-                      = " after #{child.hive_year}"
-                  br
+                - outgoing.each do |transition|
+                  = render 'buildings/main/transition', transition: transition, other: transition.successor, direction: :outgoing
               dt Year Built
               dd
                 - if @building.year_earliest?
@@ -137,29 +132,34 @@ div.mb-3.clearfix.d-flex.justify-content-between
         - narratives.each do |narrative|
           = render 'narratives/narrative', narrative:
 
-    - CensusYears.each do |year|
-      - families = @building.public_send("families_in_#{year}")
-      - if families.present?
-        - families.each do |id, family|
-          .card.mb-3
-            .card-header
-              = "Resident Household in #{year}"
-            table.table.card-table
-              thead
+    - @building.resident_households_by_year.each do |year, households|
+      - households.each do |household|
+        .card.mb-3
+          .card-header
+            = "Resident Household in #{year}"
+            - addressed_row = household.find { |row| row.street_name.present? || row.street_house_number.present? }
+            - if addressed_row
+              span.d-block= addressed_row.street_address.squish
+            - if (transition = predecessor_by_id[household.first.building_id])
+              span.d-block
+                span.text-muted.me-1 Predecessor
+                = link_to transition.predecessor.primary_street_address.squish, transition.predecessor
+          table.table.card-table
+            thead
+              tr
+                th Name
+                th Sex
+                th Age
+                th Relation
+                th Occupation
+            tbody
+              - household.each do |row|
                 tr
-                  th Name
-                  th Sex
-                  th Age
-                  th Relation
-                  th Occupation
-              tbody
-                - family.each do |row|
-                  tr
-                    td= link_to row.name, row
-                    td= row.sex
-                    td= row.age
-                    td= row.relation_to_head if row.year >= 1880
-                    td= row.occupation
+                  td= link_to row.name, row
+                  td= row.sex
+                  td= row.age
+                  td= row.relation_to_head if row.year >= 1880
+                  td= row.occupation
     - if @building.notes? && can?(:update, @building)
       .card.mb-1
         .card-header

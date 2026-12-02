@@ -19,6 +19,8 @@ module Buildings
     it 'rolls back transfers and restores the source if address history fails' do
       resident = create(:census1910_record, building: source)
       address = source.address
+      incoming = split(create(:building, locality:), source, 1911)
+      outgoing = split(source, create(:building, locality:), nil)
       history = instance_double(BuildAddressHistory, perform: false)
       allow(BuildAddressHistory).to receive(:new).with(target).and_return(history)
 
@@ -26,6 +28,65 @@ module Buildings
       expect(Building.exists?(source.id)).to be true
       expect(resident.reload.building_id).to eq(source.id)
       expect(address.reload).to have_attributes(building_id: source.id, is_primary: true)
+      expect(source.reload).to have_attributes(parent: incoming.predecessor, hive_year: 1911)
+      expect(outgoing.successor.reload.parent).to eq(source)
+    end
+
+    def split(earlier, later, year)
+      later.update!(parent: earlier, hive_year: year)
+      later.split_link(earlier)
+    end
+
+    it 'preserves both directions of building history and coalesces equivalent links' do
+      earlier, later = create_list(:building, 2, locality:)
+      split(earlier, source, 1911)
+      original = split(earlier, target, 1911)
+      forward = split(source, later, nil)
+      run_interaction
+      expect(target.incoming_history.sole).to eq(original)
+      expect(forward.successor.reload).to have_attributes(parent: target, hive_year: nil)
+    end
+
+    it 'transfers a split to a survivor that has no predecessor' do
+      original = split(create(:building, locality:), source, 1911)
+      run_interaction
+      expect(target.reload).to have_attributes(parent: original.predecessor, hive_year: 1911)
+    end
+
+    it 'transfers a split saved after the source was loaded' do
+      stale_source = Building.find(source.id)
+      predecessor = create(:building, locality:)
+      split(predecessor, source, 1911)
+
+      described_class.call(source: stale_source, target:)
+
+      expect(target.reload).to have_attributes(parent: predecessor, hive_year: 1911)
+    end
+
+    it 'moves both sides of a combination when merging duplicate building records' do
+      earlier, later = create_list(:building, 2, locality:)
+      earlier.update!(combined_into: source, combined_year: 1920)
+      source.update!(combined_into: later, combined_year: 1940)
+
+      run_interaction
+
+      expect(earlier.reload).to have_attributes(combined_into: target, combined_year: 1920)
+      expect(target.reload).to have_attributes(combined_into: later, combined_year: 1940)
+    end
+
+    it 'retains both buildings and their links when dates conflict' do
+      earlier = create(:building, locality:)
+      split(earlier, source, 1911)
+      split(earlier, target, 1920)
+      expect { run_interaction }.to raise_error(Merge::TransitionConflict, /conflicting/)
+      expect(source.reload.incoming_history.sole.effective_year).to eq(1911)
+      expect(target.reload.incoming_history.sole.effective_year).to eq(1920)
+    end
+
+    it 'rejects a merge that would turn a historical relationship into a self-link' do
+      original = split(source, target, 1910)
+      expect { run_interaction }.to raise_error(Merge::TransitionConflict, /different building/)
+      expect(original.successor.reload.parent).to eq(source)
     end
 
     context 'with the basic case' do

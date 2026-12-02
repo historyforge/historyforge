@@ -10,6 +10,7 @@ module Buildings
 
     AUTH_ACTIONS = {
       new: :create,
+      predecessor_options: :create,
       create: :create,
       edit: :update,
       update: :update,
@@ -66,6 +67,13 @@ module Buildings
       }
     end
 
+    def predecessor_options
+      building = params[:building_id].present? ? Building.find(params[:building_id]) : Building.new
+      authorize! :update, building if building.persisted?
+      options = PredecessorOptions.new(building, current_ability, locality_id: params[:locality_id])
+      render json: options.search(params[:term])
+    end
+
     def show
       @building = @building.decorate
 
@@ -81,11 +89,24 @@ module Buildings
       @building.ensure_primary_address
     end
 
-    def edit; end
+    def edit
+      return if params[:earlier_building_id].blank?
+
+      earlier = Building.accessible_by(current_ability).where(locality_id: @building.locality_id)
+                        .where.not(id: @building.id).find_by(id: params[:earlier_building_id])
+      return head :not_found unless earlier
+      return if earlier.combined_into_id == @building.id
+
+      if earlier.combined_into_id
+        flash.now[:notice] = 'The earlier building is already linked to another combined building.'
+      else
+        @draft_combination = { building_ids: [earlier.id], year: nil, open: true }
+      end
+    end
 
     def create
-      @building = Buildings::Create.run(building_params, current_user)
-      if @building.persisted?
+      @building = Building.new(created_by: current_user)
+      if save_building
         flash[:notice] = 'Building created.'
         redirect_to @building
       else
@@ -95,8 +116,7 @@ module Buildings
     end
 
     def update
-      saved = Buildings::Update.run(@building, building_params)
-      if saved
+      if save_building
         @building = @building.decorate
         flash[:notice] = 'Building updated.'
         respond_to do |format|
@@ -163,7 +183,7 @@ module Buildings
         building: @building,
         year: params[:people],
         filters: params[:peopleParams],
-        reviewed_only: !user_signed_in?,
+        user: current_user,
       )
     end
 
@@ -187,14 +207,34 @@ module Buildings
       params[:action] == 'review' || (params[:Review] && can?(:review, @building) && !@building.reviewed?)
     end
 
+    def save_building
+      attributes = building_params
+      @submitted_split = attributes.delete(:split_origin)&.to_h&.symbolize_keys
+      @submitted_combinations = attributes.delete(:combinations)&.values&.map { |group| group.to_h.symbolize_keys }
+      @submitted_revision = attributes.delete(:history_revision)
+
+      ids = Array(@submitted_combinations).flat_map { |group| Array(group[:building_ids]) }
+      if @submitted_split
+        ids << @submitted_split[:parent_id]
+        attributes = attributes.except(:parent_id, :hive_year)
+      else
+        ids << attributes[:parent_id]
+      end
+      Building.where(id: ids.compact_blank).each { |record| authorize! :read, record }
+      Save.run(@building, attributes, split_origin: @submitted_split, combinations: @submitted_combinations,
+                                     history_revision: @submitted_revision)
+    end
+
     def building_params
       params.require(:building).permit(
         :name, :description, :stories, :block_number,
         :year_earliest, :year_latest, :year_latest_circa, :year_earliest_circa,
         :lining_type_id, :frame_type_id, :locality_id, :lat, :lon, :architects_list,
-        :investigate, :investigate_reason, :notes, :annotations_legacy, :parent_id, :hive_year,
+        :investigate, :investigate_reason, :notes, :annotations_legacy, :history_revision, :parent_id, :hive_year,
         {
           building_type_ids: [],
+          split_origin: %i[parent_id year],
+          combinations: [:year, { building_ids: [] }],
           photos_attributes: %i[_destroy id photo year_taken caption],
           addresses_attributes: %i[_destroy id is_primary house_number prefix name suffix city postal_code year],
           annotations_attributes: %i[_destroy id map_overlay_id annotation_text],

@@ -32,8 +32,6 @@
 #  notes                 :text
 #  locality_id           :bigint
 #  building_types_mask   :integer
-#  parent_id             :bigint
-#  hive_year             :integer
 #
 # Indexes
 #
@@ -42,7 +40,6 @@
 #  index_buildings_on_frame_type_id     (frame_type_id)
 #  index_buildings_on_lining_type_id    (lining_type_id)
 #  index_buildings_on_locality_id       (locality_id)
-#  index_buildings_on_parent_id         (parent_id)
 #  index_buildings_on_reviewed_by_id    (reviewed_by_id)
 #
 class BuildingSerializer < ApplicationSerializer

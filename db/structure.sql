@@ -486,7 +486,10 @@ CREATE TABLE public.buildings (
     locality_id bigint,
     building_types_mask integer,
     parent_id bigint,
-    hive_year integer
+    hive_year integer,
+    combined_into_id bigint,
+    combined_year integer,
+    CONSTRAINT buildings_cannot_combine_into_themselves CHECK ((combined_into_id <> id))
 );
 
 
@@ -4169,6 +4172,13 @@ CREATE INDEX index_buildings_on_building_type_id ON public.buildings USING btree
 
 
 --
+-- Name: index_buildings_on_combined_into_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_buildings_on_combined_into_id ON public.buildings USING btree (combined_into_id);
+
+
+--
 -- Name: index_buildings_on_created_by_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5948,12 +5958,21 @@ ALTER TABLE ONLY public.photographs
 
 
 --
+-- Name: buildings fk_rails_9ceec3dd90; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.buildings
+    ADD CONSTRAINT fk_rails_9ceec3dd90 FOREIGN KEY (combined_into_id) REFERENCES public.buildings(id) ON DELETE SET NULL;
+
+
+--
 -- PostgreSQL database dump complete
 --
 
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261202000000'),
 ('20261126000001'),
 ('20261126000000'),
 ('9'),
