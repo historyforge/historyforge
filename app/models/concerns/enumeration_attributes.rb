@@ -2,7 +2,8 @@
 
 module EnumerationAttributes
   def define_enumeration(name, values, strict=false)
-    class_eval "def self.#{name}_choices; #{values.inspect}; end", __FILE__, __LINE__
+    choices = values.deep_dup
+    define_singleton_method("#{name}_choices") { choices.deep_dup }
     validates_inclusion_of name, in: values if strict
   end
 end
