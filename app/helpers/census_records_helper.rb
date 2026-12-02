@@ -1,6 +1,12 @@
 # frozen_string_literal: true
 
 module CensusRecordsHelper
+  def census_grid_path(record_class, navigation)
+    query = navigation || {}
+    query = query.except(:results) if query[:summary_rows].blank?
+    polymorphic_path(record_class, query)
+  end
+
   def path_to_census_sheet(record)
     query = {
       ward_eq: record.ward,

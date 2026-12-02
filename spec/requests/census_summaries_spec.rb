@@ -77,7 +77,9 @@ RSpec.describe 'Census summaries', type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(response.body).to include('Found 2 records', 'Sex: Blank')
-    grid = Nokogiri::HTML(response.body).at_css('#grid')
+    page = Nokogiri::HTML(response.body)
+    expect(page.at_css('form#new_s input[name="results"]')['value']).to eq('1')
+    grid = page.at_css('#grid')
     get grid['data-results-url'], params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
     rows = response.parsed_body
     expect(rows.map { |record| record.dig('name', 'id') }).to contain_exactly(blank.id, whitespace.id)
@@ -87,7 +89,12 @@ RSpec.describe 'Census summaries', type: :request do
       'sex' => 'blank'
     )
 
-    get blank_link
+    breadcrumb = Nokogiri::HTML(response.body).at_css('nav[aria-label="breadcrumb"] a')['href']
+    expect(Rack::Utils.parse_nested_query(URI.parse(breadcrumb).query)).to include('results' => '1')
+    get breadcrumb
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include('Found 2 records')
+
     removal = Nokogiri::HTML(response.body).at_css('a[aria-label="Remove Sex: Blank filter"]')['href']
     get removal
     expect(response.body).to include('Found 3 records')

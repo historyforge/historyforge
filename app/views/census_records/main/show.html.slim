@@ -2,7 +2,7 @@
 - content_for :breadcrumb do
   nav aria-label="breadcrumb"
     ol.breadcrumb
-      li.breadcrumb-item= link_to @record.year, polymorphic_path(resource_class, @navigation_context&.except(:results) || {})
+      li.breadcrumb-item= link_to @record.year, census_grid_path(resource_class, @navigation_context)
       li.breadcrumb-item= link_to @record.census_scope, path_to_census_sheet(@record), class: 'float-right'
 
 - if !forge_view? && @navigation

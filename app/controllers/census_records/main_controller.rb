@@ -190,12 +190,6 @@ module CensusRecords
 
     private
 
-    def restore_search
-      return if !params[:reset] && (params[:results] == '1' || params[:summary_rows].present?)
-
-      super
-    end
-
     def load_navigation
       navigation_params = grid_navigation_params(:summary_rows)
       return unless navigation_params
