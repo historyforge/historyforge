@@ -99,33 +99,34 @@ settings, and public visibility. These changes do not require publishing an imag
 
 ## Rolling upgrade for building transitions
 
-Deploy this compatibility release using the normal update command. Predeploy copies
-existing splits, including unknown years, while the previous application continues
-to serve building pages. Building writes can briefly wait during the copy. If
-PostgreSQL cannot acquire the migration lock within three seconds, the migration
-rolls back and the previous release continues serving. Retry the usual deployment.
+Use the normal update command. Dokku copies existing splits, including unknown
+years, during predeploy while the previous application serves building pages.
+Building writes can briefly wait during the copy. If PostgreSQL cannot acquire
+the migration lock within three seconds, the deploy can be retried.
 
-During the rollout, edits to a single split are visible to both releases.
-Combinations and multiple predecessors remain in the transition table. The
-previous editor shows no parent for those histories and cannot overwrite them
-with a single split. Rolling the application back with the expanded schema in
-place preserves those links for the next deployment.
+The migration keeps the legacy columns and installs a compatibility bridge, so
+edits from the previous version still reach the transition table while Dokku
+switches versions. The new editor uses the transition table. If the app rolls
+back, the previous editor can still read and write a single split. Combinations
+and multiple predecessors remain available when the new editor is redeployed.
 
-The first release adds the storage and compatibility bridge and keeps the
-existing editor. The second release moves the editor and building pages to
-the transition table. Keep the bridge during that rollout. Deploy the third
-release to remove the bridge and columns after all processes use the new editor.
+### Later upgrade that removes the legacy columns
 
-The cleanup release drops only the compatibility bridge and the two legacy
-columns. An application rollback to the transition editor still works with the
-cleaned schema. To return to the original single-parent editor, restore the
-bridge using the cleanup migration's downgrade before switching application
-versions. Combinations stay in the transition table.
+Sites already running the transition editor can deploy the cleanup release
+using the normal rolling update. The cleanup removes the compatibility bridge,
+`parent_id`, and `hive_year`. It keeps the transition records and their census
+attachments.
 
-Before cleanup, check for legacy years recorded without a predecessor. These
-are independent of any stored split. The migration stops before changing
-anything if it finds one. Review the affected records and associate each year
-with its intended split or explicitly clear it if it was entered in error.
+A site still running the single-parent editor must either deploy the transition
+editor release first or accept a brief interruption on building pages while
+Dokku switches to the cleanup release. If the new app cannot start, restore the
+bridge using the cleanup migration's downgrade before restarting the
+single-parent editor.
+
+Legacy years without a predecessor are preserved during the first upgrade.
+Before cleanup, review any such dates and link each one to its intended split
+or clear it if it was entered in error. The cleanup migration identifies an
+affected building and stops before dropping the columns.
 
 ```sql
 SELECT id, hive_year FROM buildings WHERE parent_id IS NULL AND hive_year IS NOT NULL;

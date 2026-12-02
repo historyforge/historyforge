@@ -28,6 +28,26 @@ RSpec.describe RetireLegacyBuildingSplits do
     expect(BuildingTransition.find(ids.last).effective_year).to eq(1912)
   end
 
+  it 'preserves the evidence when both migrations run from the original schema' do
+    parent, dated, undated = create_list(:building, 3, locality:)
+    census = create(:census1910_record, building: parent, locality:)
+    bridge = CreateBuildingTransitions.new
+
+    ActiveRecord::Migration.suppress_messages do
+      migration.migrate(:down)
+      bridge.migrate(:down)
+      connection.execute("UPDATE buildings SET parent_id = #{parent.id}, hive_year = 1911 WHERE id = #{dated.id}")
+      connection.execute("UPDATE buildings SET parent_id = #{parent.id} WHERE id = #{undated.id}")
+      bridge.migrate(:up)
+      migration.migrate(:up)
+    end
+
+    expect(connection.columns(:buildings).map(&:name)).not_to include('parent_id', 'hive_year')
+    expect(BuildingTransition.order(:successor_id).pluck(:predecessor_id, :successor_id, :transition_type, :effective_year))
+      .to eq([[parent.id, dated.id, 'split', 1911], [parent.id, undated.id, 'split', nil]])
+    expect(census.reload.building_id).to eq(parent.id)
+  end
+
   it 'leaves the bridge intact when a standalone legacy year needs attention' do
     child = create(:building, locality:)
     ActiveRecord::Migration.suppress_messages do

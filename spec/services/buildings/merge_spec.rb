@@ -19,6 +19,8 @@ module Buildings
     it 'rolls back transfers and restores the source if address history fails' do
       resident = create(:census1910_record, building: source)
       address = source.address
+      incoming = split(create(:building, locality:), source, 1911)
+      outgoing = split(source, create(:building, locality:), nil)
       history = instance_double(BuildAddressHistory, perform: false)
       allow(BuildAddressHistory).to receive(:new).with(target).and_return(history)
 
@@ -26,6 +28,8 @@ module Buildings
       expect(Building.exists?(source.id)).to be true
       expect(resident.reload.building_id).to eq(source.id)
       expect(address.reload).to have_attributes(building_id: source.id, is_primary: true)
+      expect(incoming.reload.successor).to eq(source)
+      expect(outgoing.reload.predecessor).to eq(source)
     end
 
     def split(earlier, later, year)
