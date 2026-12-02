@@ -38,7 +38,10 @@ RSpec.describe 'Combining building records' do
       click_link 'Edit'
       expect(page).to have_no_button('Split from another building')
       expect(page).to have_button('Combined with another building')
-      click_button 'Edit combination'
+      within('.address-history-rows > #building-addresses + #earlier-buildings') do
+        expect(page).to have_text('First year recorded as one dwelling 1920.')
+        click_button 'Edit combination'
+      end
       expect(page).to have_field('First year recorded as one dwelling', with: '1920')
       within('ul[aria-label="Selected earlier buildings"]') do
         expect(page).to have_text(label_a)
@@ -49,7 +52,7 @@ RSpec.describe 'Combining building records' do
     visit edit_building_path(unit_a)
     expect(page).to have_no_button('Combined with another building')
     expect(page).to have_button('Split from another building')
-    within('.address-history-rows') do
+    within('.address-history-rows > .later-building-row:has(+ #building-addresses)') do
       expect(page).to have_link('Combined into 15 Cedar Ave', href: building_path(combined))
     end
 
@@ -96,6 +99,28 @@ RSpec.describe 'Combining building records' do
       expect(page).to have_link(beatrice.name, href: polymorphic_path(beatrice))
     end
     expect(beatrice.reload.building).to eq(unit_b)
+  end
+
+  scenario 'removing the last combination link restores both actions and keeps census rows in place', :js do
+    link(unit_a, 1920)
+    citation = census_record(1910, unit_a, 'Alice', '4', 'Mill', 'St')
+    sign_in create(:builder)
+
+    visit edit_building_path(combined)
+    within('.address-history-rows #earlier-buildings') { click_button 'Edit combination' }
+    within('dialog[open]') { click_button 'Remove' }
+    click_button 'Done'
+    within('.address-history-rows #earlier-buildings') { expect(page).to have_no_button('Edit combination') }
+    within('.address-history-actions') { expect(page).to have_button('Split from another building') }
+    within('.form-actions') { click_button 'Save', exact: true }
+    expect(page).to have_content('Building updated.')
+    expect(combined.reload.incoming_transitions).to be_empty
+    expect(unit_a.reload.outgoing_transitions).to be_empty
+    expect(citation.reload.building).to eq(unit_a)
+
+    visit edit_building_path(unit_a)
+    expect(page).to have_no_css('.later-building-row')
+    within('.address-history-actions') { expect(page).to have_button('Combined with another building') }
   end
 
   scenario 'existing transitions with different years remain editable', :js do

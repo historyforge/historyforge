@@ -68,6 +68,45 @@ RSpec.describe 'Building predecessor history' do
       .to eq([predecessor.id, predecessor.id, successor.id])
   end
 
+  scenario 'an editor can edit and remove a split without changing the original census attachment', :js do
+    split = successor.incoming_transitions.create!(predecessor:, transition_type: 'split', effective_year: 1911)
+    citation = census_record(1910, predecessor, address: historical_address)
+    sign_in create(:builder)
+
+    visit edit_building_path(predecessor)
+    within('.address-history-rows > .later-building-row:has(+ #building-addresses)') do
+      expect(page).to have_link('Split into 317 Hillview Pl', href: building_path(successor))
+    end
+
+    visit edit_building_path(successor)
+    within('.address-history-rows > #building-addresses + #earlier-buildings') { click_button 'Edit split' }
+    fill_in 'First year recorded separately', with: '1915'
+    click_button 'Done'
+    within('.address-history-rows #earlier-buildings') do
+      expect(page).to have_text("Split off from #{option_label}. First year recorded separately 1915.")
+    end
+    within('.form-actions') { click_button 'Save', exact: true }
+    expect(page).to have_content('Building updated.')
+    expect(split.reload.effective_year).to eq(1915)
+
+    click_link 'Edit'
+    expect(page).to have_no_button('Split from another building')
+    click_button 'Edit split'
+    within('dialog[open]') { click_button 'Remove' }
+    click_button 'Done'
+    within('.address-history-actions') { expect(page).to have_button('Split from another building') }
+    within('.address-history-rows #earlier-buildings') { expect(page).to have_no_button('Edit split') }
+    within('.form-actions') { click_button 'Save', exact: true }
+    expect(page).to have_content('Building updated.')
+    expect(successor.reload.incoming_transitions).to be_empty
+    expect(predecessor.reload.outgoing_transitions).to be_empty
+    expect(citation.reload.building).to eq(predecessor)
+
+    visit edit_building_path(predecessor)
+    expect(page).to have_no_css('.later-building-row')
+    within('.address-history-actions') { expect(page).to have_button('Combined with another building') }
+  end
+
   scenario 'an unmapped building keeps the street-and-block suggestions' do
     successor.update!(lat: nil, lon: nil)
     sign_in create(:builder)
