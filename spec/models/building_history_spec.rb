@@ -46,6 +46,17 @@ RSpec.describe BuildingHistory do
     [first, original, second].each { |record| expect(record.update(locality: elsewhere)).to be(false) }
   end
 
+  it 'locks building history before deletion clears split links' do
+    first.update!(parent: original, hive_year: 1910)
+    statements = []
+    capture_sql = ->(_name, _start, _finish, _id, payload) { statements << payload.fetch(:sql) }
+
+    ActiveSupport::Notifications.subscribed(capture_sql, 'sql.active_record') { original.destroy! }
+
+    history_statements = statements.grep(/pg_advisory_xact_lock|UPDATE "buildings" SET "parent_id"/)
+    expect(history_statements).to match([/pg_advisory_xact_lock/, /UPDATE "buildings" SET "parent_id"/])
+  end
+
   it 'allows a single split origin in the submitted editor groups' do
     original.predecessor_groups_attributes = [
       { predecessor_ids: [first.id], transition_type: 'split', effective_year: 1910 },

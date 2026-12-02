@@ -67,12 +67,67 @@ RSpec.describe 'Building transition edits', type: :request do
 
     expect do
       get edit_building_path(building), params: { earlier_building_id: predecessor.id }
-    end.not_to change(Building.where.not(parent_id: nil), :count)
+    end.not_to change { predecessor.reload.attributes.values_at('combined_into_id', 'combined_year') }
 
     expect(response).to have_http_status(:ok)
     draft = Nokogiri::HTML(response.body).at_css('[data-controller="predecessor-picker"][data-open-on-connect]')
     expect(draft.at_css('input[name$="[transition_type]"]')['value']).to eq('combination')
     expect(draft.at_css('li[data-predecessor-id]')['data-predecessor-id']).to eq(predecessor.id.to_s)
+  end
+
+  it 'reports a stale edit when an existing combination predecessor was deleted' do
+    sign_in builder
+    predecessor.update!(combined_into: building, combined_year: 1920)
+    revision = building.predecessor_revision
+    original_name = building.name
+    predecessor.destroy!
+
+    patch building_path(building), params: {
+      building: {
+        name: 'Uncommitted name', predecessor_revision: revision,
+        predecessor_groups_attributes: [
+          { predecessor_ids: [predecessor.id], transition_type: 'combination', effective_year: 1920 },
+        ],
+      },
+    }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.body).to include('Predecessors changed while you were editing')
+    expect(building.reload.name).to eq(original_name)
+  end
+
+  it 'reports an out-of-range combination year without changing the previous date' do
+    sign_in builder
+    predecessor.update!(combined_into: building, combined_year: 1920)
+
+    patch building_path(building), params: {
+      building: {
+        predecessor_revision: building.predecessor_revision,
+        predecessor_groups_attributes: [
+          { predecessor_ids: [predecessor.id], transition_type: 'combination', effective_year: '2147483648' },
+        ],
+      },
+    }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.body).to include('The combination year is out of range.')
+    expect(predecessor.reload).to have_attributes(combined_into: building, combined_year: 1920)
+  end
+
+  it 'reports an out-of-range split year without changing the previous date' do
+    sign_in builder
+    building.update!(parent: predecessor, hive_year: 1911)
+
+    patch building_path(building), params: {
+      building: {
+        predecessor_revision: building.predecessor_revision,
+        predecessor_groups_attributes: split_from(predecessor, '2147483648'),
+      },
+    }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.body).to include('Hive year is out of range')
+    expect(building.reload).to have_attributes(parent: predecessor, hive_year: 1911)
   end
 
   it 'rejects a request to begin a combination with a building from another locality' do

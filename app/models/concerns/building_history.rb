@@ -13,11 +13,12 @@ module BuildingHistory
 
     before_validation :lock_history, if: :history_changed?
     validates :hive_year, :combined_year, numericality: { only_integer: true, allow_nil: true }
+    validate :validate_history_year_range
     validate :validate_history_endpoints, if: :history_changed?
     validate :validate_history_locality, if: :will_save_change_to_locality_id?
     validate :validate_predecessor_groups, if: -> { @predecessor_groups }
     after_save :save_combining_buildings, if: -> { @predecessor_groups }
-    before_destroy :clear_combination_links
+    before_destroy :clear_combination_links, prepend: true
   end
 
   class_methods do
@@ -79,6 +80,12 @@ module BuildingHistory
     self.class.lock_history
   end
 
+  def validate_history_year_range
+    %w[hive_year combined_year].each do |attribute|
+      errors.add(attribute, 'is out of range') unless self.class.type_for_attribute(attribute).serializable?(self[attribute])
+    end
+  end
+
   def validate_history_endpoints
     validate_history_target(:parent) if will_save_change_to_parent_id?
     validate_history_target(:combined_into) if will_save_change_to_combined_into_id?
@@ -127,6 +134,9 @@ module BuildingHistory
     if @predecessor_groups.any? { |group| !%w[split combination].include?(group.transition_type) }
       errors.add(:base, 'Choose a split or combination.')
     end
+    if @predecessor_groups.flat_map(&:predecessor_ids).any? { |id| !id.is_a?(Integer) }
+      errors.add(:base, 'Select valid earlier buildings.')
+    end
     split_ids = @predecessor_groups.select { |group| group.transition_type == 'split' }.flat_map(&:predecessor_ids)
     errors.add(:base, 'Select only one building to split from.') if split_ids.size > 1
 
@@ -135,6 +145,8 @@ module BuildingHistory
       year = Integer(group.effective_year.to_s, 10, exception: false)
       if group.effective_year.present? && year.nil?
         errors.add(:base, 'The combination year must be a whole number.')
+      elsif year && !self.class.type_for_attribute('combined_year').serializable?(year)
+        errors.add(:base, 'The combination year is out of range.')
       end
       group.predecessor_ids.each do |unit_id|
         errors.add(:base, 'Select each earlier dwelling only once for a combination.') if @combining_buildings.key?(unit_id)
