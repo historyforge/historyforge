@@ -1,0 +1,166 @@
+{
+  "ignored_warnings": [
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "32f00599fbfb90807bb5788c7ea08f5f5ebc325f5cc43624f658a8b22e0fb2c8",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/models/building.rb",
+      "line": 113,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "Arel.sql(\"census_#{year}_records IS NULL\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "Building",
+        "method": null
+      },
+      "user_input": "year",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "Building.without_residents uses only years from the frozen CensusYears::YEARS integer list to construct table names."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "7441f8429238a8ef8d09827cd0f0f4701ce1ad5eaced20b87e87174725edc5f5",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/services/person_search.rb",
+      "line": 88,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "Arel.sql(((sort_columns.filter_map do\n sort_clause(column, direction)\n end << name_order_clause(\"asc\")) << \"people.id ASC\").join(\", \"))",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "PersonSearch",
+        "method": "add_sorts"
+      },
+      "user_input": "(sort_columns.filter_map do\n sort_clause(column, direction)\n end << name_order_clause(\"asc\"))",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "SearchQueryBuilder#sort_columns restricts directions to asc or desc. Schema column names are allowlisted and quoted, and census aliases match fixed years."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "7f3ef54d8b6dd3f6557ad641a64db31e54ad41cde2ad0155d03e2abec32d6c01",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/models/building.rb",
+      "line": 112,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "Arel.sql(\"LEFT OUTER JOIN census_#{year}_records ON census_#{year}_records.building_id=buildings.id\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "Building",
+        "method": null
+      },
+      "user_input": "year",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "Building.without_residents uses only years from the frozen CensusYears::YEARS integer list to construct table names."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "86b1924043e0ad77ae952effca15691e7caf76b032062d21e6af41fe236ce05e",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/services/census_record_search.rb",
+      "line": 85,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "Arel.sql(\"street_name #{dir}, street_prefix #{dir}, street_suffix #{dir}, substring(street_house_number, '^[0-9]+')::int #{dir}\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "CensusRecordSearch",
+        "method": "street_address_order_clause"
+      },
+      "user_input": "dir",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "SearchQueryBuilder#sort_columns restricts sort directions to asc or desc. The default call supplies a literal asc."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "9769f6085c3ffb13edd21fe94b8605c2ee66ff73c5cc8eefe138bd61a167cc73",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/services/census_record_search.rb",
+      "line": 90,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "Arel.sql(\"page_number #{dir}, page_side #{dir}, line_number #{dir}\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "CensusRecordSearch",
+        "method": "census_page_order_clause"
+      },
+      "user_input": "dir",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "SearchQueryBuilder#sort_columns restricts sort directions to asc or desc. The default call supplies a literal asc."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "e715f7889fcf444c52058f981031a9e411161d409524a05c0b9a08cae3d8f4d4",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/services/census_record_search.rb",
+      "line": 92,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "Arel.sql(\"ward #{dir}, NULLIF(regexp_replace(NULLIF(enum_dist, ''), '[^0-9]+', '', 'g'), '')::numeric #{dir}, enum_dist #{dir}, page_number #{dir}, page_side #{dir}, line_number #{dir}\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "CensusRecordSearch",
+        "method": "census_page_order_clause"
+      },
+      "user_input": "dir",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "SearchQueryBuilder#sort_columns restricts sort directions to asc or desc. The default call supplies a literal asc."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "e82fac1f1bfd907a3fb5436e753897ae60a2d82cf2526deb2896cfaeb5e92ef8",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/models/building.rb",
+      "line": 115,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "joins(\"#{Arel.sql(\"LEFT OUTER JOIN census_#{year}_records ON census_#{year}_records.building_id=buildings.id\")}\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "Building",
+        "method": "without_residents"
+      },
+      "user_input": "Arel.sql(\"LEFT OUTER JOIN census_#{year}_records ON census_#{year}_records.building_id=buildings.id\")",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "Building.without_residents uses only years from the frozen CensusYears::YEARS integer list to construct table names."
+    }
+  ],
+  "brakeman_version": "8.1.1"
+}
