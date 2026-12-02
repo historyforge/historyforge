@@ -21,9 +21,10 @@
       .dropdown-menu.dropdown-menu-end
     = link_to 'CSV', request.params.merge(format: :csv), class: 'btn btn-sm btn-primary'
     - if controller.respond_to?(:year)
-      button.btn.btn-sm.btn-primary#search-map type="button" form="new_s" data-year=controller.year Map It
+      - if @search.summary_rows.empty?
+        button.btn.btn-sm.btn-primary#search-map type="button" form="new_s" data-year=controller.year Map It
       - if can_view_census_summary?(controller.year)
-        = link_to 'Summarize it', census_summary_path(request.query_parameters.slice('s', 'scope', 'locality_slug').merge(year:, facet: 'race')), class: 'btn btn-sm btn-primary'
+        = link_to 'Summarize it', census_summary_path(request.query_parameters.slice('s', 'scope', 'locality_slug', 'summary_rows').merge(year:, facet: 'race')), class: 'btn btn-sm btn-primary'
     - elsif resource_class == Building
       button.btn.btn-sm.btn-primary#search-map type="button" form="new_s" Map It
     - if @search.active?
@@ -52,6 +53,7 @@
               button.btn.btn-sm.btn-light type="button" data-bs-toggle="modal" data-bs-target="#newAttributeFilter" data-edit-scope=(label == 'Created by' ? 'creator_id' : 'creation_date_range') aria-haspopup="dialog" = value
 
   = yield :filter_buttons
+  = yield :summary_row_filters
 
   .collapse.fade#fieldSelector
     .card.mb-3

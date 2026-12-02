@@ -28,6 +28,8 @@ module AdvancedRestoreSearch
 
   def restore_search
     query = request.query_parameters.with_indifferent_access
+    return if query[:results] == '1' && !query[:reset]
+
     query[:s] = SearchQueryBuilder.parse_filters(query[:s]) if query.key?(:s)
     redirect_url = RestoreAdvancedSearch.call(
       params: query,

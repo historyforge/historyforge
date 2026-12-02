@@ -38,6 +38,101 @@ RSpec.describe 'Census summaries', type: :request do
     expect(response).to redirect_to(root_path)
   end
 
+  it 'opens the full summary results without restoring or replacing the current census search' do
+    administrator = create(:administrator)
+    post user_session_path, params: { user: { email: administrator.email, password: 'b1g_sekrit' } }
+    create(:census1910_record, sex: 'F')
+    create(:census1910_record, sex: 'M')
+    search_params = { s: { sex_in: ['F'] }, f: %w[name sex] }
+    get census_records_path(year: 1910), params: search_params
+    expect(response.body).to include('Found 1 record')
+
+    get census_summary_path(year: 1910, facet: 'sex')
+    link = Nokogiri::HTML(response.body).css('a').find { |candidate| candidate.text == 'View matching records' }
+    get link['href']
+
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include('Found 2 records')
+    get census_records_path(year: 1910)
+    expect(response).to have_http_status(:redirect)
+    expect(Rack::Utils.parse_nested_query(URI.parse(response.location).query)).to include(
+      's' => { 'sex_in' => ['F'] }, 'f' => %w[name sex]
+    )
+  end
+
+  it 'opens exactly the reviewed records with blank sex within the selected locality and page' do
+    locality = create(:locality)
+    attributes = { locality:, page_number: 3, reviewed_at: Time.current }
+    blank = create(:census1910_record, **attributes, sex: nil)
+    whitespace = create(:census1910_record, **attributes)
+    whitespace.update_column(:sex, " \t")
+    create(:census1910_record, **attributes, sex: 'F')
+    create(:census1910_record, **attributes.merge(page_number: 4), sex: nil)
+    create(:census1910_record, **attributes.merge(locality: create(:locality)), sex: nil)
+    create(:census1910_record, **attributes.merge(reviewed_at: nil), sex: nil)
+
+    get census_summary_path(year: 1910, facet: 'sex', summary_locality: locality.id, s: { page_number_eq: '3' })
+    blank_link = Nokogiri::HTML(response.body).at_css('a[aria-label="View records for Blank"]')['href']
+    get blank_link
+
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include('Found 2 records', 'Sex: Blank')
+    page = Nokogiri::HTML(response.body)
+    expect(page.at_css('form#new_s input[name="results"]')['value']).to eq('1')
+    grid = page.at_css('#grid')
+    get grid['data-results-url'], params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
+    rows = response.parsed_body
+    expect(rows.map { |record| record.dig('name', 'id') }).to contain_exactly(blank.id, whitespace.id)
+    get rows.first.dig('name', 'href')
+    neighbor = Nokogiri::HTML(response.body).css('a').find { |candidate| candidate.text.strip == 'Next' }
+    expect(Rack::Utils.parse_nested_query(URI.parse(neighbor['href']).query).dig('navigation', 'summary_rows')).to eq(
+      'sex' => 'blank'
+    )
+
+    breadcrumb = Nokogiri::HTML(response.body).at_css('nav[aria-label="breadcrumb"] a')['href']
+    expect(Rack::Utils.parse_nested_query(URI.parse(breadcrumb).query)).to include('results' => '1')
+    get breadcrumb
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include('Found 2 records')
+
+    removal = Nokogiri::HTML(response.body).at_css('a[aria-label="Remove Sex: Blank filter"]')['href']
+    get removal
+    expect(response.body).to include('Found 3 records')
+  end
+
+  it 'matches recorded race codes, write-ins and unknown variants through the summary links' do
+    black = create(:census1910_record, race: 'B', reviewed_at: Time.current)
+    afghan = create(:census1910_record, race: 'Afghan', reviewed_at: Time.current)
+    unknown = create(:census1910_record, race: 'unknown', reviewed_at: Time.current)
+    legacy_unknown = create(:census1910_record, race: 'W', reviewed_at: Time.current)
+    legacy_unknown.update_column(:race, 'Unk')
+    create(:census1910_record, race: nil, reviewed_at: Time.current)
+    create(:census1910_record, race: 'W', reviewed_at: Time.current)
+
+    get census_summary_path(year: 1910, facet: 'race')
+    html = Nokogiri::HTML(response.body)
+    { 'Black' => [black.id], 'Afghan' => [afghan.id], 'Unknown' => [unknown.id, legacy_unknown.id] }.each do |label, ids|
+      link = html.at_css("a[aria-label='View records for #{label}']")['href']
+      get link, params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
+
+      expect(response.parsed_body.map { |record| record.dig('name', 'id') }).to match_array(ids)
+    end
+  end
+
+  it 'offers a blank choice for coded string fields in advanced search' do
+    attributes = { reviewed_at: Time.current }
+    blank = create(:census1910_record, **attributes, sex: nil, race: nil)
+    create(:census1910_record, **attributes, sex: 'F', race: 'W')
+
+    get advanced_search_filters_census_records_path(year: 1910, format: :json)
+    filters = response.parsed_body.fetch('filters')
+    %w[sex race].each do |field|
+      expect(filters.fetch(field).fetch('choices')).to include(['Left blank', 'blank'])
+      get census_records_path(year: 1910, format: :json), params: { s: { "#{field}_in" => ['blank'] } }
+      expect(response.parsed_body.pluck('id')).to eq([blank.id])
+    end
+  end
+
   it 'switches years with the selected summary field and compatible filters' do
     allow(Setting).to receive(:can_view_public?).with(1920).and_return(true)
     allow(Setting).to receive(:can_view_public?).with(1950).and_return(true)
@@ -176,8 +271,8 @@ RSpec.describe 'Census summaries', type: :request do
     create(:census1910_record, age: 25, reviewed_at: Time.current)
     create(:census1910_record, age: 999, reviewed_at: Time.current)
     create(:census1910_record, age: nil, age_months: 7, reviewed_at: Time.current)
-    create(:census1910_record, age: 1, age_months: 3, reviewed_at: Time.current)
-    create(:census1910_record, age: nil, age_months: 12, reviewed_at: Time.current)
+    one_year_old = create(:census1910_record, age: 1, age_months: 3, reviewed_at: Time.current)
+    twelve_months_old = create(:census1910_record, age: nil, age_months: 12, reviewed_at: Time.current)
 
     get census_summary_path(year: 1910, facet: 'age_months')
 
@@ -196,6 +291,11 @@ RSpec.describe 'Census summaries', type: :request do
     expect(totals).to eq('Included in chart' => '5', 'Unknown' => '1', 'Matching records' => '6')
     csv = html.css('a').find { |link| link.text == 'Download matching records' }['href']
     expect(Rack::Utils.parse_nested_query(URI.parse(csv).query)['f']).to include('age', 'age_months')
+
+    expect(html.at_css('a[aria-label="View records for 5 - 9"]')).to be_nil
+    link = html.at_css('a[aria-label="View records for 1 - 4"]')['href']
+    get link, params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
+    expect(response.parsed_body.map { |record| record.dig('name', 'id') }).to contain_exactly(one_year_old.id, twelve_months_old.id)
   end
 
   it 'shows administrators a coverage setup link when there are no targets for this census' do
@@ -252,9 +352,10 @@ RSpec.describe 'Census summaries', type: :request do
 
   it 'shows 1900 school attendance in month order with blanks and outliers accounted for' do
     allow(Setting).to receive(:can_view_public?).with(1900).and_return(true)
-    [9, 9, 0, 99, nil].each do |months|
+    [9, 9, 0, nil].each do |months|
       create(:census1900_record, attended_school: months, reviewed_at: Time.current)
     end
+    outlier = create(:census1900_record, attended_school: 99, reviewed_at: Time.current)
 
     get census_summary_path(year: 1900, facet: 'attended_school')
 
@@ -268,6 +369,10 @@ RSpec.describe 'Census summaries', type: :request do
     expect(rows).to include('0' => '1', '9' => '2')
     totals = html.css('table tfoot tr').to_h { |row| [row.at_css('th').text, row.at_css('td').text] }
     expect(totals).to eq('Included in chart' => '3', 'Blank' => '1', 'Outside the chart range' => '1', 'Matching records' => '5')
+
+    link = html.at_css('a[aria-label="View records for Outside the chart range"]')['href']
+    get link, params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
+    expect(response.parsed_body.map { |record| record.dig('name', 'id') }).to eq([outlier.id])
   end
 
   it 'orders counts numerically, text alphabetically, and education codes by grade' do

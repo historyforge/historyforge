@@ -7,9 +7,9 @@
     button.btn.btn-sm.btn-light.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" Summary actions
     ul.dropdown-menu.dropdown-menu-end
       li
-        = link_to 'View matching records', census_records_path(@report.search_params.merge(year: controller.year)), class: 'dropdown-item'
+        = link_to 'View matching records', census_records_path(@report.matching_record_params), class: 'dropdown-item'
       li
-        = link_to 'Download matching records', census_records_path(@report.search_params.merge(year: controller.year, format: :csv, f: @report.matching_record_columns)), class: 'dropdown-item'
+        = link_to 'Download matching records', census_records_path(@report.matching_record_params.merge(format: :csv, f: @report.matching_record_columns)), class: 'dropdown-item'
       - if statistics
         li
           hr.dropdown-divider
@@ -18,12 +18,12 @@
         li
           = link_to 'Download CSV', census_summary_path(@report.link_params.merge(format: :csv).symbolize_keys), class: 'dropdown-item'
 
-.d-flex.flex-column.flex-md-row.align-items-start.align-items-md-center.justify-content-between.gap-2.mb-2
+.d-flex.flex-column.flex-md-row.align-items-start.align-items-md-end.justify-content-between.gap-2.mb-2
   .col-12.col-md-7.d-flex.flex-column.flex-sm-row.gap-2
     = form_with url: census_summary_path(year: controller.year), method: :get, class: 'flex-grow-1' do |form|
       - URI.decode_www_form(@report.search_params.to_query).each do |name, value|
         = hidden_field_tag name, value, id: nil
-      = label_tag :facet, 'Summary field', class: 'visually-hidden'
+      = label_tag :facet, 'Summarize by', class: 'form-label mb-1'
       = select_tag :facet, options_for_select(@report.search.facets.excluding(:age_months).map { |field| [translated_label(resource_class, field), field] }, @report.field), include_blank: 'Choose a field', class: 'form-select', data: { controller: 'search-scope', action: 'change->search-scope#submit' }
       noscript
         = form.submit 'Show summary', class: 'btn btn-primary mt-2'
@@ -99,7 +99,11 @@
             - if statistics[:included].positive?
               - statistics[:rows].each do |label, count|
                 tr
-                  th scope="row"= label
+                  th scope="row"
+                    - if count.positive?
+                      = link_to label, census_records_path(@report.matching_record_params(row: "value:#{label}")), aria: { label: "View records for #{label}" }
+                    - else
+                      = label
                   td.text-end= number_with_delimiter(count)
                   td.text-end= number_to_percentage(count.fdiv(statistics[:included]) * 100, precision: 2)
           tfoot.table-group-divider
@@ -107,11 +111,12 @@
               th scope="row" Included in chart
               td.text-end= number_with_delimiter(statistics[:included])
               td.text-end= '100%' if statistics[:included].positive?
-            - { blank: 'Blank', unknown: 'Unknown', outside_range: 'Outside the chart range' }.each do |key, label|
-              - if statistics[key].positive?
+            - CensusRecordSearch::SUMMARY_ROW_LABELS.each do |key, label|
+              - if statistics[key.to_sym].positive?
                 tr.text-muted
-                  th.fw-normal scope="row"= label
-                  td.text-end= number_with_delimiter(statistics[key])
+                  th.fw-normal scope="row"
+                    = link_to label, census_records_path(@report.matching_record_params(row: key)), aria: { label: "View records for #{label}" }
+                  td.text-end= number_with_delimiter(statistics[key.to_sym])
                   td
             tr
               th scope="row" Matching records
@@ -152,7 +157,10 @@ details.border.rounded.my-3
                   dt.col-sm-5= key.to_s.humanize
                   dd.col-sm-7= Array(value).join(', ')
             - else
-              p.small.text-muted.mb-0 No record filters applied.
+              - if @report.search.summary_rows.empty?
+                p.small.text-muted.mb-0 No record filters applied.
+            - @report.search.summary_rows.each do |field, row|
+              p.small.mb-0= "#{translated_label(resource_class, field)}: #{@report.search.summary_row_label(row)}"
       - if @report.coverage_targets.any?
         .col-lg-5
           section.card.h-100
