@@ -40,7 +40,9 @@ module Buildings
       dated = @incoming_history.select(&:effective_year)
       before_cutoff, after_cutoff = dated.partition { |link| year < link.effective_year }
       sources = before_cutoff.filter_map do |link|
-        link.predecessor if link.transition_type == 'split' || !link.predecessor.hive_year || year >= link.predecessor.hive_year
+        predecessor = link.predecessor
+        split_year = predecessor.parent_id && predecessor.hive_year
+        predecessor if link.transition_type == 'split' || !split_year || year >= split_year
       end
       # The original dwelling can keep its record while a unit splits off and later rejoins it.
       returning_unit = before_cutoff.any? do |link|

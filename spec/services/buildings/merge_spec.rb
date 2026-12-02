@@ -53,6 +53,16 @@ module Buildings
       expect(target.reload).to have_attributes(parent: original.predecessor, hive_year: 1911)
     end
 
+    it 'transfers a split saved after the source was loaded' do
+      stale_source = Building.find(source.id)
+      predecessor = create(:building, locality:)
+      split(predecessor, source, 1911)
+
+      described_class.call(source: stale_source, target:)
+
+      expect(target.reload).to have_attributes(parent: predecessor, hive_year: 1911)
+    end
+
     it 'moves both sides of a combination when merging duplicate building records' do
       earlier, later = create_list(:building, 2, locality:)
       earlier.update!(combined_into: source, combined_year: 1920)

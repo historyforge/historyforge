@@ -60,6 +60,16 @@ RSpec.describe Buildings::FindResidents do
     expect(described_class.call(building:, year: 1930)).to eq([reunited])
   end
 
+  it 'includes census rows from a combining dwelling after its split parent is deleted' do
+    first.update!(parent: second, hive_year: 1920, combined_into: building, combined_year: 1930)
+    resident = row(1910, first)
+
+    second.destroy!
+
+    expect(first.reload).to have_attributes(parent_id: nil, hive_year: 1920)
+    expect(described_class.call(building:, year: 1910)).to eq([resident])
+  end
+
   it 'keeps a combination with an unknown year available for navigation without importing its census rows' do
     link(first, 'combination', nil)
     row(1910, first)

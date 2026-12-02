@@ -18,7 +18,7 @@ module Buildings
 
       Building.transaction(requires_new: true) do
         Building.lock_history
-        Building.where(id: [source.id, target.id]).order(:id).lock.load
+        [source, target].sort_by(&:id).each { |building| building.reload(lock: true) }
         merge_transitions
         merge_census_records
         merge_addresses

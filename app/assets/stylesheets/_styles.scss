@@ -865,7 +865,7 @@ abbr[title] {
   }
 }
 
-.address-history-editor:has([data-predecessor-id]) .earlier-building-action {
+.address-history-editor:has(.earlier-building-row[data-transition-type="split"] [data-predecessor-id]) .earlier-building-action {
   display: none;
 }
 

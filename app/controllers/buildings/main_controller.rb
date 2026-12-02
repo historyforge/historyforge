@@ -99,8 +99,6 @@ module Buildings
 
       if earlier.combined_into_id
         flash.now[:notice] = 'The earlier building is already linked to another combined building.'
-      elsif @building.combined_from.exists?
-        flash.now[:notice] = 'Use Edit combination below to include the earlier dwelling.'
       else
         @draft_predecessor_group = PredecessorGroup.new(transition_type: 'combination', predecessor_ids: [earlier.id])
       end

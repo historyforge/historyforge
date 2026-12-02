@@ -36,7 +36,7 @@ RSpec.describe 'Combining building records' do
         .to contain_exactly([unit_a.id, 'combination', 1920], [unit_b.id, 'combination', 1920])
 
       click_link 'Edit'
-      expect(page).to have_no_button('Split from another building')
+      expect(page).to have_button('Split from another building')
       expect(page).to have_button('Combined with another building')
       within('.address-history-rows > #building-addresses + #earlier-buildings') do
         expect(page).to have_text('First year recorded as one dwelling 1920.')
@@ -76,6 +76,43 @@ RSpec.describe 'Combining building records' do
 
     expect([alice.reload.building_id, beatrice.reload.building_id, celia.reload.building_id])
       .to eq([unit_a.id, unit_b.id, combined.id])
+  end
+
+  scenario 'the later editor preselects a new unit and preserves an existing combination date', :js do
+    link(unit_b, 1920)
+    sign_in create(:builder)
+    visit edit_building_path(unit_a)
+    click_button 'Combined with another building'
+    fill_in 'Find the later building', with: '15 Cedar Ave'
+    find('[role=option]', exact_text: '15 Cedar Ave').click
+    later_editor = window_opened_by { click_link 'Open later building (new tab)' }
+
+    within_window(later_editor) do
+      within('dialog[open]') do
+        expect(page).to have_css('li', text: label_a)
+        expect(page).to have_no_css('li', text: label_b)
+        fill_in 'First year recorded as one dwelling', with: '1930'
+      end
+      save_building
+    end
+
+    expect(combined.reload.combined_from.pluck(:id, :combined_year))
+      .to contain_exactly([unit_a.id, 1930], [unit_b.id, 1920])
+  end
+
+  scenario 'an editor can add a split to a building with a recorded combination', :js do
+    split_parent = unit_b
+    link(unit_a, 1920)
+    sign_in create(:builder)
+    visit edit_building_path(combined)
+    click_button 'Split from another building'
+    fill_in 'Which building did it split off from?', with: '6 Mill St'
+    find('[role=option]', exact_text: label_b).click
+    fill_in 'First year recorded separately', with: '1890'
+    save_building
+
+    expect(combined.reload).to have_attributes(parent: split_parent, hive_year: 1890)
+    expect(unit_a.reload).to have_attributes(combined_into: combined, combined_year: 1920)
   end
 
   scenario 'an editor can correct the year and remove one selected unit', :js do
