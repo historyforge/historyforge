@@ -230,8 +230,9 @@ class UsersController < ApplicationController
   end
 
   def ransack_params
-    return {} if params[:q].blank?
+    query = params[:q]
+    return {} unless query.is_a?(ActionController::Parameters)
 
-    params.require(:q).permit!
+    query.permit(:login_cont, :email_cont, :user_group_id_eq, :roles_id_eq, :enabled_true, :s, s: [])
   end
 end

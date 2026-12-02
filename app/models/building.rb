@@ -32,13 +32,10 @@
 #  building_types_mask   :integer
 #  parent_id             :bigint
 #  hive_year             :integer
-#  combined_into_id      :bigint
-#  combined_year         :integer
 #
 # Indexes
 #
 #  index_buildings_on_building_type_id  (building_type_id)
-#  index_buildings_on_combined_into_id   (combined_into_id)
 #  index_buildings_on_created_by_id     (created_by_id)
 #  index_buildings_on_frame_type_id     (frame_type_id)
 #  index_buildings_on_lining_type_id    (lining_type_id)

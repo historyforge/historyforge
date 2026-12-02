@@ -170,7 +170,7 @@ RSpec.describe 'Combining building records' do
     sign_in create(:builder)
     visit edit_building_path(combined)
     expect(page).to have_no_button('Split from another building')
-    within(find('[data-controller="predecessor-picker"]', text: 'Split off from')) do
+    within(find('.earlier-building-row[data-transition-type="split"]', text: 'Split off from')) do
       click_button 'Edit split'
     end
     within(find('dialog[open]')) { fill_in 'First year recorded separately', with: '1900' }

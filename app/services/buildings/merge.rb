@@ -69,7 +69,7 @@ module Buildings
 
     def merge_building_data
       source.attributes.keys.each do |attr|
-        next if BuildingHistory::HISTORY_COLUMNS.include?(attr)
+        next if BuildingHistory::COLUMNS.include?(attr)
         next if attr =~ /created|updated|reviewed|address|name/
         create_or_append(attr)
       end

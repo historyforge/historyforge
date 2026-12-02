@@ -100,13 +100,13 @@ module Buildings
       if earlier.combined_into_id
         flash.now[:notice] = 'The earlier building is already linked to another combined building.'
       else
-        @draft_predecessor_group = PredecessorGroup.new(transition_type: 'combination', predecessor_ids: [earlier.id])
+        @draft_combination = { building_ids: [earlier.id], year: nil, open: true }
       end
     end
 
     def create
-      @building = Buildings::Create.run(building_params, current_user)
-      if @building.persisted?
+      @building = Building.new(created_by: current_user)
+      if save_building
         flash[:notice] = 'Building created.'
         redirect_to @building
       else
@@ -116,8 +116,7 @@ module Buildings
     end
 
     def update
-      saved = Buildings::Update.run(@building, building_params)
-      if saved
+      if save_building
         @building = @building.decorate
         flash[:notice] = 'Building updated.'
         respond_to do |format|
@@ -208,26 +207,39 @@ module Buildings
       params[:action] == 'review' || (params[:Review] && can?(:review, @building) && !@building.reviewed?)
     end
 
+    def save_building
+      attributes = building_params
+      @submitted_split = attributes.delete(:split_origin)&.to_h&.symbolize_keys
+      @submitted_combinations = attributes.delete(:combinations)&.values&.map { |group| group.to_h.symbolize_keys }
+      @submitted_revision = attributes.delete(:history_revision)
+
+      ids = Array(@submitted_combinations).flat_map { |group| Array(group[:building_ids]) }
+      if @submitted_split
+        ids << @submitted_split[:parent_id]
+        attributes = attributes.except(:parent_id, :hive_year)
+      else
+        ids << attributes[:parent_id]
+      end
+      Building.where(id: ids.compact_blank).each { |record| authorize! :read, record }
+      Save.run(@building, attributes, split_origin: @submitted_split, combinations: @submitted_combinations,
+                                     history_revision: @submitted_revision)
+    end
+
     def building_params
-      attributes = params.require(:building).permit(
+      params.require(:building).permit(
         :name, :description, :stories, :block_number,
         :year_earliest, :year_latest, :year_latest_circa, :year_earliest_circa,
         :lining_type_id, :frame_type_id, :locality_id, :lat, :lon, :architects_list,
-        :investigate, :investigate_reason, :notes, :annotations_legacy,
+        :investigate, :investigate_reason, :notes, :annotations_legacy, :history_revision, :parent_id, :hive_year,
         {
           building_type_ids: [],
+          split_origin: %i[parent_id year],
+          combinations: [:year, { building_ids: [] }],
           photos_attributes: %i[_destroy id photo year_taken caption],
           addresses_attributes: %i[_destroy id is_primary house_number prefix name suffix city postal_code year],
           annotations_attributes: %i[_destroy id map_overlay_id annotation_text],
-          predecessor_groups_attributes: [:transition_type, :effective_year, { predecessor_ids: [] }],
         }
       )
-      if @building&.persisted? && attributes.key?(:predecessor_groups_attributes)
-        attributes[:predecessor_revision] = params[:building][:predecessor_revision]
-      end
-      predecessor_ids = PredecessorGroup.from_attributes(attributes[:predecessor_groups_attributes]).flat_map(&:predecessor_ids).uniq
-      Building.where(id: predecessor_ids).each { |predecessor| authorize! :read, predecessor }
-      attributes
     end
 
     def load_buildings
@@ -239,7 +251,7 @@ module Buildings
     end
 
     def search_params
-      params.permit!.to_h
+      grid_search_params(:people, :near, :peopleParams, :buildingParams, { peopleParams: {}, buildingParams: {} })
     end
   end
 end

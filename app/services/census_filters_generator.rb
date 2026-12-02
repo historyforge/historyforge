@@ -34,6 +34,7 @@ class CensusFiltersGenerator
     if options[:collection]
       collection = options[:coded] ? coded_collection(field, options) : options[:collection]
       collection += [['Other', CensusRecord::RACE_WRITE_IN_FILTER]] if field == :race && klass.race_write_in_filter
+      collection += [['Left blank', 'blank']] if klass.type_for_attribute(field.to_s).type == :string
       AttributeBuilder.collection(json, field, klass:, collection:)
       if klass.income_amount_fields.include?(field)
         AttributeBuilder.number(json, :"#{field}_amount", klass:, sortable: false,

@@ -36,20 +36,19 @@ module Buildings
     end
 
     def sources_for_year(year)
-      @incoming_history ||= building.incoming_history
-      dated = @incoming_history.select(&:effective_year)
-      before_cutoff, after_cutoff = dated.partition { |link| year < link.effective_year }
-      sources = before_cutoff.filter_map do |link|
-        predecessor = link.predecessor
-        split_year = predecessor.parent_id && predecessor.hive_year
-        predecessor if link.transition_type == 'split' || !split_year || year >= split_year
-      end
-      # The original dwelling can keep its record while a unit splits off and later rejoins it.
-      returning_unit = before_cutoff.any? do |link|
-        link.transition_type == 'combination' && link.predecessor.parent_id == building.id
-      end
-      sources << building if dated.empty? || after_cutoff.any? || returning_unit
-      sources
+      @parent, @split_year, @units = building.parent, building.hive_year, building.combined_from.to_a unless defined?(@units)
+      split_cutoff = @split_year if @parent
+      before_split = split_cutoff && year < split_cutoff
+      earlier = before_split ? [@parent] : []
+
+      pending_units = @units.select { |unit| unit.combined_year && year < unit.combined_year }
+      earlier.concat(pending_units.reject { |unit| unit.parent_id && unit.hive_year && year < unit.hive_year })
+      finished_combination = @units.any? { |unit| unit.combined_year && year >= unit.combined_year }
+      dated_combination = @units.any?(&:combined_year)
+      returning_unit = pending_units.any? { |unit| unit.parent_id == building.id }
+      own_census = split_cutoff ? !before_split : !dated_combination
+      earlier << building if own_census || finished_combination || returning_unit
+      earlier
     end
 
     def prepare_filters(filters)

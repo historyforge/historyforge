@@ -12,7 +12,7 @@ module CensusSummaries
       @user = user
       @creator_scope = creator_scope
       @locality_param = params[:summary_locality]
-      @search_params = params.slice('s', 'scope', 'locality_slug')
+      @search_params = params.slice('s', 'scope', 'locality_slug', 'summary_rows')
       @search_params.delete(:scope) unless %w[unhoused unreviewed unmatched].include?(@search_params[:scope])
       @search = build_search
       @site_localities = Locality.all.to_a
@@ -41,6 +41,15 @@ module CensusSummaries
       fields = (search.columns + Array(field)).uniq
       fields |= ['age_months'] if field == 'age' && age_months_available?
       fields
+    end
+
+    def matching_record_params(row: nil)
+      result = link_params.except(:facet, :summary_locality).merge(results: '1')
+      if row
+        result[:summary_rows] = search.summary_rows.merge(field => row)
+        result[:f] = matching_record_columns
+      end
+      result
     end
 
     def link_params
@@ -88,6 +97,7 @@ module CensusSummaries
         filters[:locality_id_in] = @locality_param == 'all' ? ids : [@locality_param]
       end
       search_params[:s] = filters.presence
+      search_params[:summary_rows] = search.summary_rows.presence
       search_params.compact!
     end
 

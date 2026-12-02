@@ -57,14 +57,12 @@ RSpec.describe BuildingHistory do
     expect(history_statements).to match([/pg_advisory_xact_lock/, /UPDATE "buildings" SET "parent_id"/])
   end
 
-  it 'allows a single split origin in the submitted editor groups' do
-    original.predecessor_groups_attributes = [
-      { predecessor_ids: [first.id], transition_type: 'split', effective_year: 1910 },
-      { predecessor_ids: [second.id], transition_type: 'split', effective_year: 1920 },
-    ]
+  it 'keeps the split origin and combination destination independent' do
+    first.update!(parent: original, hive_year: 1910, combined_into: second, combined_year: 1940)
+    first.update!(parent: nil)
 
-    expect(original.save).to be(false)
-    expect(original.errors[:base]).to include('Select only one building to split from.')
-    expect(original.reload.incoming_history).to be_empty
+    expect(first.reload.combined_into).to eq(second)
+    expect(first.combined_year).to eq(1940)
+    expect(original.reload.children).to be_empty
   end
 end

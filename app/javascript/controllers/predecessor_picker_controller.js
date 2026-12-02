@@ -2,7 +2,7 @@ import { Controller } from 'stimulus'
 
 export default class extends Controller {
   static targets = [
-    'search', 'selected', 'selectionTemplate',
+    'search', 'selected', 'selectionTemplate', 'splitParentId',
     'yearStep', 'yearLabel', 'year', 'dialog', 'summary', 'summaryType', 'summaryAddresses', 'summaryYear'
   ]
 
@@ -38,7 +38,9 @@ export default class extends Controller {
     const item = this.selectionTemplateTarget.content.firstElementChild.cloneNode(true)
     item.dataset.predecessorId = id
     item.querySelector('[data-predecessor-label]').textContent = label
-    item.querySelector('input').value = id
+    const memberInput = item.querySelector('input')
+    if (memberInput) memberInput.value = id
+    if (this.hasSplitParentIdTarget) this.selectedTarget.replaceChildren()
     item.querySelector('button').setAttribute('aria-label', `Remove ${label}`)
     this.selectedTarget.append(item)
     this.updateSteps()
@@ -62,6 +64,7 @@ export default class extends Controller {
 
   updateSteps() {
     const ids = Array.from(this.selectedTarget.children, item => item.dataset.predecessorId)
+    if (this.hasSplitParentIdTarget) this.splitParentIdTarget.value = ids[0] || ''
     this.searchTarget.dataset.autocompleteExcludedIds = JSON.stringify(ids)
     this.yearStepTarget.hidden = ids.length === 0
     this.updateSummary()

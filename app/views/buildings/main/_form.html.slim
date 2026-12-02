@@ -21,31 +21,33 @@
     .card-header Address history
     .card-body
       p.form-text Use an “As of” year to record when an address was documented.
-      .address-history-editor
+      .address-history-editor data-controller="predecessor-picker" data-transition-type="split"
         - if form.object.persisted?
-          = form.hidden_field :predecessor_revision, value: params.dig(:building, :predecessor_revision) || form.object.predecessor_revision
-          - later_transitions = readable_building_transitions(form.object.outgoing_history, :successor).to_a
+          = hidden_field_tag 'building[history_revision]', @submitted_revision || form.object.history_revision
+        - outgoing = readable_building_transitions(form.object.outgoing_history, :successor)
         - picker = Buildings::PredecessorOptions.new(form.object, current_ability)
         - suggestions = picker.suggestions
-        - groups = form.object.predecessor_groups + Array(@draft_predecessor_group)
-        - picker_locals = { picker: picker, suggestions: suggestions }
+        - split = @submitted_split || { parent_id: form.object.parent_id, year: form.object.hive_year }
+        - combinations = @submitted_combinations || form.object.combined_from.group_by(&:combined_year).map { |year, units| { year: year, building_ids: units.map(&:id) } }
+        - combinations += [@draft_combination] if @draft_combination
         .address-history-rows.list-group
-          - if later_transitions.present?
-            - later_transitions.each do |transition|
-              .list-group-item.later-building-row
-                = render 'buildings/main/transition', transition: transition, other: transition.successor, direction: :outgoing
+          - outgoing.each do |transition|
+            .list-group-item.later-building-row
+              = render 'buildings/main/transition', transition: transition, other: transition.successor, direction: :outgoing
           #building-addresses.nested-form
             .nested-form-items
               = form.fields_for :addresses, form.object.addresses.sort do |address|
                 = render 'buildings/main/address', form: address
-          #earlier-buildings.nested-form
-            .nested-form-items
-              = form.simple_fields_for :predecessor_groups, groups do |group|
-                = render 'buildings/main/predecessor_group', form: group, **picker_locals.merge(open_on_connect: group.object.equal?(@draft_predecessor_group))
+          #earlier-buildings
+            .earlier-building-row data-transition-type="split"
+              = render 'buildings/main/history_relationship', field_scope: 'building[split_origin]', type: 'split', ids: Array(split[:parent_id]), year: split[:year], picker: picker, suggestions: suggestions
+            - combinations.each_with_index do |group, index|
+              .earlier-building-row data-controller="predecessor-picker" data-transition-type="combination" data-open-on-connect=group[:open]
+                = render 'buildings/main/history_relationship', field_scope: "building[combinations][#{index}]", type: 'combination', ids: Array(group[:building_ids]), year: group[:year], picker: picker, suggestions: suggestions
         .address-history-actions.d-flex.flex-wrap.gap-2.mt-3
           = add_child_link 'Add an address', form, :addresses, object: form.object.next_address, partial: 'buildings/main/address', selector: '#building-addresses'
           .earlier-building-action
-            = add_child_link 'Split from another building', form, :predecessor_groups, object: Buildings::PredecessorGroup.new(transition_type: 'split'), partial: 'buildings/main/predecessor_group', selector: '#earlier-buildings', locals: picker_locals.merge(open_on_connect: true)
+            button.btn.btn-primary type="button" data-action="predecessor-picker#open" Split from another building
           - if form.object.persisted? && form.object.combined_into_id.nil?
             = render 'buildings/main/later_building', building: form.object, suggestions: suggestions
 

@@ -11,7 +11,7 @@ RSpec.describe 'Building transition edits', type: :request do
   let(:builder) { create(:builder) }
 
   def split_from(record, year = 1911)
-    [{ predecessor_ids: [record.id], transition_type: 'split', effective_year: year }]
+    { parent_id: record.id, year: }
   end
 
   it 'creates a building with a predecessor and preserves both records' do
@@ -22,7 +22,7 @@ RSpec.describe 'Building transition edits', type: :request do
         building: {
           name: '317 Hillview Pl', locality_id: locality.id,
           addresses_attributes: [{ is_primary: true, house_number: '317', name: 'Hillview', suffix: 'Pl' }],
-          predecessor_groups_attributes: split_from(predecessor),
+          split_origin: split_from(predecessor),
         },
       }
     end.to change(Building.where.not(parent_id: nil), :count).by(1)
@@ -33,6 +33,15 @@ RSpec.describe 'Building transition edits', type: :request do
     expect(predecessor.reload.outgoing_history.sole.successor).to eq(successor)
   end
 
+  it 'continues accepting the previous editor split fields during an app upgrade' do
+    sign_in builder
+
+    patch building_path(building), params: { building: { parent_id: predecessor.id, hive_year: 1911 } }
+
+    expect(response).to redirect_to(building_path(building))
+    expect(building.reload).to have_attributes(parent: predecessor, hive_year: 1911)
+  end
+
   it 'rejects a cycle submitted by an editor and rolls back the rest of the building edit' do
     sign_in builder
     building.update!(parent: predecessor)
@@ -40,8 +49,8 @@ RSpec.describe 'Building transition edits', type: :request do
 
     patch building_path(predecessor), params: {
       building: {
-        name: 'Uncommitted name', predecessor_revision: predecessor.predecessor_revision,
-        predecessor_groups_attributes: split_from(building),
+        name: 'Uncommitted name', history_revision: predecessor.history_revision,
+        split_origin: split_from(building),
       },
     }
 
@@ -71,23 +80,21 @@ RSpec.describe 'Building transition edits', type: :request do
 
     expect(response).to have_http_status(:ok)
     draft = Nokogiri::HTML(response.body).at_css('[data-controller="predecessor-picker"][data-open-on-connect]')
-    expect(draft.at_css('input[name$="[transition_type]"]')['value']).to eq('combination')
+    expect(draft.at_css('input[name="building[combinations][0][building_ids][]"]')).to be_present
     expect(draft.at_css('li[data-predecessor-id]')['data-predecessor-id']).to eq(predecessor.id.to_s)
   end
 
   it 'reports a stale edit when an existing combination predecessor was deleted' do
     sign_in builder
     predecessor.update!(combined_into: building, combined_year: 1920)
-    revision = building.predecessor_revision
+    revision = building.history_revision
     original_name = building.name
     predecessor.destroy!
 
     patch building_path(building), params: {
       building: {
-        name: 'Uncommitted name', predecessor_revision: revision,
-        predecessor_groups_attributes: [
-          { predecessor_ids: [predecessor.id], transition_type: 'combination', effective_year: 1920 },
-        ],
+        name: 'Uncommitted name', history_revision: revision,
+        combinations: { '0' => { building_ids: [predecessor.id], year: 1920 } },
       },
     }
 
@@ -102,10 +109,8 @@ RSpec.describe 'Building transition edits', type: :request do
 
     patch building_path(building), params: {
       building: {
-        predecessor_revision: building.predecessor_revision,
-        predecessor_groups_attributes: [
-          { predecessor_ids: [predecessor.id], transition_type: 'combination', effective_year: '2147483648' },
-        ],
+        history_revision: building.history_revision,
+        combinations: { '0' => { building_ids: [predecessor.id], year: '2147483648' } },
       },
     }
 
@@ -120,8 +125,8 @@ RSpec.describe 'Building transition edits', type: :request do
 
     patch building_path(building), params: {
       building: {
-        predecessor_revision: building.predecessor_revision,
-        predecessor_groups_attributes: split_from(predecessor, '2147483648'),
+        history_revision: building.history_revision,
+        split_origin: split_from(predecessor, '2147483648'),
       },
     }
 
@@ -147,7 +152,7 @@ RSpec.describe 'Building transition edits', type: :request do
     expect(response).to have_http_status(:redirect)
 
     patch building_path(building), params: {
-      building: { predecessor_revision: building.predecessor_revision, predecessor_groups_attributes: split_from(building) },
+      building: { history_revision: building.history_revision, split_origin: split_from(building) },
     }
 
     expect(response).to have_http_status(:redirect)

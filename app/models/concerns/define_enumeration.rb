@@ -3,33 +3,25 @@
 module DefineEnumeration
   extend ActiveSupport::Concern
   included do
-    class_attribute :enumerations
+    class_attribute :enumerations, default: []
+    class_attribute :strict_enumerations, instance_accessor: false, default: {}
 
     # Defines an enumerated list for use by the model. Most such lists are of census codes, such as M or F, B and W.
     # Strict means only allow values on the list for this attribute.
-    def self.define_enumeration(name, values, **kwargs)
-      strict = kwargs[:strict]
-      self.enumerations ||= []
+    def self.define_enumeration(name, values, strict: false, **options)
+      choices = values.deep_dup
+      define_singleton_method("#{name}_choices") { choices.deep_dup }
+      self.enumerations |= [name]
 
-      class_eval "def self.#{name}_choices; #{values.inspect}; end", __FILE__, __LINE__
+      return unless strict
 
-      if enumerations.include?(name)
-        _replace_inclusion_validator(name, values) if strict
-      else
-        self.enumerations << name
-        class_eval "validates_inclusion_of :#{name}, in: #{name}_choices#{kwargs[:if] ? ", if: :#{kwargs[:if]}" : ""}", __FILE__, __LINE__ if strict
-      end
-    end
+      inherited_validation = strict_enumerations.key?(name)
+      self.strict_enumerations = strict_enumerations.merge(name => choices)
 
-    # This is necessary because if CensusRecord defines page_side as A or B, and then 1880 says A through D, then
-    # it will have both validations. This lets us clear the old list and replace it with the new list. If a future
-    # version of Rails causes the issue to crop up, it may be in the way that ActiveRecord stores validators.
-    def self._replace_inclusion_validator(attr, values)
-      validator = _validators[attr]&.detect { |v| v.is_a?(ActiveModel::Validations::InclusionValidator) }
-      if validator
-        validator.instance_variable_set(:"@options", { in: values })
-        validator.instance_variable_set(:"@delimiter", values)
-      end
+      # The inherited validator uses the choices for the record's class and retains its original condition.
+      return if inherited_validation
+
+      validates_inclusion_of name, in: ->(record) { record.class.strict_enumerations.fetch(name) }, if: options[:if]
     end
   end
 end

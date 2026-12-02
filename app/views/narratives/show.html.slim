@@ -37,7 +37,7 @@
               = link_to(address.address_with_year, building, class: 'd-block')
       - if @asset.people.present?
         h4 People
-        p= @asset.people.map { |person| link_to(person.name, person) }.join('<br />').html_safe
+        p= safe_join(@asset.people.map { |person| link_to(person.name, person) }, tag.br)
   - if can?(:review, @asset) && !@asset.reviewed?
     - if @asset.errors.any?
       = review_error_messages_for @asset
