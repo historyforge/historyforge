@@ -30,14 +30,20 @@
 #  notes                 :text
 #  locality_id           :bigint
 #  building_types_mask   :integer
+#  parent_id             :bigint
+#  hive_year             :integer
+#  combined_into_id      :bigint
+#  combined_year         :integer
 #
 # Indexes
 #
 #  index_buildings_on_building_type_id  (building_type_id)
+#  index_buildings_on_combined_into_id   (combined_into_id)
 #  index_buildings_on_created_by_id     (created_by_id)
 #  index_buildings_on_frame_type_id     (frame_type_id)
 #  index_buildings_on_lining_type_id    (lining_type_id)
 #  index_buildings_on_locality_id       (locality_id)
+#  index_buildings_on_parent_id         (parent_id)
 #  index_buildings_on_reviewed_by_id    (reviewed_by_id)
 #
 
@@ -49,8 +55,9 @@ class Building < ApplicationRecord
   include Moderation
   include Flaggable
   include Versioning
+  include BuildingHistory
 
-  self.ignored_columns += %i[city state postal_code description parent_id hive_year]
+  self.ignored_columns += %i[city state postal_code description]
 
   has_rich_text :description
 
@@ -58,11 +65,6 @@ class Building < ApplicationRecord
   define_enumeration :address_street_suffix, STREET_SUFFIXES
 
   belongs_to :locality
-
-  has_many :incoming_transitions, class_name: 'BuildingTransition', foreign_key: :successor_id,
-                                  inverse_of: :successor, autosave: true
-  has_many :outgoing_transitions, class_name: 'BuildingTransition', foreign_key: :predecessor_id,
-                                  inverse_of: :predecessor, dependent: :destroy
 
   has_many :addresses, dependent: :destroy, autosave: true
   accepts_nested_attributes_for :addresses, allow_destroy: true, reject_if: proc { |p| p["name"].blank? }
@@ -91,8 +93,6 @@ class Building < ApplicationRecord
   validates :name, presence: true, length: { maximum: 255 }
   validates :year_earliest, :year_latest, numericality: { minimum: 1500, maximum: 2100, allow_nil: true }
   validate :validate_primary_address
-  validate :validate_predecessor_groups, if: -> { @predecessor_groups }
-  validate :validate_transition_locality, if: :will_save_change_to_locality_id?
   validates :addresses, length: { minimum: 1, too_short: " - a building must have at least one." }
 
   delegate :name, to: :frame_type, prefix: true, allow_nil: true
@@ -334,32 +334,6 @@ class Building < ApplicationRecord
     end
   end
 
-  def predecessor_groups
-    return @predecessor_groups if @predecessor_groups
-
-    groups = incoming_transitions.group_by { |link| [link.transition_type, link.effective_year] }
-    groups.map do |(transition_type, effective_year), links|
-      Buildings::PredecessorGroup.new(transition_type:, effective_year:, predecessor_ids: links.map(&:predecessor_id))
-    end
-  end
-
-  def predecessor_revision
-    Digest::SHA256.hexdigest(incoming_transitions.order(:predecessor_id)
-      .pluck(:predecessor_id, :transition_type, :effective_year).to_json)
-  end
-
-  def predecessor_groups_attributes=(attributes)
-    @predecessor_groups = Buildings::PredecessorGroup.from_attributes(attributes)
-    current_links = incoming_transitions.index_by(&:predecessor_id)
-    @predecessor_groups.each do |group|
-      group.predecessor_ids.each do |id|
-        link = current_links.delete(id) || incoming_transitions.build(predecessor_id: id)
-        link.assign_attributes(transition_type: group.transition_type, effective_year: group.effective_year)
-      end
-    end
-    current_links.each_value(&:mark_for_destruction)
-  end
-
   def next_address
     Address.new.tap do |address|
       next if new_record? || addresses.blank?
@@ -397,21 +371,6 @@ class Building < ApplicationRecord
   end
 
   private
-
-  def validate_predecessor_groups
-    ids = @predecessor_groups.flat_map(&:predecessor_ids)
-    errors.add(:base, 'Select each predecessor only once.') unless ids.uniq.length == ids.length
-  end
-
-  def validate_transition_locality
-    predecessor_ids = incoming_transitions.reject(&:marked_for_destruction?).map(&:predecessor_id)
-    if Building.where(id: predecessor_ids).where.not(locality_id: locality_id).exists?
-      errors.add(:locality, 'must match the selected predecessors')
-    end
-    if persisted? && outgoing_transitions.joins(:successor).where.not(buildings: { locality_id: locality_id }).exists?
-      errors.add(:locality, 'must match the linked successors')
-    end
-  end
 
   def validate_primary_address
     primary_addresses = addresses.to_a.select(&:is_primary)

@@ -36,11 +36,17 @@ module Buildings
     end
 
     def sources_for_year(year)
-      @incoming_transitions ||= building.incoming_transitions.includes(:predecessor).to_a
-      dated = @incoming_transitions.select(&:effective_year)
+      @incoming_history ||= building.incoming_history
+      dated = @incoming_history.select(&:effective_year)
       before_cutoff, after_cutoff = dated.partition { |link| year < link.effective_year }
-      sources = before_cutoff.map(&:predecessor)
-      sources << building if dated.empty? || after_cutoff.any?
+      sources = before_cutoff.filter_map do |link|
+        link.predecessor if link.transition_type == 'split' || !link.predecessor.hive_year || year >= link.predecessor.hive_year
+      end
+      # The original dwelling can keep its record while a unit splits off and later rejoins it.
+      returning_unit = before_cutoff.any? do |link|
+        link.transition_type == 'combination' && link.predecessor.parent_id == building.id
+      end
+      sources << building if dated.empty? || after_cutoff.any? || returning_unit
       sources
     end
 

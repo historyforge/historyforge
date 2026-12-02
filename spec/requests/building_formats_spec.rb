@@ -22,7 +22,7 @@ RSpec.describe 'Building response formats', type: :request do
   it 'keeps separate households under the census year in the existing Forge JSON' do
     first, second = create_list(:building, 2, :reviewed, locality: building.locality)
     [first, second].each do |predecessor|
-      building.incoming_transitions.create!(predecessor:, transition_type: 'combination', effective_year: 1920)
+      predecessor.update!(combined_into: building, combined_year: 1920)
     end
     earlier = [first, second].map do |predecessor|
       create(:census1910_record, building: predecessor, locality: building.locality, family_id: 1, reviewed_at: Time.current)

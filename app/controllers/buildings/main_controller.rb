@@ -95,16 +95,14 @@ module Buildings
       earlier = Building.accessible_by(current_ability).where(locality_id: @building.locality_id)
                         .where.not(id: @building.id).find_by(id: params[:earlier_building_id])
       return head :not_found unless earlier
-      return if @building.incoming_transitions.exists?(predecessor: earlier)
+      return if earlier.combined_into_id == @building.id
 
-      if earlier.outgoing_transitions.exists?
-        flash.now[:notice] = 'The earlier building already has a link to a later building.'
-      elsif @building.incoming_transitions.empty?
-        @draft_predecessor_group = PredecessorGroup.new(transition_type: 'combination', predecessor_ids: [earlier.id])
-      elsif @building.incoming_transitions.exists?(transition_type: 'combination')
+      if earlier.combined_into_id
+        flash.now[:notice] = 'The earlier building is already linked to another combined building.'
+      elsif @building.combined_from.exists?
         flash.now[:notice] = 'Use Edit combination below to include the earlier dwelling.'
       else
-        flash.now[:notice] = 'This building already has a recorded split. Review its history before choosing a building for the combination.'
+        @draft_predecessor_group = PredecessorGroup.new(transition_type: 'combination', predecessor_ids: [earlier.id])
       end
     end
 

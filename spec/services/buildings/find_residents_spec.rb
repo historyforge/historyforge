@@ -13,7 +13,11 @@ RSpec.describe Buildings::FindResidents do
   end
 
   def link(earlier, type, year)
-    building.incoming_transitions.create!(predecessor: earlier, transition_type: type, effective_year: year)
+    if type == 'split'
+      building.update!(parent: earlier, hive_year: year)
+    else
+      earlier.update!(combined_into: building, combined_year: year)
+    end
   end
 
   it 'uses the successor in the cutoff year and the predecessor before it' do
@@ -40,6 +44,20 @@ RSpec.describe Buildings::FindResidents do
 
     second.update!(reviewed_at: nil)
     expect(described_class.call(building:, year: 1910)).to eq([one])
+  end
+
+  it 'keeps census evidence on the original dwelling when a unit splits off and rejoins it' do
+    first.update!(parent: building, hive_year: 1910, combined_into: building, combined_year: 1930)
+    original = row(1900, building)
+    row(1900, first)
+    retained = row(1910, building)
+    unit = row(1910, first)
+    reunited = row(1930, building)
+    row(1930, first)
+
+    expect(described_class.call(building:, year: 1900)).to eq([original])
+    expect(described_class.call(building:, year: 1910)).to contain_exactly(retained, unit)
+    expect(described_class.call(building:, year: 1930)).to eq([reunited])
   end
 
   it 'keeps a combination with an unknown year available for navigation without importing its census rows' do

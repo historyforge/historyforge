@@ -28,12 +28,13 @@ module Buildings
       expect(Building.exists?(source.id)).to be true
       expect(resident.reload.building_id).to eq(source.id)
       expect(address.reload).to have_attributes(building_id: source.id, is_primary: true)
-      expect(incoming.reload.successor).to eq(source)
-      expect(outgoing.reload.predecessor).to eq(source)
+      expect(source.reload).to have_attributes(parent: incoming.predecessor, hive_year: 1911)
+      expect(outgoing.successor.reload.parent).to eq(source)
     end
 
     def split(earlier, later, year)
-      BuildingTransition.create!(predecessor: earlier, successor: later, transition_type: 'split', effective_year: year)
+      later.update!(parent: earlier, hive_year: year)
+      later.split_link(earlier)
     end
 
     it 'preserves both directions of building history and coalesces equivalent links' do
@@ -42,14 +43,25 @@ module Buildings
       original = split(earlier, target, 1911)
       forward = split(source, later, nil)
       run_interaction
-      expect(target.incoming_transitions.sole).to eq(original)
-      expect(forward.reload).to have_attributes(predecessor: target, successor: later, effective_year: nil)
+      expect(target.incoming_history.sole).to eq(original)
+      expect(forward.successor.reload).to have_attributes(parent: target, hive_year: nil)
     end
 
     it 'transfers a split to a survivor that has no predecessor' do
       original = split(create(:building, locality:), source, 1911)
       run_interaction
-      expect(original.reload).to have_attributes(successor: target, effective_year: 1911)
+      expect(target.reload).to have_attributes(parent: original.predecessor, hive_year: 1911)
+    end
+
+    it 'moves both sides of a combination when merging duplicate building records' do
+      earlier, later = create_list(:building, 2, locality:)
+      earlier.update!(combined_into: source, combined_year: 1920)
+      source.update!(combined_into: later, combined_year: 1940)
+
+      run_interaction
+
+      expect(earlier.reload).to have_attributes(combined_into: target, combined_year: 1920)
+      expect(target.reload).to have_attributes(combined_into: later, combined_year: 1940)
     end
 
     it 'retains both buildings and their links when dates conflict' do
@@ -57,14 +69,14 @@ module Buildings
       split(earlier, source, 1911)
       split(earlier, target, 1920)
       expect { run_interaction }.to raise_error(Merge::TransitionConflict, /conflicting/)
-      expect(source.reload.incoming_transitions.sole.effective_year).to eq(1911)
-      expect(target.reload.incoming_transitions.sole.effective_year).to eq(1920)
+      expect(source.reload.incoming_history.sole.effective_year).to eq(1911)
+      expect(target.reload.incoming_history.sole.effective_year).to eq(1920)
     end
 
     it 'rejects a merge that would turn a historical relationship into a self-link' do
       original = split(source, target, 1910)
       expect { run_interaction }.to raise_error(Merge::TransitionConflict, /different building/)
-      expect(original.reload).to have_attributes(predecessor: source, successor: target)
+      expect(original.successor.reload.parent).to eq(source)
     end
 
     context 'with the basic case' do

@@ -10,9 +10,8 @@ module BuildingHelper
   end
 
   def readable_building_transitions(transitions, endpoint)
-    readable = Building.accessible_by(current_ability)
-    transitions.where("#{endpoint}_id" => readable.select(:id))
-               .includes(endpoint => :addresses).order(:effective_year, "#{endpoint}_id")
+    transitions.select { |link| can?(:read, link.public_send(endpoint)) }
+               .sort_by { |link| [link.effective_year || Float::INFINITY, link.public_send("#{endpoint}_id")] }
   end
 
   def mini_forge_layers

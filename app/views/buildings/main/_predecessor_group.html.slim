@@ -33,7 +33,7 @@ div.nested-form-item.earlier-building-row data-controller="predecessor-picker" d
     = form.hidden_field :predecessor_ids, multiple: true, value: '', id: nil
 
     .mt-3 data-target="predecessor-picker.yearStep" hidden=form.object.predecessor_ids.empty?
-      - year_labels = BuildingTransition::YEAR_LABELS
+      - year_labels = Buildings::HistoryLink::YEAR_LABELS
       = form.label :effective_year, year_labels.fetch(type, year_labels.fetch('split')), data: { target: 'predecessor-picker.yearLabel' }
       = form.input_field :effective_year, as: :integer, class: 'form-control', data: { target: 'predecessor-picker.year', action: 'input->predecessor-picker#updateSummary' }
       p.form-text This page shows households from the linked buildings before this year. Leave the year blank to link the buildings without showing their households here.

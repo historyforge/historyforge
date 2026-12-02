@@ -32,7 +32,7 @@ RSpec.describe 'Combining building records' do
       pick_address('6 Mill St', label_b)
       fill_in 'First year recorded as one dwelling', with: '1920'
       save_building
-      expect(combined.reload.incoming_transitions.pluck(:predecessor_id, :transition_type, :effective_year))
+      expect(combined.reload.incoming_history.map { |link| [link.predecessor_id, link.transition_type, link.effective_year] })
         .to contain_exactly([unit_a.id, 'combination', 1920], [unit_b.id, 'combination', 1920])
 
       click_link 'Edit'
@@ -79,7 +79,7 @@ RSpec.describe 'Combining building records' do
   end
 
   scenario 'an editor can correct the year and remove one selected unit', :js do
-    link_a = link(unit_a, 1920)
+    link(unit_a, 1920)
     link(unit_b, 1920)
     beatrice = census_record(1910, unit_b, 'Beatrice', '6', 'Mill', 'St')
     sign_in create(:builder)
@@ -88,7 +88,8 @@ RSpec.describe 'Combining building records' do
     within(find('li', text: label_b)) { click_button 'Remove' }
     fill_in 'First year recorded as one dwelling', with: '1919'
     save_building
-    expect(combined.incoming_transitions.reload.sole).to have_attributes(id: link_a.id, effective_year: 1919)
+    expect(unit_a.reload).to have_attributes(combined_into: combined, combined_year: 1919)
+    expect(unit_b.reload).to have_attributes(combined_into_id: nil, combined_year: nil)
 
     using_session(:guest) do
       visit building_path(combined)
@@ -114,8 +115,8 @@ RSpec.describe 'Combining building records' do
     within('.address-history-actions') { expect(page).to have_button('Split from another building') }
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_content('Building updated.')
-    expect(combined.reload.incoming_transitions).to be_empty
-    expect(unit_a.reload.outgoing_transitions).to be_empty
+    expect(combined.reload.incoming_history).to be_empty
+    expect(unit_a.reload.outgoing_history).to be_empty
     expect(citation.reload.building).to eq(unit_a)
 
     visit edit_building_path(unit_a)
@@ -125,7 +126,7 @@ RSpec.describe 'Combining building records' do
 
   scenario 'existing transitions with different years remain editable', :js do
     link(unit_a, 1920)
-    combined.incoming_transitions.create!(predecessor: unit_b, transition_type: 'split', effective_year: 1890)
+    combined.update!(parent: unit_b, hive_year: 1890)
     earlier = census_record(1910, unit_a, 'Earlier', '4', 'Mill', 'St')
     separate = census_record(1910, combined, 'Separate', '15', 'Cedar', 'Ave')
     past = census_record(1910, unit_b, 'Past', '6', 'Mill', 'St')
@@ -138,7 +139,7 @@ RSpec.describe 'Combining building records' do
     within(find('dialog[open]')) { fill_in 'First year recorded separately', with: '1900' }
     save_building
 
-    expect(combined.reload.incoming_transitions.pluck(:predecessor_id, :transition_type, :effective_year))
+    expect(combined.reload.incoming_history.map { |link| [link.predecessor_id, link.transition_type, link.effective_year] })
       .to contain_exactly([unit_a.id, 'combination', 1920], [unit_b.id, 'split', 1900])
     using_session(:guest) do
       visit building_path(combined)
@@ -157,7 +158,7 @@ RSpec.describe 'Combining building records' do
     expect(page).to have_text('Predecessors changed while you were editing')
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_text('Predecessors changed while you were editing')
-    expect(combined.incoming_transitions.reload.pluck(:predecessor_id)).to contain_exactly(unit_a.id, unit_b.id)
+    expect(combined.reload.incoming_history.map(&:predecessor_id)).to contain_exactly(unit_a.id, unit_b.id)
   end
 
   scenario 'guests only see readable predecessors and enabled census years' do
@@ -208,7 +209,7 @@ RSpec.describe 'Combining building records' do
   end
 
   def link(predecessor, effective_year)
-    combined.incoming_transitions.create!(predecessor:, transition_type: 'combination', effective_year:)
+    predecessor.update!(combined_into: combined, combined_year: effective_year)
   end
 
   def pick_address(term, label)

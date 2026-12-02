@@ -25,17 +25,17 @@ RSpec.describe 'Building transition edits', type: :request do
           predecessor_groups_attributes: split_from(predecessor),
         },
       }
-    end.to change(BuildingTransition, :count).by(1)
+    end.to change(Building.where.not(parent_id: nil), :count).by(1)
 
     successor = Building.find_by!(name: '317 Hillview Pl')
     expect(response).to redirect_to(building_path(successor))
-    expect(successor.incoming_transitions.sole).to have_attributes(predecessor:, effective_year: 1911)
-    expect(predecessor.reload.outgoing_transitions.sole.successor).to eq(successor)
+    expect(successor.incoming_history.sole).to have_attributes(predecessor:, effective_year: 1911)
+    expect(predecessor.reload.outgoing_history.sole.successor).to eq(successor)
   end
 
   it 'rejects a cycle submitted by an editor and rolls back the rest of the building edit' do
     sign_in builder
-    building.incoming_transitions.create!(predecessor:, transition_type: 'split')
+    building.update!(parent: predecessor)
     original_name = predecessor.name
 
     patch building_path(predecessor), params: {
@@ -47,20 +47,19 @@ RSpec.describe 'Building transition edits', type: :request do
 
     expect(response.body).to include('would create a cycle')
     expect(predecessor.reload.name).to eq(original_name)
-    expect(predecessor.incoming_transitions).to be_empty
-    expect(building.reload.incoming_transitions.sole.predecessor).to eq(predecessor)
+    expect(predecessor.incoming_history).to be_empty
+    expect(building.reload.incoming_history.sole.predecessor).to eq(predecessor)
   end
 
   it 'lets the mini-map update coordinates without resubmitting the predecessor form' do
     sign_in builder
-    link = building.incoming_transitions.create!(predecessor:, transition_type: 'split', effective_year: 1911)
+    building.update!(parent: predecessor, hive_year: 1911)
 
     patch building_path(building, format: :json), params: { building: { lat: 42.441, lon: -76.501 } }, as: :json
 
     expect(response).to have_http_status(:ok)
     expect(building.reload).to have_attributes(lat: 42.441, lon: -76.501)
-    expect(building.incoming_transitions.sole).to eq(link)
-    expect(link.reload.effective_year).to eq(1911)
+    expect(building).to have_attributes(parent: predecessor, hive_year: 1911)
   end
 
   it 'opens the later building editor with a combination draft without writing a transition' do
@@ -68,7 +67,7 @@ RSpec.describe 'Building transition edits', type: :request do
 
     expect do
       get edit_building_path(building), params: { earlier_building_id: predecessor.id }
-    end.not_to change(BuildingTransition, :count)
+    end.not_to change(Building.where.not(parent_id: nil), :count)
 
     expect(response).to have_http_status(:ok)
     draft = Nokogiri::HTML(response.body).at_css('[data-controller="predecessor-picker"][data-open-on-connect]')
@@ -83,11 +82,11 @@ RSpec.describe 'Building transition edits', type: :request do
     get edit_building_path(building), params: { earlier_building_id: elsewhere.id }
 
     expect(response).to have_http_status(:not_found)
-    expect(building.incoming_transitions).to be_empty
+    expect(building.incoming_history).to be_empty
   end
 
   it 'does not let a guest search editor-only predecessor options or change a split' do
-    link = building.incoming_transitions.create!(predecessor:, transition_type: 'split')
+    building.update!(parent: predecessor)
 
     get predecessor_options_buildings_path, params: { building_id: building.id, locality_id: locality.id, term: 'Hillview' }
     expect(response).to have_http_status(:redirect)
@@ -97,6 +96,6 @@ RSpec.describe 'Building transition edits', type: :request do
     }
 
     expect(response).to have_http_status(:redirect)
-    expect(link.reload.predecessor).to eq(predecessor)
+    expect(building.reload.parent).to eq(predecessor)
   end
 end

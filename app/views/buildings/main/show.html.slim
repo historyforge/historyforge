@@ -1,6 +1,6 @@
 - set_page_title @building.name || @building.primary_street_address
-- incoming = readable_building_transitions(@building.incoming_transitions, :predecessor).to_a
-- outgoing = readable_building_transitions(@building.outgoing_transitions, :successor)
+- incoming = readable_building_transitions(@building.incoming_history, :predecessor).to_a
+- outgoing = readable_building_transitions(@building.outgoing_history, :successor)
 - predecessor_by_id = incoming.index_by(&:predecessor_id)
 
 = render 'shared/flag_resolution', item: @building

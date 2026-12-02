@@ -96,16 +96,3 @@ is covered in the [advanced deployment guide](deployment.md#advanced-recovery-an
 
 See [site configuration](configuration.md) for changes to names, email, map
 settings, and public visibility. These changes do not require publishing an image.
-
-## Rolling upgrade for building transitions
-
-Use the normal update command. Dokku copies existing splits, including unknown
-years, during predeploy while the previous application serves building pages.
-Building writes can briefly wait during the copy. If PostgreSQL cannot acquire
-the migration lock within three seconds, the deploy can be retried.
-
-The migration keeps the legacy columns and installs a compatibility bridge, so
-edits from the previous version still reach the transition table while Dokku
-switches versions. The new editor uses the transition table. If the app rolls
-back, the previous editor can still read and write a single split. Combinations
-and multiple predecessors remain available when the new editor is redeployed.

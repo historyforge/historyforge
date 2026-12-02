@@ -24,10 +24,10 @@
       .address-history-editor
         - if form.object.persisted?
           = form.hidden_field :predecessor_revision, value: params.dig(:building, :predecessor_revision) || form.object.predecessor_revision
-          - later_transitions = readable_building_transitions(form.object.outgoing_transitions, :successor).to_a
+          - later_transitions = readable_building_transitions(form.object.outgoing_history, :successor).to_a
         - picker = Buildings::PredecessorOptions.new(form.object, current_ability)
         - suggestions = picker.suggestions
-        - groups = @draft_predecessor_group ? [@draft_predecessor_group] : form.object.predecessor_groups
+        - groups = form.object.predecessor_groups + Array(@draft_predecessor_group)
         - picker_locals = { picker: picker, suggestions: suggestions }
         .address-history-rows.list-group
           - if later_transitions.present?
@@ -46,7 +46,7 @@
           = add_child_link 'Add an address', form, :addresses, object: form.object.next_address, partial: 'buildings/main/address', selector: '#building-addresses'
           .earlier-building-action
             = add_child_link 'Split from another building', form, :predecessor_groups, object: Buildings::PredecessorGroup.new(transition_type: 'split'), partial: 'buildings/main/predecessor_group', selector: '#earlier-buildings', locals: picker_locals.merge(open_on_connect: true)
-          - if form.object.persisted? && later_transitions.empty?
+          - if form.object.persisted? && form.object.combined_into_id.nil?
             = render 'buildings/main/later_building', building: form.object, suggestions: suggestions
 
   .card.mb-2

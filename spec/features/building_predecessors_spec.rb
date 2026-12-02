@@ -49,7 +49,7 @@ RSpec.describe 'Building predecessor history' do
     expect(page).to have_css('.address-history-rows + .address-history-actions')
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_content('Building updated.')
-    expect(successor.reload.incoming_transitions.sole).to have_attributes(predecessor:, transition_type: 'split', effective_year: 1911)
+    expect(successor.reload.incoming_history.sole).to have_attributes(predecessor:, transition_type: 'split', effective_year: 1911)
 
     click_link 'Edit'
     click_button 'Edit split'
@@ -69,7 +69,7 @@ RSpec.describe 'Building predecessor history' do
   end
 
   scenario 'an editor can edit and remove a split without changing the original census attachment', :js do
-    split = successor.incoming_transitions.create!(predecessor:, transition_type: 'split', effective_year: 1911)
+    successor.update!(parent: predecessor, hive_year: 1911)
     citation = census_record(1910, predecessor, address: historical_address)
     sign_in create(:builder)
 
@@ -87,7 +87,7 @@ RSpec.describe 'Building predecessor history' do
     end
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_content('Building updated.')
-    expect(split.reload.effective_year).to eq(1915)
+    expect(successor.reload.hive_year).to eq(1915)
 
     click_link 'Edit'
     expect(page).to have_no_button('Split from another building')
@@ -98,8 +98,8 @@ RSpec.describe 'Building predecessor history' do
     within('.address-history-rows #earlier-buildings') { expect(page).to have_no_button('Edit split') }
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_content('Building updated.')
-    expect(successor.reload.incoming_transitions).to be_empty
-    expect(predecessor.reload.outgoing_transitions).to be_empty
+    expect(successor.reload.incoming_history).to be_empty
+    expect(predecessor.reload.outgoing_history).to be_empty
     expect(citation.reload.building).to eq(predecessor)
 
     visit edit_building_path(predecessor)
@@ -122,7 +122,7 @@ RSpec.describe 'Building predecessor history' do
   scenario 'a primary address with a city is not shown as its own historical address' do
     predecessor.addresses.find_by!(is_primary: false).destroy!
     predecessor.address.update!(city: 'Ithaca')
-    successor.incoming_transitions.create!(predecessor:, transition_type: 'split')
+    successor.update!(parent: predecessor)
     sign_in create(:builder)
     visit edit_building_path(successor)
     click_button 'Edit split'
@@ -133,7 +133,7 @@ RSpec.describe 'Building predecessor history' do
   end
 
   scenario 'the cutoff census comes from the successor and an addressless earlier household links to the predecessor' do
-    successor.incoming_transitions.create!(predecessor:, transition_type: 'split', effective_year: 1910)
+    successor.update!(parent: predecessor, hive_year: 1910)
     earlier = census_record(1900, predecessor)
     same_year_at_predecessor = census_record(1910, predecessor)
     same_year_at_successor = census_record(1910, successor, address: { street_house_number: '317', street_name: 'Mechanic', street_suffix: 'St' })
@@ -148,7 +148,7 @@ RSpec.describe 'Building predecessor history' do
   end
 
   scenario 'a guest sees only readable buildings, census years, and rows' do
-    successor.incoming_transitions.create!(predecessor:, transition_type: 'split', effective_year: 1911)
+    successor.update!(parent: predecessor, hive_year: 1911)
     earlier = census_record(1900, predecessor, address: historical_address)
     hidden_year = census_record(1910, predecessor, address: historical_address)
     later = census_record(1920, successor)

@@ -135,7 +135,7 @@ RSpec.describe "buildings" do
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_text('Building updated.')
     expect(building.addresses.reload.pluck(:house_number, :year)).to contain_exactly(['207', 1899], ['42', 1905])
-    expect(building.incoming_transitions).to be_empty
+    expect(building.incoming_history).to be_empty
   end
 
   scenario "address history shows both transitions and the recorded addresses in order", :js do
@@ -151,8 +151,8 @@ RSpec.describe "buildings" do
     later = create(:building, :reviewed, locality:, addresses: [
       build(:address, house_number: '209', prefix: nil, name: 'Adams', suffix: 'St', city: nil),
     ])
-    split = building.incoming_transitions.create!(predecessor: earlier, transition_type: 'split', effective_year: 1889)
-    combination = later.incoming_transitions.create!(predecessor: building, transition_type: 'combination', effective_year: 1940)
+    building.update!(parent: earlier, hive_year: 1889)
+    building.update!(combined_into: later, combined_year: 1940)
 
     sign_in create(:builder)
     visit edit_building_path(building)
@@ -186,8 +186,8 @@ RSpec.describe "buildings" do
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_content('Building updated.')
     expect(building.reload.address.year).to eq(1925)
-    expect(split.reload.effective_year).to eq(1889)
-    expect(combination.reload.effective_year).to eq(1940)
+    expect(building.hive_year).to eq(1889)
+    expect(building.combined_year).to eq(1940)
 
     using_session(:guest) do
       visit building_path(building)
