@@ -1,37 +1,35 @@
 import { Controller } from 'stimulus'
 
 export default class extends Controller {
-  static targets = ['search', 'suggestions', 'selected', 'selectionTemplate', 'transitionType', 'yearLabel']
+  static targets = [
+    'search', 'selected', 'selectionTemplate', 'transitionType', 'addressStep', 'addressLabel',
+    'yearStep', 'yearLabel', 'year', 'dialog', 'openButton', 'summary', 'summaryType', 'summaryAddresses', 'summaryYear'
+  ]
 
   connect() {
-    this.localityField = this.element.closest('form').elements.namedItem('building[locality_id]')
-    this.localityChanged = () => {
-      const hasSuggestions = this.suggestionsTarget.querySelector('button')
-      this.suggestionsTarget.hidden = !hasSuggestions || this.localityField.value !== this.element.dataset.suggestionLocality
+    this.updateSteps()
+    if (this.element.hasAttribute('data-open-on-connect')) {
+      this.element.removeAttribute('data-open-on-connect')
+      this.open()
     }
-    this.localityChanged()
-    this.updateSuggestions()
-    this.localityField.addEventListener('change', this.localityChanged)
   }
 
-  disconnect() {
-    this.localityField.removeEventListener('change', this.localityChanged)
+  open() {
+    this.dialogTarget.showModal()
+  }
+
+  done() {
+    this.dialogTarget.close()
+    this.openButtonTarget.focus()
+  }
+
+  preventSubmit(event) {
+    if (event.key === 'Enter' && event.target.matches('input')) event.preventDefault()
   }
 
   select({ detail }) {
     this.add(detail.id, detail.name)
     this.searchTarget.value = ''
-  }
-
-  selectSuggestion({ currentTarget }) {
-    this.add(currentTarget.dataset.buildingId, currentTarget.textContent.trim())
-  }
-
-  updateSuggestions() {
-    const selectedIds = Array.from(this.selectedTarget.children, item => item.dataset.predecessorId)
-    this.suggestionsTarget.querySelectorAll('button').forEach(button => {
-      button.disabled = selectedIds.includes(button.dataset.buildingId)
-    })
   }
 
   add(id, label) {
@@ -44,15 +42,36 @@ export default class extends Controller {
     item.querySelector('input').value = id
     item.querySelector('button').setAttribute('aria-label', `Remove ${label}`)
     this.selectedTarget.append(item)
-    this.updateSuggestions()
+    this.updateSteps()
   }
 
   remove({ currentTarget }) {
     currentTarget.closest('[data-predecessor-id]').remove()
-    this.updateSuggestions()
+    this.updateSteps()
   }
 
-  updateYearLabel() {
-    this.yearLabelTarget.textContent = this.yearLabelTarget.dataset[this.transitionTypeTarget.value]
+  updateSummary() {
+    const addresses = Array.from(this.selectedTarget.querySelectorAll('[data-predecessor-label]'), item => item.textContent.trim())
+    const hasAddresses = addresses.length > 0
+    const combined = this.transitionTypeTarget.value === 'combination'
+    this.summaryTarget.hidden = !hasAddresses
+    this.openButtonTarget.textContent = hasAddresses ? 'Edit building history' : 'Add building history'
+    this.summaryTypeTarget.textContent = combined ? 'Combined from' : 'Split off from'
+    this.summaryAddressesTarget.textContent = addresses.join(' · ')
+    const year = this.yearTarget.value
+    this.summaryYearTarget.textContent = year ? `${this.yearLabelTarget.textContent} ${year}` : 'Year unknown'
+  }
+
+  updateSteps() {
+    const type = this.transitionTypeTarget.value
+    const ids = Array.from(this.selectedTarget.children, item => item.dataset.predecessorId)
+    this.searchTarget.dataset.autocompleteExcludedIds = JSON.stringify(ids)
+    this.addressStepTarget.hidden = !type
+    this.yearStepTarget.hidden = ids.length === 0
+    if (type) {
+      this.addressLabelTarget.textContent = this.addressLabelTarget.dataset[type]
+      this.yearLabelTarget.textContent = this.yearLabelTarget.dataset[type]
+    }
+    this.updateSummary()
   }
 }

@@ -835,6 +835,21 @@ abbr[title] {
   opacity: 0.5;
 }
 
+.building-history-dialog {
+  width: calc(100% - 2rem);
+  max-width: 32rem;
+  max-height: calc(100% - 2rem);
+  overflow: auto;
+
+  &::backdrop {
+    background: rgba(0, 0, 0, 0.4);
+  }
+}
+
+.predecessor-groups:not(:has([data-predecessor-id])) > .add-predecessor-group {
+  display: none;
+}
+
 .add-another-form {
   vertical-align: middle;
 

@@ -28,19 +28,16 @@
             = render 'buildings/main/address', form: address
         = add_child_link 'Add an address', form, :addresses, object: form.object.next_address, partial: 'buildings/main/address'
 
-      - groups = form.object.predecessor_groups
-      details.mt-3.pt-3.border-top open=(groups.any? { |group| group.predecessor_ids.any? } || params.dig(:building, :predecessor_groups_attributes).present?)
-        summary.fw-semibold Link earlier buildings from a split or combination
-        p.form-text.mt-2 Link separate building records here when this dwelling split off or was formed by joining earlier dwellings.
-        .nested-form
-          - if form.object.persisted?
-            = form.hidden_field :predecessor_revision, value: params.dig(:building, :predecessor_revision) || form.object.predecessor_revision
-          - picker = Buildings::PredecessorOptions.new(form.object, current_ability)
-          - picker_locals = { picker: picker, suggestions: picker.suggestions }
-          .nested-form-items
-            = form.simple_fields_for :predecessor_groups do |group|
-              = render 'buildings/main/predecessor_group', form: group, **picker_locals
-          = add_child_link 'Add another split or combination', form, :predecessor_groups, object: Buildings::PredecessorGroup.new(transition_type: 'split'), partial: 'buildings/main/predecessor_group', locals: picker_locals
+      .nested-form.predecessor-groups.mt-3.pt-3.border-top
+        - if form.object.persisted?
+          = form.hidden_field :predecessor_revision, value: params.dig(:building, :predecessor_revision) || form.object.predecessor_revision
+        - picker = Buildings::PredecessorOptions.new(form.object, current_ability)
+        - picker_locals = { picker: picker, suggestions: picker.suggestions }
+        .nested-form-items
+          = form.simple_fields_for :predecessor_groups do |group|
+            = render 'buildings/main/predecessor_group', form: group, **picker_locals
+        .add-predecessor-group
+          = add_child_link 'Add another split or combination', form, :predecessor_groups, object: Buildings::PredecessorGroup.new, partial: 'buildings/main/predecessor_group', locals: picker_locals.merge(open_on_connect: true)
 
   .card.mb-2
     .card-header Geography

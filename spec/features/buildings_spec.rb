@@ -111,7 +111,7 @@ RSpec.describe "buildings" do
     visit edit_building_path(building)
     history = find('.card', text: 'Address history')
     within(history) do
-      expect(page).to have_no_field('How did this dwelling come to be?')
+      expect(page).to have_no_field('How did this building come to be?')
       rows = all('.list-group-item.nested-form-item', count: 2)
       within(rows.first) do
         expect(page).to have_field('Suffix', with: 'St')

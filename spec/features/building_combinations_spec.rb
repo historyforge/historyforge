@@ -17,12 +17,16 @@ RSpec.describe 'Combining building records' do
 
     sign_in create(:builder)
     visit edit_building_path(combined)
-    open_building_history
-    select 'It was formed by combining earlier dwellings', from: 'How did this dwelling come to be?'
-    within('[role=group]', text: 'Add an earlier building') do
-      click_button label_a
-      expect(page).to have_button(label_a, disabled: true)
-    end
+    click_button 'Add building history'
+    select 'It was formed by combining earlier dwellings', from: 'How did this building come to be?'
+    expect(page).to have_no_field('First year recorded as one dwelling')
+    search = find_field('Which buildings were combined?')
+    scroll_to(search, align: :center)
+    search.click
+    find('[role=option]', exact_text: label_a).click
+    search.click
+    expect(page).to have_css('[role=option]', exact_text: label_b)
+    expect(page).to have_no_css('[role=option]', exact_text: label_a)
     pick_address('6 Mill St', label_b)
     fill_in 'First year recorded as one dwelling', with: '1920'
     save_building
@@ -30,7 +34,8 @@ RSpec.describe 'Combining building records' do
       .to contain_exactly([unit_a.id, 'combination', 1920], [unit_b.id, 'combination', 1920])
 
     click_link 'Edit'
-    expect(page).to have_select('How did this dwelling come to be?', selected: 'It was formed by combining earlier dwellings')
+    click_button 'Edit building history'
+    expect(page).to have_select('How did this building come to be?', selected: 'It was formed by combining earlier dwellings')
     expect(page).to have_field('First year recorded as one dwelling', with: '1920')
     within('ul[aria-label="Selected earlier buildings"]') do
       expect(page).to have_text(label_a)
@@ -65,6 +70,7 @@ RSpec.describe 'Combining building records' do
     beatrice = census_record(1910, unit_b, 'Beatrice', '6', 'Mill', 'St')
     sign_in create(:builder)
     visit edit_building_path(combined)
+    click_button 'Edit building history'
     within(find('li', text: label_b)) { click_button 'Remove' }
     fill_in 'First year recorded as one dwelling', with: '1919'
     save_building
@@ -89,8 +95,14 @@ RSpec.describe 'Combining building records' do
     sign_in create(:builder)
     visit edit_building_path(combined)
     click_button 'Add another split or combination'
-    within(all('fieldset[data-controller="predecessor-picker"]', count: 2).last) do
-      click_button label_b
+    within(find('dialog[open]')) do
+      select 'It split off from an earlier building', from: 'How did this building come to be?'
+      picker = find_field('Which building did it split off from?')
+      scroll_to(picker, align: :center)
+      picker.click
+    end
+    find('[role=option]', exact_text: label_b).click
+    within(find('dialog[open]')) do
       fill_in 'First year recorded separately', with: '1900'
     end
     save_building
@@ -151,10 +163,6 @@ RSpec.describe 'Combining building records' do
     expect(page).to have_link('Combined into 15 Cedar Ave', href: building_path(combined))
   end
 
-  def open_building_history
-    find('summary', text: 'Link earlier buildings from a split or combination').click
-  end
-
   def dwelling(number, former_number: nil)
     addresses = [build(:address, prefix: nil, city: nil, house_number: number, name: 'Cedar', suffix: 'Ave')]
     if former_number
@@ -173,13 +181,15 @@ RSpec.describe 'Combining building records' do
   end
 
   def pick_address(term, label)
-    search = find_field('Search by current or historical address')
+    search = find_field('Which buildings were combined?')
     scroll_to(search, align: :center)
     search.set(term)
     find('[role=option]', exact_text: label).click
   end
 
   def save_building
+    click_button 'Done'
+    expect(page).to have_no_css('dialog[open]')
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_content('Building updated.')
   end

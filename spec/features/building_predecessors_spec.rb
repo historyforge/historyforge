@@ -28,20 +28,28 @@ RSpec.describe 'Building predecessor history' do
 
     sign_in create(:builder)
     visit edit_building_path(successor)
-    open_building_history
-    expect(page).to have_button(nearby.primary_street_address.squish)
-    expect(page).to have_no_button(successor.primary_street_address.squish)
-    fill_in 'First year recorded separately', with: '1911'
-    fill_in 'Search by current or historical address', with: '115 Mechanic St'
+    click_button 'Add building history'
+    expect(page).to have_no_css('dialog[open] input[type=search]')
+    select 'It split off from an earlier building', from: 'How did this building come to be?'
+    expect(page).to have_no_field('First year recorded separately')
+    find_field('Which building did it split off from?').click
+    expect(page).to have_css('[role=option]', exact_text: nearby.primary_street_address.squish)
+    expect(page).to have_no_css('[role=option]', exact_text: successor.primary_street_address.squish)
+    fill_in 'Which building did it split off from?', with: '115 Mechanic St'
     expect(page).to have_css('[role=option]', exact_text: option_label)
     expect(page).to have_no_css('[role=option]', exact_text: other_locality.primary_street_address.squish)
-    find_field('Search by current or historical address').send_keys(:arrow_down, :enter)
+    find_field('Which building did it split off from?').send_keys(:arrow_down, :enter)
     expect(page).to have_css('ul[aria-label="Selected earlier buildings"] li', text: option_label)
+    fill_in 'First year recorded separately', with: '1911'
+    click_button 'Done'
+    expect(page).to have_no_css('dialog[open]')
+    expect(page).to have_text('First year recorded separately 1911')
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_content('Building updated.')
     expect(successor.reload.incoming_transitions.sole).to have_attributes(predecessor:, transition_type: 'split', effective_year: 1911)
 
     click_link 'Edit'
+    click_button 'Edit building history'
     expect(page).to have_css('ul[aria-label="Selected earlier buildings"] li', text: option_label)
     expect(page).to have_field('First year recorded separately', with: '1911')
 
@@ -62,9 +70,13 @@ RSpec.describe 'Building predecessor history' do
     sign_in create(:builder)
 
     visit edit_building_path(successor)
-    open_building_history
-    expect(page).to have_button(option_label)
-    expect(page).to have_no_button('317 Hillview Pl')
+    click_button 'Add building history'
+    expect(page).to have_no_css('dialog[open] input[type=search]')
+    select 'It split off from an earlier building', from: 'How did this building come to be?'
+    expect(page).to have_no_field('First year recorded separately')
+    find_field('Which building did it split off from?').click
+    expect(page).to have_css('[role=option]', exact_text: option_label)
+    expect(page).to have_no_css('[role=option]', exact_text: '317 Hillview Pl')
   end
 
   scenario 'a primary address with a city is not shown as its own historical address' do
@@ -73,6 +85,7 @@ RSpec.describe 'Building predecessor history' do
     successor.incoming_transitions.create!(predecessor:, transition_type: 'split')
     sign_in create(:builder)
     visit edit_building_path(successor)
+    click_button 'Edit building history'
     within('ul[aria-label="Selected earlier buildings"]') do
       expect(page).to have_text('315 Hillview Pl Ithaca')
       expect(page).to have_no_text('also recorded as')
@@ -119,10 +132,6 @@ RSpec.describe 'Building predecessor history' do
     expect(page.html).not_to include('Confidential test note')
     expect(page).to have_no_link(href: polymorphic_path(earlier))
     expect_household(later, nil)
-  end
-
-  def open_building_history
-    find('summary', text: 'Link earlier buildings from a split or combination').click
   end
 
   def historical_address
