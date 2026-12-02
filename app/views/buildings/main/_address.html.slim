@@ -1,20 +1,27 @@
 .list-group-item.nested-form-item
-  .row
-    .col-sm-1
-      = form.input_field :is_primary, as: :boolean, class: 'form-check'
-    .col-sm-1
+  .row.g-2.align-items-end
+    .col-3.col-lg-1
+      = form.label :is_primary, 'Main', class: 'd-block'
+      = form.input_field :is_primary, as: :boolean, class: 'form-check-input mb-2'
+    .col-4.col-lg-1
+      = form.label :house_number, 'No.'
       = form.input_field :house_number, class: 'form-control'
-    .col-sm-1
-      = form.input_field :prefix, collection: Building.address_street_prefix_choices, class: 'form-control'
-    .col-sm-3
+    .col-5.col-lg-1
+      = form.label :prefix, 'Prefix'
+      = form.input_field :prefix, collection: Building.address_street_prefix_choices, class: 'form-select'
+    .col-8.col-lg-3
+      = form.label :name, 'Street'
       = form.input_field :name, class: 'form-control'
-    .col-xs-1
-      = form.input_field :suffix, collection: Building.address_street_suffix_choices, class: 'form-control'
-    .col-sm-2
+    .col-4.col-lg-1
+      = form.label :suffix, 'Suffix'
+      = form.input_field :suffix, collection: Building.address_street_suffix_choices, class: 'form-select'
+    .col-6.col-lg-2
+      = form.label :city, 'Place'
       = form.input_field :city, class: 'form-control'
-    .col-sm-2
+    .col-4.col-lg-2
+      = form.label :year, 'As of year'
       = form.input_field :year, class: 'form-control'
-    .col-xs-1
-      button.remove.float-right.btn.btn-default type="button"
+    .col-2.col-lg-1.text-end
+      button.remove.btn.btn-outline-secondary type="button" aria-label="Remove address"
         | &times;
   = form.hidden_field :_destroy

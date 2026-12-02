@@ -28,20 +28,21 @@ RSpec.describe 'Building predecessor history' do
 
     sign_in create(:builder)
     visit edit_building_path(successor)
-    expect(page).to have_select('Suggested predecessor', with_options: [nearby.primary_street_address.squish])
-    expect(page).to have_no_select('Suggested predecessor', with_options: [successor.primary_street_address.squish])
+    open_building_history
+    expect(page).to have_select('Suggested earlier buildings', with_options: [nearby.primary_street_address.squish])
+    expect(page).to have_no_select('Suggested earlier buildings', with_options: [successor.primary_street_address.squish])
     fill_in 'First year recorded separately', with: '1911'
-    fill_in 'Search recorded addresses', with: '115 Mechanic St'
+    fill_in 'Find an earlier building by address', with: '115 Mechanic St'
     expect(page).to have_css('[role=option]', exact_text: option_label)
     expect(page).to have_no_css('[role=option]', exact_text: other_locality.primary_street_address.squish)
-    find_field('Search recorded addresses').send_keys(:arrow_down, :enter)
-    expect(page).to have_css('ul[aria-label="Selected predecessors"] li', text: option_label)
+    find_field('Find an earlier building by address').send_keys(:arrow_down, :enter)
+    expect(page).to have_css('ul[aria-label="Selected earlier buildings"] li', text: option_label)
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_content('Building updated.')
     expect(successor.reload.incoming_transitions.sole).to have_attributes(predecessor:, transition_type: 'split', effective_year: 1911)
 
     click_link 'Edit'
-    expect(page).to have_css('ul[aria-label="Selected predecessors"] li', text: option_label)
+    expect(page).to have_css('ul[aria-label="Selected earlier buildings"] li', text: option_label)
     expect(page).to have_field('First year recorded separately', with: '1911')
 
     using_session(:guest) do
@@ -61,8 +62,9 @@ RSpec.describe 'Building predecessor history' do
     sign_in create(:builder)
 
     visit edit_building_path(successor)
-    expect(page).to have_select('Suggested predecessor', with_options: [option_label])
-    expect(page).to have_no_select('Suggested predecessor', with_options: ['317 Hillview Pl'])
+    open_building_history
+    expect(page).to have_select('Suggested earlier buildings', with_options: [option_label])
+    expect(page).to have_no_select('Suggested earlier buildings', with_options: ['317 Hillview Pl'])
   end
 
   scenario 'a primary address with a city is not shown as its own historical address' do
@@ -71,7 +73,7 @@ RSpec.describe 'Building predecessor history' do
     successor.incoming_transitions.create!(predecessor:, transition_type: 'split')
     sign_in create(:builder)
     visit edit_building_path(successor)
-    within('ul[aria-label="Selected predecessors"]') do
+    within('ul[aria-label="Selected earlier buildings"]') do
       expect(page).to have_text('315 Hillview Pl Ithaca')
       expect(page).to have_no_text('also recorded as')
     end
@@ -117,6 +119,10 @@ RSpec.describe 'Building predecessor history' do
     expect(page.html).not_to include('Confidential test note')
     expect(page).to have_no_link(href: polymorphic_path(earlier))
     expect_household(later, nil)
+  end
+
+  def open_building_history
+    find('summary', text: 'Link earlier buildings from a split or combination').click
   end
 
   def historical_address

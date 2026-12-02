@@ -101,6 +101,38 @@ RSpec.describe "buildings" do
     expect(page).to have_no_css(historical_tiles, visible: :all)
   end
 
+  scenario "edits address history with the building links section closed", :js do
+    sign_in create(:builder)
+    building = create(:building, addresses: [
+      build(:address, house_number: '207', name: 'Adams', suffix: 'St'),
+      build(:address, is_primary: false, house_number: '15', name: 'Adams', suffix: 'St'),
+    ])
+
+    visit edit_building_path(building)
+    history = find('.card', text: 'Address history')
+    within(history) do
+      expect(page).to have_no_field('How did this dwelling come to be?')
+      rows = all('.list-group-item.nested-form-item', count: 2)
+      within(rows.first) do
+        expect(page).to have_field('Suffix', with: 'St')
+        fill_in 'As of year', with: '1899'
+      end
+      within(rows.last) { find('button[aria-label="Remove address"]').click }
+      click_button 'Add an address'
+      within(all('.list-group-item.nested-form-item:not(.removed)', count: 2).last) do
+        fill_in 'No.', with: '42'
+        fill_in 'Street', with: 'Adams'
+        select 'St', from: 'Suffix'
+        fill_in 'As of year', with: '1905'
+      end
+    end
+
+    within('.form-actions') { click_button 'Save', exact: true }
+    expect(page).to have_text('Building updated.')
+    expect(building.addresses.reload.pluck(:house_number, :year)).to contain_exactly(['207', 1899], ['42', 1905])
+    expect(building.incoming_transitions).to be_empty
+  end
+
   scenario "edit buildings" do
     sign_in create(:builder)
     building = create(:building, addresses: [build(:address, house_number: "405", name: "Cayuga", prefix: "N", suffix: "St")])

@@ -18,35 +18,29 @@
           = form.input :year_latest_circa, inline_label: 'Circa: Exact demolition year unknown.', label: false
 
   .card.mb-2
-    .card-header Address
+    .card-header Address history
     .card-body
+      h3.h6 Addresses for this building
+      p.form-text Use an “As of” year to record when an address was documented.
       .nested-form
-        .list-group-item
-          .row
-            .col-sm-1 Main
-            .col-sm-1 No.
-            .col-sm-1 Prefix
-            .col-sm-3 Street
-            .col-sm-1 Suffix
-            .col-sm-2 Place
-            .col-sm-2 As of Year
-            .col-xs-1
-        .nested-form-items.list-group
-          = form.fields_for :addresses do |form2|
-            = render 'buildings/main/address', form: form2
-        p= add_child_link 'Add alternate, additional, or historical address for this building', form, :addresses, object: form.object.next_address, partial: 'buildings/main/address'
+        .nested-form-items.list-group.mb-2
+          = form.fields_for :addresses do |address|
+            = render 'buildings/main/address', form: address
+        = add_child_link 'Add an address', form, :addresses, object: form.object.next_address, partial: 'buildings/main/address'
 
-  .card.mb-2
-    .card-header Predecessor buildings
-    .card-body.nested-form
-      - if form.object.persisted?
-        = form.hidden_field :predecessor_revision, value: params.dig(:building, :predecessor_revision) || form.object.predecessor_revision
-      - picker = Buildings::PredecessorOptions.new(form.object, current_ability)
-      - picker_locals = { picker: picker, suggestions: picker.suggestions }
-      .nested-form-items
-        = form.simple_fields_for :predecessor_groups do |group|
-          = render 'buildings/main/predecessor_group', form: group, **picker_locals
-      = add_child_link 'Add another transition', form, :predecessor_groups, object: Buildings::PredecessorGroup.new(transition_type: 'split'), partial: 'buildings/main/predecessor_group', locals: picker_locals
+      - groups = form.object.predecessor_groups
+      details.mt-3.pt-3.border-top open=(groups.any? { |group| group.predecessor_ids.any? } || params.dig(:building, :predecessor_groups_attributes).present?)
+        summary.fw-semibold Link earlier buildings from a split or combination
+        p.form-text.mt-2 Link separate building records here when this dwelling split off or was formed by joining earlier dwellings.
+        .nested-form
+          - if form.object.persisted?
+            = form.hidden_field :predecessor_revision, value: params.dig(:building, :predecessor_revision) || form.object.predecessor_revision
+          - picker = Buildings::PredecessorOptions.new(form.object, current_ability)
+          - picker_locals = { picker: picker, suggestions: picker.suggestions }
+          .nested-form-items
+            = form.simple_fields_for :predecessor_groups do |group|
+              = render 'buildings/main/predecessor_group', form: group, **picker_locals
+          = add_child_link 'Add another split or combination', form, :predecessor_groups, object: Buildings::PredecessorGroup.new(transition_type: 'split'), partial: 'buildings/main/predecessor_group', locals: picker_locals
 
   .card.mb-2
     .card-header Geography

@@ -1,20 +1,20 @@
 fieldset.nested-form-item.border.rounded.p-3.mb-3 data-controller="predecessor-picker" data-suggestion-locality=@building.locality_id
-  .row
-    .col-sm-6
-      = form.input :transition_type, collection: BuildingTransition::TYPES.map { |type| [type.humanize, type] }, include_blank: false, label: 'Transition type', input_html: { data: { target: 'predecessor-picker.transitionType', action: 'change->predecessor-picker#updateYearLabel' } }
+  .row.g-3
+    .col-lg-6
+      = form.input :transition_type, collection: [['It split off from an earlier building', 'split'], ['It was formed by combining earlier dwellings', 'combination']], include_blank: false, label: 'How did this dwelling come to be?', input_html: { data: { target: 'predecessor-picker.transitionType', action: 'change->predecessor-picker#updateYearLabel' } }
       - select_id = form.field_id(:predecessor_suggestion)
-      = label_tag select_id, 'Suggested predecessor'
+      = label_tag select_id, 'Suggested earlier buildings'
       = select_tag nil, options_for_select(suggestions), id: select_id, include_blank: 'Choose a building', class: 'form-select mb-2', data: { target: 'predecessor-picker.suggestions', action: 'change->predecessor-picker#selectSuggestion' }
       - search_id = form.field_id(:predecessor_search)
-      = label_tag search_id, 'Search recorded addresses'
+      = label_tag search_id, 'Find an earlier building by address'
       = search_field_tag search_id, nil, name: nil, class: 'form-control', autocomplete: 'off', data: { controller: 'autocomplete', autocomplete_url: predecessor_options_buildings_path(building_id: @building.id), autocomplete_locality_field: 'building[locality_id]', target: 'predecessor-picker.search', action: 'autocomplete:selected->predecessor-picker#select' }
-    .col-sm-6
+    .col-lg-6
       - year_labels = BuildingTransition::YEAR_LABELS
       = form.label :effective_year, year_labels.fetch(form.object.transition_type, year_labels.fetch('split')), data: { target: 'predecessor-picker.yearLabel', **year_labels }
       = form.input_field :effective_year, as: :integer, class: 'form-control'
-      p.form-text Censuses before this year use the selected predecessors. This building supplies its own census households starting with its earliest dated transition. Leave the year blank to link the records without inheriting households. Address “as of” years describe when each address was recorded.
+      p.form-text This page shows households from the linked buildings before this year. Leave the year blank to link the buildings without showing their households here.
   = form.hidden_field :predecessor_ids, multiple: true, value: '', id: nil
-  ul.list-group.mt-3 aria-label="Selected predecessors" aria-live="polite" data-target="predecessor-picker.selected"
+  ul.list-group.mt-3 aria-label="Selected earlier buildings" aria-live="polite" data-target="predecessor-picker.selected"
     - picker.selected(form.object.predecessor_ids).each do |label, id|
       = render 'buildings/main/selected_predecessor', form: form, label: label, id: id
   template data-target="predecessor-picker.selectionTemplate"
