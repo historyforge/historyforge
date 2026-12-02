@@ -53,6 +53,9 @@ class StreetConversionsController < ApplicationController
   private
 
   def resource_params
-    params.require(:street_conversion).permit!
+    params.require(:street_conversion).permit(
+      :from_house_number, :from_city, :from_prefix, :from_name, :from_suffix,
+      :to_house_number, :to_city, :to_prefix, :to_name, :to_suffix, :year
+    )
   end
 end
