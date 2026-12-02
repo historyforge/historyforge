@@ -47,6 +47,15 @@ RSpec.describe CreateBuildingTransitions do
     expect(child.incoming_transitions.reload).to be_empty
   end
 
+  it 'mirrors an insert by the previous release and clears the projection when the new editor removes the split' do
+    record = legacy.create!(name: 'Created during rollout', locality_id: locality.id, parent_id: first.id, hive_year: 1911)
+    link = BuildingTransition.find_by!(successor_id: record.id)
+    expect(link).to have_attributes(predecessor: first, transition_type: 'split', effective_year: 1911)
+
+    link.destroy!
+    expect(record.reload).to have_attributes(parent_id: nil, hive_year: nil)
+  end
+
   it 'protects a richer history from a legacy edit and restores the projection when representable' do
     child.incoming_transitions.create!(predecessor: first, transition_type: 'split', effective_year: 1911)
     extra = child.incoming_transitions.create!(predecessor: second, transition_type: 'combination')
