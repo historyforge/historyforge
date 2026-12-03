@@ -50,6 +50,10 @@ RSpec.describe 'Combining building records' do
     click_button 'Record a combination'
     fill_in 'Find the later building', with: '15 Cedar Ave'
     find('[role=option]', exact_text: '15 Cedar Ave').click
+    fill_in 'First year recorded as one dwelling', with: '2101'
+    click_button 'Done'
+    expect(page).to have_css('dialog[open] input[type=number]:out-of-range')
+    expect(unit_a.reload.combined_into_id).to be_nil
     fill_in 'First year recorded as one dwelling', with: '1920'
     click_button 'Done'
     expect(page).to have_no_css('dialog[open]')

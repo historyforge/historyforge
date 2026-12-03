@@ -3,6 +3,7 @@
 module BuildingHistory
   extend ActiveSupport::Concern
 
+  YEAR_RANGE = (1500..2100).freeze
   COLUMNS = %w[parent_id hive_year combined_into_id combined_year].freeze
 
   included do
@@ -60,7 +61,10 @@ module BuildingHistory
 
   def validate_history
     %w[hive_year combined_year].each do |attribute|
-      errors.add(attribute, 'is out of range') unless self.class.type_for_attribute(attribute).serializable?(self[attribute])
+      year = self[attribute]
+      if will_save_change_to_attribute?(attribute) && year && !YEAR_RANGE.cover?(year)
+        errors.add(attribute, "is out of range (#{YEAR_RANGE.begin}–#{YEAR_RANGE.end})")
+      end
     end
     validate_history_target(:parent) if will_save_change_to_parent_id?
     validate_history_target(:combined_into) if will_save_change_to_combined_into_id?

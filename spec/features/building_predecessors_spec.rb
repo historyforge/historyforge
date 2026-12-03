@@ -39,6 +39,9 @@ RSpec.describe 'Building predecessor history' do
     expect(page).to have_no_css('[role=option]', exact_text: other_locality.primary_street_address.squish)
     find_field('Which building did it split off from?').send_keys(:arrow_down, :enter)
     expect(page).to have_css('ul[aria-label="Selected earlier buildings"] li', text: option_label)
+    fill_in 'First year recorded separately', with: '1499'
+    click_button 'Done'
+    expect(page).to have_css('dialog[open] input[type=number]:out-of-range')
     fill_in 'First year recorded separately', with: '1911'
     click_button 'Done'
     expect(page).to have_no_css('dialog[open]')

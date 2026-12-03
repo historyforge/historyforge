@@ -9,7 +9,7 @@ dialog.building-history-dialog.border.rounded.p-3 aria-labelledby="later-buildin
   = search_field_tag :later_building_search, nil, name: nil, class: 'form-control', placeholder: 'Choose a suggestion or type an address', autocomplete: 'off', data: { controller: 'autocomplete', autocomplete_layout: 'inline', autocomplete_limit: 5, autocomplete_url: predecessor_options_buildings_path(building_id: building.id), autocomplete_locality_field: 'building[locality_id]', autocomplete_initial_locality: building.locality_id, autocomplete_initial_options: initial_options.to_json, target: 'later-building-picker.search', action: 'input->later-building-picker#clear autocomplete:selected->later-building-picker#select' }
   .mt-3 data-target="later-building-picker.yearStep" hidden=true
     = label_tag :later_building_year, 'First year recorded as one dwelling'
-    = number_field_tag :later_building_year, nil, name: nil, class: 'form-control', data: { target: 'later-building-picker.year' }
+    = number_field_tag :later_building_year, nil, name: nil, class: 'form-control', min: BuildingHistory::YEAR_RANGE.begin, max: BuildingHistory::YEAR_RANGE.end, data: { target: 'later-building-picker.year' }
     p.form-text Leave blank if the year is unknown.
   .d-flex.flex-wrap.justify-content-end.gap-2.mt-3
     button.btn.btn-outline-danger.me-auto type="button" data-target="later-building-picker.removeButton" data-action="later-building-picker#remove" hidden=true Remove link

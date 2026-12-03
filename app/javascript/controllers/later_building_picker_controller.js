@@ -36,7 +36,7 @@ export default class extends Controller {
   }
 
   done() {
-    if (this.pickedId) this.stage(this.pickedId, this.pickedAddress, this.yearTarget.value)
+    if (this.pickedId && this.yearTarget.reportValidity()) this.stage(this.pickedId, this.pickedAddress, this.yearTarget.value)
   }
 
   remove() {

@@ -11,11 +11,19 @@ export default class extends Controller {
   }
 
   open() {
+    this.yearAtOpen = this.yearTarget.value
     this.dialogTarget.showModal()
   }
 
   done() {
-    this.dialogTarget.close()
+    if (this.yearTarget.reportValidity()) this.dialogTarget.close()
+  }
+
+  discardInvalidYear() {
+    if (this.yearTarget.validity.valid) return
+
+    this.yearTarget.value = this.yearAtOpen
+    this.updateSummary()
   }
 
   preventSubmit(event) {
@@ -63,6 +71,7 @@ export default class extends Controller {
     if (this.hasSplitParentIdTarget) this.splitParentIdTarget.value = ids[0] || ''
     this.searchTarget.dataset.autocompleteExcludedIds = JSON.stringify(ids)
     this.yearStepTarget.hidden = ids.length === 0
+    if (ids.length === 0) this.yearTarget.value = ''
     this.updateSummary()
   }
 }

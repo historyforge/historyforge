@@ -26,6 +26,15 @@ RSpec.describe BuildingHistory do
     expect(original.outgoing_history.map(&:effective_year)).to contain_exactly(1910, 1930)
   end
 
+  it 'accepts both ends of the year range and rejects changes beyond them' do
+    first.update!(parent: original, hive_year: 1500, combined_into: second, combined_year: 2100)
+
+    expect(first.update(hive_year: 1499, combined_year: 2101)).to be(false)
+    expect(first.errors[:hive_year]).to include('is out of range (1500–2100)')
+    expect(first.errors[:combined_year]).to include('is out of range (1500–2100)')
+    expect(first.reload).to have_attributes(hive_year: 1500, combined_year: 2100)
+  end
+
   it 'rejects self-links, circular split ancestry, and circular combination chains' do
     first.update!(parent: original, combined_into: second)
     second.update!(parent: first)

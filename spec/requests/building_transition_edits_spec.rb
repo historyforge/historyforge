@@ -129,12 +129,12 @@ RSpec.describe 'Building transition edits', type: :request do
     patch building_path(building), params: {
       building: {
         history_revision: building.history_revision,
-        combinations: { '0' => { building_ids: [predecessor.id], year: '2147483648' } },
+        combinations: { '0' => { building_ids: [predecessor.id], year: '2101' } },
       },
     }
 
     expect(response).to have_http_status(:unprocessable_content)
-    expect(response.body).to include('The combination year is out of range.')
+    expect(response.body).to include('Combined year is out of range (1500–2100)')
     expect(predecessor.reload).to have_attributes(combined_into: building, combined_year: 1920)
   end
 
@@ -145,7 +145,7 @@ RSpec.describe 'Building transition edits', type: :request do
     patch building_path(building), params: {
       building: {
         history_revision: building.history_revision,
-        split_origin: split_from(predecessor, '2147483648'),
+        split_origin: split_from(predecessor, '1499'),
       },
     }
 
