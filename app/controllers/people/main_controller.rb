@@ -7,11 +7,9 @@ module People
     include RenderCsv
     include SqlInjectionProtection
 
+    before_action :load_people_search, only: %i[index columns]
+
     def index
-      authorize! :read, Person
-      @search = PersonSearch.generate(
-        params: search_params, user: current_user, creator_scope: creator_search_scope(Person)
-      )
       @translator = PersonGridTranslator.new(@search)
       respond_to do |format|
         format.html
@@ -94,6 +92,13 @@ module People
     end
 
     private
+
+    def load_people_search
+      authorize! :read, Person
+      @search = PersonSearch.generate(
+        params: search_params, user: current_user, creator_scope: creator_search_scope(Person)
+      )
+    end
 
     def load_representation
       evidence = LoadCensusEvidence.call(person: @person, readable: method(:census_record_readable?))

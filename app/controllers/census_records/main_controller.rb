@@ -11,6 +11,7 @@ module CensusRecords
     include SqlInjectionProtection
 
     prepend_before_action :check_access, except: :rebuild
+    before_action :load_census_records, only: :columns
 
     respond_to :json, only: %i[index show]
     respond_to :csv, only: :index

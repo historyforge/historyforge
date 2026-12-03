@@ -68,6 +68,7 @@ Rails.application.routes.draw do
 
   concern :census_directory do
     collection do
+      post :columns
       get :advanced_search_filters
       get :building_autocomplete
       get :autocomplete
@@ -87,6 +88,7 @@ Rails.application.routes.draw do
 
   resources :buildings, controller: 'buildings/main' do
     collection do
+      post :columns
       get :autocomplete
       get :advanced_search_filters
       get :predecessor_options
@@ -163,6 +165,7 @@ Rails.application.routes.draw do
 
   resources :people, controller: 'people/main' do
     collection do
+      post :columns
       get :advanced_search_filters
       get :autocomplete
     end

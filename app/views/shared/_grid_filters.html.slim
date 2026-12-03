@@ -1,5 +1,8 @@
 - search_year = controller.year if controller.respond_to?(:year)
 - search_kind = search_year ? 'census' : (resource_class == Building ? 'building' : 'people')
+- columns_path = search_year ? columns_census_records_path(year: search_year) : (resource_class == Building ? columns_buildings_path : columns_people_path)
+- columns_url = "#{columns_path}?#{grid_results_query.to_query}"
+- csv_url = "#{url_for(action: :index, format: :csv, only_path: true)}?#{grid_results_query.merge('f' => @search.f).to_query}"
 - content_for :pills do
   .d-flex.flex-wrap.align-items-center.justify-content-md-end.gap-2.mb-2
     - if can?(:create, resource_class)
@@ -19,7 +22,7 @@
     .dropdown data-controller="load-saved-search" data-search-kind=search_kind data-search-year=search_year
       button.dropdown-toggle.btn.btn-sm.btn-light type="button" data-bs-toggle="dropdown" aria-expanded="false" Load Search
       .dropdown-menu.dropdown-menu-end
-    = link_to 'CSV', request.params.merge(format: :csv), class: 'btn btn-sm btn-primary'
+    = link_to 'CSV', csv_url, class: 'btn btn-sm btn-primary', data: { grid_csv: true }
     - if controller.respond_to?(:year)
       - if @search.summary_rows.empty?
         button.btn.btn-sm.btn-primary#search-map type="button" form="new_s" data-year=controller.year Map It
@@ -33,6 +36,7 @@
 - creator_filter = @search.creator_filter
 - selected_creator_name = creator_filter&.selected_creator_name
 - creator_picker = { controller: 'creator-picker' } if creator_filter&.scope == :all
+= form_tag(columns_url, id: 'grid-columns-form') { '' }
 = simple_form_for @search, url: url_for(), method: :get, as: :s, html: { data: creator_picker } do |form|
   - if creator_filter
     = hidden_field_tag 's[creator_id]', creator_filter.params[:creator_id], data: { target: 'creator-picker.id' }
@@ -66,10 +70,11 @@
         .column-count-2.checkboxes#fields
           - @search.all_fields.each do |field|
             label.dropdown-item.checkbox for="f_#{field}"
-              = check_box_tag 'f[]', field, @search.f.include?(field), id: "f_#{field}", data: { default: @search.default_field?(field) }
+              = check_box_tag 'f[]', field, @search.f.include?(field), id: "f_#{field}", form: 'grid-columns-form', data: { default: @search.default_field?(field) }
               = translated_label resource_class, field
       .card-footer
-        = form.submit 'Apply columns', name: nil, data: { turbo_submits_with: 'Applying…' }, class: 'btn btn-primary mr-auto'
+        = button_tag 'Apply columns', name: nil, form: 'grid-columns-form', data: { turbo_submits_with: 'Applying…' }, class: 'btn btn-primary mr-auto'
+        = button_tag 'Restore default columns', name: 'columns_action', value: 'defaults', form: 'grid-columns-form', class: 'btn btn-light'
         button.btn.btn-light.ml-auto.checkall data-scope="#fields" type="button" Check all
 
   .modal#newAttributeFilter tabindex="-1" aria-labelledby="newAttributeFilterTitle" aria-hidden="true"

@@ -17,7 +17,7 @@
         - remaining = @search.summary_rows.except(field).presence
         span.btn.btn-sm.btn-light.d-inline-flex.align-items-center.gap-2
           = label
-          = link_to '', census_records_path(request.query_parameters.except('summary_rows').merge(year: controller.year, results: '1', summary_rows: remaining)), class: 'btn-close', aria: { label: "Remove #{label} filter" }
+          = link_to '', census_records_path(grid_results_query.except('summary_rows').merge(year: controller.year, results: '1', summary_rows: remaining)), class: 'btn-close', aria: { label: "Remove #{label} filter" }
 
 #grid-filters data-turbo-cache="false"= render 'shared/grid_filters'
 = render 'shared/record_grid', columns: @translator.column_def, filters_url: File.join(request.path.sub(%r{/(unhoused|unreviewed|unmatched)$}, ""), "advanced_search_filters.json")
