@@ -117,6 +117,109 @@ RSpec.describe "buildings" do
     expect(page).to have_no_css(historical_tiles, visible: :all)
   end
 
+  scenario "edits address history with the building links section closed", :js do
+    sign_in create(:builder)
+    building = create(:building, addresses: [
+      build(:address, house_number: '207', name: 'Adams', suffix: 'St'),
+      build(:address, is_primary: false, house_number: '15', name: 'Adams', suffix: 'St'),
+    ])
+
+    visit edit_building_path(building)
+    history = find('.card', text: 'Address history')
+    within(history) do
+      expect(page).to have_no_css('dialog[open]')
+      rows = all('.list-group-item.nested-form-item', count: 2)
+      within(rows.first) do
+        expect(page).to have_field('Suffix', with: 'St')
+        fill_in 'As of year', with: '1899'
+      end
+      within(rows.last) { find('button[aria-label="Remove address"]').click }
+      within('.address-history-actions') do
+        expect(page).to have_button('Add an address')
+        expect(page).to have_button('Record a split')
+        expect(page).to have_button('Record a combination')
+      end
+      click_button 'Add an address'
+      within(all('.list-group-item.nested-form-item:not(.removed)', count: 2).last) do
+        fill_in 'No.', with: '42'
+        fill_in 'Street', with: 'Adams'
+        select 'St', from: 'Suffix'
+        fill_in 'As of year', with: '1905'
+      end
+    end
+
+    within('.form-actions') { click_button 'Save', exact: true }
+    expect(page).to have_text('Building updated.')
+    expect(building.addresses.reload.pluck(:house_number, :year)).to contain_exactly(['207', 1899], ['42', 1905])
+    expect(building.incoming_history).to be_empty
+  end
+
+  scenario "address history shows both transitions and the recorded addresses in order", :js do
+    locality = create(:locality, name: 'Town of Ithaca')
+    earlier = create(:building, :reviewed, locality:, addresses: [
+      build(:address, house_number: '13', prefix: nil, name: 'Adams', suffix: 'St', city: nil),
+    ])
+    building = create(:building, :reviewed, locality:, addresses: [
+      build(:address, is_primary: false, house_number: '15', prefix: nil, name: 'Adams', suffix: 'St', year: 1899),
+      build(:address, is_primary: false, house_number: '17', prefix: nil, name: 'Adams', suffix: 'St'),
+      build(:address, house_number: '207', prefix: 'N', name: 'Adams', suffix: 'St', city: 'Ithaca', year: 1919),
+    ])
+    later = create(:building, :reviewed, locality:, addresses: [
+      build(:address, house_number: '209', prefix: nil, name: 'Adams', suffix: 'St', city: nil),
+    ])
+    building.update!(parent: earlier, hive_year: 1889)
+    building.update!(combined_into: later, combined_year: 1940)
+
+    sign_in create(:builder)
+    visit edit_building_path(building)
+    within('.address-history-rows') do
+      within('.later-building-row:has(+ #building-addresses)') do
+        expect(page).to have_text('Combined into 209 Adams St')
+        expect(page).to have_link('View building (new tab)', href: building_path(later))
+        expect(page).to have_text('First year recorded as one dwelling: 1940')
+      end
+      rows = all('#building-addresses .list-group-item', count: 3)
+      expect(rows.map { |record| record.find_field('No.').value }).to eq(%w[207 15 17])
+      expect(rows.map { |record| record.find_field('As of year').value }).to eq(['1919', '1899', ''])
+      within(rows.first) do
+        expect(page).to have_checked_field('Main')
+        expect(page).to have_field('Prefix', with: 'N')
+        expect(page).to have_field('Street', with: 'Adams')
+        expect(page).to have_field('Suffix', with: 'St')
+        expect(page).to have_field('Place', with: 'Ithaca')
+        fill_in 'As of year', with: '1925'
+      end
+      within('#building-addresses + #earlier-buildings') do
+        expect(page).to have_text('Split off from 13 Adams St. First year recorded separately 1889.')
+        expect(page).to have_button('Edit split')
+      end
+    end
+    within('.address-history-actions') do
+      expect(page).to have_button('Add an address')
+      expect(page).to have_no_button('Record a split')
+      expect(page).to have_no_button('Record a combination')
+    end
+
+    within('.form-actions') { click_button 'Save', exact: true }
+    expect(page).to have_content('Building updated.')
+    expect(building.reload.address.year).to eq(1925)
+    expect(building.hive_year).to eq(1889)
+    expect(building.combined_year).to eq(1940)
+
+    using_session(:guest) do
+      visit building_path(building)
+      within(:xpath, '//dt[normalize-space(.)="Address"]/following-sibling::dd[1]') do
+        expect(page).to have_text('207 N Adams St Town of Ithaca (as of 1925)')
+        expect(page).to have_text('15 Adams St Town of Ithaca (as of 1899)')
+        expect(page).to have_text('17 Adams St Town of Ithaca')
+        expect(page).to have_link('Split from 13 Adams St', href: building_path(earlier))
+        expect(page).to have_link('Combined into 209 Adams St', href: building_path(later))
+        expect(page).to have_text('First year recorded separately: 1889')
+        expect(page).to have_text('First year recorded as one dwelling: 1940')
+      end
+    end
+  end
+
   scenario "edit buildings" do
     sign_in create(:builder)
     building = create(:building, addresses: [build(:address, house_number: "405", name: "Cayuga", prefix: "N", suffix: "St")])

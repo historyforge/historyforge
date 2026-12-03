@@ -52,6 +52,7 @@ class Building < ApplicationRecord
   include Moderation
   include Flaggable
   include Versioning
+  include BuildingHistory
 
   self.ignored_columns += %i[city state postal_code description]
 
@@ -61,9 +62,6 @@ class Building < ApplicationRecord
   define_enumeration :address_street_suffix, STREET_SUFFIXES
 
   belongs_to :locality
-
-  belongs_to :parent, class_name: "Building", optional: true, inverse_of: :children
-  has_many :children, class_name: "Building", foreign_key: :parent_id, dependent: :nullify, inverse_of: :parent
 
   has_many :addresses, dependent: :destroy, autosave: true
   accepts_nested_attributes_for :addresses, allow_destroy: true, reject_if: proc { |p| p["name"].blank? }
@@ -316,23 +314,20 @@ class Building < ApplicationRecord
     lat? ? nearbys(0.1).limit(8).includes(:addresses) : []
   end
 
-  attr_writer :residents
+  def residents=(records)
+    @residents = records
+    @resident_households_by_year = nil
+  end
 
   def residents
-    Buildings::FindResidents.call(building: self, reviewed_only: true)
+    @residents ||= Buildings::FindResidents.call(building: self)
   end
 
-  memoize :residents
-
-  def residents_by_year
-    residents&.group_by(&:year)
-  end
-
-  memoize :residents_by_year
-
-  CensusYears.each do |year|
-    define_method("families_in_#{year}") do
-      residents_by_year[year]&.group_by(&:family_id)
+  def resident_households_by_year
+    @resident_households_by_year ||= residents.group_by(&:year).transform_values do |rows|
+      rows.group_by(&:building_id).values.flat_map do |origin_rows|
+        origin_rows.group_by(&:family_id).values
+      end
     end
   end
 

@@ -1,0 +1,45 @@
+- selected = picker.selected(ids.compact_blank)
+- member_input = "#{field_scope}[building_ids][]" if type == 'combination'
+- title_id = field_id(field_scope, :building_history_title)
+.list-group-item data-target="predecessor-picker.summary" hidden=selected.empty?
+  .row.g-2.align-items-center
+    .col
+      strong data-target="predecessor-picker.summaryType"
+      = ' '
+      span data-target="predecessor-picker.summaryAddresses"
+      = '. '
+      span data-target="predecessor-picker.summaryYear"
+      = '.'
+    .col-auto.text-end
+      button.btn.btn-sm.btn-outline-secondary type="button" data-action="predecessor-picker#open"
+        = type == 'combination' ? 'Edit combination' : 'Edit split'
+
+dialog.building-history-dialog.border.rounded.p-3 aria-labelledby=title_id data-target="predecessor-picker.dialog" data-action="keydown->predecessor-picker#preventSubmit cancel->predecessor-picker#discardInvalidYear"
+  h2.h5.mb-2 id=title_id = type == 'combination' ? 'Which buildings were combined?' : 'How did this building come to be?'
+  - if type == 'combination'
+    p.small.text-muted Link the earlier dwellings that became this building.
+  - else
+    p.small.text-muted Link the earlier building that this dwelling split off from. For a street rename or renumbering, add an address in Address history.
+  .mt-3
+    - search_id = field_id(field_scope, :address_search)
+    - initial_options = suggestions.first(5).map { |label, id| { id: id, name: label } }
+    = label_tag search_id, type == 'combination' ? 'Find an earlier dwelling' : 'Which building did it split off from?'
+    = search_field_tag search_id, nil, name: nil, class: 'form-control', placeholder: 'Choose a suggestion or type an address', autocomplete: 'off', data: { controller: 'autocomplete', autocomplete_layout: 'inline', autocomplete_limit: 5, autocomplete_url: predecessor_options_buildings_path(building_id: @building.id), autocomplete_locality_field: 'building[locality_id]', autocomplete_initial_locality: @building.locality_id, autocomplete_initial_options: initial_options.to_json, target: 'predecessor-picker.search', action: 'autocomplete:selected->predecessor-picker#select' }
+    ul.list-group.mt-2 aria-label="Selected earlier buildings" aria-live="polite" data-target="predecessor-picker.selected"
+      - selected.each do |label, id|
+        = render 'buildings/main/selected_predecessor', input_name: member_input, label: label, id: id
+  - if member_input
+    = hidden_field_tag member_input, '', id: nil
+  - else
+    = hidden_field_tag "#{field_scope}[parent_id]", ids.first, id: nil, data: { target: 'predecessor-picker.splitParentId' }
+
+  .mt-3 data-target="predecessor-picker.yearStep" hidden=selected.empty?
+    - year_labels = Buildings::HistoryLink::YEAR_LABELS
+    - year_id = field_id(field_scope, :year)
+    = label_tag year_id, year_labels.fetch(type), data: { target: 'predecessor-picker.yearLabel' }
+    = number_field_tag "#{field_scope}[year]", year, id: year_id, class: 'form-control', min: BuildingHistory::YEAR_RANGE.begin, max: BuildingHistory::YEAR_RANGE.end, data: { target: 'predecessor-picker.year', action: 'input->predecessor-picker#updateSummary' }
+    p.form-text This page shows households from the linked buildings before this year. Leave the year blank to link the buildings without showing their households here.
+  template data-target="predecessor-picker.selectionTemplate"
+    = render 'buildings/main/selected_predecessor', input_name: member_input, label: nil, id: nil
+  .d-flex.justify-content-end.mt-3
+    button.btn.btn-primary type="button" data-action="predecessor-picker#done" Done

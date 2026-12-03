@@ -1,0 +1,18 @@
+- if transition.transition_type == 'combination'
+  - label = direction == :incoming ? 'Combined from' : 'Combined into'
+- else
+  - label = direction == :incoming ? 'Split from' : 'Split into'
+- description = "#{label} #{other.primary_street_address.squish}"
+- year = transition.effective_year
+- year_label = Buildings::HistoryLink::YEAR_LABELS.fetch(transition.transition_type)
+- if local_assigns[:editor]
+  .row.g-2.align-items-center
+    .col
+      = description
+      = " · #{year_label}: #{year}" if year
+    .col-auto
+      = link_to 'View building (new tab)', other, class: 'btn btn-sm btn-outline-secondary', target: '_blank', rel: 'noopener'
+- else
+  div
+    = link_to description, other
+    = " · #{year_label}: #{year}" if year

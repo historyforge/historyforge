@@ -2,6 +2,8 @@
 
 module Buildings
   class Merge
+    class TransitionConflict < StandardError; end
+
     def self.call(source:, target:)
       new(source:, target:).call
     end
@@ -12,7 +14,12 @@ module Buildings
     end
 
     def call
+      raise TransitionConflict, 'Choose two different buildings to merge.' if source == target
+
       Building.transaction(requires_new: true) do
+        Building.lock_history
+        [source, target].sort_by(&:id).each { |building| building.reload(lock: true) }
+        merge_transitions
         merge_census_records
         merge_addresses
         merge_building_data
@@ -30,6 +37,27 @@ module Buildings
 
     attr_reader :source, :target
 
+    def merge_transitions
+      merge_history_fields(:parent_id, :hive_year)
+      merge_history_fields(:combined_into_id, :combined_year)
+      target.save!
+      source.children.each { |child| child.update!(parent: target) }
+      source.combined_from.each { |unit| unit.update!(combined_into: target) }
+    rescue ActiveRecord::RecordInvalid => error
+      raise TransitionConflict, "The historical transition cannot be transferred: #{error.record.errors.full_messages.to_sentence}."
+    end
+
+    def merge_history_fields(building_column, year_column)
+      return unless source.public_send(building_column)
+
+      fields = [building_column, year_column]
+      values = source.attributes.slice(*fields.map(&:to_s))
+      if target.public_send(building_column) && target.attributes.slice(*fields.map(&:to_s)) != values
+        raise TransitionConflict, 'The buildings have conflicting historical transitions. Correct the links before merging.'
+      end
+      target.assign_attributes(values)
+    end
+
     def merge_addresses
       source.addresses.each do |address|
         next if target.addresses.any? { |addr| addr.equals?(address) }
@@ -41,6 +69,7 @@ module Buildings
 
     def merge_building_data
       source.attributes.keys.each do |attr|
+        next if BuildingHistory::COLUMNS.include?(attr)
         next if attr =~ /created|updated|reviewed|address|name/
         create_or_append(attr)
       end

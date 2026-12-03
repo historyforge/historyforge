@@ -3,40 +3,52 @@
 module Buildings
   # Loads the residents of a building record.
   class FindResidents
-    def self.call(building:, year: nil, filters: nil, reviewed_only: true)
-      new(building:, year:, filters:, reviewed_only:).call
+    def self.call(building:, year: nil, filters: nil, user: nil)
+      new(building:, year:, filters:, user:).call
     end
 
-    def initialize(building:, year: nil, filters: nil, reviewed_only: true)
+    def initialize(building:, year: nil, filters: nil, user: nil)
       @building = building
-      @year = year
+      @year = year.presence&.to_i
       @filters = filters
-      @reviewed_only = reviewed_only
+      @ability = Ability.new(user)
+      @visible_years = CensusYears.visible_to_user(user)
     end
 
     def call
       prepare_filters(@filters)
 
-      if year
-        load_for_year(year)
-      else
-        CensusYears.map { |year| load_for_year(year).to_a }.flatten
-      end
+      years = year ? @visible_years & [year] : @visible_years
+      years.flat_map { |visible_year| load_for_year(visible_year) }
     end
 
     private
 
-    attr_reader :building, :year, :reviewed_only
+    attr_reader :building, :year
 
     def load_for_year(year)
-      records = building_for_year(year).send("census#{year}_records")
-      records = records.reviewed if reviewed_only
+      ids = sources_for_year(year).filter_map { |source| source.id if @ability.can?(:read, source) }
+      return [] if ids.empty?
+
+      records = CensusYears.class_for(year).accessible_by(@ability).where(building_id: ids)
       records = records.ransack(@filters).result if @filters
-      records.in_census_order
+      records.in_census_order.to_a.uniq(&:id)
     end
 
-    def building_for_year(year)
-      building.parent_id && building.hive_year && year < building.hive_year ? building.parent : building
+    def sources_for_year(year)
+      @parent, @split_year, @units = building.parent, building.hive_year, building.combined_from.to_a unless defined?(@units)
+      split_cutoff = @split_year if @parent
+      before_split = split_cutoff && year < split_cutoff
+      earlier = before_split ? [@parent] : []
+
+      pending_units = @units.select { |unit| unit.combined_year && year < unit.combined_year }
+      earlier.concat(pending_units.reject { |unit| unit.parent_id && unit.hive_year && year < unit.hive_year })
+      finished_combination = @units.any? { |unit| unit.combined_year && year >= unit.combined_year }
+      dated_combination = @units.any?(&:combined_year)
+      returning_unit = pending_units.any? { |unit| unit.parent_id == building.id }
+      own_census = split_cutoff ? !before_split : !dated_combination
+      earlier << building if own_census || finished_combination || returning_unit
+      earlier
     end
 
     def prepare_filters(filters)
