@@ -32,7 +32,7 @@ RSpec.describe 'Building predecessor history' do
     expect(page).to have_text('For a street rename or renumbering, add an address in Address history.')
     expect(page).to have_no_field('First year recorded separately')
     find_field('Which building did it split off from?').click
-    expect(page).to have_css('[role=option]', exact_text: nearby.primary_street_address.squish)
+    expect(page).to have_css('dialog[open] input + [role=listbox] [role=option]', exact_text: nearby.primary_street_address.squish)
     expect(page).to have_no_css('[role=option]', exact_text: successor.primary_street_address.squish)
     fill_in 'Which building did it split off from?', with: '115 Mechanic St'
     expect(page).to have_css('[role=option]', exact_text: option_label)

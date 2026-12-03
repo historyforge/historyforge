@@ -24,7 +24,7 @@ dialog.building-history-dialog.border.rounded.p-3 aria-labelledby=title_id data-
     - search_id = field_id(field_scope, :address_search)
     - initial_options = suggestions.first(5).map { |label, id| { id: id, name: label } }
     = label_tag search_id, type == 'combination' ? 'Find an earlier dwelling' : 'Which building did it split off from?'
-    = search_field_tag search_id, nil, name: nil, class: 'form-control', placeholder: 'Choose a suggestion or type an address', autocomplete: 'off', data: { controller: 'autocomplete', autocomplete_url: predecessor_options_buildings_path(building_id: @building.id), autocomplete_locality_field: 'building[locality_id]', autocomplete_initial_locality: @building.locality_id, autocomplete_initial_options: initial_options.to_json, target: 'predecessor-picker.search', action: 'autocomplete:selected->predecessor-picker#select' }
+    = search_field_tag search_id, nil, name: nil, class: 'form-control', placeholder: 'Choose a suggestion or type an address', autocomplete: 'off', data: { controller: 'autocomplete', autocomplete_layout: 'inline', autocomplete_limit: 5, autocomplete_url: predecessor_options_buildings_path(building_id: @building.id), autocomplete_locality_field: 'building[locality_id]', autocomplete_initial_locality: @building.locality_id, autocomplete_initial_options: initial_options.to_json, target: 'predecessor-picker.search', action: 'autocomplete:selected->predecessor-picker#select' }
     ul.list-group.mt-2 aria-label="Selected earlier buildings" aria-live="polite" data-target="predecessor-picker.selected"
       - selected.each do |label, id|
         = render 'buildings/main/selected_predecessor', input_name: member_input, label: label, id: id

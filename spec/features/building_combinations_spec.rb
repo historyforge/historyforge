@@ -10,6 +10,36 @@ RSpec.describe 'Combining building records' do
   let(:label_a) { '14 Cedar Ave (also recorded as 4 Mill St)' }
   let(:label_b) { '16 Cedar Ave (also recorded as 6 Mill St)' }
 
+  scenario 'suggestions appear immediately inside the dialog and typed results are capped at five', :js do
+    source = unit_a
+    7.times do |index|
+      dwelling((index + 20).to_s)
+      create(:building, :reviewed, locality:, lat: 42, lon: -77, addresses: [
+        build(:address, house_number: (index + 30).to_s, prefix: nil, name: 'Juniper', suffix: 'St', city: nil),
+      ])
+    end
+    sign_in create(:builder)
+    visit edit_building_path(source)
+    click_button 'Record a combination'
+
+    within('dialog[open]') do
+      expect(page).to have_css('input + [role=listbox] [role=option]', text: 'Cedar', count: 5)
+      expect(page.evaluate_script(<<~JS)).to be(true)
+        (() => {
+          const dialog = document.querySelector('dialog[open]');
+          const list = dialog.querySelector('[role=listbox]');
+          const close = dialog.querySelector('button[data-action="later-building-picker#close"]');
+          return list.getBoundingClientRect().bottom <= close.getBoundingClientRect().top &&
+                 close.getBoundingClientRect().bottom <= dialog.getBoundingClientRect().bottom;
+        })()
+      JS
+
+      fill_in 'Find the later building', with: 'Juniper'
+      expect(page).to have_css('input + [role=listbox] [role=option]', text: 'Juniper', count: 5)
+      expect(page).to have_css('[role=option]', count: 5)
+    end
+  end
+
   scenario 'an editor records the combination once and a guest follows evidence and links in both directions', :js do
     alice = census_record(1910, unit_a, 'Alice', '4', 'Mill', 'St')
     beatrice = census_record(1910, unit_b, 'Beatrice', '6', 'Mill', 'St')

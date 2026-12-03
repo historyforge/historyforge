@@ -6,11 +6,17 @@ export default class extends Controller {
   connect() {
     this.list = document.createElement('div')
     this.list.id = `autocomplete-${++nextListId}`
+    this.inline = this.element.dataset.autocompleteLayout === 'inline'
     this.list.className = 'autocomplete-suggestions'
     this.list.setAttribute('role', 'listbox')
     this.list.hidden = true
-    const container = this.element.closest('dialog') || document.body
-    container.append(this.list)
+    if (this.inline) {
+      this.list.classList.add('autocomplete-suggestions-inline')
+      this.element.after(this.list)
+    } else {
+      const container = this.element.closest('dialog') || document.body
+      container.append(this.list)
+    }
 
     this.element.setAttribute('role', 'combobox')
     this.element.setAttribute('aria-autocomplete', 'list')
@@ -32,8 +38,10 @@ export default class extends Controller {
       const option = event.target.closest('[role=option]')
       if (option) this.select(this.items[Number(option.dataset.index)])
     }, options)
-    window.addEventListener('resize', () => this.position(), options)
-    window.addEventListener('scroll', () => this.position(), { ...options, capture: true })
+    if (!this.inline) {
+      window.addEventListener('resize', () => this.position(), options)
+      window.addEventListener('scroll', () => this.position(), { ...options, capture: true })
+    }
     document.addEventListener('turbo:before-cache', () => this.disconnect(), options)
   }
 
@@ -103,9 +111,10 @@ export default class extends Controller {
   }
 
   render(items) {
-    const excludedIds = JSON.parse(this.element.dataset.autocompleteExcludedIds || '[]')
+    const { autocompleteExcludedIds, autocompleteLimit } = this.element.dataset
+    const excludedIds = JSON.parse(autocompleteExcludedIds || '[]')
     this.active = -1
-    this.items = items.filter(item => !excludedIds.includes(String(item.id)))
+    this.items = items.filter(item => !excludedIds.includes(String(item.id))).slice(0, autocompleteLimit && Number(autocompleteLimit))
     this.items.forEach((item, index) => {
       const option = document.createElement('div')
       option.className = 'autocomplete-suggestion'
@@ -134,7 +143,7 @@ export default class extends Controller {
   }
 
   position() {
-    if (this.list.hidden) return
+    if (this.inline || this.list.hidden) return
     const { left, top, bottom, width } = this.element.getBoundingClientRect()
     Object.assign(this.list.style, { left: `${left}px`, width: `${width}px` })
     const height = this.list.offsetHeight

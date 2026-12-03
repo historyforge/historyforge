@@ -205,6 +205,14 @@ p {
   box-shadow: 0 .25rem .5rem rgba(0, 0, 0, .15);
 }
 
+.autocomplete-suggestions-inline {
+  position: static;
+  max-height: none;
+  overflow-y: visible;
+  border-radius: 0 0 var(--bs-border-radius) var(--bs-border-radius);
+  box-shadow: none;
+}
+
 .autocomplete-suggestion {
   padding: 0.25rem 0.875rem;
   cursor: pointer;
