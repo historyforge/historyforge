@@ -5,7 +5,7 @@ require 'rails_helper'
 RSpec.describe People::CensusSummary do
   let(:observation) do
     Struct.new(:year, :name, :person_id, :person, :sex, :locality, :locality_id, :city, :street_name, :street_address, :street_house_number,
-               :family_id, :relation_to_head, :fellows, :ward, :building_id, :dwelling_number, :page_number,
+               :family_id, :relation_to_head, :fellows, :ward, :enum_dist, :building_id, :dwelling_number, :page_number,
                :page_side, :occupation, :industry, :attended_school, :age, :pob, :state, keyword_init: true) do
       def field_for(field)
         public_send(field)
@@ -417,6 +417,14 @@ RSpec.describe People::CensusSummary do
 
     expect(household.fellows).to eq([visible_head])
     expect(summarize(child, readable:).sources).to eq([child])
+  end
+
+  it 'does not treat a 1940 transient marker as a household number across sheets' do
+    context = { year: 1940, locality_id: 1, enum_dist: '52', family_id: 'T' }
+    head = observation.new(**context, name: 'John Jones', relation_to_head: 'Head', page_number: 12)
+    wife = observation.new(**context, relation_to_head: 'Wife', page_number: 13, fellows: [head])
+
+    expect(summarize(wife)).to be_nil
   end
 
   it 'does not pick among conflicting observations from the same census year' do
