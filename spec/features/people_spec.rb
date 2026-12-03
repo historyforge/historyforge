@@ -128,6 +128,44 @@ RSpec.describe 'people' do
     expect(page).to have_link('Brown, William', count: 1)
   end
 
+  scenario 'keeps the active sort and the other tab’s columns when changing People columns', :js do
+    older = create(:person, first_name: 'William', last_name: 'Brown', birth_year: 1850)
+    newer = create(:person, first_name: 'Mary', last_name: 'Smith', birth_year: 1900)
+    visit people_path
+
+    birth_year_header = '.ag-header-cell[col-id="birth_year"]'
+    expect(page).to have_link('Brown, William')
+    find(birth_year_header).click
+    find(birth_year_header).click
+    expect(page).to have_current_path(/sort%5D=desc/)
+    expect(page).to have_css('.ag-center-cols-container [row-index="0"]', text: 'Smith, Mary')
+
+    first_tab = current_window
+    second_tab = open_new_window
+    within_window(second_tab) do
+      visit people_path
+      click_button 'Columns', exact: true
+      uncheck 'f_birth_year'
+      click_button 'Apply columns'
+      expect(page).to have_link('Brown, William')
+      expect(page).to have_no_css(birth_year_header)
+      expect(Rack::Utils.parse_nested_query(URI.parse(page.current_url).query)).not_to have_key('f')
+    end
+
+    within_window(first_tab) do
+      expect(page).to have_css(birth_year_header)
+      csv = Rack::Utils.parse_nested_query(URI.parse(find_link('CSV')[:href]).query)
+      expect(csv.fetch('f')).to include('birth_year')
+      expect(csv.dig('sort', '0')).to eq('colId' => 'birth_year', 'sort' => 'desc')
+
+      page.refresh
+      expect(page).to have_no_css(birth_year_header)
+      expect(page).to have_css('.ag-center-cols-container [row-index="0"]', text: 'Smith, Mary')
+      expect(page).to have_link(href: /#{person_path(older)}/)
+      expect(page).to have_link(href: /#{person_path(newer)}/)
+    end
+  end
+
   scenario 'person editors can keep the census matching tables open across person pages', :js do
     editor = create(:active_user)
     editor.add_role Role.find_by(name: 'person record editor')

@@ -46,7 +46,12 @@ class SavedSearches {
     const name = prompt('Please name this search.')
     if (!name) return
 
-    this.searches.push({ name, url: document.location.toString() })
+    const url = new URL(document.location.href)
+    for (const key of [...url.searchParams.keys()]) {
+      if (key === 'f' || key.startsWith('f[')) url.searchParams.delete(key)
+    }
+    url.searchParams.set('results', '1')
+    this.searches.push({ name, url: url.href })
     this.save()
     return true
   }

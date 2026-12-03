@@ -229,6 +229,7 @@ document.addEventListener('click', event => {
   event.preventDefault()
   const form = map.form
   const params = new URLSearchParams(new FormData(form))
+  params.delete('reset')
   params.set(map.dataset.year ? 'people' : 'buildings', map.dataset.year || '1')
   window.Turbo.visit('/forge?' + params)
 })

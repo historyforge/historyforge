@@ -3,12 +3,24 @@
 require 'rails_helper'
 
 RSpec.describe 'Search persistence over HTTP', type: :request do
-  let!(:older) { create(:person, birth_year: 1850) }
-  let!(:newer) { create(:person, birth_year: 1900) }
-  let!(:excluded) { create(:person, birth_year: 1950) }
-  let(:filters) do
-    { s: { birth_year_in: %w[1850 1900] }, f: %w[name birth_year],
-      sort: { '0' => { colId: 'birth_year', sort: 'desc' } } }
+  def query(url)
+    Rack::Utils.parse_nested_query(URI.parse(url).query)
+  end
+
+  def grid_url(response)
+    Nokogiri::HTML(response.body).at_css('#grid')['data-results-url']
+  end
+
+  def csv_url(response)
+    Nokogiri::HTML(response.body).css('a').find { |link| link.text == 'CSV' }['href']
+  end
+
+  def apply_columns(path, **params)
+    post(path, params:)
+    expect(response).to have_http_status(:see_other)
+    expect(query(response.location)).not_to have_key('f')
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
   end
 
   [false, true].each do |authenticated|
@@ -20,27 +32,115 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
         end
       end
 
-      it 'restores nested filters, selected columns, and ordering without a redirect loop' do
-        get people_path, params: filters
-        expect(response).to have_http_status(:ok)
-        get root_path
-        get people_path
-        expect(response).to have_http_status(:redirect)
-        restored = Rack::Utils.parse_nested_query(URI.parse(response.location).query)
-        expect(restored).to include(JSON.parse(filters.to_json))
-        follow_redirect!
-        expect(response).to have_http_status(:ok)
+      it "renders filter-only People links and pins each tab's grid and CSV to its displayed columns" do
+        older = create(:person, birth_year: 1850)
+        newer = create(:person, birth_year: 1900)
+        create(:person, birth_year: 1950)
+        criteria = {
+          s: { birth_year_in: %w[1850 1900] },
+          sort: { '0' => { colId: 'birth_year', sort: 'desc' } }
+        }
+        fields = %w[name birth_year]
+        apply_columns(columns_people_path, f: fields)
 
-        get people_path(format: :json), params: restored.merge('from' => '0', 'to' => '1')
+        get people_path, params: criteria
+        expect(response).to have_http_status(:ok)
+        results = grid_url(response)
+        csv = csv_url(response)
+        expect(query(results)).to include(JSON.parse(criteria.to_json).merge('f' => fields))
+        expect(query(csv)).to include(JSON.parse(criteria.to_json).merge('f' => fields))
+
+        apply_columns(columns_people_path(**criteria), f: %w[name description birth_year])
+        expect(query(grid_url(response))).to include(
+          JSON.parse(criteria.to_json).merge('f' => %w[name description birth_year])
+        )
+
+        get results, params: { from: 0, to: 1 }, headers: { 'Accept' => 'application/json' }
         expect(response).to have_http_status(:ok)
         expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([newer.id])
         expect(response.parsed_body.first.fetch('birth_year')).to eq(1900)
-        get people_path(format: :json), params: restored.merge('from' => '1', 'to' => '2')
+        get results, params: { from: 1, to: 2 }, headers: { 'Accept' => 'application/json' }
         expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([older.id])
+
+        get csv
+        expect(response).to have_http_status(:ok)
+        expect(CSV.parse(response.body)).to match([
+          [Translator.label(Person, 'name'), Translator.label(Person, 'birth_year'), Translator.label(Person, 'id')],
+          [anything, '1900', newer.id.to_s],
+          [anything, '1850', older.id.to_s]
+        ])
+
+        get people_path
+        expect(response).to have_http_status(:redirect)
+        expect(query(response.location)).to include(JSON.parse(criteria.to_json))
+        expect(query(response.location)).not_to have_key('f')
+        follow_redirect!
+        expect(query(grid_url(response)).fetch('f')).to eq(%w[name description birth_year])
       end
 
-      it "does not restore one visitor's search for another visitor" do
-        get people_path, params: filters
+      it 'honors a legacy People link for one visit and keeps saved columns when resetting the search' do
+        fields = %w[name description locality_ids]
+        apply_columns(columns_people_path, f: fields)
+        criteria = { s: { birth_year_eq: '1900' } }
+
+        get people_path, params: criteria.merge(f: %w[name birth_year])
+        expect(response).to have_http_status(:ok)
+        expect(query(grid_url(response)).fetch('f')).to eq(%w[name birth_year])
+        get people_path, params: criteria.merge(f: '')
+        expect(response).to have_http_status(:ok)
+        expect(query(grid_url(response)).fetch('f')).to eq(PersonSearch.new.default_fields)
+        get people_path, params: criteria
+        expect(query(grid_url(response)).fetch('f')).to include(*fields)
+
+        get people_path, params: { reset: '1' }
+        expect(response).to redirect_to(people_path)
+        follow_redirect!
+        expect(response).to have_http_status(:ok)
+        expect(query(grid_url(response))).to include('f' => fields)
+        expect(query(grid_url(response))).not_to have_key('s')
+      end
+
+      it 'restores default Building columns without changing the active filters' do
+        fields = %w[name year_earliest]
+        criteria = { s: { year_earliest_eq: '1840' } }
+        apply_columns(columns_buildings_path, f: fields)
+
+        get buildings_path, params: criteria
+        expect(response).to have_http_status(:ok)
+        expect(query(grid_url(response))).to include('f' => fields, 's' => { 'year_earliest_eq' => '1840' })
+
+        apply_columns(columns_buildings_path(**criteria), columns_action: 'defaults', f: fields)
+        expect(query(grid_url(response))).to include(
+          'f' => BuildingSearch.new.default_fields + ['year_earliest'], 's' => { 'year_earliest_eq' => '1840' }
+        )
+
+        get buildings_path, params: criteria
+        expect(query(grid_url(response)).fetch('f')).to eq(BuildingSearch.new.default_fields + ['year_earliest'])
+      end
+
+      it 'keeps column preferences separate for each Census year' do
+        fields_1930 = %w[name occupation industry]
+        fields_1940 = %w[name sex]
+        apply_columns(columns_census_records_path(year: 1930), f: fields_1930)
+        apply_columns(columns_census_records_path(year: 1940), f: fields_1940)
+
+        sheet = { s: { enum_dist_eq: '1', page_number_eq: '1', page_side_eq: 'A' } }
+        get census_records_path(year: 1930), params: sheet
+        expect(response).to have_http_status(:ok)
+        expect(query(grid_url(response))).to include('s' => sheet[:s].stringify_keys)
+        expect(query(grid_url(response)).fetch('f')).to include(*fields_1930)
+
+        apply_columns(columns_census_records_path(year: 1930, **sheet))
+        expect(query(grid_url(response)).fetch('f')).to include('census_scope', 'street_address')
+        get census_records_path(year: 1940)
+        expect(response).to have_http_status(:ok)
+        expect(query(grid_url(response)).fetch('f')).to eq(fields_1940)
+      end
+
+      it "does not restore one visitor's search or columns for another visitor" do
+        apply_columns(columns_people_path, f: %w[name birth_year])
+        get people_path, params: { s: { birth_year_eq: '1900' } }
+
         other = open_session
         if authenticated
           other_user = create(:active_user)
@@ -48,59 +148,27 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
         end
         other.get people_path
         expect(other.response).to have_http_status(:ok)
-        other.get people_path(format: :json), params: { f: %w[name birth_year] }
-        expect(other.response.parsed_body.map { |row| row.dig('name', 'id') })
-          .to contain_exactly(older.id, newer.id, excluded.id)
-      end
-
-      it 'clears saved filters on reset while keeping selected columns' do
-        get people_path, params: filters
-        get people_path, params: { reset: '1' }
-        expect(response).to redirect_to(people_path(f: filters[:f]))
-        follow_redirect!
-        expect(response).to have_http_status(:ok)
-        get people_path
-        expect(response).to redirect_to(people_path(f: filters[:f]))
-        get people_path(format: :json), params: { f: %w[name birth_year] }
-        expect(response.parsed_body.map { |row| row.dig('name', 'id') })
-          .to contain_exactly(older.id, newer.id, excluded.id)
+        expect(query(grid_url(other.response)).fetch('f')).to eq(PersonSearch.new.default_fields)
       end
     end
   end
 
-  it 'keeps People columns when following a filter-only URL and signing in again' do
+  it 'keeps saved People columns and filters after signing in again' do
     user = create(:active_user)
     credentials = { user: { email: user.email, password: 'b1g_sekrit' } }
     post user_session_path, params: credentials
 
     fields = %w[name description locality_ids]
-    get people_path, params: { f: fields }
-    filter_only = { s: { birth_year_eq: '1900' } }
-    get people_path, params: filter_only
-    expect(response).to redirect_to(people_path(**filter_only, f: fields))
-    follow_redirect!
-    expect(response).to have_http_status(:ok)
+    apply_columns(columns_people_path, f: fields)
+    get people_path, params: { s: { birth_year_eq: '1900' } }
 
     delete destroy_user_session_path
     post user_session_path, params: credentials
     get people_path
-    expect(response).to redirect_to(people_path(**filter_only, f: fields))
-  end
-
-  it 'keeps Census columns when opening a sheet and accepts an explicit return to defaults' do
-    fields = %w[name occupation industry]
-    get census_records_path(year: 1930), params: { f: fields }
-    expect(response).to have_http_status(:ok)
-
-    sheet = { s: { enum_dist_eq: '1', page_number_eq: '1', page_side_eq: 'A' } }
-    get census_records_path(year: 1930), params: sheet
-    expect(response).to redirect_to(census_records_path(year: 1930, **sheet, f: fields))
+    expect(response).to have_http_status(:redirect)
+    expect(query(response.location)).to include('s' => { 'birth_year_eq' => '1900' })
+    expect(query(response.location)).not_to have_key('f')
     follow_redirect!
-    expect(response).to have_http_status(:ok)
-
-    get census_records_path(year: 1930), params: sheet.merge(f: '')
-    expect(response).to have_http_status(:ok)
-    get census_records_path(year: 1930)
-    expect(response).to redirect_to(census_records_path(year: 1930, **sheet, f: ''))
+    expect(query(grid_url(response)).fetch('f')).to include(*fields)
   end
 end

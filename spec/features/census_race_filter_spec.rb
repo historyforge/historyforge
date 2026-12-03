@@ -31,6 +31,9 @@ RSpec.describe 'Census race filters' do
     visit census_records_path(year: 1950, s: { race_in: ['Burmese'] }, f: fields)
 
     expect(page).to have_css('#attribute-filters', text: 'Other: Burmese')
+    click_button 'Columns', exact: true
+    click_button 'Apply columns'
+    expect(page).to have_no_css('#fieldSelector.show')
     find('#attribute-filters button[data-edit-scope="race_in"]').click
     find('[data-write-in]').set('Asiatic Indian')
     click_button 'Apply filters'
@@ -43,6 +46,8 @@ RSpec.describe 'Census race filters' do
     expect(page).to have_css('#attribute-filters', text: 'Other: Asiatic Indian')
     restored = Rack::Utils.parse_nested_query(URI.parse(page.current_url).query)
     expect(restored.fetch('s').fetch('race_in')).to eq(['Asiatic Indian'])
-    expect(restored.fetch('f')).to match_array(fields)
+    expect(restored).not_to have_key('f')
+    grid_query = Rack::Utils.parse_nested_query(URI.parse(find('#grid')['data-results-url']).query)
+    expect(grid_query.fetch('f')).to match_array(fields)
   end
 end

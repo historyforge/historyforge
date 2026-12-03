@@ -56,8 +56,9 @@ RSpec.describe 'Census summaries', type: :request do
     get census_records_path(year: 1910)
     expect(response).to have_http_status(:redirect)
     expect(Rack::Utils.parse_nested_query(URI.parse(response.location).query)).to include(
-      's' => { 'sex_in' => ['F'] }, 'f' => %w[name sex]
+      's' => { 'sex_in' => ['F'] }
     )
+    expect(Rack::Utils.parse_nested_query(URI.parse(response.location).query)).not_to have_key('f')
   end
 
   it 'opens exactly the reviewed records with blank sex within the selected locality and page' do
