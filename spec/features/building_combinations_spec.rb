@@ -59,7 +59,8 @@ RSpec.describe 'Combining building records' do
     expect(page).to have_no_css('dialog[open]')
     expect(page).to have_current_path(edit_building_path(unit_a))
     within('.address-history-rows > .later-building-row:has(+ #building-addresses)') do
-      expect(page).to have_link('Combined into 15 Cedar Ave', href: building_path(combined))
+      expect(page).to have_text('Combined into 15 Cedar Ave')
+      expect(page).to have_no_link(href: building_path(combined))
       expect(page).to have_text('First year recorded as one dwelling: 1920')
     end
     expect(unit_a.reload.combined_into_id).to be_nil
@@ -96,8 +97,13 @@ RSpec.describe 'Combining building records' do
     expect(page).to have_no_button('Record a combination')
     expect(page).to have_button('Record a split')
     within('.address-history-rows > .later-building-row:has(+ #building-addresses)') do
-      expect(page).to have_link('Combined into 15 Cedar Ave', href: building_path(combined))
+      expect(page).to have_text('Combined into 15 Cedar Ave')
+      expect(page).to have_no_link('Combined into 15 Cedar Ave')
     end
+    result_tab = window_opened_by { click_link 'View building (new tab)', href: building_path(combined) }
+    within_window(result_tab) { expect(page).to have_current_path(building_path(combined)) }
+    result_tab.close
+    expect(page).to have_current_path(edit_building_path(unit_a))
 
     using_session(:guest) do
       visit building_path(combined)
@@ -140,7 +146,12 @@ RSpec.describe 'Combining building records' do
     fill_in 'Find the later building', with: '17 Cedar Ave'
     find('[role=option]', exact_text: '17 Cedar Ave').click
     fill_in 'First year recorded as one dwelling', with: '1930'
-    save_building
+    click_button 'Done'
+    within('.address-history-rows') do
+      expect(page).to have_text('Combined into 17 Cedar Ave')
+      expect(page).to have_no_link('View building (new tab)')
+    end
+    submit_building_form
     expect(unit_a.reload).to have_attributes(combined_into: other_result, combined_year: 1930)
     expect(combined.reload.combined_from.pluck(:id, :combined_year)).to eq([[unit_b.id, 1920]])
 
@@ -150,7 +161,8 @@ RSpec.describe 'Combining building records' do
     click_button 'Remove link'
     expect(page).to have_no_css('dialog[open]')
     expect(page).to have_button('Record a combination')
-    expect(page).to have_no_link('Combined into 17 Cedar Ave')
+    expect(page).to have_no_text('Combined into 17 Cedar Ave')
+    expect(page).to have_no_link(href: building_path(other_result))
     expect(unit_a.reload.combined_into).to eq(other_result)
     submit_building_form
 

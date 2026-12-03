@@ -78,7 +78,10 @@ RSpec.describe 'Building predecessor history' do
 
     visit edit_building_path(predecessor)
     within('.address-history-rows > .later-building-row:has(+ #building-addresses)') do
-      expect(page).to have_link('Split into 317 Hillview Pl', href: building_path(successor))
+      expect(page).to have_text('Split into 317 Hillview Pl')
+      expect(page).to have_no_link('Split into 317 Hillview Pl')
+      expect(page).to have_css('a[target="_blank"]', text: 'View building (new tab)')
+      expect(page).to have_link('View building (new tab)', href: building_path(successor))
     end
 
     visit edit_building_path(successor)

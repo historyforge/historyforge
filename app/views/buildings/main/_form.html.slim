@@ -21,7 +21,7 @@
     .card-header Address history
     .card-body
       p.form-text Use an “As of” year to record when an address was documented.
-      .address-history-editor data-controller=(form.object.persisted? ? "predecessor-picker later-building-picker" : "predecessor-picker") data-transition-type="split" data-building-url=building_path("BUILDING_ID")
+      .address-history-editor data-controller=(form.object.persisted? ? "predecessor-picker later-building-picker" : "predecessor-picker") data-transition-type="split"
         - if form.object.persisted?
           = hidden_field_tag 'building[history_revision]', @submitted_revision || form.object.history_revision
         - outgoing = readable_building_transitions(form.object.outgoing_history, :successor)
@@ -37,15 +37,18 @@
             .list-group-item.later-building-row data-target="later-building-picker.summary" hidden=choice.nil?
               .row.g-2.align-items-center
                 .col
-                  = link_to choice ? "Combined into #{choice.first}" : '', choice ? building_path(choice.last) : '#', data: { target: 'later-building-picker.summaryLink', address: choice&.first }
+                  span data-target="later-building-picker.summaryAddress" data-address=choice&.first
+                    = "Combined into #{choice.first}" if choice
                   span data-target="later-building-picker.summaryYear"
                     - if destination[:year].present?
                       = " · First year recorded as one dwelling: #{destination[:year]}"
-                .col-auto
+                .col-auto.d-flex.flex-wrap.gap-2
                   button.btn.btn-sm.btn-outline-secondary type="button" data-action="later-building-picker#open" data-target="later-building-picker.editButton" Edit combination link
+                  - if choice && choice.last == form.object.combined_into_id
+                    = link_to 'View building (new tab)', building_path(choice.last), class: 'btn btn-sm btn-outline-secondary', target: '_blank', rel: 'noopener', hidden: destination[:year].to_s != form.object.combined_year.to_s, data: { target: 'later-building-picker.savedLink', building_id: choice.last, year: form.object.combined_year.to_s }
           - outgoing.reject { |link| link.transition_type == 'combination' }.each do |transition|
             .list-group-item.later-building-row
-              = render 'buildings/main/transition', transition: transition, other: transition.successor, direction: :outgoing
+              = render 'buildings/main/transition', transition: transition, other: transition.successor, direction: :outgoing, editor: true
           #building-addresses.nested-form
             .nested-form-items
               = form.fields_for :addresses, form.object.addresses.sort do |address|

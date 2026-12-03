@@ -158,7 +158,8 @@ RSpec.describe "buildings" do
     visit edit_building_path(building)
     within('.address-history-rows') do
       within('.later-building-row:has(+ #building-addresses)') do
-        expect(page).to have_link('Combined into 209 Adams St', href: building_path(later))
+        expect(page).to have_text('Combined into 209 Adams St')
+        expect(page).to have_link('View building (new tab)', href: building_path(later))
         expect(page).to have_text('First year recorded as one dwelling: 1940')
       end
       rows = all('#building-addresses .list-group-item', count: 3)

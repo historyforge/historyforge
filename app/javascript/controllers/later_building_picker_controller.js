@@ -3,11 +3,11 @@ import { Controller } from 'stimulus'
 export default class extends Controller {
   static targets = [
     'dialog', 'search', 'year', 'yearStep', 'doneButton', 'removeButton', 'recordButton',
-    'destinationInput', 'yearInput', 'summary', 'summaryLink', 'summaryYear', 'editButton'
+    'destinationInput', 'yearInput', 'summary', 'summaryAddress', 'summaryYear', 'editButton', 'savedLink'
   ]
 
   open() {
-    this.pickedAddress = this.summaryLinkTarget.dataset.address || ''
+    this.pickedAddress = this.summaryAddressTarget.dataset.address || ''
     this.pickedId = this.pickedAddress ? this.destinationInputTarget.value : ''
     this.searchTarget.value = this.pickedAddress
     this.yearTarget.value = this.pickedId ? this.yearInputTarget.value : ''
@@ -53,9 +53,12 @@ export default class extends Controller {
     this.yearInputTarget.disabled = false
     this.destinationInputTarget.value = id
     this.yearInputTarget.value = year
-    this.summaryLinkTarget.dataset.address = address
-    this.summaryLinkTarget.textContent = id ? `Combined into ${address}` : ''
-    this.summaryLinkTarget.href = id ? this.element.dataset.buildingUrl.replace('BUILDING_ID', encodeURIComponent(id)) : '#'
+    this.summaryAddressTarget.dataset.address = address
+    this.summaryAddressTarget.textContent = id ? `Combined into ${address}` : ''
+    if (this.hasSavedLinkTarget) {
+      const { buildingId, year: savedYear } = this.savedLinkTarget.dataset
+      this.savedLinkTarget.hidden = id !== buildingId || year !== savedYear
+    }
     this.summaryYearTarget.textContent = year ? ` · First year recorded as one dwelling: ${year}` : ''
     this.summaryTarget.hidden = !id
     this.recordButtonTarget.hidden = Boolean(id)
