@@ -28,7 +28,7 @@ RSpec.describe 'Building predecessor history' do
 
     sign_in create(:builder)
     visit edit_building_path(successor)
-    click_button 'Split from another building'
+    click_button 'Record a split'
     expect(page).to have_text('For a street rename or renumbering, add an address in Address history.')
     expect(page).to have_no_field('First year recorded separately')
     find_field('Which building did it split off from?').click
@@ -90,11 +90,11 @@ RSpec.describe 'Building predecessor history' do
     expect(successor.reload.hive_year).to eq(1915)
 
     click_link 'Edit'
-    expect(page).to have_no_button('Split from another building')
+    expect(page).to have_no_button('Record a split')
     click_button 'Edit split'
     within('dialog[open]') { click_button 'Remove' }
     click_button 'Done'
-    within('.address-history-actions') { expect(page).to have_button('Split from another building') }
+    within('.address-history-actions') { expect(page).to have_button('Record a split') }
     within('.address-history-rows #earlier-buildings') { expect(page).to have_no_button('Edit split') }
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_content('Building updated.')
@@ -104,7 +104,7 @@ RSpec.describe 'Building predecessor history' do
 
     visit edit_building_path(predecessor)
     expect(page).to have_no_css('.later-building-row')
-    within('.address-history-actions') { expect(page).to have_button('Combined with another building') }
+    within('.address-history-actions') { expect(page).to have_button('Record a combination') }
   end
 
   scenario 'an unmapped building keeps the street-and-block suggestions' do
@@ -112,7 +112,7 @@ RSpec.describe 'Building predecessor history' do
     sign_in create(:builder)
 
     visit edit_building_path(successor)
-    click_button 'Split from another building'
+    click_button 'Record a split'
     expect(page).to have_no_field('First year recorded separately')
     find_field('Which building did it split off from?').click
     expect(page).to have_css('[role=option]', exact_text: option_label)

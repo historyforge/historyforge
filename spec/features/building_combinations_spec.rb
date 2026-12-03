@@ -17,7 +17,7 @@ RSpec.describe 'Combining building records' do
 
     sign_in create(:builder)
     visit edit_building_path(unit_a)
-    click_button 'Combined with another building'
+    click_button 'Record a combination'
     fill_in 'Find the later building', with: '15 Cedar Ave'
     find('[role=option]', exact_text: '15 Cedar Ave').click
     later_editor = window_opened_by { click_link 'Open later building (new tab)' }
@@ -36,8 +36,8 @@ RSpec.describe 'Combining building records' do
         .to contain_exactly([unit_a.id, 'combination', 1920], [unit_b.id, 'combination', 1920])
 
       click_link 'Edit'
-      expect(page).to have_button('Split from another building')
-      expect(page).to have_button('Combined with another building')
+      expect(page).to have_button('Record a split')
+      expect(page).to have_button('Record a combination')
       within('.address-history-rows > #building-addresses + #earlier-buildings') do
         expect(page).to have_text('First year recorded as one dwelling 1920.')
         click_button 'Edit combination'
@@ -50,8 +50,8 @@ RSpec.describe 'Combining building records' do
     end
 
     visit edit_building_path(unit_a)
-    expect(page).to have_no_button('Combined with another building')
-    expect(page).to have_button('Split from another building')
+    expect(page).to have_no_button('Record a combination')
+    expect(page).to have_button('Record a split')
     within('.address-history-rows > .later-building-row:has(+ #building-addresses)') do
       expect(page).to have_link('Combined into 15 Cedar Ave', href: building_path(combined))
     end
@@ -82,7 +82,7 @@ RSpec.describe 'Combining building records' do
     link(unit_b, 1920)
     sign_in create(:builder)
     visit edit_building_path(unit_a)
-    click_button 'Combined with another building'
+    click_button 'Record a combination'
     fill_in 'Find the later building', with: '15 Cedar Ave'
     find('[role=option]', exact_text: '15 Cedar Ave').click
     later_editor = window_opened_by { click_link 'Open later building (new tab)' }
@@ -105,7 +105,7 @@ RSpec.describe 'Combining building records' do
     link(unit_a, 1920)
     sign_in create(:builder)
     visit edit_building_path(combined)
-    click_button 'Split from another building'
+    click_button 'Record a split'
     fill_in 'Which building did it split off from?', with: '6 Mill St'
     find('[role=option]', exact_text: label_b).click
     fill_in 'First year recorded separately', with: '1890'
@@ -149,7 +149,7 @@ RSpec.describe 'Combining building records' do
     within('dialog[open]') { click_button 'Remove' }
     click_button 'Done'
     within('.address-history-rows #earlier-buildings') { expect(page).to have_no_button('Edit combination') }
-    within('.address-history-actions') { expect(page).to have_button('Split from another building') }
+    within('.address-history-actions') { expect(page).to have_button('Record a split') }
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_content('Building updated.')
     expect(combined.reload.incoming_history).to be_empty
@@ -158,7 +158,7 @@ RSpec.describe 'Combining building records' do
 
     visit edit_building_path(unit_a)
     expect(page).to have_no_css('.later-building-row')
-    within('.address-history-actions') { expect(page).to have_button('Combined with another building') }
+    within('.address-history-actions') { expect(page).to have_button('Record a combination') }
   end
 
   scenario 'existing transitions with different years remain editable', :js do
@@ -169,7 +169,7 @@ RSpec.describe 'Combining building records' do
     past = census_record(1910, unit_b, 'Past', '6', 'Mill', 'St')
     sign_in create(:builder)
     visit edit_building_path(combined)
-    expect(page).to have_no_button('Split from another building')
+    expect(page).to have_no_button('Record a split')
     within(find('.earlier-building-row[data-transition-type="split"]', text: 'Split off from')) do
       click_button 'Edit split'
     end

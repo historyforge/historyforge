@@ -47,7 +47,7 @@
         .address-history-actions.d-flex.flex-wrap.gap-2.mt-3
           = add_child_link 'Add an address', form, :addresses, object: form.object.next_address, partial: 'buildings/main/address', selector: '#building-addresses'
           .earlier-building-action
-            button.btn.btn-primary type="button" data-action="predecessor-picker#open" Split from another building
+            button.btn.btn-primary type="button" data-action="predecessor-picker#open" Record a split
           - if form.object.persisted? && form.object.combined_into_id.nil?
             = render 'buildings/main/later_building', building: form.object, suggestions: suggestions
 

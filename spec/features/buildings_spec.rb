@@ -120,8 +120,8 @@ RSpec.describe "buildings" do
       within(rows.last) { find('button[aria-label="Remove address"]').click }
       within('.address-history-actions') do
         expect(page).to have_button('Add an address')
-        expect(page).to have_button('Split from another building')
-        expect(page).to have_button('Combined with another building')
+        expect(page).to have_button('Record a split')
+        expect(page).to have_button('Record a combination')
       end
       click_button 'Add an address'
       within(all('.list-group-item.nested-form-item:not(.removed)', count: 2).last) do
@@ -179,8 +179,8 @@ RSpec.describe "buildings" do
     end
     within('.address-history-actions') do
       expect(page).to have_button('Add an address')
-      expect(page).to have_no_button('Split from another building')
-      expect(page).to have_no_button('Combined with another building')
+      expect(page).to have_no_button('Record a split')
+      expect(page).to have_no_button('Record a combination')
     end
 
     within('.form-actions') { click_button 'Save', exact: true }
