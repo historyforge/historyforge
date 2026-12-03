@@ -71,17 +71,36 @@ RSpec.describe 'Building transition edits', type: :request do
     expect(building).to have_attributes(parent: predecessor, hive_year: 1911)
   end
 
-  it 'opens the later building editor with a combination draft without writing a transition' do
+  it 'records a combination from the earlier dwelling form' do
     sign_in builder
+    predecessor.update!(parent: building, hive_year: 1911)
 
-    expect do
-      get edit_building_path(building), params: { earlier_building_id: predecessor.id }
-    end.not_to change { predecessor.reload.attributes.values_at('combined_into_id', 'combined_year') }
+    patch building_path(predecessor), params: {
+      building: {
+        history_revision: predecessor.history_revision,
+        combination_destination: { building_id: building.id, year: '' },
+      },
+    }
 
-    expect(response).to have_http_status(:ok)
-    draft = Nokogiri::HTML(response.body).at_css('[data-controller="predecessor-picker"][data-open-on-connect]')
-    expect(draft.at_css('input[name="building[combinations][0][building_ids][]"]')).to be_present
-    expect(draft.at_css('li[data-predecessor-id]')['data-predecessor-id']).to eq(predecessor.id.to_s)
+    expect(response).to redirect_to(building_path(predecessor))
+    expect(predecessor.reload).to have_attributes(combined_into: building, combined_year: nil, parent: building, hive_year: 1911)
+    expect(building.reload.combined_from).to contain_exactly(predecessor)
+  end
+
+  it 'preserves a combination added from the other end after the earlier dwelling form opened' do
+    sign_in builder
+    revision = predecessor.history_revision
+    predecessor.update!(combined_into: building, combined_year: 1920)
+
+    patch building_path(predecessor), params: {
+      building: {
+        history_revision: revision,
+        combination_destination: { building_id: '', year: '' },
+      },
+    }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(predecessor.reload).to have_attributes(combined_into: building, combined_year: 1920)
   end
 
   it 'reports a stale edit when an existing combination predecessor was deleted' do
@@ -135,14 +154,21 @@ RSpec.describe 'Building transition edits', type: :request do
     expect(building.reload).to have_attributes(parent: predecessor, hive_year: 1911)
   end
 
-  it 'rejects a request to begin a combination with a building from another locality' do
+  it 'rejects a combination with a building from another locality' do
     sign_in builder
     elsewhere = create(:building, :reviewed)
+    original_name = building.name
 
-    get edit_building_path(building), params: { earlier_building_id: elsewhere.id }
+    patch building_path(building), params: {
+      building: {
+        name: 'Uncommitted name', history_revision: building.history_revision,
+        combination_destination: { building_id: elsewhere.id, year: 1920 },
+      },
+    }
 
-    expect(response).to have_http_status(:not_found)
-    expect(building.incoming_history).to be_empty
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.body).to include('must be a building in the same locality')
+    expect(building.reload).to have_attributes(name: original_name, combined_into_id: nil, combined_year: nil)
   end
 
   it 'does not let a guest search editor-only predecessor options or change a split' do

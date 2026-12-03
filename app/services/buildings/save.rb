@@ -2,8 +2,8 @@
 
 module Buildings
   module Save
-    def self.run(building, attributes, split_origin: nil, combinations: nil, history_revision: nil)
-      if split_origin || combinations
+    def self.run(building, attributes, split_origin: nil, combinations: nil, combination_destination: nil, history_revision: nil)
+      if split_origin || combinations || combination_destination
         Building.transaction(requires_new: true) do
           Building.lock_history
           if building.persisted?
@@ -16,6 +16,7 @@ module Buildings
 
           building.assign_attributes(attributes)
           SetSplitOrigin.call(building, **split_origin) if split_origin
+          assign_combination_destination(building, **combination_destination) if combination_destination
           if combinations
             SaveCombination.new(building, combinations).call { building.save! }
           else
@@ -34,5 +35,16 @@ module Buildings
       end
       false
     end
+
+    def self.assign_combination_destination(building, building_id: nil, year: nil)
+      id = Integer(building_id.to_s, 10, exception: false)
+      if building_id.present? && !id
+        building.errors.add(:combined_into, 'must be a valid building')
+        raise ActiveRecord::RecordInvalid, building
+      end
+
+      building.assign_attributes(combined_into_id: id, combined_year: id ? year : nil)
+    end
+    private_class_method :assign_combination_destination
   end
 end

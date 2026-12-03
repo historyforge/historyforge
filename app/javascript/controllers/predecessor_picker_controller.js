@@ -8,10 +8,6 @@ export default class extends Controller {
 
   connect() {
     this.updateSteps()
-    if (this.element.hasAttribute('data-open-on-connect')) {
-      this.element.removeAttribute('data-open-on-connect')
-      this.open()
-    }
   }
 
   open() {

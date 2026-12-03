@@ -21,7 +21,7 @@
     .card-header Address history
     .card-body
       p.form-text Use an “As of” year to record when an address was documented.
-      .address-history-editor data-controller="predecessor-picker" data-transition-type="split"
+      .address-history-editor data-controller=(form.object.persisted? ? "predecessor-picker later-building-picker" : "predecessor-picker") data-transition-type="split" data-building-url=building_path("BUILDING_ID")
         - if form.object.persisted?
           = hidden_field_tag 'building[history_revision]', @submitted_revision || form.object.history_revision
         - outgoing = readable_building_transitions(form.object.outgoing_history, :successor)
@@ -29,9 +29,21 @@
         - suggestions = picker.suggestions
         - split = @submitted_split || { parent_id: form.object.parent_id, year: form.object.hive_year }
         - combinations = @submitted_combinations || form.object.combined_from.group_by(&:combined_year).map { |year, units| { year: year, building_ids: units.map(&:id) } }
-        - combinations += [@draft_combination] if @draft_combination
+        - if form.object.persisted?
+          - destination = @submitted_destination || { building_id: form.object.combined_into_id, year: form.object.combined_year }
+          - choice = picker.selected([destination[:building_id]].compact_blank).first
         .address-history-rows.list-group
-          - outgoing.each do |transition|
+          - if form.object.persisted?
+            .list-group-item.later-building-row data-target="later-building-picker.summary" hidden=choice.nil?
+              .row.g-2.align-items-center
+                .col
+                  = link_to choice ? "Combined into #{choice.first}" : '', choice ? building_path(choice.last) : '#', data: { target: 'later-building-picker.summaryLink', address: choice&.first }
+                  span data-target="later-building-picker.summaryYear"
+                    - if destination[:year].present?
+                      = " · First year recorded as one dwelling: #{destination[:year]}"
+                .col-auto
+                  button.btn.btn-sm.btn-outline-secondary type="button" data-action="later-building-picker#open" data-target="later-building-picker.editButton" Edit combination link
+          - outgoing.reject { |link| link.transition_type == 'combination' }.each do |transition|
             .list-group-item.later-building-row
               = render 'buildings/main/transition', transition: transition, other: transition.successor, direction: :outgoing
           #building-addresses.nested-form
@@ -42,14 +54,16 @@
             .earlier-building-row data-transition-type="split"
               = render 'buildings/main/history_relationship', field_scope: 'building[split_origin]', type: 'split', ids: Array(split[:parent_id]), year: split[:year], picker: picker, suggestions: suggestions
             - combinations.each_with_index do |group, index|
-              .earlier-building-row data-controller="predecessor-picker" data-transition-type="combination" data-open-on-connect=group[:open]
+              .earlier-building-row data-controller="predecessor-picker" data-transition-type="combination"
                 = render 'buildings/main/history_relationship', field_scope: "building[combinations][#{index}]", type: 'combination', ids: Array(group[:building_ids]), year: group[:year], picker: picker, suggestions: suggestions
         .address-history-actions.d-flex.flex-wrap.gap-2.mt-3
           = add_child_link 'Add an address', form, :addresses, object: form.object.next_address, partial: 'buildings/main/address', selector: '#building-addresses'
           .earlier-building-action
             button.btn.btn-primary type="button" data-action="predecessor-picker#open" Record a split
-          - if form.object.persisted? && form.object.combined_into_id.nil?
-            = render 'buildings/main/later_building', building: form.object, suggestions: suggestions
+          - if form.object.persisted?
+            button.btn.btn-primary type="button" data-action="later-building-picker#open" data-target="later-building-picker.recordButton" hidden=choice.present? Record a combination
+        - if form.object.persisted?
+          = render 'buildings/main/later_building', building: form.object, suggestions: suggestions, destination: destination, disabled: destination[:building_id].present? && choice.nil?
 
   .card.mb-2
     .card-header Geography

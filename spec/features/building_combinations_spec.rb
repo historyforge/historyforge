@@ -28,9 +28,9 @@ RSpec.describe 'Combining building records' do
         (() => {
           const dialog = document.querySelector('dialog[open]');
           const list = dialog.querySelector('[role=listbox]');
-          const close = dialog.querySelector('button[data-action="later-building-picker#close"]');
-          return list.getBoundingClientRect().bottom <= close.getBoundingClientRect().top &&
-                 close.getBoundingClientRect().bottom <= dialog.getBoundingClientRect().bottom;
+          const cancel = dialog.querySelector('button[data-action="later-building-picker#cancel"]');
+          return list.getBoundingClientRect().bottom <= cancel.getBoundingClientRect().top &&
+                 cancel.getBoundingClientRect().bottom <= dialog.getBoundingClientRect().bottom;
         })()
       JS
 
@@ -50,33 +50,42 @@ RSpec.describe 'Combining building records' do
     click_button 'Record a combination'
     fill_in 'Find the later building', with: '15 Cedar Ave'
     find('[role=option]', exact_text: '15 Cedar Ave').click
-    later_editor = window_opened_by { click_link 'Open later building (new tab)' }
+    fill_in 'First year recorded as one dwelling', with: '1920'
+    click_button 'Done'
+    expect(page).to have_no_css('dialog[open]')
+    expect(page).to have_current_path(edit_building_path(unit_a))
+    within('.address-history-rows > .later-building-row:has(+ #building-addresses)') do
+      expect(page).to have_link('Combined into 15 Cedar Ave', href: building_path(combined))
+      expect(page).to have_text('First year recorded as one dwelling: 1920')
+    end
+    expect(unit_a.reload.combined_into_id).to be_nil
+    submit_building_form
+    expect(unit_a.reload).to have_attributes(combined_into: combined, combined_year: 1920)
 
-    within_window(later_editor) do
-      expect(page).to have_css('dialog[open]', text: 'Which buildings were combined?')
-      expect(page).to have_css('ul[aria-label="Selected earlier buildings"] li', text: label_a)
-      search = find_field('Find an earlier dwelling')
-      search.click
-      expect(page).to have_css('[role=option]', exact_text: label_b)
-      expect(page).to have_no_css('[role=option]', exact_text: label_a)
-      pick_address('6 Mill St', label_b)
-      fill_in 'First year recorded as one dwelling', with: '1920'
-      save_building
-      expect(combined.reload.incoming_history.map { |link| [link.predecessor_id, link.transition_type, link.effective_year] })
-        .to contain_exactly([unit_a.id, 'combination', 1920], [unit_b.id, 'combination', 1920])
+    visit edit_building_path(combined)
+    click_button 'Edit combination'
+    expect(page).to have_css('dialog[open]', text: 'Which buildings were combined?')
+    expect(page).to have_css('ul[aria-label="Selected earlier buildings"] li', text: label_a)
+    search = find_field('Find an earlier dwelling')
+    search.click
+    expect(page).to have_css('[role=option]', exact_text: label_b)
+    expect(page).to have_no_css('[role=option]', exact_text: label_a)
+    pick_address('6 Mill St', label_b)
+    save_building
+    expect(combined.reload.incoming_history.map { |link| [link.predecessor_id, link.transition_type, link.effective_year] })
+      .to contain_exactly([unit_a.id, 'combination', 1920], [unit_b.id, 'combination', 1920])
 
-      click_link 'Edit'
-      expect(page).to have_button('Record a split')
-      expect(page).to have_button('Record a combination')
-      within('.address-history-rows > #building-addresses + #earlier-buildings') do
-        expect(page).to have_text('First year recorded as one dwelling 1920.')
-        click_button 'Edit combination'
-      end
-      expect(page).to have_field('First year recorded as one dwelling', with: '1920')
-      within('ul[aria-label="Selected earlier buildings"]') do
-        expect(page).to have_text(label_a)
-        expect(page).to have_text(label_b)
-      end
+    click_link 'Edit'
+    expect(page).to have_button('Record a split')
+    expect(page).to have_button('Record a combination')
+    within('.address-history-rows > #building-addresses + #earlier-buildings') do
+      expect(page).to have_text('First year recorded as one dwelling 1920.')
+      click_button 'Edit combination'
+    end
+    expect(page).to have_field('First year recorded as one dwelling', with: '1920')
+    within('ul[aria-label="Selected earlier buildings"]') do
+      expect(page).to have_text(label_a)
+      expect(page).to have_text(label_b)
     end
 
     visit edit_building_path(unit_a)
@@ -108,26 +117,41 @@ RSpec.describe 'Combining building records' do
       .to eq([unit_a.id, unit_b.id, combined.id])
   end
 
-  scenario 'the later editor preselects a new unit and preserves an existing combination date', :js do
+  scenario 'the earlier editor can cancel, change, or remove its link without changing another unit', :js do
+    other_result = dwelling('17')
+    link(unit_a, 1920)
     link(unit_b, 1920)
     sign_in create(:builder)
     visit edit_building_path(unit_a)
-    click_button 'Record a combination'
-    fill_in 'Find the later building', with: '15 Cedar Ave'
-    find('[role=option]', exact_text: '15 Cedar Ave').click
-    later_editor = window_opened_by { click_link 'Open later building (new tab)' }
 
-    within_window(later_editor) do
-      within('dialog[open]') do
-        expect(page).to have_css('li', text: label_a)
-        expect(page).to have_no_css('li', text: label_b)
-        fill_in 'First year recorded as one dwelling', with: '1930'
-      end
-      save_building
-    end
+    click_button 'Edit combination link'
+    expect(page).to have_field('Find the later building', with: '15 Cedar Ave')
+    expect(page).to have_field('First year recorded as one dwelling', with: '1920')
+    fill_in 'First year recorded as one dwelling', with: '1930'
+    click_button 'Cancel'
 
-    expect(combined.reload.combined_from.pluck(:id, :combined_year))
-      .to contain_exactly([unit_a.id, 1930], [unit_b.id, 1920])
+    within('.address-history-rows') { expect(page).to have_text('First year recorded as one dwelling: 1920') }
+    click_button 'Edit combination link'
+    expect(page).to have_field('First year recorded as one dwelling', with: '1920')
+    fill_in 'Find the later building', with: '17 Cedar Ave'
+    find('[role=option]', exact_text: '17 Cedar Ave').click
+    fill_in 'First year recorded as one dwelling', with: '1930'
+    save_building
+    expect(unit_a.reload).to have_attributes(combined_into: other_result, combined_year: 1930)
+    expect(combined.reload.combined_from.pluck(:id, :combined_year)).to eq([[unit_b.id, 1920]])
+
+    expect(page).to have_current_path(building_path(unit_a))
+    visit edit_building_path(unit_a)
+    click_button 'Edit combination link'
+    click_button 'Remove link'
+    expect(page).to have_no_css('dialog[open]')
+    expect(page).to have_button('Record a combination')
+    expect(page).to have_no_link('Combined into 17 Cedar Ave')
+    expect(unit_a.reload.combined_into).to eq(other_result)
+    submit_building_form
+
+    expect(unit_a.reload).to have_attributes(combined_into_id: nil, combined_year: nil)
+    expect(combined.reload.combined_from.pluck(:id, :combined_year)).to eq([[unit_b.id, 1920]])
   end
 
   scenario 'an editor can add a split to a building with a recorded combination', :js do
@@ -289,6 +313,10 @@ RSpec.describe 'Combining building records' do
   def save_building
     click_button 'Done'
     expect(page).to have_no_css('dialog[open]')
+    submit_building_form
+  end
+
+  def submit_building_form
     within('.form-actions') { click_button 'Save', exact: true }
     expect(page).to have_content('Building updated.')
   end

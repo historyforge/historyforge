@@ -44,7 +44,7 @@ module BuildingHistory
   end
 
   def history_revision
-    Digest::SHA256.hexdigest([parent_id, hive_year, combined_from.order(:id).pluck(:id, :combined_year)].to_json)
+    Digest::SHA256.hexdigest([parent_id, hive_year, combined_into_id, combined_year, combined_from.order(:id).pluck(:id, :combined_year)].to_json)
   end
 
   private

@@ -89,20 +89,7 @@ module Buildings
       @building.ensure_primary_address
     end
 
-    def edit
-      return if params[:earlier_building_id].blank?
-
-      earlier = Building.accessible_by(current_ability).where(locality_id: @building.locality_id)
-                        .where.not(id: @building.id).find_by(id: params[:earlier_building_id])
-      return head :not_found unless earlier
-      return if earlier.combined_into_id == @building.id
-
-      if earlier.combined_into_id
-        flash.now[:notice] = 'The earlier building is already linked to another combined building.'
-      else
-        @draft_combination = { building_ids: [earlier.id], year: nil, open: true }
-      end
-    end
+    def edit; end
 
     def create
       @building = Building.new(created_by: current_user)
@@ -211,6 +198,7 @@ module Buildings
       attributes = building_params
       @submitted_split = attributes.delete(:split_origin)&.to_h&.symbolize_keys
       @submitted_combinations = attributes.delete(:combinations)&.values&.map { |group| group.to_h.symbolize_keys }
+      @submitted_destination = attributes.delete(:combination_destination)&.to_h&.symbolize_keys
       @submitted_revision = attributes.delete(:history_revision)
 
       ids = Array(@submitted_combinations).flat_map { |group| Array(group[:building_ids]) }
@@ -220,9 +208,10 @@ module Buildings
       else
         ids << attributes[:parent_id]
       end
+      ids << @submitted_destination[:building_id] if @submitted_destination
       Building.where(id: ids.compact_blank).each { |record| authorize! :read, record }
       Save.run(@building, attributes, split_origin: @submitted_split, combinations: @submitted_combinations,
-                                     history_revision: @submitted_revision)
+                                     combination_destination: @submitted_destination, history_revision: @submitted_revision)
     end
 
     def building_params
@@ -234,6 +223,7 @@ module Buildings
         {
           building_type_ids: [],
           split_origin: %i[parent_id year],
+          combination_destination: %i[building_id year],
           combinations: [:year, { building_ids: [] }],
           photos_attributes: %i[_destroy id photo year_taken caption],
           addresses_attributes: %i[_destroy id is_primary house_number prefix name suffix city postal_code year],

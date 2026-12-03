@@ -1,13 +1,22 @@
 import { Controller } from 'stimulus'
 
 export default class extends Controller {
-  static targets = ['dialog', 'editLink']
+  static targets = [
+    'dialog', 'search', 'year', 'yearStep', 'doneButton', 'removeButton', 'recordButton',
+    'destinationInput', 'yearInput', 'summary', 'summaryLink', 'summaryYear', 'editButton'
+  ]
 
   open() {
+    this.pickedAddress = this.summaryLinkTarget.dataset.address || ''
+    this.pickedId = this.pickedAddress ? this.destinationInputTarget.value : ''
+    this.searchTarget.value = this.pickedAddress
+    this.yearTarget.value = this.pickedId ? this.yearInputTarget.value : ''
+    this.removeButtonTarget.hidden = !this.pickedId
+    this.updateDialog()
     this.dialogTarget.showModal()
   }
 
-  close() {
+  cancel() {
     this.dialogTarget.close()
   }
 
@@ -16,11 +25,42 @@ export default class extends Controller {
   }
 
   clear() {
-    this.editLinkTarget.classList.add('d-none')
+    this.pickedId = ''
+    this.updateDialog()
   }
 
   select({ detail }) {
-    this.editLinkTarget.href = this.element.dataset.editUrl.replace('BUILDING_ID', encodeURIComponent(detail.id))
-    this.editLinkTarget.classList.remove('d-none')
+    this.pickedId = String(detail.id)
+    this.pickedAddress = detail.name
+    this.updateDialog()
+  }
+
+  done() {
+    if (this.pickedId) this.stage(this.pickedId, this.pickedAddress, this.yearTarget.value)
+  }
+
+  remove() {
+    this.stage('', '', '')
+  }
+
+  updateDialog() {
+    this.yearStepTarget.hidden = !this.pickedId
+    this.doneButtonTarget.disabled = !this.pickedId
+  }
+
+  stage(id, address, year) {
+    this.destinationInputTarget.disabled = false
+    this.yearInputTarget.disabled = false
+    this.destinationInputTarget.value = id
+    this.yearInputTarget.value = year
+    this.summaryLinkTarget.dataset.address = address
+    this.summaryLinkTarget.textContent = id ? `Combined into ${address}` : ''
+    this.summaryLinkTarget.href = id ? this.element.dataset.buildingUrl.replace('BUILDING_ID', encodeURIComponent(id)) : '#'
+    this.summaryYearTarget.textContent = year ? ` · First year recorded as one dwelling: ${year}` : ''
+    this.summaryTarget.hidden = !id
+    this.recordButtonTarget.hidden = Boolean(id)
+    this.dialogTarget.close()
+    const nextButton = id ? this.editButtonTarget : this.recordButtonTarget
+    nextButton.focus()
   }
 }
