@@ -220,7 +220,6 @@ export default class AdvancedSearch {
         formData.delete(name)
         nonempty.forEach(value => formData.append(name, value))
       }
-      if (!formData.has('f[]')) formData.set('f', '')
     }, options)
 
     this.form.querySelectorAll('[data-clear-creator-filter]').forEach(button => {

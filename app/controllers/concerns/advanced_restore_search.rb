@@ -5,10 +5,27 @@ module AdvancedRestoreSearch
   include GridSearchParameters
 
   included do
-    before_action :restore_search, only: %i[index], unless: :json_request?
+    before_action :restore_search, only: :index, if: -> { request.format.html? }
+    helper_method :grid_results_query
+  end
+
+  def columns
+    fields = Array(params.permit(f: [])[:f]).intersection(@search.all_fields)
+    fields = nil if params[:columns_action] == 'defaults'
+    RestoreAdvancedSearch.update_columns(fields:, user: current_user, session:, search_key:)
+    index_path = url_for(action: :index, only_path: true)
+    redirect_to "#{index_path}?#{grid_results_query.merge('results' => '1').to_query}", status: :see_other
   end
 
   private
+
+  def grid_results_query
+    request.query_parameters.except('f', 'reset', 'from', 'to')
+  end
+
+  def grid_search_params(...)
+    super.tap { |search| search[:f] = @preferred_grid_columns if @preferred_grid_columns && !search.key?(:f) }
+  end
 
   def grid_navigation_context(*additional_keys)
     search_params.slice(:s, :scope, :sort, *additional_keys).merge(results: '1')
@@ -28,9 +45,7 @@ module AdvancedRestoreSearch
 
   def restore_search
     query = request.query_parameters.with_indifferent_access
-    return if query[:results] == '1' && !query[:reset]
-
-    query[:s] = SearchQueryBuilder.parse_filters(query[:s]) if query.key?(:s)
+    query[:s] = SearchQueryBuilder.parse_filters(query[:s]) if query.key?(:s) && !query[:reset]
     redirect_url = RestoreAdvancedSearch.call(
       params: query,
       user: current_user,
@@ -42,13 +57,9 @@ module AdvancedRestoreSearch
     if redirect_url
       redirect_url = redirect_url.merge(forge_view: '1') if params[:forge_view] == '1'
       redirect_to redirect_url
+    elsif !query.key?(:f)
+      @preferred_grid_columns = RestoreAdvancedSearch.columns(user: current_user, session:, search_key:)
     end
-  end
-
-  # Not restoring filters for json request because these will already have the filters
-  # made available to them from the HTML page.
-  def json_request?
-    request.format.json?
   end
 
   def search_key

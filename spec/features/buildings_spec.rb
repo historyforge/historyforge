@@ -31,7 +31,12 @@ RSpec.describe "buildings" do
   scenario "a saved scope and its fields survive returning to the grid", :js do
     sign_in create(:administrator)
     building = create(:building, :reviewed, building_type_ids: [3], addresses: [build(:address, name: "Foundry")])
-    visit buildings_path(s: { street_address_cont: "Foundry" }, f: %w[street_address city])
+    visit buildings_path(s: { street_address_cont: "Foundry" })
+
+    click_button 'Columns', exact: true
+    check 'f_city'
+    click_button 'Apply columns'
+    expect(page).to have_css('.ag-header-cell[col-id=city]')
 
     find('label[for="scope_unpeopled"]').click
     expect(page).to have_current_path(/scope=unpeopled/)
@@ -48,6 +53,17 @@ RSpec.describe "buildings" do
     expect(page).to have_css(".ag-header-cell[col-id=city]")
     click_button "Load Search"
     expect(page).to have_css(%q(.dropdown-menu a[href*="scope=unpeopled"]), text: "Unpeopled <b>buildings</b>")
+    saved_search = find_link('Unpeopled <b>buildings</b>')
+    expect(Rack::Utils.parse_nested_query(URI.parse(saved_search[:href]).query)).not_to have_key('f')
+
+    click_button 'Load Search'
+    click_button 'Columns', exact: true
+    click_button 'Restore default columns'
+    expect(page).to have_no_css('.ag-header-cell[col-id=city]')
+    click_button 'Load Search'
+    click_link 'Unpeopled <b>buildings</b>'
+    expect(page).to have_css(record_link)
+    expect(page).to have_no_css('.ag-header-cell[col-id=city]')
   end
 
   scenario "returning to Buildings loads rows for the restored filters", :js do

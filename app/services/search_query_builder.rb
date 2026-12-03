@@ -47,7 +47,7 @@ class SearchQueryBuilder
   end
 
   def columns
-    f&.concat(["id"]) || []
+    f ? f | ['id'] : []
   end
 
   memoize :columns
