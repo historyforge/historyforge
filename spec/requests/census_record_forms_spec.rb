@@ -44,4 +44,17 @@ RSpec.describe 'Census record forms', type: :request do
     expect(response).to redirect_to(person)
     expect(record.reload).to have_attributes(person:, created_by: user, reviewed_at: nil)
   end
+
+  it 'saves a relation to head using the existing vocabulary capitalization' do
+    transcriber = create(:census_taker)
+    record = create(:census1910_record, created_by: transcriber)
+    vocabulary = Vocabulary.by_name(:relation_to_head)
+    vocabulary.terms.find_or_create_by!(name: 'Hired Man')
+    sign_in transcriber
+
+    patch census1910_record_path(record), params: { census_record: { relation_to_head: 'Hired man' } }
+
+    expect(response).to have_http_status(:redirect)
+    expect(record.reload.relation_to_head).to eq('Hired Man')
+  end
 end

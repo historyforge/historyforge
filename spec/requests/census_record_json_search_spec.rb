@@ -26,4 +26,28 @@ RSpec.describe 'Census record JSON search', type: :request do
       a_hash_including('id' => match.id, 'name' => match.decorate.name, 'year' => 1940)
     )
   end
+
+  it 'matches census text filters regardless of capitalization' do
+    attributes = { locality: create(:locality), page_number: 1, page_side: 'A', enum_dist: '1',
+                   family_id: '1', relation_to_head: 'Head', reviewed_at: Time.current }
+    match = create(:census1950_record, first_name: 'Rowland', middle_name: 'L', last_name: 'Teeter',
+                                      occupation: 'Commercial Artist', notes: 'Worked 50% of the year',
+                                      line_number: 1, **attributes)
+    create(:census1950_record, first_name: 'Ray', last_name: 'Teeters', occupation: 'Advertising',
+                              notes: 'Worked 500 hours', line_number: 2, **attributes)
+
+    [
+      { last_name_eq: 'teeter' },
+      { first_name_eq: 'ROWLAND', middle_name_eq: 'l', last_name_start: 'tEe' },
+      { occupation_end: 'aRTIST' },
+      { occupation_not_cont: 'ADVERTISING' },
+      { occupation_has_any_term: '"commercial artist" carpenter' },
+      { notes_cont: 'WORKED 50%' }
+    ].each do |filters|
+      get census_records_path(year: 1950, format: :json), params: { s: filters, from: 0, to: 100 }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([match.id])
+    end
+  end
 end
