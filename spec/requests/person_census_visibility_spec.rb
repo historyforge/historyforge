@@ -69,6 +69,29 @@ RSpec.describe 'Census record visibility on Person pages', type: :request do
     expect_visibility(records: [public_record], relatives: [public_relative])
   end
 
+  it 'links census table addresses to readable building records' do
+    address = '731 Lake Rd'
+    building = create(:building, :reviewed, locality:)
+    public_record.update_columns(building_id: building.id, street_house_number: '731', street_name: 'Lake',
+                                 street_suffix: 'Rd')
+    unreviewed_record.update_columns(reviewed_at: Time.current, street_house_number: '723', street_name: 'Lake',
+                                     street_suffix: 'Rd')
+
+    get person_path(person)
+    expect(response).to have_http_status(:ok)
+    table = Nokogiri::HTML(response.body).at_css('#person-census-table table')
+    link = table.at_css("tbody a[href='#{building_path(building)}']")
+    expect(link).to have_attributes(text: address)
+    expect(table.at_css('tbody tr:last-child td:nth-child(4)').inner_html).to eq('723 Lake Rd')
+
+    building.update!(reviewed_at: nil)
+    get person_path(person)
+    expect(response).to have_http_status(:ok)
+    table = Nokogiri::HTML(response.body).at_css('#person-census-table table')
+    expect(table.css('tbody td').map(&:text)).to include(address)
+    expect(table.at_css("tbody a[href='#{building_path(building)}']")).to be_nil
+  end
+
   it 'shows reviewed attachments alongside visible census evidence' do
     author = create(:active_user)
     narrative = Narrative.create!(created_by: author, people: [person], story: 'A family history',

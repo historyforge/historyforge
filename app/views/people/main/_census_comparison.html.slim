@@ -23,7 +23,13 @@
           td.text-nowrap
             = link_to row.name, linked_household ? person_path(row.person_id) : row
           td= row.relation_to_head if row.year >= 1880
-          td.text-nowrap= row.street_address
+          td.text-nowrap
+            - address = row.street_address
+            - building = raw_row.building if !linked_household && address.present?
+            - if building && can?(:read, building)
+              = link_to address, building
+            - else
+              = address
           td= row.age
           td= row.race
           td= row.pob

@@ -20,8 +20,9 @@ class Vocabulary < ApplicationRecord
   validates :name, :machine_name, presence: true
   default_scope -> { order :name }
 
-  def term_exists?(term)
-    terms.where(name: term).exists?
+  def canonical_term_name(term)
+    terms.where(name: term).pick(:name) ||
+      terms.where('LOWER(name) = LOWER(?)', term).order(:id).pick(:name)
   end
 
   def self.by_name(name)
