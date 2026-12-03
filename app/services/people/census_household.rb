@@ -36,6 +36,9 @@ module People
       return false unless @record.ward == fellow.ward
       return true if @record.building_id.present? || @record.dwelling_number.present?
 
+      # The 1950 dwelling serial identifies the household across sheets within an enumeration district.
+      return true if @record.year == 1950 && @record.try(:enum_dist).present?
+
       @record.page_number == fellow.page_number && @record.page_side == fellow.page_side
     end
   end

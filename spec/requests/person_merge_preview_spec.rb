@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-RSpec.describe 'Person merge preview', type: :request do
+RSpec.describe 'Person merging', type: :request do
   include Devise::Test::IntegrationHelpers
 
   let(:source) { create(:person) }
@@ -42,5 +42,36 @@ RSpec.describe 'Person merge preview', type: :request do
     get preview_path
 
     expect(response).to redirect_to(root_path)
+  end
+
+  it 'cites spouses on consecutive 1950 sheets in both biographies after a merge' do
+    locality = create(:locality)
+    john = create(:person, first_name: 'John', last_name: 'Mann', sex: 'M')
+    jack = create(:person, first_name: 'Jack', last_name: 'Mann', sex: 'M')
+    sarah = create(:person, first_name: 'Sarah', last_name: 'Mann', sex: 'F')
+    household = { locality:, enum_dist: '52', family_id: '119', street_name: 'East Lansing', street_suffix: 'Rd' }
+    head = create(:census1950_record, **household, person: jack, first_name: 'Jack', last_name: 'Mann', sex: 'M',
+                                    page_number: 12, line_number: 30, relation_to_head: 'Head')
+    wife = create(:census1950_record, **household, person: sarah, first_name: 'Sarah', last_name: 'Mann', sex: 'F',
+                                    page_number: 13, line_number: 1, relation_to_head: 'Wife')
+    create(:census1950_record, **household.merge(enum_dist: '53'), first_name: 'Walter', last_name: 'Jones',
+                               page_number: 13, line_number: 1, relation_to_head: 'Head')
+    create(:census1930_record, person: john)
+    allow(Setting).to receive(:can_view_private?).and_call_original
+    allow(Setting).to receive(:can_view_private?).with(1950).and_return(true)
+    sign_in create(:administrator)
+
+    post person_merges_path(john), params: { merge_id: jack.id }
+    expect(response).to redirect_to(person_path(john))
+    follow_redirect!
+
+    biography = Nokogiri::HTML(response.body).at_css('.person-biography')
+    expect(biography.text).to include('His wife was Sarah Mann.')
+    expect(biography.css('a').map { |link| link['href'] }).to include(polymorphic_url(wife))
+
+    get person_path(sarah)
+    biography = Nokogiri::HTML(response.body).at_css('.person-biography')
+    expect(biography.text).to include('Her husband was John Mann.')
+    expect(biography.css('a').map { |link| link['href'] }).to include(polymorphic_url(head))
   end
 end
