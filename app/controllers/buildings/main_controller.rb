@@ -76,13 +76,17 @@ module Buildings
     def show
       respond_to do |format|
         format.html do
-          decorate_with_evidence(**detail_filters)
-          @building_representation = PublicBuildingSerializer.new(
-            @building.object,
-            evidence: @building_evidence,
-            url_options: url_options.except(:_recall),
-            people_visible: can_people?,
-          )
+          filters = detail_filters
+          decorate_with_evidence(**filters)
+          @building_representation = building_representation(@building_evidence)
+          unless user_signed_in?
+            @public_building_representation = if filters.values.any?(&:present?)
+                                                evidence = LoadEvidence.new(building: @building.object, user: nil)
+                                                building_representation(evidence)
+                                              else
+                                                @building_representation
+                                              end
+          end
           load_navigation
         end
         format.json do
@@ -191,6 +195,15 @@ module Buildings
         ability: current_ability,
       )
       @building = BuildingDecorator.decorate(@building, evidence: @building_evidence)
+    end
+
+    def building_representation(evidence)
+      PublicBuildingSerializer.new(
+        @building.object,
+        evidence:,
+        url_options: url_options.except(:_recall),
+        people_visible: can_people?,
+      )
     end
 
     def load_building

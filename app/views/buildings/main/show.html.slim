@@ -1,4 +1,12 @@
 - set_page_title @building.name || @building.primary_street_address
+- content_for :head do
+  link rel="canonical" href=@building_representation.canonical_url
+  - if @public_building_representation
+    script type="application/ld+json"
+      == ERB::Util.json_escape(BuildingJsonLdSerializer.new(@public_building_representation).to_json)
+- if (description = @public_building_representation&.description)
+  - content_for :meta_description do
+    meta name="description" content=String.new(description)
 - incoming = @building_evidence.incoming_history
 - outgoing = @building_evidence.outgoing_history
 - predecessor_by_id = incoming.index_by(&:predecessor_id)
