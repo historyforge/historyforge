@@ -14,6 +14,6 @@ module BuildingHelper
   end
 
   def mini_forge_layers
-    MapOverlay.order(:position).where(active: true)
+    MapOverlay.visible_on_map(Current.locality_id)
   end
 end

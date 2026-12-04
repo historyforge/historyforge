@@ -26,7 +26,6 @@ class ForgeController < ApplicationController
   end
 
   def index
-    @layers = MapOverlay.order(:position).where(active: true)
-    @layers = @layers.joins(:localities).where(localities: { id: Current.locality_id }) if Current.locality_id
+    @layers = MapOverlay.visible_on_map(Current.locality_id)
   end
 end
