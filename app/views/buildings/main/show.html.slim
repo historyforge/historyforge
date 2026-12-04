@@ -34,7 +34,7 @@ div.mb-3.clearfix.d-flex.justify-content-between
         - if @building.investigate_reason?
           | &nbsp; &nbsp;
           b= @building.investigate_reason
-    .card.mb-3
+    .card.mb-3#building-details
       .card-header Details
       .card-body
         .row
@@ -89,6 +89,21 @@ div.mb-3.clearfix.d-flex.justify-content-between
                 dt Block Number
                 dd= @building.block_number
 
+    - summary = @building_summary.paragraph
+    - description = @building.description
+    - if summary || description.present?
+      section.card.mb-3 aria-labelledby="building-description-heading"
+        h2.card-header.fs-6.fw-normal.mb-0#building-description-heading Description
+        .card-body
+          - if summary
+            p.mb-0#building-summary= summary
+          - if description.present?
+            #building-description class=("mt-3" if summary)
+              = description
+          - if summary
+            p.small.mt-2.mb-0#building-summary-sources
+              span.fw-semibold.me-2> Sources
+              = safe_join(@building_summary.source_links.map { |source| link_to(source[:label], source[:url]) }, ', ')
 
     - if @building.annotations_legacy.present?
       .card.mb-1
@@ -109,13 +124,6 @@ div.mb-3.clearfix.d-flex.justify-content-between
             h6= annotation.map_overlay_name
             = simple_format annotation.annotation_text
 
-    - if @building.description.present?
-      .card.mb-3
-        .card-header
-          | Description
-        .card-body#building-description
-          = @building.description
-
     = render 'media/display_on_associated_record', item: @building.object, photos: @building_evidence.photos, audios: @building_evidence.audios, videos: @building_evidence.videos
 
     - narratives = @building_evidence.narratives
@@ -133,38 +141,39 @@ div.mb-3.clearfix.d-flex.justify-content-between
             = render 'narratives/narrative', narrative:
 
     - @building_evidence.census_households.each do |year, households|
-      - households.each do |household|
-        .card.mb-3
-          .card-header
-            - addressed_row = household.find { |row| row.street_name.present? || row.street_house_number.present? }
-            .d-flex.flex-wrap.align-items-baseline.column-gap-4.row-gap-1
-              h2.h4.fw-bold.mb-0= year
-              - if addressed_row
-                span= addressed_row.street_address.squish
-            - if (transition = predecessor_by_id[household.first.building_id])
-              span.d-block
-                span.text-muted.me-1 Predecessor
-                = link_to transition.predecessor.primary_street_address.squish, transition.predecessor
-          table.table.card-table
-            thead
-              tr
-                th Name
-                th Sex
-                th Age
-                th Relation
-                th Occupation
-            tbody
-              - household.each do |row|
+      section id="building-census-#{year}" aria-label="#{year} census households"
+        - households.each do |household|
+          .card.mb-3
+            .card-header
+              - addressed_row = household.find { |row| row.street_name.present? || row.street_house_number.present? }
+              .d-flex.flex-wrap.align-items-baseline.column-gap-4.row-gap-1
+                h2.h4.fw-bold.mb-0= year
+                - if addressed_row
+                  span= addressed_row.street_address.squish
+              - if (transition = predecessor_by_id[household.first.building_id])
+                span.d-block
+                  span.text-muted.me-1 Predecessor
+                  = link_to transition.predecessor.primary_street_address.squish, transition.predecessor
+            table.table.card-table
+              thead
                 tr
-                  td
-                    = link_to row.name, row
-                    - if can_people? && (person = @building_evidence.people_by_id[row.person_id])
-                      = link_to person, class: 'd-inline-block ms-1 px-1', title: 'Person record', aria: { label: "Person record for #{row.name}" } do
-                        i.fa.fa-user aria-hidden="true"
-                  td= row.sex
-                  td= row.age
-                  td= row.relation_to_head if row.year >= 1880
-                  td= row.occupation
+                  th Name
+                  th Sex
+                  th Age
+                  th Relation
+                  th Occupation
+              tbody
+                - household.each do |row|
+                  tr
+                    td
+                      = link_to row.name, row
+                      - if can_people? && (person = @building_evidence.people_by_id[row.person_id])
+                        = link_to person, class: 'd-inline-block ms-1 px-1', title: 'Person record', aria: { label: "Person record for #{row.name}" } do
+                          i.fa.fa-user aria-hidden="true"
+                    td= row.sex
+                    td= row.age
+                    td= row.relation_to_head if row.year >= 1880
+                    td= row.occupation
     - if @building.notes? && can?(:update, @building)
       .card.mb-1
         .card-header
