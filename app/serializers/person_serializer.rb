@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Represents a Person using the census evidence authorized by the caller.
-class PersonSerializer < ApplicationSerializer
+class PersonSerializer < PersonIndexSerializer
   class ObservationSerializer < CensusRecordSerializer
     def serializable_attributes
       super + [:pob]
@@ -9,10 +9,9 @@ class PersonSerializer < ApplicationSerializer
   end
 
   def initialize(person, census_records:, census_households:, url_options:)
-    super(person)
+    super(person, url_options:)
     @census_records = census_records.sort_by { |record| [record.year, record.id] }
     @census_households = census_households
-    @url_options = url_options
   end
 
   def serializable_hash
@@ -32,26 +31,12 @@ class PersonSerializer < ApplicationSerializer
     }
   end
 
-  delegate :id, :name, to: :object
-
-  def canonical_url
-    @canonical_url ||= routes.person_url(object, **canonical_url_options)
-  end
-
   def alternate_names
     @alternate_names ||= object.variant_names.map(&:short_name).compact_blank.uniq - [name]
   end
 
   def description
     summary&.squish || CGI.unescapeHTML(ActionController::Base.helpers.strip_tags(object.description).to_s).presence
-  end
-
-  def birth_year
-    object.birth_year if object.is_birth_year_estimated == false
-  end
-
-  def death_year
-    object.death_year if object.is_death_year_estimated == false
   end
 
   def summary
@@ -89,14 +74,6 @@ class PersonSerializer < ApplicationSerializer
   end
 
   private
-
-  def canonical_url_options
-    @canonical_url_options ||= @url_options.merge(People::PublicUrlOptions.call)
-  end
-
-  def routes
-    Rails.application.routes.url_helpers
-  end
 
   def summary_result
     return @summary_result if defined?(@summary_result)

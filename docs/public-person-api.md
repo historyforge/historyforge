@@ -8,6 +8,8 @@ census years. Signed-in callers may receive additional records their permissions
 allow. Signed-in responses are marked `Cache-Control: no-store`. The endpoint
 has no write operations.
 
+Use the [Person index](public-api-indexes.md) to browse or search for records.
+
 Use Cross-Origin Resource Sharing (CORS) when a website hosted separately from
 HistoryForge needs to read Person records directly from browser JavaScript. For
 example, a kiosk at `https://kiosk.example.org` can fetch and display Person

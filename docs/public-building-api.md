@@ -7,6 +7,8 @@ callers may read reviewed buildings and their readable evidence from public
 census years. Signed-in callers may have access to additional buildings and
 evidence. Signed-in responses carry `Cache-Control: no-store`.
 
+Use the [Building index](public-api-indexes.md) to browse or search for records.
+
 People visibility controls `person_url` on census observations. The public
 People setting makes those links available to everyone. A signed-in caller can
 also see them when private People access is enabled. A building and its readable
