@@ -153,6 +153,10 @@
   }
 }
 
+.building-map-sidebar {
+  padding-block-start: calc(var(--bs-gutter-x) * .5);
+}
+
 #miniforge {
   position:relative;
   .map-wrap {
