@@ -185,7 +185,7 @@ div.mb-3.clearfix.d-flex.justify-content-between
     - if can?(:update, @building) || can?(:review, @building)
       = render 'shared/change_history', item: @building
 
-  .col-12.col-md-4.card.bg-light
+  .col-12.col-md-4.card.bg-light.building-map-sidebar
     - if @building.lat?
       = render 'map'
     - else
