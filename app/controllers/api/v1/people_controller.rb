@@ -6,10 +6,19 @@ module Api
       include CensusAccess
       include LoadSettings
       include PublicApiRateLimit
+      include PublicRecordIndex
 
       impersonates :user
 
+      before_action :no_store, only: :index, if: :user_signed_in?
+
       rescue_from CanCan::AccessDenied, with: :permission_denied
+
+      def index
+        return permission_denied unless Setting.can_people_public?
+
+        render_record_index(Person.accessible_by(current_ability), PersonIndexSerializer)
+      end
 
       def show
         return permission_denied unless Setting.can_people_public?

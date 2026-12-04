@@ -5,12 +5,18 @@ module Api
     class BuildingsController < ActionController::API
       include LoadSettings
       include PublicApiRateLimit
+      include PublicRecordIndex
 
       impersonates :user
 
       before_action :no_store, if: :user_signed_in?
 
       rescue_from CanCan::AccessDenied, with: :permission_denied
+
+      def index
+        scope = Building.accessible_by(current_ability).preload(:addresses, :locality)
+        render_record_index(scope, BuildingIndexSerializer)
+      end
 
       def show
         building = Building.find_by(id: params[:id])
