@@ -89,7 +89,7 @@ div.mb-3.clearfix.d-flex.justify-content-between
                 dt Block Number
                 dd= @building.block_number
 
-    - summary = @building_summary.paragraph
+    - summary = @building_representation.summary
     - description = @building.description
     - if summary || description.present?
       section.card.mb-3 aria-labelledby="building-description-heading"
@@ -103,7 +103,8 @@ div.mb-3.clearfix.d-flex.justify-content-between
           - if summary
             p.small.mt-2.mb-0#building-summary-sources
               span.fw-semibold.me-2> Sources
-              = safe_join(@building_summary.source_links.map { |source| link_to(source[:label], source[:url]) }, ', ')
+              - sources = @building_representation.summary_source_links(local: true)
+              = safe_join(sources.map { |source| link_to(source[:label], source[:url]) }, ', ')
 
     - if @building.annotations_legacy.present?
       .card.mb-1

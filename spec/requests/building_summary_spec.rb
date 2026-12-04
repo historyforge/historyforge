@@ -4,6 +4,8 @@ require 'rails_helper'
 
 RSpec.describe 'Sourced building summaries', type: :request do
   it 'links stated facts and census counts to their evidence alongside the authored description' do
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with('BASE_URL').and_return('https://public.example.test')
     building = create(
       :building, :reviewed,
       name: 'Cedar House',
