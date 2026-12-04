@@ -77,6 +77,7 @@ module Buildings
       respond_to do |format|
         format.html do
           decorate_with_evidence(**detail_filters)
+          @building_summary = Summary.call(building: @building.object, evidence: @building_evidence)
           load_navigation
         end
         format.json do
