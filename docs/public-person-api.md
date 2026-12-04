@@ -46,7 +46,7 @@ The public API defaults to 120 requests per minute per client IP. Set
 `API_REQUESTS_PER_MINUTE` to a positive integer to change the limit,
 or set it to `0` to disable the limit. Restart the app after changing the
 value. GET and HEAD requests share one quota across public API controllers
-that include `PublicApiRateLimit`. The Person endpoint uses this quota today.
+that include `PublicApiRateLimit`, including the Person and [Building APIs](public-building-api.md).
 CORS preflight requests do not count. Requests over the limit receive HTTP 429 with
 `{"error":"rate_limit_exceeded"}` and a `Retry-After: 60` header.
 
