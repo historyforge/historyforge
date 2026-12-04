@@ -10,8 +10,7 @@ module BuildingHelper
   end
 
   def readable_building_transitions(transitions, endpoint)
-    transitions.select { |link| can?(:read, link.public_send(endpoint)) }
-               .sort_by { |link| [link.effective_year || Float::INFINITY, link.public_send("#{endpoint}_id")] }
+    Buildings::HistoryLink.readable(transitions, endpoint, current_ability)
   end
 
   def mini_forge_layers

@@ -9,7 +9,6 @@ export function useMarkers(map, clusterMachine) {
   const { addressedAt, loadedAt, bubble, buildings, resultPhotoMode, loading } = useSelector(state => state.buildings);
   const busy = useRef(loading);
   busy.current = loading;
-  const searchParams = useSelector(state => state.search.params);
 
   const [prevLoadedAt, setPrevLoadedAt] = useState(null);
   const [prevAddressedAt, setPrevAddressedAt] = useState(null);
@@ -47,7 +46,7 @@ export function useMarkers(map, clusterMachine) {
     }
     if (busy.current) return;
     if (resultPhotoMode) dispatch({ type: 'PHOTO_BUILDING_SELECTED', id: buildingId });
-    else dispatch(actions.select(buildingId, searchParams));
+    else dispatch(actions.select(buildingId));
   }
 
   const highlight = (buildingId) => {

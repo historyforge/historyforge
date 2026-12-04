@@ -18,16 +18,11 @@ class BuildingSearch < SearchQueryBuilder
   def self.parse_params(params)
     return if params.blank?
 
-    parsed_params = params.is_a?(String) ? JSON.parse(params) : params
-    parsed_params.each_with_object({}) do |item, hash|
-      key, value = item
-      next hash if value.blank?
+    parsed_params = SearchQueryBuilder.parse_filters(params)
+    parsed_params.each_with_object({}) do |(key, value), filters|
+      next if value.blank?
 
-      hash[key.to_sym] = if value.is_a?(Hash)
-                           hash[key.to_sym] = value.values
-                         else
-                           value
-                         end
+      filters[key.to_sym] = value.is_a?(Hash) ? value.values : value
     end
   end
 
@@ -47,7 +42,11 @@ class BuildingSearch < SearchQueryBuilder
   def scoped
     active? && builder.left_outer_joins(:addresses)
 
-    builder.reviewed unless user
+    if navigation
+      builder.merge(Building.accessible_by(Ability.new(user)))
+    elsif !user
+      builder.reviewed
+    end
     builder.without_residents if unpeopled?
     builder.where(reviewed_at: nil) if unreviewed?
     builder.where(investigate: true) if uninvestigated?

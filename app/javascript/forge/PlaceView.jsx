@@ -4,7 +4,7 @@ import axios from 'axios'
 import { Residents } from './Building/Residents'
 import LinkedText from './LinkedText'
 
-export default function PlaceView({ id, onNavigate, onTitle, onRecord }) {
+export default function PlaceView({ id, selectedBuilding, onNavigate, onTitle, onRecord }) {
   const dispatch = useDispatch()
   const [tab, setTab] = useState('History')
   useEffect(() => { setTab('History') }, [id])
@@ -14,11 +14,14 @@ export default function PlaceView({ id, onNavigate, onTitle, onRecord }) {
   useEffect(() => {
     let active = true
     setPlace(null); setError(false)
-    Promise.all([axios.get(`/forge/buildings/${id}/photographs`), axios.get(`/buildings/${id}.json`)])
-      .then(([photos, building]) => { if (active) setPlace({ ...building.data, ...photos.data }) })
+    const building = selectedBuilding
+      ? Promise.resolve(selectedBuilding)
+      : axios.get(`/buildings/${id}.json`).then(response => response.data)
+    Promise.all([axios.get(`/forge/buildings/${id}/photographs`), building])
+      .then(([photos, record]) => { if (active) setPlace({ ...record, ...photos.data }) })
       .catch(() => { if (active) setError(true) })
     return () => { active = false }
-  }, [id, attempt])
+  }, [id, selectedBuilding, attempt])
   useEffect(() => {
     if (place) dispatch({ type: 'PLACE_FOCUSED', place })
     return () => { dispatch({ type: 'PLACE_FOCUSED', place: null }) }

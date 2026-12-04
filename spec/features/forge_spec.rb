@@ -67,7 +67,8 @@ RSpec.describe "The Forge" do
     locality = create(:locality)
     %w[Portuguese W B unknown].each do |race|
       building = create(:building, :reviewed, locality:)
-      create(:census1910_record, building:, locality:, race:, reviewed_at: Time.current, reviewed_by: user)
+      create(:census1910_record, building:, locality:, race:, first_name: "Beatrice", last_name: "Foundry",
+                                 reviewed_at: Time.current, reviewed_by: user)
     end
 
     visit forge_path
@@ -80,6 +81,12 @@ RSpec.describe "The Forge" do
       click_button "Search"
     end
     expect(page).to have_content("Found 1 person in 1 building.")
+    find("#map .leaflet-overlay-pane path.leaflet-interactive").click
+    within(".forge-record-overlay[open]") do
+      find('[role="tab"]', text: "Residents", exact_text: true).click
+      expect(page).to have_content("Foundry, Beatrice")
+      find('button[aria-label="Close"]').click
+    end
 
     find(".list-group-item", text: "Race").click
     within(".forge-record-overlay[open]") do
@@ -92,17 +99,24 @@ RSpec.describe "The Forge" do
   scenario "filters census buildings and opens the matching building details", :js do
     user = create(:census_taker)
     sign_in user
-    building = create(:building, :reviewed, addresses: [build(:address, house_number: "92", prefix: nil, name: "Foundry", suffix: "St")])
+    address = build(:address, house_number: "92", prefix: nil, name: "Foundry", suffix: "St")
+    building = create(:building, :reviewed, addresses: [address])
     other_building = create(:building, :reviewed, locality: building.locality, lat: 42.444, lon: -76.492)
     [
-      [building, "Foundry", 1],
-      [other_building, "Railway", 2]
-    ].each do |home, surname, line|
-      create(:census1880_record, building: home, locality: home.locality, first_name: "Beatrice",
-             last_name: surname, family_id: line.to_s, occupation: "Carpenter", page_number: 1,
-             page_side: "A", line_number: line, county: "Tompkins", state: "New York",
-             relation_to_head: "Head", sex: "F", race: "W", enum_dist: "1", reviewed_at: Time.current, reviewed_by: user)
+      [building, "Foundry", "Beatrice", 1],
+      [other_building, "Railway", "Beatrice", 2],
+      [building, "Miller", "Eleanor", 3]
+    ].each do |home, surname, first_name, line|
+      create(
+        :census1880_record,
+        building: home, locality: home.locality, first_name:, last_name: surname,
+        family_id: line.to_s, occupation: "Carpenter", page_number: 1, page_side: "A", line_number: line,
+        county: "Tompkins", state: "New York", relation_to_head: "Head", sex: "F", race: "W", enum_dist: "1",
+        reviewed_at: Time.current, reviewed_by: user,
+      )
     end
+    create(:census1910_record, building:, locality: building.locality, first_name: "Eleanor",
+                               last_name: "Foundry", reviewed_at: Time.current)
 
     visit forge_path
     find("#forge-sidebar-right-toggle", wait: 10).click
@@ -122,6 +136,8 @@ RSpec.describe "The Forge" do
       expect(page).to have_css("h5", text: "1880 census", exact_text: true)
       expect(page).to have_no_css("summary", text: "1880 census")
       expect(page).to have_content("Foundry, Beatrice")
+      expect(page).to have_no_content("Miller, Eleanor")
+      expect(page).to have_no_content("Foundry, Eleanor")
     end
   end
 

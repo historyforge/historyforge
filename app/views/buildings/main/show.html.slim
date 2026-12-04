@@ -1,6 +1,6 @@
 - set_page_title @building.name || @building.primary_street_address
-- incoming = readable_building_transitions(@building.incoming_history, :predecessor).to_a
-- outgoing = readable_building_transitions(@building.outgoing_history, :successor)
+- incoming = @building_evidence.incoming_history
+- outgoing = @building_evidence.outgoing_history
 - predecessor_by_id = incoming.index_by(&:predecessor_id)
 
 = render 'shared/flag_resolution', item: @building
@@ -116,10 +116,10 @@ div.mb-3.clearfix.d-flex.justify-content-between
         .card-body#building-description
           = @building.description
 
-    = render 'media/display_on_associated_record', item: @building.object
+    = render 'media/display_on_associated_record', item: @building.object, photos: @building_evidence.photos, audios: @building_evidence.audios, videos: @building_evidence.videos
 
-    - narratives = @building.narratives.accessible_by(current_ability)
-    .card class="#{@building.description.blank? ? 'mb-3' : 'empty-card'}"
+    - narratives = @building_evidence.narratives
+    .card.mb-3
       .card-header
         = link_to 'Add Source/Narrative', new_building_narrative_path(@building.object), class: 'float-right'
         | Sources &amp; Narratives
@@ -127,19 +127,20 @@ div.mb-3.clearfix.d-flex.justify-content-between
         .card-body
           p.lead No sources or narratives yet for this building.
 
-    - if narratives.present?
-      .list-group
-        - narratives.each do |narrative|
-          = render 'narratives/narrative', narrative:
+      - else
+        .list-group.list-group-flush
+          - narratives.each do |narrative|
+            = render 'narratives/narrative', narrative:
 
-    - @building.resident_households_by_year.each do |year, households|
+    - @building_evidence.census_households.each do |year, households|
       - households.each do |household|
         .card.mb-3
           .card-header
-            = "Resident Household in #{year}"
             - addressed_row = household.find { |row| row.street_name.present? || row.street_house_number.present? }
-            - if addressed_row
-              span.d-block= addressed_row.street_address.squish
+            .d-flex.flex-wrap.align-items-baseline.column-gap-4.row-gap-1
+              h2.h4.fw-bold.mb-0= year
+              - if addressed_row
+                span= addressed_row.street_address.squish
             - if (transition = predecessor_by_id[household.first.building_id])
               span.d-block
                 span.text-muted.me-1 Predecessor
@@ -155,7 +156,11 @@ div.mb-3.clearfix.d-flex.justify-content-between
             tbody
               - household.each do |row|
                 tr
-                  td= link_to row.name, row
+                  td
+                    = link_to row.name, row
+                    - if can_people? && (person = @building_evidence.people_by_id[row.person_id])
+                      = link_to person, class: 'd-inline-block ms-1 px-1', title: 'Person record', aria: { label: "Person record for #{row.name}" } do
+                        i.fa.fa-user aria-hidden="true"
                   td= row.sex
                   td= row.age
                   td= row.relation_to_head if row.year >= 1880
@@ -167,7 +172,8 @@ div.mb-3.clearfix.d-flex.justify-content-between
         .card-body
           = simple_format @building.notes
 
-    = render 'shared/change_history', item: @building
+    - if can?(:update, @building) || can?(:review, @building)
+      = render 'shared/change_history', item: @building
 
   .col-12.col-md-4.card.bg-light
     - if @building.lat?

@@ -190,7 +190,7 @@ RSpec.describe 'Building predecessor history' do
   end
 
   def household(year)
-    find('.card', text: "Resident Household in #{year}")
+    find('.card-header h2', exact_text: year.to_s).ancestor('.card')
   end
 
   def expect_household(record, address)

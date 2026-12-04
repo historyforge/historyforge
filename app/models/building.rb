@@ -324,11 +324,7 @@ class Building < ApplicationRecord
   end
 
   def resident_households_by_year
-    @resident_households_by_year ||= residents.group_by(&:year).transform_values do |rows|
-      rows.group_by(&:building_id).values.flat_map do |origin_rows|
-        origin_rows.group_by(&:family_id).values
-      end
-    end
+    @resident_households_by_year ||= Buildings::FindResidents.households_by_year(residents)
   end
 
   def next_address
