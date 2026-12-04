@@ -30,7 +30,6 @@ module Buildings
     before_action :authorize_action
     before_action :load_buildings, only: %i[index columns bulk_review]
     before_action :review_building, only: %i[update review]
-    before_action :load_residents, only: :show
 
     def index
       respond_to do |format|
@@ -75,11 +74,15 @@ module Buildings
     end
 
     def show
-      @building = @building.decorate
-
       respond_to do |format|
-        format.html { load_navigation }
-        format.json { render json: BuildingSerializer.new(@building) }
+        format.html do
+          decorate_with_evidence(**detail_filters)
+          load_navigation
+        end
+        format.json do
+          decorate_with_evidence(**detail_filters)
+          render json: BuildingSerializer.new(@building)
+        end
         format.any { head :not_acceptable }
       end
     end
@@ -104,10 +107,12 @@ module Buildings
 
     def update
       if save_building
-        @building = @building.decorate
         flash[:notice] = 'Building updated.'
         respond_to do |format|
-          format.json { render json: BuildingSerializer.new(@building) }
+          format.json do
+            decorate_with_evidence
+            render json: BuildingSerializer.new(@building)
+          end
           format.html { redirect_to action: :show }
         end
       else
@@ -147,6 +152,7 @@ module Buildings
 
     def photo
       @photo = Photograph.find params[:id]
+      authorize! :read, @photo
       redirect_to @photo.file.variant(resize_to_fit: ResizeToFit.call(style: params[:style], device: params[:device]))
     end
 
@@ -165,13 +171,20 @@ module Buildings
       @navigation_neighbors = search.navigation_neighbors(@building.id, unique: true)
     end
 
-    def load_residents
-      @building.residents = Buildings::FindResidents.call(
+    def detail_filters
+      filters = params.permit(:people, :peopleParams, peopleParams: {}).to_h
+      { year: filters[:people], filters: filters[:peopleParams] }
+    end
+
+    def decorate_with_evidence(year: nil, filters: nil)
+      @building_evidence = LoadEvidence.new(
         building: @building,
-        year: params[:people],
-        filters: params[:peopleParams],
+        year:,
+        filters:,
         user: current_user,
+        ability: current_ability,
       )
+      @building = BuildingDecorator.decorate(@building, evidence: @building_evidence)
     end
 
     def load_building

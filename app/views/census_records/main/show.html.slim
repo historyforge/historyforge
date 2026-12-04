@@ -46,7 +46,7 @@
       .form-horizontal
         .card.mb-3
           .card-header
-            - if @record.person_id
+            - if can_people? && @record.person_id && can?(:read, @record.person)
               = link_to 'Go to Person Record', @record.person, class: 'float-right mr-4'
             | Census Scope
           ul.list-group.list-group-flush

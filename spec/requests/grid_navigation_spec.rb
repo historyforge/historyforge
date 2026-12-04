@@ -35,6 +35,23 @@ RSpec.describe 'Search result navigation', type: :request do
     expect(navigation_links).to eq([nil, row.fetch('href')])
   end
 
+  it 'skips unreadable neighbors when a signed-in reader navigates between buildings' do
+    earlier = create(:building, :reviewed, name: 'Alpha')
+    create(:building, name: 'Bravo')
+    later = create(:building, :reviewed, name: 'Charlie')
+    sign_in create(:active_user)
+
+    get buildings_path(format: :json), params: { from: 0, to: 1, sort: { '0' => { colId: 'name', sort: 'asc' } } }
+    row = response.parsed_body.sole.fetch('street_address')
+    expect(row.fetch('id')).to eq(earlier.id)
+
+    get row.fetch('href')
+    expect(response).to have_http_status(:ok)
+    previous, following = navigation_links
+    expect(previous).to be_nil
+    expect(URI.parse(following).path).to eq(building_path(later))
+  end
+
   it 'keeps Census filters, scope, and sorting when moving between records' do
     reviewed_at = 1.day.ago
     youngest = create(:census1910_record, reviewed_at:, age: 20, last_name: 'Brown')

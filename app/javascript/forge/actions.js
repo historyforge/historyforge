@@ -83,9 +83,9 @@ export const resetMap = () => async (dispatch) => {
   return dispatch({ type: "LAYERS_RESET" });
 }
 
-export const select = (id, params) => async (dispatch) => {
+export const select = id => async (dispatch, getState) => {
   const url = `/buildings/${id}.json`
-  const json = await axios.get(url, { params: buildParams(params) })
+  const json = await axios.get(url, { params: buildParams(getState().search) })
   dispatch({ type: 'BUILDING_SELECTED', building: json.data })
 }
 
@@ -114,9 +114,10 @@ const loadFilters = year => async dispatch => {
 
 const buildParams = function (search) {
   const params = { s: {} }
-  if (search?.people?.s || search?.year) {
-    params.people = search.people || search?.year
-    params.peopleParams = search.params.s
+  const year = search?.year || search?.params?.people
+  if (year) {
+    params.people = year
+    params.peopleParams = search.params?.s
   } else if (search?.params?.s) {
     params.s = search.params.s
   }

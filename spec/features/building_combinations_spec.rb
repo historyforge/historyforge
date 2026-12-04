@@ -107,8 +107,8 @@ RSpec.describe 'Combining building records' do
 
     using_session(:guest) do
       visit building_path(combined)
-      expect(page).to have_css('.card-header', text: 'Resident Household in 1910', count: 2)
-      expect(page).to have_css('.card-header', text: 'Resident Household in 1920', count: 1)
+      expect(page).to have_css('.card-header h2', exact_text: '1910', count: 2)
+      expect(page).to have_css('.card-header h2', exact_text: '1920', count: 1)
       expect_household(alice, '4 Mill St', unit_a)
       expect_household(beatrice, '6 Mill St', unit_b)
       expect_household(celia, '15 Cedar Ave')
@@ -338,7 +338,7 @@ RSpec.describe 'Combining building records' do
   end
 
   def expect_household(record, address, origin = nil)
-    header = find('.card-header', text: /Resident Household in #{record.year}\s+#{Regexp.escape(address)}/)
+    header = find('.card-header', text: /\A#{record.year}\s+#{Regexp.escape(address)}/)
     expect(header).to have_link(origin.name, href: building_path(origin)) if origin
     expect(header.find(:xpath, '..')).to have_link(record.name, href: polymorphic_path(record))
   end

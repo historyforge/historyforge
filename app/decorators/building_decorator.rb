@@ -42,7 +42,11 @@ class BuildingDecorator < ApplicationDecorator
 
   def architects = object.architects&.map(&:name)&.join(', ')
 
-  def photo = object.photos&.first&.id
+  def photo
+    return evidence.primary_photo_id if evidence
+
+    object.photos.first&.id
+  end
 
   def lining = object.lining_type&.name&.capitalize
 
@@ -55,10 +59,15 @@ class BuildingDecorator < ApplicationDecorator
   end
 
   def census_records
-    object.resident_households_by_year.presence&.transform_values do |households|
+    households_by_year = evidence&.census_households || object.resident_households_by_year
+    households_by_year.presence&.transform_values do |households|
       households.map do |household|
         household.map { |row| CensusRecordSerializer.new(row.decorate).as_json }
       end
     end
   end
+
+  private
+
+  def evidence = @options&.fetch(:evidence, nil)
 end
