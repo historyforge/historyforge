@@ -230,6 +230,10 @@ document.addEventListener('click', event => {
   const form = map.form
   const params = new URLSearchParams(new FormData(form))
   params.delete('reset')
+  params.delete('results')
+  if (map.dataset.localityId && !params.has('s[locality_id_in][]')) {
+    params.append('s[locality_id_in][]', map.dataset.localityId)
+  }
   params.set(map.dataset.year ? 'people' : 'buildings', map.dataset.year || '1')
   window.Turbo.visit('/forge?' + params)
 })

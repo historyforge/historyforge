@@ -2,6 +2,7 @@ import React, {useEffect, useState} from 'react'
 import Layers from './Layers'
 import { Map } from './Map'
 import CensusSearch from './CensusSearch'
+import CensusViews from './CensusViews'
 import {BuildingModal} from './Building'
 import {forgeInit, getBuildingsNearMe, reset, resetMap, togglePhotos, load} from './actions'
 import {useDispatch, useSelector} from 'react-redux'
@@ -91,10 +92,12 @@ const App = ({ kiosk }) => {
                             onClick={closeSidebar}>
                         <i className="fa fa-close"/>
                     </button>
+                    <CensusViews />
                     <CensusSearch />
                 </div>
             )}
             <div id="button-bar">
+                {!sidebarLeft && !sidebarRight && !forgePickerOpen && <CensusViews />}
                 {!sidebarLeft && !sidebarRight && !forgePickerOpen && (
                     <div className="btn-group">
                       {hasForges && (

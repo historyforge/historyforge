@@ -8,7 +8,8 @@
   forges: { forges: Locality.where.not(latitude: nil).map { |forge|
     { name: forge.name, slug: forge.slug, path: kiosk ? local_kiosk_path(forge.slug) : local_forge_path(forge.slug) }
   } },
-  search: { params: { f: params[:f], s: params[:s]&.compact_blank, people: params[:people], buildings: params[:buildings] },
-            years: CensusYears.visible_to_user(user_signed_in?) }
+  search: { params: @search_params.slice(:f, :s, :people, :buildings, :scope, :summary_rows, :facet, :order),
+            years: CensusYears.visible_to_user(user_signed_in?),
+            summariesEnabled: Setting.census_summaries_enabled? }
 } %>
 <%= tag.div id: 'forge', data: { initial_state: initial_state, kiosk: kiosk } %>

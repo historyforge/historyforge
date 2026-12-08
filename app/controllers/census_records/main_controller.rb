@@ -10,6 +10,8 @@ module CensusRecords
     include RenderCsv
     include SqlInjectionProtection
 
+    NAVIGATION_FILTERS = %i[summary_rows facet order locality_slug].freeze
+
     prepend_before_action :check_access, except: :rebuild
     before_action :load_census_records, only: :columns
 
@@ -79,7 +81,7 @@ module CensusRecords
     end
 
     def edit
-      @navigation_context = explicit_grid_navigation(:summary_rows)
+      @navigation_context = explicit_grid_navigation(*NAVIGATION_FILTERS)
       @record = resource_class.find params[:id]
       authorize! :update, @record
     end
@@ -97,7 +99,7 @@ module CensusRecords
     end
 
     def update
-      @navigation_context = explicit_grid_navigation(:summary_rows)
+      @navigation_context = explicit_grid_navigation(*NAVIGATION_FILTERS)
       @record = resource_class.find params[:id]
       authorize! :update, @record
       if @record.update(resource_params)
@@ -192,7 +194,7 @@ module CensusRecords
     private
 
     def load_navigation
-      navigation_params = grid_navigation_params(:summary_rows)
+      navigation_params = grid_navigation_params(*NAVIGATION_FILTERS)
       return unless navigation_params
 
       @navigation = CensusRecordSearch.generate(
@@ -266,7 +268,7 @@ module CensusRecords
     end
 
     def search_params
-      grid_search_params(summary_rows: {})
+      grid_search_params(:facet, :order, :locality_slug, summary_rows: {})
     end
 
     def load_census_records
@@ -287,7 +289,7 @@ module CensusRecords
 
     def render_json
       if params[:from]
-        navigation = grid_navigation_context(:summary_rows)
+        navigation = grid_navigation_context(*NAVIGATION_FILTERS)
         render json: @translator.row_data { |id| census_record_path(year:, id:, navigation:) }
       else
         render json: @search.results.map { |record| CensusRecordSerializer.new(record).serializable_hash }.to_a

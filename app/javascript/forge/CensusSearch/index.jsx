@@ -1,5 +1,5 @@
 import { RecordLink } from '../RecordViewer'
-import axios from 'axios'
+import { censusViewURL } from '../CensusViews'
 import React, { useState } from 'react'
 import { connect } from 'react-redux'
 import YearButtons from './YearButtons'
@@ -47,20 +47,21 @@ const CensusSearch = (props) => {
                      setFilter={set}
                      remove={(key) => remove(key)}
             />
+            {Object.entries(params?.summary_rows || {}).map(([field, value]) => (
+                <div key={field} className="small mb-2">
+                    {filters?.[field]?.label || field}: {value.startsWith('value:') ? value.slice(6) :
+                      ({ blank: 'Blank', unknown: 'Unknown', outside_range: 'Outside the chart range' })[value]}
+                </div>
+            ))}
             {message && <div className="mt-2 alert alert-info">{message}</div>}
             {year && (
                 <div className="btn-group w-100" role="group">
-                    <RecordLink href={buildCensusUrl(year, params)} className="btn btn-sm btn-info col-6">VIEW CENSUS RECORDS</RecordLink>
-                    {/* <RecordLink href={this.demographicsUrl} className="btn btn-sm btn-info col-4">VIEW DEMOGRAPHICS</RecordLink> */}
+                    <RecordLink href={censusViewURL(year, params)} className="btn btn-sm btn-info col-6">VIEW CENSUS RECORDS</RecordLink>
                     <button className="btn btn-sm btn-info col-6" type="button" onClick={props.reset}>RESET</button>
                 </div>
             )}
         </div>
   )
-}
-
-function buildCensusUrl(year, params) {
-  return axios.getUri({ url: `/census/${year}`, params: params && { f: params.f, s: params.s } })
 }
 
 const mapStateToProps = state => {

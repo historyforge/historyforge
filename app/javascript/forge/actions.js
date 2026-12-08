@@ -118,6 +118,8 @@ const buildParams = function (search) {
   if (year) {
     params.people = year
     params.peopleParams = search.params?.s
+    params.peopleScope = search.params?.scope
+    params.summary_rows = search.params?.summary_rows
   } else if (search?.params?.s) {
     params.s = search.params.s
   }

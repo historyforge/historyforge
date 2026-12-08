@@ -9,7 +9,7 @@ module CensusRecords
     def show
       authorize! :read, resource_class
       @report = CensusSummaries::Report.new(
-        year:, params: grid_search_params(:locality_slug, :summary_locality, :facet, { summary_rows: {} }),
+        year:, params: grid_search_params(:locality_slug, :summary_locality, :facet, :order, { summary_rows: {} }),
         user: current_user, creator_scope: creator_search_scope(resource_class)
       )
       @page_title = @report.title

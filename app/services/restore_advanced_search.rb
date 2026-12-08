@@ -2,7 +2,7 @@
 
 # Stores the last search and column preferences in the existing per-grid entry.
 class RestoreAdvancedSearch
-  SEARCH_KEYS = %i[s scope sort g summary_rows people near peopleParams buildingParams].freeze
+  SEARCH_KEYS = %i[s scope sort g summary_rows people near peopleParams peopleScope buildingParams].freeze
 
   def self.call(params:, user:, session:, search_key:, action:)
     new(user:, session:, search_key:).restore(params:, action:)

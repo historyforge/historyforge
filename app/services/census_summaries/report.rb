@@ -5,13 +5,14 @@ module CensusSummaries
     class InvalidSelection < StandardError; end
 
     attr_reader :year, :search, :search_params, :field, :localities, :locality_selection,
-                :coverage_targets, :coverage_counts, :statistics
+                :coverage_targets, :coverage_counts, :statistics, :order
 
     def initialize(year:, params:, user:, creator_scope:)
       @year = year
       @user = user
       @creator_scope = creator_scope
       @locality_param = params[:summary_locality]
+      @order = %w[count_asc count_desc].find { |order| order == params[:order] } || 'value'
       @search_params = params.slice('s', 'scope', 'locality_slug', 'summary_rows')
       @search_params.delete(:scope) unless %w[unhoused unreviewed unmatched].include?(@search_params[:scope])
       @search = build_search
@@ -44,7 +45,7 @@ module CensusSummaries
     end
 
     def matching_record_params(row: nil)
-      result = link_params.except(:facet, :summary_locality).merge(results: '1')
+      result = link_params.except(:summary_locality).merge(results: '1').compact
       if row
         result[:summary_rows] = search.summary_rows.merge(field => row)
         result[:f] = matching_record_columns
@@ -54,6 +55,7 @@ module CensusSummaries
 
     def link_params
       path_params = search_params.merge(year:, facet: field)
+      path_params[:order] = order unless order == 'value'
       if search.s[:locality_id_in].blank? && Current.locality
         path_params[:s] = search_params.fetch(:s, {}).merge(locality_id_in: [Current.locality.id])
       elsif search.s[:locality_id_in].blank?
@@ -62,9 +64,17 @@ module CensusSummaries
       path_params
     end
 
+    def table_rows
+      rows = statistics.fetch(:rows)
+      return rows if order == 'value'
+
+      direction = order == 'count_asc' ? 1 : -1
+      rows.each_with_index.sort_by { |(_, count), index| [direction * count, index] }.map(&:first)
+    end
+
     def locality_return_params
       search_params.except(:locality_slug).merge(
-        year:, facet: field, s: search_params.fetch(:s, {}).except('locality_id_in').presence
+        year:, facet: field, order: link_params[:order], s: search_params.fetch(:s, {}).except('locality_id_in').presence
       )
     end
 

@@ -18,7 +18,8 @@ module Buildings
       review: :review,
       bulk_review: :review,
     }.freeze
-    NAVIGATION_FILTERS = %i[people peopleParams near].freeze
+    CENSUS_FILTERS = [:people, :peopleScope, { peopleParams: {}, summary_rows: {} }, :peopleParams].freeze
+    NAVIGATION_FILTERS = %i[people peopleParams peopleScope summary_rows near].freeze
 
     wrap_parameters format: []
     respond_to :json, only: %i[index show update]
@@ -172,25 +173,21 @@ module Buildings
       navigation_params = grid_navigation_params(*NAVIGATION_FILTERS)
       return unless navigation_params
 
-      search = BuildingSearch.generate(
-        params: navigation_params,
-        user: current_user,
-        creator_scope: creator_search_scope(Building),
-      )
+      search = build_search(navigation_params)
       search.expanded = true
       @navigation_neighbors = search.navigation_neighbors(@building.id, unique: true)
     end
 
     def detail_filters
-      filters = params.permit(:people, :peopleParams, peopleParams: {}).to_h
-      { year: filters[:people], filters: filters[:peopleParams] }
+      filters = params.permit(*CENSUS_FILTERS).to_h
+      { year: filters[:people], census_search: mapped_census_search(filters) }
     end
 
-    def decorate_with_evidence(year: nil, filters: nil)
+    def decorate_with_evidence(year: nil, census_search: nil)
       @building_evidence = LoadEvidence.new(
         building: @building,
         year:,
-        filters:,
+        census_search:,
         user: current_user,
         ability: current_ability,
       )
@@ -266,14 +263,30 @@ module Buildings
 
     def load_buildings
       authorize! :read, Building
-      @search = BuildingSearch.generate(
-        params: search_params, user: current_user, creator_scope: creator_search_scope(Building)
-      )
+      @search = build_search(search_params)
       @search.expanded = true if request.format.csv?
     end
 
+    def build_search(filters)
+      BuildingSearch.generate(
+        params: filters, user: current_user, creator_scope: creator_search_scope(Building),
+        census_search: mapped_census_search(filters)
+      )
+    end
+
+    def mapped_census_search(filters)
+      year = filters[:people].to_s.to_i
+      return unless CensusYears::YEARS.include?(year) && can_census?(year)
+
+      scope = filters[:peopleScope] if %w[unhoused unreviewed unmatched].include?(filters[:peopleScope])
+      CensusRecordSearch.generate(
+        year:, user: current_user, creator_scope: creator_search_scope(CensusYears.class_for(year)),
+        params: { s: BuildingSearch.parse_params(filters[:peopleParams]), scope:, summary_rows: filters[:summary_rows] }
+      )
+    end
+
     def search_params
-      grid_search_params(:people, :near, :peopleParams, :buildingParams, { peopleParams: {}, buildingParams: {} })
+      grid_search_params(*CENSUS_FILTERS, :near, :buildingParams, { buildingParams: {} })
     end
   end
 end

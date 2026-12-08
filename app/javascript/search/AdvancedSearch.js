@@ -24,6 +24,12 @@ export default class AdvancedSearch {
           || Object.values(filters).find(field => field.scopes?.[scope.replace(/_eq/, '_in')])
         if (config) addAttributeFilter(chips, this.form, config, scope, value)
       }
+      const editableInputs = new Set([...this.form.elements]
+        .filter(field => field.name && field.dataset.filterFallback === undefined)
+        .map(field => field.name))
+      for (const input of this.form.querySelectorAll('[data-filter-fallback="true"]')) {
+        if (editableInputs.has(input.name)) input.remove()
+      }
       this.bindFilterDialog(filters)
     } catch (error) {
       if (!this.signal.aborted) console.error('Could not load search filters', error)
@@ -234,7 +240,7 @@ export default class AdvancedSearch {
       }, options)
     })
 
-    this.form.querySelector('.checkall').addEventListener('click', event => {
+    this.form.querySelector('.checkall')?.addEventListener('click', event => {
       const inputs = [...this.form.querySelectorAll(`${event.currentTarget.dataset.scope} input[type=checkbox]`)]
       const restoreDefaults = inputs.every(input => input.checked)
       inputs.forEach(input => { input.checked = !restoreDefaults || input.dataset.default === 'true' })

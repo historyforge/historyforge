@@ -87,18 +87,20 @@ function forgeReset(state) {
 
 function forgeSetYear(state, action) {
   searchStorage.setYear(action.year);
-  return { ...state, year: action.year, params: { ...state.params, people: action.year } }
+  const switchedYear = !!state.params?.people && Number(state.params.people) !== action.year
+  const params = switchedYear ? { s: state.params.s } : state.params
+  return { ...state, year: action.year, switchedYear, params: { ...params, people: action.year } }
 }
 
 function forgeFiltersLoaded(state, action) {
-  const nextState = { filters: action.filters, year: state.year, years: state.years }
-  if (state.params && state.params.s) {
-    nextState.current = buildFilters(action.filters, state.params.s)
-    nextState.params = buildParams(nextState, nextState.current)
-  } else if (state.year) {
-    nextState.params = { s: state.current || {}, people: state.year }
+  const { switchedYear, ...nextState } = state
+  const current = buildFilters(action.filters, state.params?.s || {})
+  const params = { ...state.params }
+  if (switchedYear) {
+    params.s = Object.fromEntries(Object.values(current).map(({ predicate, criteria }) => [predicate, criteria]))
   }
-  return nextState
+  searchStorage.save({ people: state.year, s: params.s })
+  return { ...nextState, current, params, filters: action.filters }
 }
 
 function forgeAddFilter(state, action) {
@@ -111,24 +113,22 @@ function forgeAddFilter(state, action) {
 function forgeRemoveFilter(state, action) {
   const current = { ...state.current }
   delete current[action.filter]
-  return { ...state, current, params: buildParams(state, current) }
+  return { ...state, current, params: updateParams(state, action.filter) }
 }
 
 function forgeSetFilter(state, action) {
   const current = { ...state.current }
   const criteria = isValuelessPredicate(action.predicate) ? "1" : action.criteria;
   current[action.field] = { field: action.field, predicate: action.predicate, criteria }
-  return { ...state, current, d: new Date().getTime(), params: buildParams(state, current) }
+  return { ...state, current, d: new Date().getTime(), params: updateParams(state, action.field, current[action.field]) }
 }
 
-function buildParams({ filters, year }, current) {
-  const params = { people: year, s: {} }
-  Object.keys(current).forEach(key => {
-    const config = filters[key]
-    const filter = current[key]
-    params.s[filter.predicate] = config.type === 'boolean' ? 1 : filter.criteria
-  });
-  searchStorage.save(params);
+function updateParams(state, field, filter) {
+  const params = { ...state.params, s: { ...state.params?.s } }
+  const previous = state.current?.[field]
+  if (previous) delete params.s[previous.predicate]
+  if (filter) params.s[filter.predicate] = state.filters[field].type === 'boolean' ? 1 : filter.criteria
+  searchStorage.save({ people: state.year, s: params.s })
   return params
 }
 

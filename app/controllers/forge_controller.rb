@@ -2,6 +2,7 @@
 
 class ForgeController < ApplicationController
   include BotDetection
+  include GridSearchParameters
 
   def photographs
     building = Building.find(params[:id])
@@ -27,5 +28,7 @@ class ForgeController < ApplicationController
 
   def index
     @layers = MapOverlay.visible_on_map(Current.locality_id)
+    @search_params = grid_search_params(:people, :buildings, :facet, :order, summary_rows: {})
+    @search_params[:s] = SearchQueryBuilder.parse_filters(@search_params[:s]).compact_blank if @search_params[:s]
   end
 end
