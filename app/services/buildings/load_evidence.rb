@@ -15,10 +15,10 @@ module Buildings
       end
     end
 
-    def initialize(building:, user:, ability: Ability.new(user), year: nil, filters: nil)
+    def initialize(building:, user:, ability: Ability.new(user), year: nil, census_search: nil)
       @building = building
       @ability = ability
-      @records = FindResidents.call(building:, year:, filters:, user:, ability:)
+      @records = FindResidents.call(building:, year:, census_search:, user:, ability:)
     end
 
     def census_observations

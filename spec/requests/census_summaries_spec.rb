@@ -4,17 +4,21 @@ require 'rails_helper'
 
 RSpec.describe 'Census summaries', type: :request do
   before do
-    allow(Setting).to receive(:census_summaries_enabled?).and_return(true)
     allow(Setting).to receive(:can_view_public?).and_return(false)
     allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
   end
 
-  it 'denies summary access for public censuses when summaries are disabled' do
-    allow(Setting).to receive(:census_summaries_enabled?).and_return(false)
+  it 'offers Summary in the census toolbar even when the retired setting is off' do
+    Setting.add_census_summaries_setting
+    Setting.find_by!(key: 'census_summaries_enabled').update!(value: '0')
 
-    get census_summary_path(year: 1910, facet: 'race')
+    get census_records_path(year: 1910)
+    switch = Nokogiri::HTML(response.body).at_css('.pills [aria-label="Census view"]')
+    expect(switch.at_css('[aria-current="page"]').text).to eq('List')
+    summary = switch.css('a').find { |link| link.text == 'Summary' }
+    get summary['href']
 
-    expect(response).to redirect_to(root_path)
+    expect(response).to have_http_status(:ok)
   end
 
   it 'allows summaries for a private census only after signing in' do
@@ -48,7 +52,7 @@ RSpec.describe 'Census summaries', type: :request do
     expect(response.body).to include('Found 1 record')
 
     get census_summary_path(year: 1910, facet: 'sex')
-    link = Nokogiri::HTML(response.body).css('a').find { |candidate| candidate.text == 'View matching records' }
+    link = Nokogiri::HTML(response.body).css('a').find { |candidate| candidate.text == 'List' }
     get link['href']
 
     expect(response).to have_http_status(:ok)
@@ -59,6 +63,26 @@ RSpec.describe 'Census summaries', type: :request do
       's' => { 'sex_in' => ['F'] }
     )
     expect(Rack::Utils.parse_nested_query(URI.parse(response.location).query)).not_to have_key('f')
+  end
+
+  it 'keeps the List scope in the Summary form without rendering the scope buttons' do
+    administrator = create(:administrator)
+    post user_session_path, params: { user: { email: administrator.email, password: 'b1g_sekrit' } }
+
+    get census_records_path(year: 1910, scope: 'unreviewed')
+    list = Nokogiri::HTML(response.body)
+    expect(list.at_css('input[type="radio"][name="scope"][value="unreviewed"][checked]')).to be_present
+    get list.at_css('[aria-label="Census view"]').css('a').find { |link| link.text == 'Summary' }['href']
+
+    form = Nokogiri::HTML(response.body).at_css('form#new_s')
+    expect(form.css('input[type="radio"][name="scope"]')).to be_empty
+    expect(form.at_css('input[type="hidden"][name="scope"]')['value']).to eq('unreviewed')
+
+    filter_row = form.at_css('#attribute-filters').parent
+    get filter_row.at_css('a[aria-label="Remove Not Reviewed filter"]')['href']
+    form = Nokogiri::HTML(response.body).at_css('form#new_s')
+    expect(form.css('input[name="scope"]')).to be_empty
+    expect(form.at_css('a[aria-label="Remove Not Reviewed filter"]')).to be_nil
   end
 
   it 'opens exactly the reviewed records with blank sex within the selected locality and page' do
@@ -81,7 +105,7 @@ RSpec.describe 'Census summaries', type: :request do
     page = Nokogiri::HTML(response.body)
     expect(page.at_css('form#new_s input[name="results"]')['value']).to eq('1')
 
-    summary = page.css('a').find { |candidate| candidate.text == 'Summarize it' }
+    summary = page.css('a').find { |candidate| candidate.text == 'Summary' }
     get summary['href']
     expect(response).to have_http_status(:ok)
     expect(response.body).to include('of 2 matching HistoryForge records', 'Sex: Blank')
@@ -138,6 +162,59 @@ RSpec.describe 'Census summaries', type: :request do
       get census_records_path(year: 1910, format: :json), params: { s: { "#{field}_in" => ['blank'] } }
       expect(response.parsed_body.pluck('id')).to eq([blank.id])
     end
+  end
+
+  it 'edits record filters from the summary while keeping the selected field' do
+    attributes = { reviewed_at: Time.current }
+    create(:census1910_record, **attributes, sex: 'F', race: 'B')
+    create(:census1910_record, **attributes, sex: 'M', race: 'W')
+
+    get census_summary_path(year: 1910, facet: 'race')
+    page = Nokogiri::HTML(response.body)
+    form = page.at_css('form#new_s')
+    expect(form['method']).to eq('get')
+    expect(form.at_css('#facet option[selected]')['value']).to eq('race')
+    expect(form.at_css('[data-bs-target="#newAttributeFilter"]').text.strip).to eq('Add/edit filters')
+    expect(form.at_css('#newAttributeFilter [data-filter-condition-template]')).to be_present
+
+    get form['action'], params: { facet: 'race', s: { sex_in: ['F'] } }
+    expect(response).to have_http_status(:ok)
+    filtered = Nokogiri::HTML(response.body)
+    expect(filtered.at_css('#facet option[selected]')['value']).to eq('race')
+    expect(filtered.css('tbody th').map(&:text)).to eq(['Black'])
+    expect(filtered.css('form#new_s input[name="s[sex_in][]"]').map { |input| input['value'] }).to eq(['F'])
+  end
+
+  it 'maps only buildings linked to records in the selected summary row and filters' do
+    allow(Setting).to receive(:can_view_public?).with(1900).and_return(true)
+    locality = create(:locality)
+    other_locality = create(:locality)
+    attributes = { locality:, sex: 'F', pob: 'Belgium', reviewed_at: Time.current }
+    included = create(:building, :reviewed, locality:)
+    record = create(:census1900_record, **attributes, building: included)
+    [{ pob: 'France' }, { sex: 'M' }, { locality: other_locality }, { reviewed_at: nil }].each do |exclusions|
+      excluded = attributes.merge(exclusions)
+      building = create(:building, :reviewed, locality: excluded.fetch(:locality))
+      create(:census1900_record, **excluded, building:)
+    end
+
+    get census_summary_path(year: 1900, facet: 'pob', summary_locality: locality.id, s: { sex_in: ['F'] })
+    row = Nokogiri::HTML(response.body).at_css('a[aria-label="View records for Belgium"]')['href']
+    get row
+    grid_page = Nokogiri::HTML(response.body)
+    expect(grid_page.at_css('.pills #search-map').text.strip).to eq('Map')
+    expect(grid_page.at_css('form#new_s input[name="summary_rows[pob]"]')['value']).to eq('value:Belgium')
+
+    results_url = grid_page.at_css('#grid')['data-results-url']
+    get results_url, params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
+    expect(response.parsed_body.map { |item| item.dig('name', 'id') }).to eq([record.id])
+
+    filters = Rack::Utils.parse_nested_query(URI.parse(row).query)
+    get buildings_path(format: :json), params: { people: 1900, peopleParams: filters.fetch('s'),
+                                                 summary_rows: filters.fetch('summary_rows') }
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch('buildings').pluck('id')).to eq([included.id])
+    expect(response.parsed_body.dig('meta', 'info')).to eq('Found 1 person in 1 building.')
   end
 
   it 'switches years with the selected summary field and compatible filters' do
@@ -232,7 +309,7 @@ RSpec.describe 'Census summaries', type: :request do
 
     get census_records_path(year: 1910), params: { s: filters }
     html = Nokogiri::HTML(response.body)
-    summary_url = html.css('a').find { |link| link.text == 'Summarize it' }['href']
+    summary_url = html.css('a').find { |link| link.text == 'Summary' }['href']
     expect(Rack::Utils.parse_nested_query(URI.parse(summary_url).query)['s']).to eq('sex_in' => ['F'])
 
     get summary_url, params: { from: 0, to: 1 }
@@ -396,6 +473,31 @@ RSpec.describe 'Census summaries', type: :request do
     %w[C-1 H-1 8].each { |grade| create(:census1940_record, grade_completed: grade, reviewed_at: Time.current) }
     get census_summary_path(year: 1940, facet: 'grade_completed')
     expect(Nokogiri::HTML(response.body).css('tbody th').map(&:text)).to eq(['8', 'H-1 or 9', 'C-1'])
+  end
+
+  it 'sorts the summary table by record count and restores the recorded value order' do
+    create_list(:census1910_record, 10, years_married: 3, reviewed_at: Time.current)
+    create_list(:census1910_record, 2, years_married: 10, reviewed_at: Time.current)
+    create(:census1910_record, years_married: 2, reviewed_at: Time.current)
+
+    get census_summary_path(year: 1910, facet: 'years_married')
+    page = Nokogiri::HTML(response.body)
+    expect(page.css('tbody th').map(&:text)).to eq(%w[2 3 10])
+
+    directions = { 'ascending' => %w[2 10 3], 'descending' => %w[3 10 2] }
+    2.times do
+      sort_link = page.css('thead a').find { |link| link.text.include?('Records') }
+      get sort_link['href']
+      expect(response).to have_http_status(:ok)
+      page = Nokogiri::HTML(response.body)
+      direction = page.at_css('thead th[aria-sort]')['aria-sort']
+      expect(page.css('tbody th').map(&:text)).to eq(directions.delete(direction))
+    end
+
+    reset_link = page.css('thead a').find { |link| link.text.include?('Recorded value') }
+    get reset_link['href']
+    expect(response).to have_http_status(:ok)
+    expect(Nokogiri::HTML(response.body).css('tbody th').map(&:text)).to eq(%w[2 3 10])
   end
 
   it 'explains why blanks in a supplemental field cannot be treated as missing answers' do

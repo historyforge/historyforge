@@ -11,6 +11,7 @@ import TermRecordsController from "./term_records_controller";
 import CmsSliderController from "./cms_slider_controller";
 import BlowupController from "./blowup_controller";
 import RecordGridController from "./record_grid_controller";
+import SummaryFiltersController from "./summary_filters_controller";
 import SearchScopeController from "./search_scope_controller";
 import TooltipController from "./tooltip_controller";
 import PasskeyPromptController from "./passkey_prompt_controller";
@@ -34,6 +35,7 @@ const definitions = [
     { identifier: 'cms-slider', controllerConstructor: CmsSliderController },
     { identifier: 'blowup', controllerConstructor: BlowupController },
     { identifier: 'record-grid', controllerConstructor: RecordGridController },
+    { identifier: 'summary-filters', controllerConstructor: SummaryFiltersController },
     { identifier: 'search-scope', controllerConstructor: SearchScopeController },
     { identifier: 'tooltip', controllerConstructor: TooltipController },
     { identifier: 'passkey-prompt', controllerConstructor: PasskeyPromptController },

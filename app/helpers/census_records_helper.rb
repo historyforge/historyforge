@@ -3,7 +3,7 @@
 module CensusRecordsHelper
   def census_grid_path(record_class, navigation)
     query = navigation || {}
-    query = query.except(:results) if query[:summary_rows].blank?
+    query = query.except(:results) if query[:summary_rows].blank? && query[:facet].blank?
     polymorphic_path(record_class, query)
   end
 

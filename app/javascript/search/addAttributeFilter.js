@@ -1,3 +1,4 @@
+import { choiceValues } from './filterChoices'
 import isValuelessPredicate from './isValuelessPredicate'
 
 class AttributeFilter {
@@ -90,8 +91,8 @@ class AttributeFilter {
             Array.isArray(choice) ? [String(choice[1]), choice[0]] : [String(choice), choice]
         ))
         const labels = []
-        for (const value of [this.scopeValue].flat()) {
-            const label = choices.get(String(value))
+        for (const value of choiceValues(this.scopeValue)) {
+            const label = choices.get(value)
             if (!label && !choices.has('__race_write_in__')) continue
             labels.push(label || `Other: ${value}`)
             const field = document.createElement('input')

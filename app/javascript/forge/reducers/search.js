@@ -1,5 +1,3 @@
-import isValuelessPredicate from '../../search/isValuelessPredicate'
-
 class SearchStorage {
   params = null;
   CACHE_KEY = "forgeSearch";
@@ -50,19 +48,15 @@ export const search = function (state = {}, action) {
   }
 
   if (action.type === 'FORGE_FILTERS_LOADED') {
+    if (state.year !== action.year) return state
+
     return forgeFiltersLoaded(state, action)
   }
 
-  if (action.type === 'FORGE_ADD_FILTER') {
-    return forgeAddFilter(state, action)
-  }
-
-  if (action.type === 'FORGE_REMOVE_FILTER') {
-    return forgeRemoveFilter(state, action)
-  }
-
-  if (action.type === 'FORGE_SET_FILTER') {
-    return forgeSetFilter(state, action)
+  if (action.type === 'FORGE_APPLY_FILTERS') {
+    const params = { ...state.params, s: action.conditions }
+    searchStorage.save({ people: state.year, s: params.s })
+    return { ...state, params }
   }
 
   return state
@@ -82,65 +76,23 @@ function forgeInit(state) {
 
 function forgeReset(state) {
   searchStorage.reset();
-  return { years: state.years, params: { f: [], s: [], people: null, year: null } }
+  return { years: state.years, returnLink: state.returnLink, params: { f: [], s: [], people: null, year: null } }
 }
 
 function forgeSetYear(state, action) {
   searchStorage.setYear(action.year);
-  return { ...state, year: action.year, params: { ...state.params, people: action.year } }
+  const switchedYear = !!state.params?.people && Number(state.params.people) !== action.year
+  const params = switchedYear ? { s: state.params.s } : state.params
+  return { ...state, filters: switchedYear ? null : state.filters, year: action.year, switchedYear, params: { ...params, people: action.year } }
 }
 
 function forgeFiltersLoaded(state, action) {
-  const nextState = { filters: action.filters, year: state.year, years: state.years }
-  if (state.params && state.params.s) {
-    nextState.current = buildFilters(action.filters, state.params.s)
-    nextState.params = buildParams(nextState, nextState.current)
-  } else if (state.year) {
-    nextState.params = { s: state.current || {}, people: state.year }
+  const { switchedYear, ...nextState } = state
+  const params = { ...state.params }
+  if (switchedYear) {
+    const scopes = new Set(Object.values(action.filters).flatMap(config => Object.keys(config.scopes || {})))
+    params.s = Object.fromEntries(Object.entries(params.s || {}).filter(([predicate]) => scopes.has(predicate)))
   }
-  return nextState
-}
-
-function forgeAddFilter(state, action) {
-  const current = state.current || {}
-  const scopes = Object.keys(state.filters[action.filter].scopes)
-  current[action.filter] = { field: action.filter, predicate: scopes[0], criteria: null }
-  return { ...state, current }
-}
-
-function forgeRemoveFilter(state, action) {
-  const current = { ...state.current }
-  delete current[action.filter]
-  return { ...state, current, params: buildParams(state, current) }
-}
-
-function forgeSetFilter(state, action) {
-  const current = { ...state.current }
-  const criteria = isValuelessPredicate(action.predicate) ? "1" : action.criteria;
-  current[action.field] = { field: action.field, predicate: action.predicate, criteria }
-  return { ...state, current, d: new Date().getTime(), params: buildParams(state, current) }
-}
-
-function buildParams({ filters, year }, current) {
-  const params = { people: year, s: {} }
-  Object.keys(current).forEach(key => {
-    const config = filters[key]
-    const filter = current[key]
-    params.s[filter.predicate] = config.type === 'boolean' ? 1 : filter.criteria
-  });
-  searchStorage.save(params);
-  return params
-}
-
-function buildFilters(filters, params) {
-  const current = {}
-  Object.keys(params).forEach(predicate => {
-    Object.keys(filters).forEach(key => {
-      const filter = filters[key]
-      if (filter.scopes && filter.scopes[predicate]) {
-        current[key] = { field: key, predicate: predicate, criteria: params[predicate] }
-      }
-    })
-  })
-  return current
+  searchStorage.save({ people: state.year, s: params.s })
+  return { ...nextState, params, filters: action.filters }
 }

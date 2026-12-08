@@ -32,7 +32,7 @@ module CensusSummaries
         filters.merge!(current_filters.slice(*CreatorFilter::PARAM_KEYS))
       end
       @report.search_params.except(:s, :summary_rows).merge(
-        year: candidate, s: filters.presence, facet: @report.field,
+        year: candidate, s: filters.presence, facet: @report.field, order: @report.link_params[:order],
         omitted_filters: (current_filters.size - filters.size + @report.search.summary_rows.size).nonzero?
       ).compact
     end

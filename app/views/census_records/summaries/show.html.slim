@@ -2,48 +2,62 @@
 - year_destinations = @year_navigation.destinations
 
 - content_for :pills do
-  .dropdown data-controller="clipboard"
-    span.small.text-muted.me-2 role="status" data-clipboard-target="status"
-    button.btn.btn-sm.btn-light.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" Summary actions
-    ul.dropdown-menu.dropdown-menu-end
-      li
-        = link_to 'View matching records', census_records_path(@report.matching_record_params), class: 'dropdown-item'
-      li
-        = link_to 'Download matching records', census_records_path(@report.matching_record_params.merge(format: :csv, f: @report.matching_record_columns)), class: 'dropdown-item'
-      - if statistics
+  .d-flex.flex-wrap.align-items-center.justify-content-md-end.gap-2.mb-2
+    = render 'census_records/shared/view_switch', active: :summary, destination: @report.matching_record_params
+    .dropdown data-controller="clipboard"
+      span.small.text-muted.me-2 role="status" data-clipboard-target="status"
+      button.btn.btn-sm.btn-light.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" Summary actions
+      ul.dropdown-menu.dropdown-menu-end
         li
-          hr.dropdown-divider
-        li
-          = link_to 'Copy link to this page', census_summary_path(@report.link_params.symbolize_keys), class: 'dropdown-item', data: { action: 'clipboard#copyLink' }
-        li
-          = link_to 'Download CSV', census_summary_path(@report.link_params.merge(format: :csv).symbolize_keys), class: 'dropdown-item'
+          = link_to 'Download matching records', census_records_path(@report.matching_record_params.merge(format: :csv, f: @report.matching_record_columns)), class: 'dropdown-item'
+        - if statistics
+          li
+            hr.dropdown-divider
+          li
+            = link_to 'Copy link to this page', census_summary_path(@report.link_params.symbolize_keys), class: 'dropdown-item', data: { action: 'clipboard#copyLink' }
+          li
+            = link_to 'Download CSV', census_summary_path(@report.link_params.merge(format: :csv).symbolize_keys), class: 'dropdown-item'
 
-.d-flex.flex-column.flex-md-row.align-items-start.align-items-md-end.justify-content-between.gap-2.mb-2
-  .col-12.col-md-7.d-flex.flex-column.flex-sm-row.gap-2
-    = form_with url: census_summary_path(year: controller.year), method: :get, class: 'flex-grow-1' do |form|
-      - URI.decode_www_form(@report.search_params.to_query).each do |name, value|
-        = hidden_field_tag name, value, id: nil
+- content_for :search_fields do
+  - query = @report.search_params.except(:summary_rows)
+  - URI.decode_www_form(query.to_query).each do |name, value|
+    = hidden_field_tag name, value, id: nil, data: { filter_fallback: name.start_with?('s[') }
+  = hidden_field_tag :order, @report.order unless @report.order == 'value'
+  .d-flex.flex-column.flex-md-row.align-items-start.align-items-md-end.justify-content-between.gap-2.mb-2
+    .col-12.col-md-7
       = label_tag :facet, 'Summarize by', class: 'form-label mb-1'
       = select_tag :facet, options_for_select(@report.search.facets.excluding(:age_months).map { |field| [translated_label(resource_class, field), field] }, @report.field), include_blank: 'Choose a field', class: 'form-select', data: { controller: 'search-scope', action: 'change->search-scope#submit' }
       noscript
-        = form.submit 'Show summary', class: 'btn btn-primary mt-2'
-  - if year_destinations.size > 1
-    - previous_year = year_destinations.keys.reverse.find { |year| year < controller.year }
-    - next_year = year_destinations.keys.find { |year| year > controller.year }
-    nav aria-label="Census summary years"
-      .btn-group
-        - if previous_year
-          = link_to "‹ #{previous_year}", census_summary_path(year_destinations.fetch(previous_year).symbolize_keys), class: 'btn btn-sm btn-outline-secondary', rel: 'prev'
-        button.btn.btn-sm.btn-outline-secondary.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Choose census year, currently #{controller.year}"= controller.year
-        ul.dropdown-menu.dropdown-menu-md-end
-          - year_destinations.each do |year, destination|
-            li
-              - if destination
-                = link_to year, census_summary_path(destination.symbolize_keys), class: 'dropdown-item'
-              - else
-                span.dropdown-item.active aria-current="page"= year
-        - if next_year
-          = link_to "#{next_year} ›", census_summary_path(year_destinations.fetch(next_year).symbolize_keys), class: 'btn btn-sm btn-outline-secondary', rel: 'next'
+        = submit_tag 'Show summary', name: nil, class: 'btn btn-primary mt-2'
+    - if year_destinations.size > 1
+      - previous_year = year_destinations.keys.reverse.find { |year| year < controller.year }
+      - next_year = year_destinations.keys.find { |year| year > controller.year }
+      nav aria-label="Census summary years"
+        .btn-group
+          - if previous_year
+            = link_to "‹ #{previous_year}", census_summary_path(year_destinations.fetch(previous_year).symbolize_keys), class: 'btn btn-sm btn-outline-secondary', rel: 'prev'
+          button.btn.btn-sm.btn-outline-secondary.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Choose census year, currently #{controller.year}"= controller.year
+          ul.dropdown-menu.dropdown-menu-md-end
+            - year_destinations.each do |year, destination|
+              li
+                - if destination
+                  = link_to year, census_summary_path(destination.symbolize_keys), class: 'dropdown-item'
+                - else
+                  span.dropdown-item.active aria-current="page"= year
+          - if next_year
+            = link_to "#{next_year} ›", census_summary_path(year_destinations.fetch(next_year).symbolize_keys), class: 'btn btn-sm btn-outline-secondary', rel: 'next'
+
+- content_for :additional_active_filters do
+  - scope_label = { 'unhoused' => 'No Building', 'unreviewed' => 'Not Reviewed', 'unmatched' => 'No Person' }[@report.search_params[:scope]]
+  - if scope_label
+    span.btn.btn-sm.btn-light.d-inline-flex.align-items-center.gap-2
+      = scope_label
+      = link_to '', census_summary_path(@report.link_params.except(:scope).symbolize_keys), class: 'btn-close', aria: { label: "Remove #{scope_label} filter" }
+- if @report.search.summary_rows.any?
+  - content_for :summary_row_filters do
+    = render 'census_records/shared/summary_row_filters', search: @report.search, query: @report.link_params.except(:summary_rows).merge(action: :show)
+div data-controller="summary-filters" data-action="turbo:before-cache@document->summary-filters#disconnect" data-filters=@report.search_params.fetch(:s, {}).to_json data-filters-url=advanced_search_filters_census_records_path(year: controller.year, format: :json)
+  = render 'shared/search_filters', search: @report.search, search_url: census_summary_path(year: controller.year), columns_url: nil, resource_class: resource_class
 
 - if params[:field_unavailable] == '1'
   p.small.text-muted.mb-2 That field is unavailable for this census. Choose a field to summarize.
@@ -92,12 +106,20 @@
           caption.visually-hidden= "#{controller.year} #{translated_label(resource_class, @report.field)} · #{@report.localities.map(&:name).to_sentence.presence || 'All localities'}"
           thead
             tr
-              th scope="col" Recorded value
-              th.text-end scope="col" Records
+              th scope="col" aria-sort=(@report.order == 'value' ? 'ascending' : nil)
+                = link_to census_summary_path(@report.link_params.except(:order).symbolize_keys), class: 'link-dark' do
+                  | Recorded value
+                  - if @report.order == 'value'
+                    span.ms-1 aria-hidden="true" ↑
+              - next_order = @report.order == 'count_desc' ? 'count_asc' : 'count_desc'
+              th.text-end scope="col" aria-sort=({ 'count_asc' => 'ascending', 'count_desc' => 'descending' }[@report.order])
+                = link_to census_summary_path(@report.link_params.merge(order: next_order).symbolize_keys), class: 'link-dark' do
+                  | Records
+                  span.ms-1 aria-hidden="true"= { 'count_asc' => '↑', 'count_desc' => '↓' }.fetch(@report.order, '↕')
               th.text-end scope="col" Share of included records
           tbody
             - if statistics[:included].positive?
-              - statistics[:rows].each do |label, count|
+              - @report.table_rows.each do |label, count|
                 tr
                   th scope="row"
                     - if count.positive?

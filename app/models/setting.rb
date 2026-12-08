@@ -76,10 +76,7 @@ class Setting < ApplicationRecord
       value_of "enabled_private_#{year}"
     end
 
-    def census_summaries_enabled?
-      value_of 'census_summaries_enabled'
-    end
-
+    # Used by the migrations that add and retire this setting.
     def add_census_summaries_setting
       add 'census_summaries_enabled', type: :boolean, value: '0', group: 'Census Summaries',
           name: 'Enable Census Summaries',

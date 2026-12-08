@@ -5972,6 +5972,7 @@ ALTER TABLE ONLY public.buildings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261208000000'),
 ('20261202000000'),
 ('20261126000001'),
 ('20261126000000'),

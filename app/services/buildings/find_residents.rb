@@ -15,10 +15,10 @@ module Buildings
       end
     end
 
-    def initialize(building:, year: nil, filters: nil, user: nil, ability: Ability.new(user))
+    def initialize(building:, year: nil, census_search: nil, user: nil, ability: Ability.new(user))
       @building = building
       @year = year.presence&.to_i
-      @filters = BuildingSearch.parse_params(filters)
+      @census_search = census_search
       @ability = ability
       @visible_years = CensusYears.visible_to_user(user)
     end
@@ -38,7 +38,10 @@ module Buildings
 
       record_class = CensusYears.class_for(year)
       records = record_class.accessible_by(@ability).where(building_id: ids)
-      records = records.ransack(record_class.race_filter_params(@filters)).result if @filters
+      if @census_search
+        selection = @census_search.scoped.except(:order, :includes).select(:id)
+        records = records.where(id: selection)
+      end
       records.in_census_order.order(:id).to_a.uniq(&:id)
     end
 

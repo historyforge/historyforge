@@ -1,14 +1,21 @@
 <% @full_layout = true %>
-<% kiosk = request.path_parameters[:kiosk] == true %>
 <% set_page_title("#{Current.locality ? "#{Current.locality.name} - " : ''}HistoryForge") %>
 <% initial_state = {
   layers: { center: { lat: (Current.locality&.latitude || AppConfig[:latitude])&.to_f,
                       lng: (Current.locality&.longitude || AppConfig[:longitude])&.to_f }, layers: @layers.as_json },
   buildings: { buildings: nil },
   forges: { forges: Locality.where.not(latitude: nil).map { |forge|
-    { name: forge.name, slug: forge.slug, path: kiosk ? local_kiosk_path(forge.slug) : local_forge_path(forge.slug) }
+    { name: forge.name, slug: forge.slug, path: @kiosk ? local_kiosk_path(forge.slug) : local_forge_path(forge.slug) }
   } },
-  search: { params: { f: params[:f], s: params[:s]&.compact_blank, people: params[:people], buildings: params[:buildings] },
+  search: { params: @search_params.slice(:f, :s, :people, :buildings, :scope, :summary_rows, :facet, :order),
+            returnLink: @census_return,
             years: CensusYears.visible_to_user(user_signed_in?) }
 } %>
-<%= tag.div id: 'forge', data: { initial_state: initial_state, kiosk: kiosk } %>
+<%= tag.div id: 'forge', data: { initial_state: initial_state, kiosk: @kiosk } %>
+<template id="forge-census-filter-form">
+  <form data-turbo="false">
+    <button class="btn btn-sm btn-light" type="button" data-bs-toggle="modal" data-bs-target="#newAttributeFilter" aria-haspopup="dialog">Add/edit filters</button>
+    <div id="attribute-filters" class="d-flex flex-wrap gap-2 my-2" role="group" aria-label="Active filters"></div>
+    <%= render 'shared/filter_dialog', creator_filter: nil %>
+  </form>
+</template>

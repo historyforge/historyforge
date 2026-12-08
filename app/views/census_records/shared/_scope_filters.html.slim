@@ -1,0 +1,7 @@
+- if current_user
+  - content_for :filter_buttons do
+    .btn-group.btn-group-toggle data-controller="search-scope" data-action="change->search-scope#submit"
+      = checkbox_button 'All', 'on', search.scope.blank?
+      = checkbox_button 'No Building', :unhoused, search.unhoused?
+      = checkbox_button 'Not Reviewed', :unreviewed, search.unreviewed?
+      = checkbox_button 'No Person', :unmatched, search.unmatched?

@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
 class BuildingSearch < SearchQueryBuilder
-  attr_reader :num_residents, :people_params, :near, :building_params
+  attr_reader :num_residents, :near, :building_params
   attr_accessor :people, :expanded
 
-  def self.generate(params: {}, user: nil, creator_scope: nil)
+  def self.generate(params: {}, user: nil, creator_scope: nil, census_search: nil)
     new(
       user:,
       creator_scope:,
-      people_params: params[:peopleParams] && parse_params(params[:peopleParams]),
+      census_search:,
       building_params: params[:buildingParams] && parse_params(params[:buildingParams]),
       scope: params[:scope] && params[:scope] != 'on' && params[:scope].to_sym,
       **params.slice(:s, :f, :g, :from, :to, :sort, :people, :near)
@@ -50,7 +50,9 @@ class BuildingSearch < SearchQueryBuilder
     builder.without_residents if unpeopled?
     builder.where(reviewed_at: nil) if unreviewed?
     builder.where(investigate: true) if uninvestigated?
-    builder.where(locality_id: Current.locality_id) if Current.locality_id && !s.keys.include?('locality_id_in')
+    if Current.locality_id && !s.key?('locality_id_in') && !@census_search&.s&.key?('locality_id_in')
+      builder.where(locality_id: Current.locality_id)
+    end
 
     if from
       builder.offset(from) if from.positive?
@@ -124,16 +126,15 @@ class BuildingSearch < SearchQueryBuilder
   end
 
   def enrich_with_residents
-    people_class = CensusYears.class_for(people)
-    people_records = people_class.where.not(reviewed_at: nil)
-    people_records = people_records.ransack(people_class.race_filter_params(people_params)).result if people_params.present?
-    people_records = people_records.pluck(:building_id)
+    return builder.none unless @census_search
 
-    # Force it to return no results if there are no people - otherwise it returns all results when
-    # looking for Chinese people in 1910 in Ithaca. Nobody <> everybody
+    people_records = @census_search.scoped.except(:order, :includes)
+    people_records = people_records.accessible_by(Ability.new(user))
+    people_records = people_records.reviewed unless @census_search.unreviewed?
+    building_ids = people_records.pluck(:building_id)
 
-    @num_residents = people_records.size
-    builder.where(id: people_records)
+    @num_residents = building_ids.size
+    builder.where(id: building_ids)
   end
 
   def add_order_clause

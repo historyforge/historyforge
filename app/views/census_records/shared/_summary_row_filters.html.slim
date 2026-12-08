@@ -1,0 +1,8 @@
+.d-flex.flex-wrap.gap-2.mb-3 role="group" aria-label="Census summary filters"
+  - search.summary_rows.each do |field, row|
+    = hidden_field_tag "summary_rows[#{field}]", row
+    - label = "#{translated_label(resource_class, field)}: #{search.summary_row_label(row)}"
+    - remaining = search.summary_rows.except(field).presence
+    span.btn.btn-sm.btn-light.d-inline-flex.align-items-center.gap-2
+      = label
+      = link_to '', url_for(query.merge(summary_rows: remaining)), class: 'btn-close', aria: { label: "Remove #{label} filter" }

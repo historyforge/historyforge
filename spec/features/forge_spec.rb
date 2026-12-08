@@ -15,17 +15,24 @@ RSpec.describe "The Forge" do
     expect(page).to have_current_path(contact_path)
   end
 
-  scenario "opens header links inside the kiosk", :js do
-    visit kiosk_path
+  scenario "uses the whole screen for the kiosk and keeps its census filters", :js do
+    visit kiosk_path(people: 1900)
     find("#near-me-button", wait: 10)
 
-    within("#main-header") do
-      click_link "More"
-      click_link "Contact"
+    expect(page).to have_no_css("#main-header", visible: :all)
+    expect(page).to have_no_css('[aria-label="Census view"]', visible: :all)
+    expect(page.evaluate_script('document.querySelector("#map-wrapper").getBoundingClientRect().top')).to eq(0)
+
+    find("#forge-sidebar-right-toggle").click
+    within("#forge-right-col") do
+      expect(page).to have_no_css('[aria-label="Census view"]', visible: :all)
+      expect(page).to have_button("RESET")
+      click_button "Add/edit filters"
+      find("#newAttributeFilter select.attribute option[value=sex]").select_option
     end
 
-    expect(page).to have_css('dialog[open] iframe[src="' + contact_path(forge_view: 1) + '"]')
-    expect(page).to have_current_path(kiosk_path)
+    expect(page).to have_css("#newAttributeFilter.show", text: "Sex")
+    expect(page).to have_current_path(kiosk_path, ignore_query: true)
   end
 
   scenario "filters 1940 wages by a dollar amount or a special code", :js do
@@ -41,23 +48,57 @@ RSpec.describe "The Forge" do
     visit forge_path
     find("#forge-sidebar-right-toggle", wait: 10).click
     find("select", text: "Select a year to search").find("option", text: "1940", exact_text: true).select_option
-    find("option[value=wages_or_salary_amount]").select_option
+    click_button "Add/edit filters"
+    find("#newAttributeFilter select.attribute option[value=wages_or_salary_amount]").select_option
 
-    within(".forge-record-overlay[open]") do
-      choose "less than", exact: true
+    within("#newAttributeFilter") do
+      find("select.scope").find("option", text: "less than", exact_text: true).select_option
       find("input[type=number]").set("1000")
-      click_button "Search"
+      click_button "Apply filters"
     end
     expect(page).to have_content("Found 1 person in 1 building.")
 
-    find(".list-group-item", text: "(amount in dollars)").find("span.float-right").click
-    expect(page).to have_content("Found 3 people in 3 buildings.")
-    find("option[value=wages_or_salary]").select_option
-
-    within(".forge-record-overlay[open]") do
-      check "$5,000+"
-      click_button "Search"
+    within("#forge-right-col") do
+      expect(page).to have_link("View matching records")
+      expect(page).to have_link("Summarize these records")
+      expect(page).to have_no_css('a', text: /Back to .* (List|Summary)/)
     end
+
+    find("button[data-edit-scope=wages_or_salary_amount_lt]").ancestor(".attribute-filter").find("button.btn-close").click
+    expect(page).to have_content("Found 3 people in 3 buildings.")
+    click_button "Add/edit filters"
+    find("#newAttributeFilter select.attribute option[value=wages_or_salary]").select_option
+
+    within("#newAttributeFilter") do
+      check "$5,000+"
+      click_button "Apply filters"
+    end
+    expect(page).to have_content("Found 1 person in 1 building.")
+  end
+
+  scenario "edits a locality from a census link and applies multiple filters at once", :js do
+    localities = create_list(:locality, 2)
+    localities.each do |locality|
+      building = create(:building, :reviewed, locality:)
+      %w[F M].each { |sex| create(:census1900_record, building:, locality:, sex:, reviewed_at: Time.current) }
+    end
+    first, second = localities
+    visit forge_path(people: 1900, s: { locality_id_in: { '0' => first.id } })
+    find("#forge-sidebar-right-toggle").click
+    click_button "Locality is one of #{first.name}"
+    within("#newAttributeFilter") do
+      expect(page).to have_checked_field(first.name)
+      uncheck first.name
+      check second.name
+      click_button 'Add another condition'
+      within(all('[data-filter-condition]').last) do
+        find('select.attribute option[value=sex]').select_option
+        check 'Female'
+      end
+      click_button 'Apply filters'
+    end
+    expect(page).to have_button("Locality is one of #{second.name}")
+    expect(page).to have_css('button[data-edit-scope="sex_in"]', text: 'Female')
     expect(page).to have_content("Found 1 person in 1 building.")
   end
 
@@ -74,11 +115,12 @@ RSpec.describe "The Forge" do
     visit forge_path
     find("#forge-sidebar-right-toggle", wait: 10).click
     find("select", text: "Select a year to search").find("option", text: "1910", exact_text: true).select_option
-    find("option[value=race]").select_option
+    click_button "Add/edit filters"
+    find("#newAttributeFilter select.attribute option[value=race]").select_option
 
-    within(".forge-record-overlay[open]") do
+    within("#newAttributeFilter") do
       check "Other"
-      click_button "Search"
+      click_button "Apply filters"
     end
     expect(page).to have_content("Found 1 person in 1 building.")
     find("#map .leaflet-overlay-pane path.leaflet-interactive").click
@@ -88,10 +130,10 @@ RSpec.describe "The Forge" do
       find('button[aria-label="Close"]').click
     end
 
-    find(".list-group-item", text: "Race").click
-    within(".forge-record-overlay[open]") do
+    find('button[data-edit-scope="race_in"]').click
+    within("#newAttributeFilter") do
       check "W - White"
-      click_button "Search"
+      click_button "Apply filters"
     end
     expect(page).to have_content("Found 2 people in 2 buildings.")
   end
@@ -121,11 +163,12 @@ RSpec.describe "The Forge" do
     visit forge_path
     find("#forge-sidebar-right-toggle", wait: 10).click
     find("select", text: "Select a year to search").find("option", text: "1880", exact_text: true).select_option
-    find("select", text: "Select a field to search").find("option", text: "Last Name", exact_text: true).select_option
+    click_button "Add/edit filters"
+    find("#newAttributeFilter select.attribute").find("option", text: "Last Name", exact_text: true).select_option
 
-    within(".forge-record-overlay[open]") do
+    within("#newAttributeFilter") do
       find("input[type=text]").set("Foundry")
-      click_button "Search"
+      click_button "Apply filters"
     end
 
     expect(page).to have_content("Found 1 person in 1 building.")
@@ -177,20 +220,21 @@ RSpec.describe "The Forge" do
     visit forge_path
     find("#forge-sidebar-right-toggle", wait: 10).click
     find("select", text: "Select a year to search").find("option", text: "1850", exact_text: true).select_option
-    find("select", text: "Select a field to search").find("option", text: "Institution Name", exact_text: true).select_option
+    click_button "Add/edit filters"
+    find("#newAttributeFilter select.attribute").find("option", text: "Institution Name", exact_text: true).select_option
 
-    within(".forge-record-overlay[open]") do
-      choose "is blank"
+    within("#newAttributeFilter") do
+      find("select.scope").find("option", text: "is blank", exact_text: true).select_option
       expect(page).to have_no_css("input[type=text]")
-      click_button "Search"
+      click_button "Apply filters"
     end
     expect(page).to have_content("Found 2 people in 2 buildings.")
 
-    find(".list-group-item", text: "Institution Name is blank").click
-    within(".forge-record-overlay[open]") do
-      choose "is not blank"
+    click_button "Institution Name is blank"
+    within("#newAttributeFilter") do
+      find("select.scope").find("option", text: "is not blank", exact_text: true).select_option
       expect(page).to have_no_css("input[type=text]")
-      click_button "Search"
+      click_button "Apply filters"
     end
     expect(page).to have_content("Found 1 person in 1 building.")
   end

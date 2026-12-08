@@ -99,6 +99,10 @@
   z-index: 20;
 }
 
+#forge-right-col:has(.modal.show) {
+  z-index: 1056;
+}
+
 #forge-sidebar-right-closer,
 #forge-sidebar-left-closer {
   z-index: 20;
@@ -150,6 +154,28 @@
     min-width:400px;
     max-width:90%;
     padding: 15px 15px 15px;
+  }
+}
+
+#forge[data-kiosk="true"] {
+  #map-wrapper {
+    top: 0;
+
+    #map {
+      height: 100vh;
+      height: 100dvh;
+    }
+  }
+
+  #button-bar {
+    top: 0.5rem;
+  }
+
+  #forge-left-col,
+  #forge-right-col {
+    top: 0;
+    max-height: 100vh;
+    max-height: 100dvh;
   }
 }
 

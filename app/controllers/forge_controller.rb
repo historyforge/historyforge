@@ -2,6 +2,7 @@
 
 class ForgeController < ApplicationController
   include BotDetection
+  include GridSearchParameters
 
   def photographs
     building = Building.find(params[:id])
@@ -26,6 +27,28 @@ class ForgeController < ApplicationController
   end
 
   def index
+    @kiosk = request.path_parameters[:kiosk] == true
     @layers = MapOverlay.visible_on_map(Current.locality_id)
+    @search_params = grid_search_params(:people, :buildings, :facet, :order, summary_rows: {})
+    @search_params[:s] = SearchQueryBuilder.parse_filters(@search_params[:s]).compact_blank if @search_params[:s]
+    @census_return = census_return_link
+  end
+
+  private
+
+  def census_return_link
+    year = @search_params[:people].to_s.to_i
+    return if @kiosk || !CensusYears::YEARS.include?(year) || !can_census?(year)
+
+    href = params[:census_return]
+    return unless href.is_a?(String)
+
+    path = href.split('?', 2).first
+    case path
+    when census_records_path(year:)
+      { href:, label: "Back to #{year} List" }
+    when census_summary_path(year:)
+      { href:, label: "Back to #{year} Summary" }
+    end
   end
 end

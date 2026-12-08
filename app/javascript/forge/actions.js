@@ -109,7 +109,7 @@ export const moveBuilding = point => async dispatch => {
 const loadFilters = year => async dispatch => {
   const url = `/census/${year}/advanced_search_filters.json`
   const json = await axios.get(url)
-  dispatch({ type: 'FORGE_FILTERS_LOADED', ...json.data })
+  dispatch({ type: 'FORGE_FILTERS_LOADED', ...json.data, year })
 }
 
 const buildParams = function (search) {
@@ -118,6 +118,8 @@ const buildParams = function (search) {
   if (year) {
     params.people = year
     params.peopleParams = search.params?.s
+    params.peopleScope = search.params?.scope
+    params.summary_rows = search.params?.summary_rows
   } else if (search?.params?.s) {
     params.s = search.params.s
   }
