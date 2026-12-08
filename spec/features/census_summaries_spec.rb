@@ -63,10 +63,19 @@ RSpec.describe 'Exploring a census summary' do
     visit summary
     within('.pills') { click_button 'Map' }
     find('#forge-sidebar-right-toggle').click
-    find('#forge-right-col option[value=sex]').select_option
-    within('dialog[open]') do
+    within('#forge-right-col') { click_button "Locality is one of #{locality.name}" }
+    within('#newAttributeFilter') do
+      expect(page).to have_checked_field(locality.name)
+      uncheck locality.name
+      click_button 'Cancel'
+    end
+    expect(page).to have_button("Locality is one of #{locality.name}")
+    click_button 'Add/edit filters'
+    within('#newAttributeFilter') do
+      click_button 'Add another condition'
+      within(all('[data-filter-condition]').last) { find('select.attribute option[value=sex]').select_option }
       check 'Female'
-      click_button 'Search'
+      click_button 'Apply filters'
     end
 
     within('#forge-right-col') do

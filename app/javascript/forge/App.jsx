@@ -20,7 +20,7 @@ const App = ({ kiosk }) => {
         dispatch(forgeInit());
     }, [dispatch])
 
-    const forgeActive = useSelector(state => state.layers.active || state.search.current);
+    const forgeActive = useSelector(state => state.layers.active || state.search.year);
     const focusing = useSelector(state => state.layers.focusing || false);
 
     const { photoMode, resultPhotoMode, loading, error, buildings } = useSelector(state => state.buildings);

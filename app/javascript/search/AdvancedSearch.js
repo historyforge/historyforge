@@ -1,20 +1,24 @@
 import addAttributeFilter from './addAttributeFilter'
+import { choiceValues } from './filterChoices'
 import selectAttribute from './selectAttribute'
 
 export default class AdvancedSearch {
-  constructor(form, url, filters, signal) {
+  constructor(form, source, filters, signal) {
     this.form = form
     this.filters = filters
     this.signal = signal
     this.bindFormEvents()
-    this.loadFilters(url)
+    this.loadFilters(source)
   }
 
-  async loadFilters(url) {
+  async loadFilters(source) {
     try {
-      const response = await fetch(url, { signal: this.signal, headers: { Accept: 'application/json' } })
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      const { filters } = await response.json()
+      let filters = source
+      if (typeof source === 'string') {
+        const response = await fetch(source, { signal: this.signal, headers: { Accept: 'application/json' } })
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        filters = (await response.json()).filters
+      }
       if (this.signal.aborted) return
 
       const chips = this.form.querySelector('#attribute-filters')
@@ -135,7 +139,7 @@ export default class AdvancedSearch {
       comparison.value = filters[key].scopes[scope] ? scope : scope.replace(/_eq$/, '_in')
       comparison.dispatchEvent(new Event('change'))
       const box = row.querySelector('.value-input-container')
-      const values = [value].flat().map(String)
+      const values = choiceValues(value)
       if (filters[key].type === 'checkboxes') {
         const checkboxes = [...box.querySelectorAll('input[type=checkbox]')]
         const standard = new Set(checkboxes.map(input => input.value))

@@ -1,5 +1,3 @@
-import isValuelessPredicate from '../../search/isValuelessPredicate'
-
 class SearchStorage {
   params = null;
   CACHE_KEY = "forgeSearch";
@@ -50,19 +48,15 @@ export const search = function (state = {}, action) {
   }
 
   if (action.type === 'FORGE_FILTERS_LOADED') {
+    if (state.year !== action.year) return state
+
     return forgeFiltersLoaded(state, action)
   }
 
-  if (action.type === 'FORGE_ADD_FILTER') {
-    return forgeAddFilter(state, action)
-  }
-
-  if (action.type === 'FORGE_REMOVE_FILTER') {
-    return forgeRemoveFilter(state, action)
-  }
-
-  if (action.type === 'FORGE_SET_FILTER') {
-    return forgeSetFilter(state, action)
+  if (action.type === 'FORGE_APPLY_FILTERS') {
+    const params = { ...state.params, s: action.conditions }
+    searchStorage.save({ people: state.year, s: params.s })
+    return { ...state, params }
   }
 
   return state
@@ -89,58 +83,16 @@ function forgeSetYear(state, action) {
   searchStorage.setYear(action.year);
   const switchedYear = !!state.params?.people && Number(state.params.people) !== action.year
   const params = switchedYear ? { s: state.params.s } : state.params
-  return { ...state, year: action.year, switchedYear, params: { ...params, people: action.year } }
+  return { ...state, filters: switchedYear ? null : state.filters, year: action.year, switchedYear, params: { ...params, people: action.year } }
 }
 
 function forgeFiltersLoaded(state, action) {
   const { switchedYear, ...nextState } = state
-  const current = buildFilters(action.filters, state.params?.s || {})
   const params = { ...state.params }
   if (switchedYear) {
-    params.s = Object.fromEntries(Object.values(current).map(({ predicate, criteria }) => [predicate, criteria]))
+    const scopes = new Set(Object.values(action.filters).flatMap(config => Object.keys(config.scopes || {})))
+    params.s = Object.fromEntries(Object.entries(params.s || {}).filter(([predicate]) => scopes.has(predicate)))
   }
   searchStorage.save({ people: state.year, s: params.s })
-  return { ...nextState, current, params, filters: action.filters }
-}
-
-function forgeAddFilter(state, action) {
-  const current = state.current || {}
-  const scopes = Object.keys(state.filters[action.filter].scopes)
-  current[action.filter] = { field: action.filter, predicate: scopes[0], criteria: null }
-  return { ...state, current }
-}
-
-function forgeRemoveFilter(state, action) {
-  const current = { ...state.current }
-  delete current[action.filter]
-  return { ...state, current, params: updateParams(state, action.filter) }
-}
-
-function forgeSetFilter(state, action) {
-  const current = { ...state.current }
-  const criteria = isValuelessPredicate(action.predicate) ? "1" : action.criteria;
-  current[action.field] = { field: action.field, predicate: action.predicate, criteria }
-  return { ...state, current, d: new Date().getTime(), params: updateParams(state, action.field, current[action.field]) }
-}
-
-function updateParams(state, field, filter) {
-  const params = { ...state.params, s: { ...state.params?.s } }
-  const previous = state.current?.[field]
-  if (previous) delete params.s[previous.predicate]
-  if (filter) params.s[filter.predicate] = state.filters[field].type === 'boolean' ? 1 : filter.criteria
-  searchStorage.save({ people: state.year, s: params.s })
-  return params
-}
-
-function buildFilters(filters, params) {
-  const current = {}
-  Object.keys(params).forEach(predicate => {
-    Object.keys(filters).forEach(key => {
-      const filter = filters[key]
-      if (filter.scopes && filter.scopes[predicate]) {
-        current[key] = { field: key, predicate: predicate, criteria: params[predicate] }
-      }
-    })
-  })
-  return current
+  return { ...nextState, params, filters: action.filters }
 }

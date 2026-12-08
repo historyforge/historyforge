@@ -12,3 +12,10 @@
             years: CensusYears.visible_to_user(user_signed_in?) }
 } %>
 <%= tag.div id: 'forge', data: { initial_state: initial_state, kiosk: @kiosk } %>
+<template id="forge-census-filter-form">
+  <form data-turbo="false">
+    <button class="btn btn-sm btn-light" type="button" data-bs-toggle="modal" data-bs-target="#newAttributeFilter" aria-haspopup="dialog">Add/edit filters</button>
+    <div id="attribute-filters" class="d-flex flex-wrap gap-2 my-2" role="group" aria-label="Active filters"></div>
+    <%= render 'shared/filter_dialog', creator_filter: nil %>
+  </form>
+</template>

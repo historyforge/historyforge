@@ -99,6 +99,10 @@
   z-index: 20;
 }
 
+#forge-right-col:has(.modal.show) {
+  z-index: 1056;
+}
+
 #forge-sidebar-right-closer,
 #forge-sidebar-left-closer {
   z-index: 20;
