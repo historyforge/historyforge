@@ -4,17 +4,21 @@ require 'rails_helper'
 
 RSpec.describe 'Census summaries', type: :request do
   before do
-    allow(Setting).to receive(:census_summaries_enabled?).and_return(true)
     allow(Setting).to receive(:can_view_public?).and_return(false)
     allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
   end
 
-  it 'denies summary access for public censuses when summaries are disabled' do
-    allow(Setting).to receive(:census_summaries_enabled?).and_return(false)
+  it 'offers Summary in the census toolbar even when the retired setting is off' do
+    Setting.add_census_summaries_setting
+    Setting.find_by!(key: 'census_summaries_enabled').update!(value: '0')
 
-    get census_summary_path(year: 1910, facet: 'race')
+    get census_records_path(year: 1910)
+    switch = Nokogiri::HTML(response.body).at_css('.pills [aria-label="Census view"]')
+    expect(switch.at_css('[aria-current="page"]').text).to eq('List')
+    summary = switch.css('a').find { |link| link.text == 'Summary' }
+    get summary['href']
 
-    expect(response).to redirect_to(root_path)
+    expect(response).to have_http_status(:ok)
   end
 
   it 'allows summaries for a private census only after signing in' do
@@ -48,7 +52,7 @@ RSpec.describe 'Census summaries', type: :request do
     expect(response.body).to include('Found 1 record')
 
     get census_summary_path(year: 1910, facet: 'sex')
-    link = Nokogiri::HTML(response.body).css('a').find { |candidate| candidate.text == 'View matching records' }
+    link = Nokogiri::HTML(response.body).css('a').find { |candidate| candidate.text == 'List' }
     get link['href']
 
     expect(response).to have_http_status(:ok)
@@ -178,7 +182,7 @@ RSpec.describe 'Census summaries', type: :request do
     row = Nokogiri::HTML(response.body).at_css('a[aria-label="View records for Belgium"]')['href']
     get row
     grid_page = Nokogiri::HTML(response.body)
-    expect(grid_page.at_css('#search-map').text.strip).to eq('Map It')
+    expect(grid_page.at_css('.pills #search-map').text.strip).to eq('Map')
     expect(grid_page.at_css('form#new_s input[name="summary_rows[pob]"]')['value']).to eq('value:Belgium')
 
     results_url = grid_page.at_css('#grid')['data-results-url']

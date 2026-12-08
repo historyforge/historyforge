@@ -2,7 +2,7 @@ import React, {useEffect, useState} from 'react'
 import Layers from './Layers'
 import { Map } from './Map'
 import CensusSearch from './CensusSearch'
-import CensusViews from './CensusViews'
+import CensusViewLinks from './CensusViewLinks'
 import {BuildingModal} from './Building'
 import {forgeInit, getBuildingsNearMe, reset, resetMap, togglePhotos, load} from './actions'
 import {useDispatch, useSelector} from 'react-redux'
@@ -92,12 +92,10 @@ const App = ({ kiosk }) => {
                             onClick={closeSidebar}>
                         <i className="fa fa-close"/>
                     </button>
-                    <CensusViews />
                     <CensusSearch />
                 </div>
             )}
             <div id="button-bar">
-                {!sidebarLeft && !sidebarRight && !forgePickerOpen && <CensusViews />}
                 {!sidebarLeft && !sidebarRight && !forgePickerOpen && (
                     <div className="btn-group">
                       {hasForges && (
@@ -139,6 +137,7 @@ const App = ({ kiosk }) => {
                             aria-label="Photos" aria-pressed={!!photoMode} onClick={() => dispatch(togglePhotos())}>
                             <i className="fa fa-camera" aria-hidden="true" />
                         </button>
+                        <CensusViewLinks className="btn btn-light" />
                         {forgeActive && (
                             <button type="button" className="btn btn-primary" onClick={resetForge}>Reset</button>
                         )}

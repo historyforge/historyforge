@@ -2,23 +2,21 @@
 - year_destinations = @year_navigation.destinations
 
 - content_for :pills do
-  .dropdown data-controller="clipboard"
-    span.small.text-muted.me-2 role="status" data-clipboard-target="status"
-    button.btn.btn-sm.btn-light.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" Summary actions
-    ul.dropdown-menu.dropdown-menu-end
-      li
-        = link_to 'View matching records', census_records_path(@report.matching_record_params), class: 'dropdown-item'
-      li
-        = link_to 'Download matching records', census_records_path(@report.matching_record_params.merge(format: :csv, f: @report.matching_record_columns)), class: 'dropdown-item'
-      - if statistics
+  .d-flex.flex-wrap.align-items-center.justify-content-md-end.gap-2.mb-2
+    = render 'census_records/shared/view_switch', active: :summary, destination: @report.matching_record_params
+    .dropdown data-controller="clipboard"
+      span.small.text-muted.me-2 role="status" data-clipboard-target="status"
+      button.btn.btn-sm.btn-light.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" Summary actions
+      ul.dropdown-menu.dropdown-menu-end
         li
-          hr.dropdown-divider
-        li
-          = link_to 'Copy link to this page', census_summary_path(@report.link_params.symbolize_keys), class: 'dropdown-item', data: { action: 'clipboard#copyLink' }
-        li
-          = link_to 'Download CSV', census_summary_path(@report.link_params.merge(format: :csv).symbolize_keys), class: 'dropdown-item'
-
-= render 'census_records/shared/view_navigation', active: :summary, list_params: @report.matching_record_params
+          = link_to 'Download matching records', census_records_path(@report.matching_record_params.merge(format: :csv, f: @report.matching_record_columns)), class: 'dropdown-item'
+        - if statistics
+          li
+            hr.dropdown-divider
+          li
+            = link_to 'Copy link to this page', census_summary_path(@report.link_params.symbolize_keys), class: 'dropdown-item', data: { action: 'clipboard#copyLink' }
+          li
+            = link_to 'Download CSV', census_summary_path(@report.link_params.merge(format: :csv).symbolize_keys), class: 'dropdown-item'
 
 - content_for :search_fields do
   - query = @report.search_params.except(:summary_rows)

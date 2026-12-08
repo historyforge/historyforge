@@ -1,0 +1,10 @@
+.btn-group.btn-group-sm role="group" aria-label="Census view"
+  - if active == :list
+    span.btn.btn-primary aria-current="page" List
+  - else
+    = link_to 'List', census_records_path(destination), class: 'btn btn-outline-primary'
+  button.btn.btn-outline-primary#search-map type="button" form="new_s" data-year=controller.year data-locality-id=Current.locality_id Map
+  - if active == :summary
+    span.btn.btn-primary aria-current="page" Summary
+  - else
+    = link_to 'Summary', census_summary_path(destination), class: 'btn btn-outline-primary'

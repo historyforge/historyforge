@@ -20,7 +20,7 @@ module CensusRecords
                          filename: "historyforge-#{year}-#{@report.field}-summary.csv", type: 'text/csv; charset=utf-8'
       end
 
-      available_years = CensusYears::YEARS.select { |candidate| can_view_census_summary?(candidate) }
+      available_years = CensusYears::YEARS.select { |candidate| can_census?(candidate) }
       @year_navigation = CensusSummaries::YearNavigation.new(@report, available_years, &method(:creator_search_scope))
     rescue CensusSummaries::Report::InvalidSelection
       head :bad_request
@@ -44,7 +44,7 @@ module CensusRecords
     private
 
     def check_access
-      permission_denied unless can_view_census_summary?(year)
+      permission_denied unless can_census?(year)
     end
 
     def resource_class

@@ -4,7 +4,6 @@ require 'rails_helper'
 
 RSpec.describe 'Exploring a census summary' do
   scenario 'keeps the selection when refining a summary and moving between census views', :js do
-    allow(Setting).to receive(:census_summaries_enabled?).and_return(true)
     locality = create(:locality)
     building = create(:building, :reviewed, locality:)
     create(:census1900_record, locality:, reviewed_at: Time.current, building:, pob: 'Belgium', sex: 'F', first_name: 'Marie')
@@ -24,14 +23,20 @@ RSpec.describe 'Exploring a census summary' do
     find('a[aria-label="View records for Belgium"]').click
     expect(page).to have_content('Found 1 record')
     expect(page).to have_css('[role="group"][aria-label="Census summary filters"]', text: 'Belgium')
-    click_button 'Map It'
-
-    within('nav[aria-label="Census views"]') do
-      expect(page).to have_css('[aria-current="page"]', text: 'Map')
+    within('.pills') do
+      expect(page).to have_link('Summary')
+      click_button 'Map'
     end
+
+    expect(page).to have_current_path(forge_path, ignore_query: true)
+    within('#button-bar') { click_link 'List' }
+    expect(page).to have_current_path(census_records_path(year: 1900), ignore_query: true)
+    expect(page).to have_content('Found 1 record')
+    within('.pills') { click_button 'Map' }
+
     find('#forge-sidebar-right-toggle').click
     expect(page).to have_content('Found 1 person in 1 building.')
-    within('nav[aria-label="Census views"]') { click_link 'Summary' }
+    within('#forge-right-col') { click_link 'Summary' }
     expect(page).to have_select('Summarize by', selected: 'Place of Birth')
     expect(page).to have_css('thead th[aria-sort="descending"]', text: 'Records')
 

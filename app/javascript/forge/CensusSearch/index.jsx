@@ -1,5 +1,4 @@
-import { RecordLink } from '../RecordViewer'
-import { censusViewURL } from '../CensusViews'
+import CensusViewLinks from '../CensusViewLinks'
 import React, { useState } from 'react'
 import { connect } from 'react-redux'
 import YearButtons from './YearButtons'
@@ -56,8 +55,8 @@ const CensusSearch = (props) => {
             {message && <div className="mt-2 alert alert-info">{message}</div>}
             {year && (
                 <div className="btn-group w-100" role="group">
-                    <RecordLink href={censusViewURL(year, params)} className="btn btn-sm btn-info col-6">VIEW CENSUS RECORDS</RecordLink>
-                    <button className="btn btn-sm btn-info col-6" type="button" onClick={props.reset}>RESET</button>
+                    <CensusViewLinks className="btn btn-sm btn-light" />
+                    <button className="btn btn-sm btn-info" type="button" onClick={props.reset}>RESET</button>
                 </div>
             )}
         </div>

@@ -23,7 +23,11 @@
       button.dropdown-toggle.btn.btn-sm.btn-light type="button" data-bs-toggle="dropdown" aria-expanded="false" Load Search
       .dropdown-menu.dropdown-menu-end
     = link_to 'CSV', csv_url, class: 'btn btn-sm btn-primary', data: { grid_csv: true }
-    - if resource_class == Building
+    - if search_year
+      - facet = @search.facets.map(&:to_s).include?(params[:facet]) ? params[:facet] : 'race'
+      - summary_params = grid_results_query.slice('locality_slug', 'order').merge(year: search_year, facet: facet, s: @search.s.presence, scope: @search.scope, summary_rows: @search.summary_rows.presence)
+      = render 'census_records/shared/view_switch', active: :list, destination: summary_params.symbolize_keys
+    - elsif resource_class == Building
       button.btn.btn-sm.btn-primary#search-map type="button" form="new_s" Map It
     - if @search.active?
       button.btn.btn-sm.btn-primary type="button" data-controller="save-search" data-search-kind=search_kind data-action="save-search#add" Save It
