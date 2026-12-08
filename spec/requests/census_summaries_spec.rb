@@ -65,6 +65,25 @@ RSpec.describe 'Census summaries', type: :request do
     expect(Rack::Utils.parse_nested_query(URI.parse(response.location).query)).not_to have_key('f')
   end
 
+  it 'keeps the List scope in the Summary form without rendering the scope buttons' do
+    administrator = create(:administrator)
+    post user_session_path, params: { user: { email: administrator.email, password: 'b1g_sekrit' } }
+
+    get census_records_path(year: 1910, scope: 'unreviewed')
+    list = Nokogiri::HTML(response.body)
+    expect(list.at_css('input[type="radio"][name="scope"][value="unreviewed"][checked]')).to be_present
+    get list.at_css('[aria-label="Census view"]').css('a').find { |link| link.text == 'Summary' }['href']
+
+    form = Nokogiri::HTML(response.body).at_css('form#new_s')
+    expect(form.css('input[type="radio"][name="scope"]')).to be_empty
+    expect(form.at_css('input[type="hidden"][name="scope"]')['value']).to eq('unreviewed')
+
+    get form.at_css('a[aria-label="Remove Not Reviewed filter"]')['href']
+    form = Nokogiri::HTML(response.body).at_css('form#new_s')
+    expect(form.css('input[name="scope"]')).to be_empty
+    expect(form.at_css('a[aria-label="Remove Not Reviewed filter"]')).to be_nil
+  end
+
   it 'opens exactly the reviewed records with blank sex within the selected locality and page' do
     locality = create(:locality)
     attributes = { locality:, page_number: 3, reviewed_at: Time.current }
