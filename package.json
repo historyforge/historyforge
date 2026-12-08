@@ -16,7 +16,6 @@
     "bootstrap": "5.3.8",
     "chart.js": "^3.5.1",
     "chartkick": "^4.0.5",
-    "codemirror": "^5.52.2",
     "font-awesome": "^4.7.0",
     "include-media": "^1.4.10",
     "leaflet": "^1.9.4",

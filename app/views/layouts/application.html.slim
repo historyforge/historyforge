@@ -18,7 +18,6 @@ html
     link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ag-grid-community@29.0.0/styles/ag-grid.css"
     link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ag-grid-community@29.0.0/styles/ag-theme-balham.css"
     script src="https://cdn.jsdelivr.net/npm/ag-grid-community@29.0.0/dist/ag-grid-community.min.noStyle.js" crossorigin="anonymous"
-    link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.52.2/codemirror.min.css"
     link href="https://fonts.googleapis.com/css2?family=Roboto&display=swap" rel="stylesheet"
     link href="https://fonts.googleapis.com/css2?family=Open+Sans&display=swap" rel="stylesheet"
     link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" integrity="sha512-SfTiTlX6kk+qitfevl/7LibUOeJWlt9rbyDn92a1DqWOw9vWG2MFoays0sgObmWazO5BQPiFucnnEAjpAB+/Sw==" crossorigin="anonymous" referrerpolicy="no-referrer"
@@ -29,7 +28,8 @@ html
     = stylesheet_link_tag    'application', media: 'all'
     - if can?(:update, Cms::Page)
       = stylesheet_link_tag 'cms'
-      link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.52.2/theme/darcula.min.css"
+      link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.min.css" crossorigin="anonymous"
+      link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/theme/darcula.min.css" crossorigin="anonymous"
     = csrf_meta_tags
 
     script type="text/javascript"
