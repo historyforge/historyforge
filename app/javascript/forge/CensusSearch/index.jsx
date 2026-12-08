@@ -55,7 +55,7 @@ const CensusSearch = (props) => {
             {message && <div className="mt-2 alert alert-info">{message}</div>}
             {year && (
                 <div className="btn-group w-100" role="group">
-                    <CensusViewLinks className="btn btn-sm btn-light" />
+                    {!props.kiosk && <CensusViewLinks className="btn btn-sm btn-light" />}
                     <button className="btn btn-sm btn-info" type="button" onClick={props.reset}>RESET</button>
                 </div>
             )}

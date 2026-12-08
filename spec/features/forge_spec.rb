@@ -15,17 +15,23 @@ RSpec.describe "The Forge" do
     expect(page).to have_current_path(contact_path)
   end
 
-  scenario "opens header links inside the kiosk", :js do
-    visit kiosk_path
+  scenario "uses the whole screen for the kiosk and keeps its census filters", :js do
+    visit kiosk_path(people: 1900)
     find("#near-me-button", wait: 10)
 
-    within("#main-header") do
-      click_link "More"
-      click_link "Contact"
+    expect(page).to have_no_css("#main-header", visible: :all)
+    expect(page).to have_no_css('[aria-label="Census view"]', visible: :all)
+    expect(page.evaluate_script('document.querySelector("#map-wrapper").getBoundingClientRect().top')).to eq(0)
+
+    find("#forge-sidebar-right-toggle").click
+    within("#forge-right-col") do
+      expect(page).to have_no_css('[aria-label="Census view"]', visible: :all)
+      expect(page).to have_button("RESET")
+      find("option[value=sex]").select_option
     end
 
-    expect(page).to have_css('dialog[open] iframe[src="' + contact_path(forge_view: 1) + '"]')
-    expect(page).to have_current_path(kiosk_path)
+    expect(page).to have_css("dialog[open]", text: "Sex")
+    expect(page).to have_current_path(kiosk_path, ignore_query: true)
   end
 
   scenario "filters 1940 wages by a dollar amount or a special code", :js do

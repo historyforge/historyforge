@@ -53,7 +53,7 @@ html
     = yield :head
   body data-turbo-suppress-warning="true" data-bs-no-jquery=""
     = yield :announcement
-    - unless params[:forge_view] == '1'
+    - unless params[:forge_view] == '1' || @kiosk
       = render 'layouts/header'
     - if forge_view?
       main.forge-embedded-record

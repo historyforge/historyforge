@@ -92,7 +92,7 @@ const App = ({ kiosk }) => {
                             onClick={closeSidebar}>
                         <i className="fa fa-close"/>
                     </button>
-                    <CensusSearch />
+                    <CensusSearch kiosk={kiosk} />
                 </div>
             )}
             <div id="button-bar">
@@ -137,7 +137,7 @@ const App = ({ kiosk }) => {
                             aria-label="Photos" aria-pressed={!!photoMode} onClick={() => dispatch(togglePhotos())}>
                             <i className="fa fa-camera" aria-hidden="true" />
                         </button>
-                        <CensusViewLinks className="btn btn-light" />
+                        {!kiosk && <CensusViewLinks className="btn btn-light" />}
                         {forgeActive && (
                             <button type="button" className="btn btn-primary" onClick={resetForge}>Reset</button>
                         )}

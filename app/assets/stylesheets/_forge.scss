@@ -153,6 +153,28 @@
   }
 }
 
+#forge[data-kiosk="true"] {
+  #map-wrapper {
+    top: 0;
+
+    #map {
+      height: 100vh;
+      height: 100dvh;
+    }
+  }
+
+  #button-bar {
+    top: 0.5rem;
+  }
+
+  #forge-left-col,
+  #forge-right-col {
+    top: 0;
+    max-height: 100vh;
+    max-height: 100dvh;
+  }
+}
+
 .building-map-sidebar {
   padding-block-start: calc(var(--bs-gutter-x) * .5);
 }
