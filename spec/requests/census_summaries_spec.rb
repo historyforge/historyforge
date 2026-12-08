@@ -78,7 +78,8 @@ RSpec.describe 'Census summaries', type: :request do
     expect(form.css('input[type="radio"][name="scope"]')).to be_empty
     expect(form.at_css('input[type="hidden"][name="scope"]')['value']).to eq('unreviewed')
 
-    get form.at_css('a[aria-label="Remove Not Reviewed filter"]')['href']
+    filter_row = form.at_css('#attribute-filters').parent
+    get filter_row.at_css('a[aria-label="Remove Not Reviewed filter"]')['href']
     form = Nokogiri::HTML(response.body).at_css('form#new_s')
     expect(form.css('input[name="scope"]')).to be_empty
     expect(form.at_css('a[aria-label="Remove Not Reviewed filter"]')).to be_nil

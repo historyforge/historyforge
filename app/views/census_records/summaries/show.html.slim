@@ -47,14 +47,14 @@
           - if next_year
             = link_to "#{next_year} ›", census_summary_path(year_destinations.fetch(next_year).symbolize_keys), class: 'btn btn-sm btn-outline-secondary', rel: 'next'
 
-- content_for :summary_row_filters do
+- content_for :additional_active_filters do
   - scope_label = { 'unhoused' => 'No Building', 'unreviewed' => 'Not Reviewed', 'unmatched' => 'No Person' }[@report.search_params[:scope]]
   - if scope_label
-    .mb-3
-      span.btn.btn-sm.btn-light.d-inline-flex.align-items-center.gap-2
-        = scope_label
-        = link_to '', census_summary_path(@report.link_params.except(:scope).symbolize_keys), class: 'btn-close', aria: { label: "Remove #{scope_label} filter" }
-  - if @report.search.summary_rows.any?
+    span.btn.btn-sm.btn-light.d-inline-flex.align-items-center.gap-2
+      = scope_label
+      = link_to '', census_summary_path(@report.link_params.except(:scope).symbolize_keys), class: 'btn-close', aria: { label: "Remove #{scope_label} filter" }
+- if @report.search.summary_rows.any?
+  - content_for :summary_row_filters do
     = render 'census_records/shared/summary_row_filters', search: @report.search, query: @report.link_params.except(:summary_rows).merge(action: :show)
 div data-controller="summary-filters" data-action="turbo:before-cache@document->summary-filters#disconnect" data-filters=@report.search_params.fetch(:s, {}).to_json data-filters-url=advanced_search_filters_census_records_path(year: controller.year, format: :json)
   = render 'shared/search_filters', search: @report.search, search_url: census_summary_path(year: controller.year), columns_url: nil, resource_class: resource_class
