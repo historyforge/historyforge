@@ -25,7 +25,7 @@ html
     link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css" crossorigin="anonymous"
     link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="anonymous"
     link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin="anonymous"
-    link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.18.0/dist/maplibre-gl.min.css" crossorigin="anonymous"
+    link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.9.0/dist/maplibre-gl.css" crossorigin="anonymous"
     = stylesheet_link_tag    'application', media: 'all'
     - if can?(:update, Cms::Page)
       = stylesheet_link_tag 'cms'
@@ -44,6 +44,7 @@ html
 
     meta name="maps-url" content=asset_path('maps.js')
     meta name="maplibre-worker-url" content=asset_path('maplibre-worker.js')
+    = render 'layouts/maps_importmap'
     = javascript_include_tag 'bootstrap', data: { turbo_track: 'reload' }
     = javascript_include_tag 'application', data: { turbo_track: 'reload' }
     = javascript_include_tag 'cms' if can?(:update, Cms::Page)
