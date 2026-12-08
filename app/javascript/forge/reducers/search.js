@@ -82,7 +82,7 @@ function forgeInit(state) {
 
 function forgeReset(state) {
   searchStorage.reset();
-  return { years: state.years, params: { f: [], s: [], people: null, year: null } }
+  return { years: state.years, returnLink: state.returnLink, params: { f: [], s: [], people: null, year: null } }
 }
 
 function forgeSetYear(state, action) {

@@ -56,6 +56,12 @@ RSpec.describe "The Forge" do
     end
     expect(page).to have_content("Found 1 person in 1 building.")
 
+    within("#forge-right-col") do
+      expect(page).to have_link("View matching records")
+      expect(page).to have_link("Summarize these records")
+      expect(page).to have_no_css('a', text: /Back to .* (List|Summary)/)
+    end
+
     find(".list-group-item", text: "(amount in dollars)").find("span.float-right").click
     expect(page).to have_content("Found 3 people in 3 buildings.")
     find("option[value=wages_or_salary]").select_option

@@ -1,6 +1,5 @@
 import axios from 'axios'
 import React from 'react'
-import { useSelector } from 'react-redux'
 
 function censusViewURL(year, params, summary = false) {
   const { s, scope, summary_rows, facet, order } = params || {}
@@ -11,16 +10,11 @@ function censusViewURL(year, params, summary = false) {
   })
 }
 
-export default function CensusViewLinks({ className }) {
-  const { year, params, years } = useSelector(state => state.search)
-  const censusYear = year || Number(params?.people)
-  if (!years.includes(censusYear)) return null
-
+export default function CensusViewLinks({ year, params }) {
   return (
-    <div className="btn-group" role="group" aria-label="Census view">
-      <a href={censusViewURL(censusYear, params)} className={className}>List</a>
-      <span className="btn btn-primary active" aria-current="page">Map</span>
-      <a href={censusViewURL(censusYear, params, true)} className={className}>Summary</a>
+    <div className="d-flex flex-wrap gap-2 my-2">
+      <a href={censusViewURL(year, params)} className="btn btn-sm btn-light">View matching records</a>
+      <a href={censusViewURL(year, params, true)} className="btn btn-sm btn-light">Summarize these records</a>
     </div>
   )
 }

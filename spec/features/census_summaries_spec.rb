@@ -29,14 +29,16 @@ RSpec.describe 'Exploring a census summary' do
     end
 
     expect(page).to have_current_path(forge_path, ignore_query: true)
-    within('#button-bar') { click_link 'List' }
+    expect(page).to have_no_link('View matching records')
+    find('#forge-sidebar-right-toggle').click
+    within('#forge-right-col') { click_link 'Back to 1900 List' }
     expect(page).to have_current_path(census_records_path(year: 1900), ignore_query: true)
     expect(page).to have_content('Found 1 record')
     within('.pills') { click_button 'Map' }
 
     find('#forge-sidebar-right-toggle').click
     expect(page).to have_content('Found 1 person in 1 building.')
-    within('#forge-right-col') { click_link 'Summary' }
+    within('#forge-right-col') { click_link 'Summarize these records' }
     expect(page).to have_select('Summarize by', selected: 'Place of Birth')
     expect(page).to have_css('thead th[aria-sort="descending"]', text: 'Records')
 
@@ -47,6 +49,38 @@ RSpec.describe 'Exploring a census summary' do
     expect(page).to have_css('#attribute-filters', text: 'Male')
     expect(page).to have_css('tbody td', exact_text: '1')
     find('button[aria-label="Remove Sex filter"]').click
+    expect(page).to have_css('tbody td', exact_text: '2')
+  end
+
+  scenario 'returns to the original summary after changing filters on the map', :js do
+    locality = create(:locality)
+    building = create(:building, :reviewed, locality:)
+    %w[F M].each do |sex|
+      create(:census1900_record, locality:, building:, reviewed_at: Time.current, pob: 'Belgium', sex:)
+    end
+    summary = census_summary_path(year: 1900, facet: 'pob', order: 'count_desc', summary_locality: locality.id)
+
+    visit summary
+    within('.pills') { click_button 'Map' }
+    find('#forge-sidebar-right-toggle').click
+    find('#forge-right-col option[value=sex]').select_option
+    within('dialog[open]') do
+      check 'Female'
+      click_button 'Search'
+    end
+
+    within('#forge-right-col') do
+      expect(page).to have_content('Found 1 person in 1 building.')
+      expect(URI.parse(find_link('Back to 1900 Summary')[:href]).request_uri).to eq(summary)
+      expect(find_link('View matching records')[:href]).to include('sex_in')
+      click_link 'Summarize these records'
+    end
+    expect(page).to have_css('tbody td', exact_text: '1')
+
+    page.go_back
+    find('#forge-sidebar-right-toggle').click
+    click_link 'Back to 1900 Summary'
+    expect(page).to have_current_path(summary)
     expect(page).to have_css('tbody td', exact_text: '2')
   end
 end

@@ -235,6 +235,7 @@ document.addEventListener('click', event => {
     params.append('s[locality_id_in][]', map.dataset.localityId)
   }
   params.set(map.dataset.year ? 'people' : 'buildings', map.dataset.year || '1')
+  if (map.dataset.year) params.set('census_return', window.location.pathname + window.location.search)
   window.Turbo.visit('/forge?' + params)
 })
 

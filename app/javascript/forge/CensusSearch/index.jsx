@@ -10,7 +10,7 @@ import { load, setYear, reset } from '../actions'
 const CensusSearch = (props) => {
   const [open, setOpen] = useState(null)
 
-  const { years, year, setYear, filters, current, message, params } = props
+  const { years, year, setYear, filters, current, message, params, returnLink } = props
 
   const add = (value) => {
     props.addFilter(value)
@@ -35,6 +35,7 @@ const CensusSearch = (props) => {
   return (
         <div className="pt-3 pb-1">
             <h3>Search HistoryForge</h3>
+            {returnLink && <p className="small"><a href={returnLink.href}>{returnLink.label}</a></p>}
             <YearButtons years={years} year={year} setYear={setYear} />
             <AddFilter filters={filters} addFilter={add} />
             <Filters current={current}
@@ -53,9 +54,9 @@ const CensusSearch = (props) => {
                 </div>
             ))}
             {message && <div className="mt-2 alert alert-info">{message}</div>}
+            {!props.kiosk && years.includes(year) && <CensusViewLinks year={year} params={params} />}
             {year && (
                 <div className="btn-group w-100" role="group">
-                    {!props.kiosk && <CensusViewLinks className="btn btn-sm btn-light" />}
                     <button className="btn btn-sm btn-info" type="button" onClick={props.reset}>RESET</button>
                 </div>
             )}
