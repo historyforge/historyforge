@@ -6,7 +6,7 @@
     = render 'census_records/shared/summary_row_filters', search: @search, query: grid_results_query.except('summary_rows').merge(year: controller.year, results: '1', action: :index)
 - content_for :search_fields do
   = hidden_field_tag :results, '1' if params[:facet].present? || @search.summary_rows.any?
-  - %i[facet order locality_slug].each do |key|
+  - %i[facet split_by order locality_slug].each do |key|
     = hidden_field_tag key, params[key] if params[key].is_a?(String) && params[key].present?
 
 #grid-filters data-turbo-cache="false"= render 'shared/grid_filters'

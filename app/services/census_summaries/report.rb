@@ -5,7 +5,7 @@ module CensusSummaries
     class InvalidSelection < StandardError; end
 
     attr_reader :year, :search, :search_params, :field, :localities, :locality_selection,
-                :coverage_targets, :coverage_counts, :statistics, :order
+                :coverage_targets, :coverage_counts, :statistics, :order, :split_field, :split
 
     def initialize(year:, params:, user:, creator_scope:)
       @year = year
@@ -24,7 +24,9 @@ module CensusSummaries
       if @field
         raise InvalidSelection unless search.facets.map(&:to_s).include?(@field)
 
-        @statistics = CensusFacet.new(search, @field).calculate
+        @split_field = params[:split_by] if split_fields.map(&:to_s).include?(params[:split_by])
+        @split = Split.new(search, @field, @split_field, page: params[:chart_page]) if @split_field
+        @statistics = @split ? @split.statistics : CensusFacet.new(search, @field).calculate
       end
       load_summary_coverage
     end
@@ -39,15 +41,17 @@ module CensusSummaries
     end
 
     def matching_record_columns
-      fields = (search.columns + Array(field)).uniq
-      fields |= ['age_months'] if field == 'age' && age_months_available?
+      fields = (search.columns + [field, split_field].compact).uniq
+      fields |= ['age_months'] if fields.include?('age') && age_months_available?
       fields
     end
 
-    def matching_record_params(row: nil)
+    def matching_record_params(row: nil, group_row: nil)
       result = link_params.except(:summary_locality).merge(results: '1').compact
-      if row
-        result[:summary_rows] = search.summary_rows.merge(field => row)
+      if row || group_row
+        result[:summary_rows] = search.summary_rows.dup
+        result[:summary_rows][field] = row if row
+        result[:summary_rows][split_field] = group_row if group_row
         result[:f] = matching_record_columns
       end
       result
@@ -55,6 +59,7 @@ module CensusSummaries
 
     def link_params
       path_params = search_params.merge(year:, facet: field)
+      path_params[:split_by] = split_field if split_field
       path_params[:order] = order unless order == 'value'
       if search.s[:locality_id_in].blank? && Current.locality
         path_params[:s] = search_params.fetch(:s, {}).merge(locality_id_in: [Current.locality.id])
@@ -65,16 +70,21 @@ module CensusSummaries
     end
 
     def table_rows
-      rows = statistics.fetch(:rows)
+      rows = split ? split.rows : statistics.fetch(:rows)
       return rows if order == 'value'
 
       direction = order == 'count_asc' ? 1 : -1
       rows.each_with_index.sort_by { |(_, count), index| [direction * count, index] }.map(&:first)
     end
 
+    def split_fields
+      search.facets.excluding(:age_months, field&.to_sym)
+    end
+
     def locality_return_params
       search_params.except(:locality_slug).merge(
-        year:, facet: field, order: link_params[:order], s: search_params.fetch(:s, {}).except('locality_id_in').presence
+        year:, facet: field, split_by: split_field, order: link_params[:order],
+        s: search_params.fetch(:s, {}).except('locality_id_in').presence
       )
     end
 

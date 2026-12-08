@@ -8,6 +8,71 @@ RSpec.describe 'Census summaries', type: :request do
     allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
   end
 
+  it 'compares race within each sex and drills into the same pair of values through List and Map' do
+    locality = create(:locality)
+    attributes = { locality:, page_number: 3, reviewed_at: Time.current }
+    included = create(:building, :reviewed, locality:)
+    excluded = create(:building, :reviewed, locality:)
+    create(:census1910_record, **attributes, sex: 'F', race: 'B', building: included)
+    create(:census1910_record, **attributes, sex: 'F', race: 'W')
+    create(:census1910_record, **attributes, sex: 'M', race: 'B', building: excluded)
+    create(:census1910_record, **attributes, sex: nil, race: 'B')
+    create(:census1910_record, **attributes, sex: 'F', race: nil)
+    create(:census1910_record, **attributes.merge(page_number: 4), sex: 'F', race: 'B')
+    query = { year: 1910, facet: 'race', split_by: 'sex', summary_locality: locality.id, s: { page_number_eq: '3' } }
+
+    get census_summary_path(query)
+    expect(response).to have_http_status(:ok)
+    document = Nokogiri::HTML(response.body)
+    expect(document.css('progress').map { |bar| bar['value'].to_f }).to contain_exactly(50, 50, 100, 0)
+    expect(document.at_css('select[name="split_by"] option[selected]').text).to eq('Sex')
+    row_path = document.at_css('a[aria-label="View records for Black in Female"]')['href']
+    get row_path
+
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include('Found 1 record', 'Race: Black', 'Sex: Female')
+    list = Nokogiri::HTML(response.body)
+    form = list.at_css('form#new_s')
+    expect(list.at_css('#search-map[form="new_s"]')).to be_present
+    expect(form.at_css('input[name="split_by"]')['value']).to eq('sex')
+    expect(form.at_css('input[name="summary_rows[race]"]')['value']).to eq('value:Black')
+    expect(form.at_css('input[name="summary_rows[sex]"]')['value']).to eq('value:Female')
+
+    filters = Rack::Utils.parse_nested_query(URI.parse(row_path).query)
+    get buildings_path(format: :json), params: { people: 1910, peopleParams: filters.fetch('s'),
+                                                 summary_rows: filters.fetch('summary_rows') }
+    expect(response.parsed_body.fetch('buildings').pluck('id')).to eq([included.id])
+
+    get census_summary_path(query.merge(format: :csv))
+    rows = CSV.parse(response.body, headers: true)
+    expect(rows.map { |row| row.values_at('split_value', 'recorded_value', 'percent_of_included') })
+      .to contain_exactly(['Female', 'Black', '50.0'], ['Female', 'White', '50.0'], ['Male', 'Black', '100.0'])
+    expect(rows.first.values_at('matching_records', 'included_records', 'blank_records', 'split_blank_records'))
+      .to eq(%w[5 3 1 1])
+  end
+
+  it 'paginates charts without limiting the table, numeric sort, or CSV' do
+    attributes = { reviewed_at: Time.current, sex: 'F' }
+    places = %w[Belgium Canada Denmark England France Germany Italy]
+    places.each { |pob| create(:census1910_record, **attributes, pob:) }
+    create(:census1910_record, **attributes, pob: 'Italy')
+    query = { year: 1910, facet: 'sex', split_by: 'pob', order: 'count_desc' }
+
+    get census_summary_path(query)
+    page = Nokogiri::HTML(response.body)
+    expect(page.css('.card h3').map(&:text)).to eq(places.first(6))
+    expect(page.at_css('tbody tr td').text).to eq('Italy')
+    expect(page.css('tbody tr').size).to eq(7)
+
+    get page.at_css('nav[aria-label="Summary chart groups"] a[rel="next"]')['href']
+    page = Nokogiri::HTML(response.body)
+    expect(page.css('.card h3').map(&:text)).to eq(['Italy'])
+    expect(page.css('tbody tr').size).to eq(7)
+
+    get census_summary_path(query.merge(format: :csv, chart_page: 2))
+    expect(CSV.parse(response.body, headers: true).map { |row| row['split_value'] }).to eq(places)
+  end
+
   it 'offers Summary in the census toolbar even when the retired setting is off' do
     Setting.add_census_summaries_setting
     Setting.find_by!(key: 'census_summaries_enabled').update!(value: '0')

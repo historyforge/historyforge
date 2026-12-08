@@ -2,10 +2,10 @@ import axios from 'axios'
 import React from 'react'
 
 function censusViewURL(year, params, summary = false) {
-  const { s, scope, summary_rows, facet, order } = params || {}
+  const { s, scope, summary_rows, facet, split_by, order } = params || {}
   return axios.getUri({
     url: summary ? `/census/${year}/summary` : `/census/${year}`,
-    params: { s, scope, summary_rows, facet: facet || (summary ? 'race' : undefined), order,
+    params: { s, scope, summary_rows, facet: facet || (summary ? 'race' : undefined), split_by, order,
       f: summary ? undefined : params?.f, results: summary ? undefined : '1' }
   })
 }

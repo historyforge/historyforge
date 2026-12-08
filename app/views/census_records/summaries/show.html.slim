@@ -1,4 +1,6 @@
 - statistics = @report.statistics
+- split = @report.split
+- split_label = translated_label(resource_class, @report.split_field) if split
 - year_destinations = @year_navigation.destinations
 
 - content_for :pills do
@@ -25,8 +27,16 @@
   = hidden_field_tag :order, @report.order unless @report.order == 'value'
   .d-flex.flex-column.flex-md-row.align-items-start.align-items-md-end.justify-content-between.gap-2.mb-2
     .col-12.col-md-7
-      = label_tag :facet, 'Summarize by', class: 'form-label mb-1'
-      = select_tag :facet, options_for_select(@report.search.facets.excluding(:age_months).map { |field| [translated_label(resource_class, field), field] }, @report.field), include_blank: 'Choose a field', class: 'form-select', data: { controller: 'search-scope', action: 'change->search-scope#submit' }
+      .row.g-2
+        .col-sm
+          = label_tag :facet, 'Summarize by', class: 'form-label mb-1'
+          = select_tag :facet, options_for_select(@report.search.facets.excluding(:age_months).map { |field| [translated_label(resource_class, field), field] }, @report.field), include_blank: 'Choose a field', class: 'form-select', data: { controller: 'search-scope', action: 'change->search-scope#submit' }
+        .col-sm
+          = label_tag :split_by, 'Split by', class: 'form-label mb-1'
+          .d-flex.align-items-center.gap-2
+            = select_tag :split_by, options_for_select(@report.split_fields.map { |field| [translated_label(resource_class, field), field] }, @report.split_field), include_blank: 'None', disabled: @report.field.nil?, class: 'form-select', data: { controller: 'search-scope', action: 'change->search-scope#submit' }
+            - if split
+              = link_to '', census_summary_path(@report.link_params.except(:split_by).symbolize_keys), class: 'btn-close flex-shrink-0', aria: { label: 'Clear chart split' }, title: 'Clear chart split'
       noscript
         = submit_tag 'Show summary', name: nil, class: 'btn btn-primary mt-2'
     - if year_destinations.size > 1
@@ -61,6 +71,8 @@ div data-controller="summary-filters" data-action="turbo:before-cache@document->
 
 - if params[:field_unavailable] == '1'
   p.small.text-muted.mb-2 That field is unavailable for this census. Choose a field to summarize.
+- if @report.field && params[:split_by].present? && params[:split_by] != @report.field && !split
+  p.small.text-muted.mb-2 The split field is unavailable for this census.
 - omitted_filters = params[:omitted_filters].to_s.to_i
 - if omitted_filters.positive?
   p.small.text-muted.mb-2= "#{pluralize(omitted_filters, 'filter')} did not carry over to #{controller.year}."
@@ -72,16 +84,19 @@ div data-controller="summary-filters" data-action="turbo:before-cache@document->
     =<> link_to 'Enable access to another census year in Settings', settings_path
     | to compare years here.
 
-- side_by_side = statistics && statistics[:chart] == :pie && statistics[:included].positive?
+- side_by_side = statistics && !split && statistics[:chart] == :pie && statistics[:included].positive?
 .row.g-4
   div class=(side_by_side ? 'col-12 col-lg-5' : 'col-12')
     - if statistics
-      h2.h4.mb-1= translated_label(resource_class, @report.field)
+      - field_label = translated_label(resource_class, @report.field)
+      h2.h4.mb-1= split ? "#{field_label} by #{split_label.downcase}" : field_label
       - if @report.locality_selection.nil? && @report.localities.any?
         p.small.text-muted.mb-2= @report.localities.map(&:name).to_sentence
       - if statistics[:explanation].present?
         p.demographics-explanation= statistics[:explanation]
-      - if statistics[:included].positive?
+      - if split
+        = render 'split_charts', split: split, report: @report
+      - elsif statistics[:included].positive?
         - content_for :head do
           = javascript_include_tag 'demographics', defer: true
         - chart_data = statistics[:chart] == :pie ? aggregate_chart_data(statistics[:rows]) : statistics[:rows]
@@ -100,48 +115,68 @@ div data-controller="summary-filters" data-action="turbo:before-cache@document->
         = link_to 'Set up census coverage', census_coverages_path
         |  to show readers how much of the census has been transcribed and where the expected counts came from.
   - if statistics
+    - sort_params = @report.link_params
+    - sort_params = sort_params.merge(chart_page: split.page) if split && split.page > 1
     div class=(side_by_side ? 'col-12 col-lg-7' : 'col-12')
       .table-responsive
         table.table.table-sm.table-striped
           caption.visually-hidden= "#{controller.year} #{translated_label(resource_class, @report.field)} · #{@report.localities.map(&:name).to_sentence.presence || 'All localities'}"
           thead
             tr
+              - if split
+                th scope="col"= split_label
               th scope="col" aria-sort=(@report.order == 'value' ? 'ascending' : nil)
-                = link_to census_summary_path(@report.link_params.except(:order).symbolize_keys), class: 'link-dark' do
-                  | Recorded value
+                = link_to census_summary_path(sort_params.except(:order).symbolize_keys), class: 'link-dark' do
+                  = split ? translated_label(resource_class, @report.field) : 'Recorded value'
                   - if @report.order == 'value'
                     span.ms-1 aria-hidden="true" ↑
               - next_order = @report.order == 'count_desc' ? 'count_asc' : 'count_desc'
               th.text-end scope="col" aria-sort=({ 'count_asc' => 'ascending', 'count_desc' => 'descending' }[@report.order])
-                = link_to census_summary_path(@report.link_params.merge(order: next_order).symbolize_keys), class: 'link-dark' do
+                = link_to census_summary_path(sort_params.merge(order: next_order).symbolize_keys), class: 'link-dark' do
                   | Records
                   span.ms-1 aria-hidden="true"= { 'count_asc' => '↑', 'count_desc' => '↓' }.fetch(@report.order, '↕')
-              th.text-end scope="col" Share of included records
+              th.text-end scope="col"= split ? 'Share within group' : 'Share of included records'
           tbody
             - if statistics[:included].positive?
-              - @report.table_rows.each do |label, count|
+              - @report.table_rows.each do |label, count, group|
                 tr
+                  - if group
+                    td= group[:label]
                   th scope="row"
-                    - if count.positive?
+                    - if count.positive? && !group
                       = link_to label, census_records_path(@report.matching_record_params(row: "value:#{label}")), aria: { label: "View records for #{label}" }
                     - else
                       = label
-                  td.text-end= number_with_delimiter(count)
-                  td.text-end= number_to_percentage(count.fdiv(statistics[:included]) * 100, precision: 2)
+                  td.text-end
+                    - if group
+                      = link_to number_with_delimiter(count), census_records_path(@report.matching_record_params(row: "value:#{label}", group_row: "value:#{group[:label]}")), aria: { label: "View records for #{label} in #{group[:label]}" }
+                    - else
+                      = number_with_delimiter(count)
+                  td.text-end= number_to_percentage(count.fdiv((group || statistics)[:included]) * 100, precision: 2)
           tfoot.table-group-divider
             tr
-              th scope="row" Included in chart
+              th scope="row" colspan=(split ? 2 : 1)
+                = split ? 'Included in charts' : 'Included in chart'
               td.text-end= number_with_delimiter(statistics[:included])
-              td.text-end= '100%' if statistics[:included].positive?
+              td.text-end= '100%' if !split && statistics[:included].positive?
             - CensusRecordSearch::SUMMARY_ROW_LABELS.each do |key, label|
+              - if split && split.excluded[key].positive?
+                tr.text-muted
+                  th.fw-normal scope="row" colspan="2"
+                    = link_to "#{split_label} · #{label}", census_records_path(@report.matching_record_params(group_row: key))
+                  td.text-end= number_with_delimiter(split.excluded[key])
+                  td
               - if statistics[key.to_sym].positive?
                 tr.text-muted
-                  th.fw-normal scope="row"
-                    = link_to label, census_records_path(@report.matching_record_params(row: key)), aria: { label: "View records for #{label}" }
+                  th.fw-normal scope="row" colspan=(split ? 2 : 1)
+                    - if split
+                      = "#{translated_label(resource_class, @report.field)} · #{label}"
+                    - else
+                      = link_to label, census_records_path(@report.matching_record_params(row: key)), aria: { label: "View records for #{label}" }
                   td.text-end= number_with_delimiter(statistics[key.to_sym])
                   td
             tr
-              th scope="row" Matching records
+              th scope="row" colspan=(split ? 2 : 1) Matching records
               td.text-end.fw-semibold= number_with_delimiter(statistics[:matching])
               td
 
@@ -162,12 +197,16 @@ details.border.rounded.my-3
         section.card.h-100
           .card-body
             h2.h5 Records in this summary
-            - if statistics
+            - if split
+              p.mb-2= "The charts use #{number_with_delimiter(statistics[:included])} of #{number_with_delimiter(statistics[:matching])} matching HistoryForge records. Percentages use the records with a usable value for both fields within each group."
+            - elsif statistics
               p.mb-2
                 = "The chart uses #{number_with_delimiter(statistics[:included])} of #{number_with_delimiter(statistics[:matching])} matching HistoryForge records. "
                 | The percentages in the table use the records included in the chart.
-              - if statistics[:conditional]
-                p.mb-2 This field was asked only of certain people. Blanks can include records where the question did not apply.
+            - if split && (statistics[:conditional] || split.conditional?)
+              p.mb-2 Some questions were asked only of certain people. Blanks can include records where a question did not apply.
+            - elsif statistics && statistics[:conditional]
+              p.mb-2 This field was asked only of certain people. Blanks can include records where the question did not apply.
             p.mb-2= "#{@report.review_status}."
             - if @report.search.unhoused?
               p.mb-2 Limited to records without a linked building.

@@ -10,10 +10,10 @@ class CensusFacet
     raise ArgumentError, 'Unsupported census summary field' unless search.facets.include?(@facet)
   end
 
-  def calculate
+  def calculate(counts = recorded_counts(@search.scoped))
     totals = Hash.new(0)
     rows = []
-    recorded_counts(@search.scoped).each do |stored_value, count|
+    counts.each do |stored_value, count|
       value = effective_value(stored_value)
       status, label = classify(value)
       if status == 'value'
@@ -40,6 +40,14 @@ class CensusFacet
     }
   end
 
+  def columns
+    age_with_months? ? %i[age age_months] : [@facet]
+  end
+
+  def classify_stored_value(stored_value)
+    classify(effective_value(stored_value))
+  end
+
   def matching_records(relation, selector)
     status, separator, label = selector.to_s.partition(':')
     if status == 'value'
@@ -61,7 +69,7 @@ class CensusFacet
 
   def recorded_counts(relation)
     scope = relation.except(:order, :limit, :offset, :includes)
-    age_with_months? ? scope.group(:age, :age_months).count : scope.group(@facet).count
+    scope.group(*columns).count
   end
 
   def age_with_months?

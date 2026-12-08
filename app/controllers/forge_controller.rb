@@ -29,7 +29,7 @@ class ForgeController < ApplicationController
   def index
     @kiosk = request.path_parameters[:kiosk] == true
     @layers = MapOverlay.visible_on_map(Current.locality_id)
-    @search_params = grid_search_params(:people, :buildings, :facet, :order, summary_rows: {})
+    @search_params = grid_search_params(:people, :buildings, :facet, :split_by, :order, summary_rows: {})
     @search_params[:s] = SearchQueryBuilder.parse_filters(@search_params[:s]).compact_blank if @search_params[:s]
     @census_return = census_return_link
   end

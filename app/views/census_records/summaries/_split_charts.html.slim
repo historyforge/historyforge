@@ -1,0 +1,36 @@
+- if split.groups.empty?
+  p No matching records have a usable value for the split field.
+- else
+  - if split.page_count > 1
+    nav.d-flex.flex-wrap.align-items-center.gap-2.mb-3 aria-label="Summary chart groups"
+      - if split.page > 1
+        = link_to 'Previous groups', census_summary_path(report.link_params.merge(chart_page: split.page - 1).symbolize_keys), class: 'btn btn-sm btn-outline-secondary', rel: 'prev'
+      span.small.text-muted= "Groups #{split.first_index + 1}–#{split.first_index + split.visible_groups.size} of #{split.groups.size}"
+      - if split.page < split.page_count
+        = link_to 'Next groups', census_summary_path(report.link_params.merge(chart_page: split.page + 1).symbolize_keys), class: 'btn btn-sm btn-outline-secondary', rel: 'next'
+  .row.row-cols-1.row-cols-lg-2.g-3
+    - split.visible_groups.each do |group|
+      .col
+        section.card.h-100
+          .card-body
+            h3.h5.mb-1= group[:label]
+            p.small.text-muted.mb-3= "#{number_with_delimiter(group[:included])} of #{number_with_delimiter(group[:matching])} records included"
+            - if group[:included].zero?
+              p.mb-0 No usable values for the summary field.
+            - else
+              .d-flex.justify-content-between.small.text-muted aria-hidden="true"
+                span 0%
+                span 50%
+                span 100%
+              ul.list-unstyled.mb-0
+                - report.statistics[:rows].each do |label, _total|
+                  - count = group[:counts].fetch(label, 0)
+                  - percent = count.fdiv(group[:included]) * 100
+                  li.mb-2.position-relative
+                    .d-flex.justify-content-between.gap-2.small
+                      - if count.positive?
+                        = link_to label, census_records_path(report.matching_record_params(row: "value:#{label}", group_row: "value:#{group[:label]}")), class: 'stretched-link', aria: { label: "View records for #{label} in #{group[:label]}" }
+                      - else
+                        span= label
+                      span= number_to_percentage(percent, precision: 1)
+                    progress.d-block.w-100 max="100" value=percent aria-label="#{label} share within #{group[:label]}"

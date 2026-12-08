@@ -61,6 +61,10 @@ RSpec.describe 'Exploring a census summary' do
     summary = census_summary_path(year: 1900, facet: 'pob', order: 'count_desc', summary_locality: locality.id)
 
     visit summary
+    select 'Sex', from: 'Split by'
+    expect(page).to have_css('.card h3', text: 'Female')
+    expect(page).to have_css('.card h3', text: 'Male')
+    summary = URI.parse(page.current_url).request_uri
     within('.pills') { click_button 'Map' }
     find('#forge-sidebar-right-toggle').click
     within('#forge-right-col') { click_button "Locality is one of #{locality.name}" }
@@ -84,12 +88,20 @@ RSpec.describe 'Exploring a census summary' do
       expect(find_link('View matching records')[:href]).to include('sex_in')
       click_link 'Summarize these records'
     end
+    expect(page).to have_select('Split by', selected: 'Sex')
     expect(page).to have_css('tbody td', exact_text: '1')
-
     page.go_back
     find('#forge-sidebar-right-toggle').click
     click_link 'Back to 1900 Summary'
     expect(page).to have_current_path(summary)
-    expect(page).to have_css('tbody td', exact_text: '2')
+    expect(page).to have_css('.card h3', text: 'Female')
+    expect(page).to have_css('.card h3', text: 'Male')
+
+    click_link 'Clear chart split'
+    expect(page).to have_select('Split by', selected: 'None')
+    expect(page).to have_no_link('Clear chart split')
+    expect(page).to have_select('Summarize by', selected: 'Place of Birth')
+    expect(page).to have_css('#attribute-filters', text: locality.name)
+    expect(page).to have_css('thead th[aria-sort="descending"]', text: 'Records')
   end
 end
