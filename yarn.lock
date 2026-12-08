@@ -905,13 +905,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"codemirror@npm:^5.52.2":
-  version: 5.65.21
-  resolution: "codemirror@npm:5.65.21"
-  checksum: 10c0/0884fc54ad32cbfa7605b23c8e9c0085d71856178f88448e6912335dddce321edab1326202b3778647658e7debdff07329f30e30b32f8fb4ba501582f798495a
-  languageName: node
-  linkType: hard
-
 "color-convert@npm:^2.0.1":
   version: 2.0.1
   resolution: "color-convert@npm:2.0.1"
@@ -3143,7 +3136,6 @@ __metadata:
     "@types/bootstrap": "npm:^5"
     axios: "npm:^1.13.2"
     bootstrap: "npm:5.3.8"
-    codemirror: "npm:^5.52.2"
     esbuild: "npm:^0.25.6"
     eslint: "npm:^8.2.0"
     eslint-config-airbnb: "npm:^18.2.1"
