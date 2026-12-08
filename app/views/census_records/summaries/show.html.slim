@@ -98,7 +98,7 @@ div data-controller="summary-filters" data-action="turbo:before-cache@document->
         = render 'split_charts', split: split, report: @report
       - elsif statistics[:included].positive?
         - content_for :head do
-          = javascript_include_tag 'demographics', defer: true
+          = javascript_include_tag 'https://cdn.jsdelivr.net/combine/npm/chart.js@3.9.1/dist/chart.min.js,npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js,npm/chartkick@4.2.0/dist/chartkick.min.js', defer: true, crossorigin: 'anonymous'
         - chart_data = statistics[:chart] == :pie ? aggregate_chart_data(statistics[:rows]) : statistics[:rows]
         - chart_options = statistics[:chart] == :bar ? { height: "#{[chart_data.size * 18, 300].max}px" } : { donut: true, height: '360px', legend: 'bottom' }
         = public_send :"#{statistics[:chart]}_chart", chart_data, **chart_options
