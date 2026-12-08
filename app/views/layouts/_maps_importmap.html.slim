@@ -1,0 +1,19 @@
+/ Keep the CDN versions in sync with yarn.lock. React DOM and React Redux share the React import below.
+script type="importmap" data-turbo-track="reload"
+  | {
+      "imports": {
+        "@airbrake/browser": "https://esm.sh/@airbrake/browser@2.1.9?bundle&target=es2020",
+        "@maplibre/maplibre-gl-leaflet": "https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/dist/leaflet-maplibre-gl.mjs",
+        "axios": "https://cdn.jsdelivr.net/npm/axios@1.20.0/dist/esm/axios.min.js",
+        "leaflet": "https://esm.sh/leaflet@1.9.4?bundle&target=es2020",
+        "leaflet.markercluster": "https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js",
+        "maplibre-gl": "https://cdn.jsdelivr.net/npm/maplibre-gl@6.9.0/dist/maplibre-gl.mjs",
+        "react": "https://cdn.jsdelivr.net/npm/react@17.0.2/+esm",
+        "react-dom": "https://esm.sh/react-dom@17.0.2?bundle&external=react&target=es2020",
+        "react-redux": "https://esm.sh/react-redux@7.2.9?bundle&external=react,react-dom,redux&target=es2020",
+        "redux": "https://esm.sh/redux@4.2.1?bundle&target=es2020",
+        "redux-devtools-extension": "https://esm.sh/redux-devtools-extension@2.13.9?bundle&external=redux&target=es2020",
+        "redux-logger": "https://esm.sh/redux-logger@3.0.6?bundle&target=es2020",
+        "redux-thunk": "https://esm.sh/redux-thunk@2.4.2?bundle&external=redux&target=es2020"
+      }
+    }
