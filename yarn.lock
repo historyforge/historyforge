@@ -1257,6 +1257,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"glob@npm:^15.0.3":
+  version: 15.0.3
+  resolution: "glob@npm:15.0.3"
+  dependencies:
+    minimatch: "npm:^11.0.12"
+    path-scurry: "npm:^4.1.0"
+  checksum: 10c0/859b5a5e2d5d45528628feac59f018e3fbc92d140e2c8efe4e7f678047f141e294a2a39d9bfb1f4ba9bc6775a11d54336782ddd2fd1ad8a6e40ed95f1410de6c
+  languageName: node
+  linkType: hard
+
 "globals@npm:^13.19.0":
   version: 13.24.0
   resolution: "globals@npm:13.24.0"
@@ -1523,7 +1533,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"minimatch@npm:^11.0.5":
+"minimatch@npm:^11.0.12, minimatch@npm:^11.0.5":
   version: 11.0.12
   resolution: "minimatch@npm:11.0.12"
   dependencies:
@@ -1625,6 +1635,13 @@ __metadata:
   version: 3.1.1
   resolution: "path-key@npm:3.1.1"
   checksum: 10c0/748c43efd5a569c039d7a00a03b58eecd1d75f3999f5a28303d75f521288df4823bc057d8784eb72358b2895a05f29a070bc9f1f17d28226cc4e62494cc58c4c
+  languageName: node
+  linkType: hard
+
+"path-scurry@npm:^4.1.0":
+  version: 4.1.1
+  resolution: "path-scurry@npm:4.1.1"
+  checksum: 10c0/0312241264dae2e86a7c8a5be4d242d083eb13874f424c8d3567934484a218126f7afee88b7fa03c8e79a5f5a7e57530dd5adf473597e9dec1bff30519f88b74
   languageName: node
   linkType: hard
 
@@ -1833,6 +1850,7 @@ __metadata:
     esbuild: "npm:^0.25.6"
     eslint: "npm:^10.16.0"
     font-awesome: "npm:^4.7.0"
+    glob: "npm:^15.0.3"
     globals: "npm:^13.19.0"
     include-media: "npm:^1.4.10"
     leaflet: "npm:^1.9.4"

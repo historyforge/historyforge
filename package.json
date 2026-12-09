@@ -15,6 +15,7 @@
     "axios": "^1.13.2",
     "bootstrap": "5.3.8",
     "font-awesome": "^4.7.0",
+    "glob": "^15.0.3",
     "include-media": "^1.4.10",
     "leaflet": "^1.9.4",
     "leaflet.markercluster": "^1.5.3",
