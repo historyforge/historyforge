@@ -82,7 +82,6 @@ function initializeHomeSearch() {
     input.autocomplete = 'off'
     input.dataset.autocompleteUrl ||= `/search/${kind}`
     input.dataset.autocompleteKind ||= kind
-    if (kind === 'people') input.dataset.autocompleteDelay ||= '250'
     const controllers = (input.dataset.controller || '').split(/\s+/).filter(Boolean)
     if (!controllers.includes('autocomplete')) {
       input.dataset.controller = [...controllers, 'autocomplete'].join(' ')

@@ -5,6 +5,7 @@ json.filters do
   localities = Locality.all.map { |item| [item.name, item.id] }
   AttributeBuilder.collection json, :locality_id, klass: Building, collection: localities, query_name: 'locality'
   AttributeBuilder.text       json, :street_address, label: 'Street Address', query_name: 'address'
+  AttributeBuilder.text       json, :street_name, label: 'Street Name', query_name: 'street'
   AttributeBuilder.text       json, :name, label: 'Building Name', query_name: 'name'
 
   json.city do

@@ -3,10 +3,58 @@
 require "rails_helper"
 
 RSpec.describe "List query search" do
+  scenario "applies an OR of grouped address and frame filters", :js do
+    materials = ConstructionMaterial.for_select.to_h
+    locality = create(:locality)
+    create(:building, :reviewed, locality:, frame_type_id: materials.fetch("Stone"), addresses: [build(:address, name: "Columbia")])
+    create(:building, :reviewed, locality:, frame_type_id: materials.fetch("Brick"), addresses: [build(:address, name: "Market")])
+    create(:building, :reviewed, locality:, frame_type_id: materials.fetch("Wood"), addresses: [build(:address, name: "Crescent")])
+    create(:building, :reviewed, locality:, frame_type_id: materials.fetch("Stone"), addresses: [build(:address, name: "Crescent")])
+    create(:building, :reviewed, locality:, frame_type_id: materials.fetch("Wood"), addresses: [build(:address, name: "Broadway")])
+    visit buildings_path
+    click_button "Advanced query search"
+    expect(page).to have_content("5 matching records")
+
+    fill_in "Search query", with: "((address:*Columbia* OR frame:Brick) OR (frame:Wood address:*Crescent*))"
+    find_field("Search query").send_keys(:enter)
+
+    expect(page).to have_current_path(/frame_type_id_in/)
+    expect(page).to have_content("3 matching records")
+  end
+
+  scenario "matches Buildings by street name without its number, prefix, or suffix", :js do
+    match = create(:building, :reviewed, addresses: [build(:address, house_number: "42", prefix: "N", name: "State", suffix: "St")])
+    create(:building, :reviewed, addresses: [build(:address, name: "State Line")])
+    visit buildings_path
+    click_button "Advanced query search"
+
+    fill_in "Search query", with: "street:state"
+    find_field("Search query").send_keys(:enter)
+
+    expect(page).to have_content("1 matching record")
+    expect(page).to have_css(%(#grid a[href^="#{building_path(match)}?"]))
+    expect(current_search_params.dig("s", "street_name_eq")).to eq("state")
+  end
+
+  scenario "matches a Census street name independently of the rest of the address", :js do
+    create(:census1910_record, street_name: "State", street_house_number: "42", street_suffix: "St", reviewed_at: Time.current)
+    create(:census1910_record, street_name: "State Line", reviewed_at: Time.current)
+    visit census_records_path(year: 1910)
+    click_button "Advanced query search"
+
+    fill_in "Search query", with: "street:State"
+    find_field("Search query").send_keys(:enter)
+
+    expect(page).to have_current_path(/street_name_eq/)
+    expect(page).to have_content("1 matching record")
+    expect(page).to have_css("#grid", text: "42 State St")
+  end
+
   scenario "restores a multi-word wildcard search with the stars inside the quotes", :js do
     create(:building, :reviewed, addresses: [build(:address, name: "Cayuga Heights")])
     create(:building, :reviewed, addresses: [build(:address, name: "Market")])
     visit buildings_path(s: { street_address_cont: "Cayuga Heights" })
+    click_button "Advanced query search"
 
     expect(page).to have_field("Search query", with: 'address:"*Cayuga Heights*"')
     find_field("Search query").send_keys(:enter)
@@ -18,6 +66,7 @@ RSpec.describe "List query search" do
   scenario "accepts the first recorded value on Return while suggestions load", :js do
     create(:census1910_record, relation_to_head: "Head", reviewed_at: Time.current)
     visit census_records_path(year: 1910, s: { relation_to_head_eq: "hea" })
+    click_button "Advanced query search"
     expect(page).to have_content("0 matching records")
     expect(page).to have_no_button("Refine", exact: true)
     expect(page).to have_no_css("#census-refinements")
@@ -38,6 +87,7 @@ RSpec.describe "List query search" do
     create(:census1910_record, relation_to_head: "Servant", occupation: "Domestic Servant", reviewed_at: Time.current)
     create(:census1910_record, relation_to_head: "Head", occupation: "Carpenter", reviewed_at: Time.current)
     visit census_records_path(year: 1910)
+    click_button "Advanced query search"
 
     field = find_field("Search query")
     field.set("name:Sarah* zzzunmatched")
@@ -92,6 +142,7 @@ RSpec.describe "List query search" do
     create(:census1910_record, first_name: "Sarah", last_name: "Smith", reviewed_at: Time.current)
     create(:census1910_record, first_name: "Ada", last_name: "Sarah", reviewed_at: Time.current)
     visit census_records_path(year: 1910)
+    click_button "Advanced query search"
 
     fill_in "Search query", with: "name:Sarah* )"
     find_field("Search query").send_keys(:enter)
@@ -106,6 +157,7 @@ RSpec.describe "List query search" do
     create(:census1910_record, last_name: "Smith", pob: "New York", reviewed_at: Time.current)
     create(:census1910_record, last_name: "Jones", pob: "Italy", reviewed_at: Time.current)
     visit census_records_path(year: 1910, s: { last_name_eq: "Smith" })
+    click_button "Advanced query search"
 
     expect(page).to have_no_css("#census-refinements")
     expect(page).to have_css('[data-refine-toggle][aria-expanded="false"]')
@@ -136,6 +188,7 @@ RSpec.describe "List query search" do
     create(:census1910_record, last_name: "Smith", reviewed_at: Time.current)
     create(:census1910_record, last_name: "Goldsmith", reviewed_at: Time.current)
     visit census_records_path(year: 1910)
+    click_button "Advanced query search"
 
     field = find_field("Search query")
     field.click
@@ -157,9 +210,12 @@ RSpec.describe "List query search" do
     foundry_row = %(#grid a[href^="#{building_path(foundry)}?"])
     market_row = %(#grid a[href^="#{building_path(market)}?"])
     visit buildings_path(s: { street_address_cont: "Foundry" })
+    expect(page).to have_button("Add/edit filters")
+    expect(page).to have_no_field("Search query")
+    click_button "Advanced query search"
 
     expect(page).to have_field("Search query", with: "address:*Foundry*")
-    expect(page).to have_button("Switch to old experience")
+    expect(page).to have_button("Switch to Filter Builder")
     expect(page).to have_css(foundry_row)
     expect(page).to have_no_css(market_row)
 
@@ -182,16 +238,16 @@ RSpec.describe "List query search" do
     expect(page).to have_no_css(foundry_row)
     expect(current_search_params.fetch("s")).to eq("street_address_cont" => "Market")
 
-    click_button "Switch to old experience"
+    click_button "Switch to Filter Builder"
     expect(page).to have_button("Add/edit filters")
     visit page.current_url
-    expect(page).to have_button("Switch to query search")
+    expect(page).to have_button("Advanced query search")
     expect(page).to have_no_field("Search query")
     within "#attribute-filters" do
       expect(page).to have_button('Street Address contains "Market"')
     end
 
-    click_button "Switch to query search"
+    click_button "Advanced query search"
     expect(page).to have_field("Search query", with: "address:*Market*")
     click_button "Clear search"
 
@@ -206,6 +262,7 @@ RSpec.describe "List query search" do
     depot = create(:building, :reviewed, name: "Depot", addresses: [build(:address, name: "Market")])
     store = create(:building, :reviewed, name: "Store", addresses: [build(:address, name: "Market")])
     visit buildings_path
+    click_button "Advanced query search"
 
     fill_in "Search query", with: "(address:*Foundry* OR (address:*Market* AND name:Depot))"
     find_field("Search query").send_keys(:enter)
@@ -218,7 +275,7 @@ RSpec.describe "List query search" do
     expect(groups).to be_present
     expect(page).to have_field("Search query", with: /Foundry.*OR.*Market.*Depot/)
 
-    click_button "Switch to old experience"
+    click_button "Switch to Filter Builder"
     expect(page).to have_content("Edit grouped filters in query search.")
     click_button "Add/edit filters"
     find("select.attribute").select("Building Name")
@@ -235,6 +292,7 @@ RSpec.describe "List query search" do
     create(:person, first_name: "Ada", last_name: "Brown", sex: "F")
     create(:person, first_name: "Sam", last_name: "Brown", sex: "M")
     visit people_path
+    click_button "Advanced query search"
 
     fill_in "Search query", with: "(name:Brown OR sex:Female)"
     find_field("Search query").send_keys(:enter)
@@ -251,6 +309,7 @@ RSpec.describe "List query search" do
     brick_id = ConstructionMaterial.for_select.to_h.fetch("Brick")
     brick = create(:building, :reviewed, lining_type_id: brick_id)
     visit buildings_path
+    click_button "Advanced query search"
 
     expect(page).to have_no_css('.ag-header-cell[col-id="lining"]')
     fill_in "Search query", with: "lining"
@@ -276,6 +335,7 @@ RSpec.describe "List query search" do
     create(:person, first_name: "Ada", last_name: "Older", created_by_id: user.id, created_at: 40.days.ago)
     create(:person, first_name: "Ada", last_name: "Other", created_at: 10.days.ago)
     visit people_path
+    click_button "Advanced query search"
 
     fill_in "Search query", with: "created_by:me created_at:last30"
     find_field("Search query").send_keys(:enter)
@@ -290,6 +350,7 @@ RSpec.describe "List query search" do
   scenario "starts a new search when a quick filter is active outside the query", :js do
     sign_in create(:administrator)
     visit buildings_path(scope: "unpeopled")
+    click_button "Advanced query search"
 
     within "#hfql-other-filters" do
       expect(page).to have_content("Other filters are active outside this query.")
@@ -306,6 +367,7 @@ RSpec.describe "List query search" do
     create(:person, first_name: "Ada", last_name: "Selected", created_by_id: creator.id)
     create(:person, first_name: "Ada", last_name: "Other")
     visit people_path
+    click_button "Advanced query search"
 
     fill_in "Search query", with: "created_by:"
     within "#hfql-suggestions" do
@@ -332,6 +394,7 @@ RSpec.describe "List query search" do
     brown_row = %(#grid a[href^="/census/1910/#{brown.id}?"])
     sort = { "0" => { colId: "race", sort: "asc" } }
     visit census_records_path(year: 1910, s: { name_eq: "Smith" }, sort:)
+    click_button "Advanced query search"
 
     expect(page).to have_css(smith_row)
     expect(page).to have_no_css(brown_row)
@@ -356,6 +419,7 @@ RSpec.describe "List query search" do
              reviewed_at: Time.current, race:, age:)
     end
     visit census_records_path(year: 1950)
+    click_button "Advanced query search"
 
     fill_in "Search query", with: '(race:White,"Left blank" AND age:20..40)'
     find_field("Search query").send_keys(:enter)

@@ -1,0 +1,14 @@
+.container.flex-grow-0
+  aside.d-flex.flex-wrap.align-items-center.gap-2.border.rounded.bg-body-tertiary.px-3.py-2.mb-3 aria-label="Traveling link"
+    strong Traveling link
+    - if record
+      = link_to "#{record.name} (#{record.year})", record
+    - if person && record
+      span aria-hidden="true" →
+      span.visually-hidden linked to
+    - if person
+      = link_to person.name, person
+    span.text-body-secondary.small= person && record ? 'Saved' : 'Selected'
+    .d-flex.flex-wrap.align-items-center.gap-2.ms-auto
+      = content_for :traveling_link_confirmation
+      = button_to 'Clear', traveling_link_path, method: :delete, class: 'btn btn-sm btn-outline-secondary', form: { data: { turbo_frame: '_top' } }

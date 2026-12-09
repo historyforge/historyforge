@@ -23,6 +23,13 @@ export default class extends Controller {
     this.element.setAttribute('aria-controls', this.list.id)
     this.element.setAttribute('aria-expanded', 'false')
 
+    if (['people', 'buildings'].includes(this.element.dataset.autocompleteKind)) {
+      this.status = document.createElement('small')
+      this.status.className = 'd-block text-body-secondary'
+      this.status.setAttribute('role', 'status')
+      this.element.after(this.status)
+    }
+
     this.listeners = new AbortController()
     const options = { signal: this.listeners.signal }
     this.element.addEventListener('input', event => this.search(event), options)
@@ -51,6 +58,8 @@ export default class extends Controller {
     this.listeners.abort()
     this.list.remove()
     this.list = null
+    this.status?.remove()
+    this.status = null
     for (const attribute of ['role', 'aria-autocomplete', 'aria-controls', 'aria-expanded']) {
       this.element.removeAttribute(attribute)
     }
@@ -63,6 +72,7 @@ export default class extends Controller {
     this.timer = null
     this.list.hidden = true
     this.list.replaceChildren()
+    this.setStatus('')
     this.element.setAttribute('aria-expanded', 'false')
     this.element.removeAttribute('aria-activedescendant')
     this.active = -1
@@ -75,7 +85,12 @@ export default class extends Controller {
     if (event.isComposing) return
     if (!term) this.openInitialOptions()
     if (term.length < Number(autocompleteMin)) return
+    this.setStatus('Searching…')
     this.timer = setTimeout(() => this.load(term), Number(autocompleteDelay))
+  }
+
+  setStatus(message) {
+    if (this.status) this.status.textContent = message
   }
 
   openInitialOptions() {
@@ -97,14 +112,17 @@ export default class extends Controller {
     }
     const request = new AbortController()
     this.request = request
+    const isCurrent = () => !request.signal.aborted && this.element.value === term && document.activeElement === this.element
     try {
       const response = await fetch(url, { signal: request.signal, headers: { Accept: 'application/json' } })
-      if (!response.ok) return
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const items = await response.json()
-      if (request.signal.aborted || this.element.value !== term || document.activeElement !== this.element) return
+      if (!isCurrent()) return
       this.render(items)
+      this.setStatus(items.length ? '' : 'No matches found.')
     } catch (error) {
       if (!request.signal.aborted) console.error('Autocomplete request failed', error)
+      if (isCurrent()) this.setStatus('Search failed. Edit your search to try again.')
     } finally {
       if (this.request === request) this.request = null
     }
@@ -153,7 +171,7 @@ export default class extends Controller {
 
   keydown(event) {
     if (event.isComposing) return
-    if (event.key === 'Escape' && (!this.list.hidden || this.request || this.timer)) {
+    if (event.key === 'Escape' && (!this.list.hidden || this.request || this.timer || this.status?.textContent)) {
       event.preventDefault()
       this.close()
     }

@@ -1,0 +1,11 @@
+- target_person = person || traveling_person
+- target_record = record || (traveling_census_record unless traveling_person)
+- form_class = local_assigns[:form_class]
+- if target_person && target_record && can_link_traveling_records?(target_record, target_person)
+  - label = "Link #{target_record.name} (#{target_record.year}) to #{target_person.name}"
+  - content_for :traveling_link_confirmation do
+    = button_to label, traveling_link_path, method: :patch, params: { person_id: target_person.id, census_year: target_record.year, census_id: target_record.id }, class: 'btn btn-sm btn-primary text-start', form: { data: { turbo_frame: '_top', turbo_confirm: "#{label}?" } }
+- elsif person && person != traveling_person
+  = button_to 'Use this person for linking', traveling_link_path, params: { person_id: person.id }, class: 'btn btn-sm btn-outline-secondary', form_class:, form: { data: { turbo_frame: '_top' } }
+- elsif record && record != traveling_census_record
+  = button_to 'Use this census record for linking', traveling_link_path, params: { census_year: record.year, census_id: record.id }, class: 'btn btn-sm btn-outline-secondary', form_class:, form: { data: { turbo_frame: '_top' } }

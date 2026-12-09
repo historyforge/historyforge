@@ -5,7 +5,6 @@ require "rails_helper"
 RSpec.describe "1880 US Census" do
   scenario "offers census scope to signed-out visitors", :js do
     visit census_records_path(year: 1880)
-    click_button "Switch to old experience"
 
     click_button "Add/edit filters"
     select "Census scope"
@@ -17,7 +16,6 @@ RSpec.describe "1880 US Census" do
   scenario "applies and edits the census scope as a group", :js do
     sign_in create(:census_taker)
     visit census_records_path(year: 1880)
-    click_button "Switch to old experience"
 
     click_button "Add/edit filters"
     select "Census scope"

@@ -49,9 +49,9 @@ export default class QuerySearch {
     this.bindEvents()
     if (this.form.querySelector('[data-refine-toggle]')) this.refinements = new CensusRefinements(this)
 
-    let useQuerySearch = true
+    let useQuerySearch = false
     try {
-      useQuerySearch = localStorage.getItem(preferenceKey) !== 'false'
+      useQuerySearch = localStorage.getItem(preferenceKey) === 'true'
     } catch { /* storage unavailable */ }
     this.showMode(useQuerySearch)
     this.switchButton.hidden = false
@@ -70,8 +70,12 @@ export default class QuerySearch {
       button.addEventListener('click', () => {
         const useQuerySearch = button === this.switchButton
         this.showMode(useQuerySearch)
-        if (useQuerySearch) this.input.focus()
-        else this.builder.querySelector('button').focus()
+        if (useQuerySearch) {
+          this.input.focus()
+          this.closeSuggestions()
+        } else {
+          this.builder.querySelector('button').focus()
+        }
         try { localStorage.setItem(preferenceKey, String(useQuerySearch)) } catch { /* storage unavailable */ }
       }, options)
     }

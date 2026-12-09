@@ -180,7 +180,7 @@ class Building < ApplicationRecord
   end
 
   def self.ransackable_attributes(_auth_object = nil)
-    (super - %w[created_by_id]) + %w[street_address city]
+    (super - %w[created_by_id]) + %w[street_address street_name city]
   end
 
   Geocoder.configure(
@@ -202,6 +202,10 @@ class Building < ApplicationRecord
                                                                     addresses[:prefix],
                                                                     addresses[:name],
                                                                     addresses[:suffix]])])
+  end
+
+  ransacker :street_name do
+    Address.arel_table[:name]
   end
 
   ransacker :city, formatter: lambda(&:downcase) do |parent|
