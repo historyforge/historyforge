@@ -116,6 +116,7 @@ class CensusFiltersGenerator
     end
     text_filter(:institution) if klass.year >= 1870 && klass.year <= 1940
     AttributeBuilder.text(json, :street_address, klass:, query_name: 'address')
+    text_filter(:street_name, query_name: 'street')
     text_filter(:dwelling_number) unless klass == Census1940Record
     text_filter(:family_id)
   end

@@ -3,6 +3,50 @@
 require "rails_helper"
 
 RSpec.describe "List query search" do
+  scenario "applies an OR of grouped address and frame filters", :js do
+    materials = ConstructionMaterial.for_select.to_h
+    locality = create(:locality)
+    create(:building, :reviewed, locality:, frame_type_id: materials.fetch("Stone"), addresses: [build(:address, name: "Columbia")])
+    create(:building, :reviewed, locality:, frame_type_id: materials.fetch("Brick"), addresses: [build(:address, name: "Market")])
+    create(:building, :reviewed, locality:, frame_type_id: materials.fetch("Wood"), addresses: [build(:address, name: "Crescent")])
+    create(:building, :reviewed, locality:, frame_type_id: materials.fetch("Stone"), addresses: [build(:address, name: "Crescent")])
+    create(:building, :reviewed, locality:, frame_type_id: materials.fetch("Wood"), addresses: [build(:address, name: "Broadway")])
+    visit buildings_path
+    expect(page).to have_content("5 matching records")
+
+    fill_in "Search query", with: "((address:*Columbia* OR frame:Brick) OR (frame:Wood address:*Crescent*))"
+    find_field("Search query").send_keys(:enter)
+
+    expect(page).to have_current_path(/frame_type_id_in/)
+    expect(page).to have_content("3 matching records")
+  end
+
+  scenario "matches Buildings by street name without its number, prefix, or suffix", :js do
+    match = create(:building, :reviewed, addresses: [build(:address, house_number: "42", prefix: "N", name: "State", suffix: "St")])
+    create(:building, :reviewed, addresses: [build(:address, name: "State Line")])
+    visit buildings_path
+
+    fill_in "Search query", with: "street:state"
+    find_field("Search query").send_keys(:enter)
+
+    expect(page).to have_content("1 matching record")
+    expect(page).to have_css(%(#grid a[href^="#{building_path(match)}?"]))
+    expect(current_search_params.dig("s", "street_name_eq")).to eq("state")
+  end
+
+  scenario "matches a Census street name independently of the rest of the address", :js do
+    create(:census1910_record, street_name: "State", street_house_number: "42", street_suffix: "St", reviewed_at: Time.current)
+    create(:census1910_record, street_name: "State Line", reviewed_at: Time.current)
+    visit census_records_path(year: 1910)
+
+    fill_in "Search query", with: "street:State"
+    find_field("Search query").send_keys(:enter)
+
+    expect(page).to have_current_path(/street_name_eq/)
+    expect(page).to have_content("1 matching record")
+    expect(page).to have_css("#grid", text: "42 State St")
+  end
+
   scenario "restores a multi-word wildcard search with the stars inside the quotes", :js do
     create(:building, :reviewed, addresses: [build(:address, name: "Cayuga Heights")])
     create(:building, :reviewed, addresses: [build(:address, name: "Market")])

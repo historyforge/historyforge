@@ -109,6 +109,7 @@ class BuildingSearch < SearchQueryBuilder
     {
       'locality_id' => 'locality',
       'building_types_id' => 'building_type',
+      'street_name' => 'address_street_name',
       'lining_type_id' => 'lining',
       'frame_type_id' => 'frame',
       'architects_id' => 'architects'
@@ -124,7 +125,7 @@ class BuildingSearch < SearchQueryBuilder
   def prepare_expanded_search
     unless navigation
       builder.preload(:locality) if f.include?('locality')
-      builder.preload(:addresses) if f.include?('street_address') || f.include?('historical_addresses')
+      builder.preload(:addresses) if f.intersect?(%w[street_address address_street_name historical_addresses])
       builder.preload(:architects) if f.include?('architects')
       builder.preload(:rich_text_description) if f.include?('description')
     end
