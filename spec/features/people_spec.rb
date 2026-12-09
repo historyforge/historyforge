@@ -44,7 +44,6 @@ RSpec.describe 'people' do
     create(:person, first_name: 'Joseph', last_name: 'Jones', sex: 'M')
 
     visit people_path
-    click_button "Switch to old experience"
     click_button 'Add/edit filters'
     expect(page).to have_no_button('Add another condition')
     expect(page).to have_no_css('[data-remove-condition]')

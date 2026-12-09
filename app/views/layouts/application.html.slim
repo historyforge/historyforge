@@ -56,6 +56,8 @@ html
     = yield :announcement
     - unless params[:forge_view] == '1' || @kiosk
       = render 'layouts/header'
+    - if user_signed_in? && !@kiosk && (traveling_person || traveling_census_record)
+      = render 'traveling_links/status', person: traveling_person, record: traveling_census_record
     - if forge_view?
       main.forge-embedded-record
         #alerts= flash_messages

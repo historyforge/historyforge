@@ -30,6 +30,8 @@
       = render 'media/add_menu', item: @person, button_class: btn_class
     - if can?(:create, Narrative)
       = link_to 'Add Source/Narrative', new_person_narrative_path(@person), class: btn_class
+    - if can_carry_person?(@person)
+      = render 'traveling_links/action', person: @person, record: nil
 - elsif !forge_view? && (can_people? || can?(:read, Person))
   - content_for :pills do
     .text-right
@@ -42,6 +44,8 @@
 
 - summary = @person_representation.summary
 - has_biography = summary || @person.description.present?
+- if forge_view? && can_carry_person?(@person)
+  = render 'traveling_links/action', person: @person, record: nil, form_class: 'mb-3'
 .row.person-section
   - if has_biography
     section.person-biography.col-lg-8.mb-3.mb-lg-0 aria-label="Biography"

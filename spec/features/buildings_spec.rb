@@ -16,7 +16,6 @@ RSpec.describe "buildings" do
 
     expect(page).to have_content "Buildings"
     expect(page).to have_content "3 matching records"
-    click_button "Switch to old experience"
     click_button "Add/edit filters"
     select "Street Address"
     select "contains"

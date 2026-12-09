@@ -5,7 +5,6 @@ require 'rails_helper'
 RSpec.describe 'Census race filters' do
   scenario 'searches for multiple 1950 write-ins and keeps them in the active filters', :js do
     visit census_records_path(year: 1950)
-    click_button "Switch to old experience"
     click_button 'Add/edit filters'
     select 'Race'
     check 'Other', exact: true
@@ -30,7 +29,6 @@ RSpec.describe 'Census race filters' do
     sign_in create(:administrator)
     fields = %w[name race industry]
     visit census_records_path(year: 1950, s: { race_in: ['Burmese'] }, f: fields)
-    click_button "Switch to old experience"
 
     expect(page).to have_css('#attribute-filters', text: 'Other: Burmese')
     click_button 'Columns', exact: true

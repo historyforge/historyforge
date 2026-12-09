@@ -134,6 +134,23 @@ class Person < ApplicationRecord
     query
   }
 
+  scope :autocomplete_name_matches, lambda { |names|
+    tokens = names.squish.split
+    next name_fuzzy_matches(names) unless tokens.size == 2
+
+    first, second = tokens
+    first_prefix, second_prefix = tokens.map { |token| "#{sanitize_sql_like(token)}%" }
+    first_aliases = People::Nicknames.matches_for(first.downcase).map { |name| sanitize_sql_like(name) }
+    second_aliases = People::Nicknames.matches_for(second.downcase).map { |name| sanitize_sql_like(name) }
+    first_given_names = [first_prefix, *first_aliases]
+    second_given_names = [second_prefix, *second_aliases]
+
+    joins(:names).group('people.id').where(<<~SQL, first_prefix:, second_prefix:, first_given_names:, second_given_names:)
+      (person_names.first_name ILIKE ANY (ARRAY[:first_given_names]) AND person_names.last_name ILIKE :second_prefix)
+      OR (person_names.first_name ILIKE ANY (ARRAY[:second_given_names]) AND person_names.last_name ILIKE :first_prefix)
+    SQL
+  }
+
   def self.ransackable_attributes(_auth_object = nil)
     (super - %w[created_by_id]) + %w[name race_with_write_ins]
   end

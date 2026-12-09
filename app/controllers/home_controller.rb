@@ -17,7 +17,7 @@ class HomeController < ApplicationController
   def saved_searches; end
 
   def search_people
-    @names = Person.name_fuzzy_matches(params[:term])
+    @names = Person.autocomplete_name_matches(params[:term])
                    .limit(10)
                    .preload(:names)
                    .flat_map { |p| p.names.map { |name| { url: url_for(p), year: p.birth_year, name: name.name, sex: p.sex } } }

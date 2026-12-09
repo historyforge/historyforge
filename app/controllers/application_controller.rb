@@ -3,6 +3,7 @@
 class ApplicationController < ActionController::Base
   include FormErrors
   include CensusAccess
+  include TravelingLink
   include LoadSettings
 
   impersonates :user

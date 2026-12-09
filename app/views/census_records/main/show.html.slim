@@ -14,12 +14,12 @@
 
 - unless forge_view?
   - btn_class = 'btn btn-sm btn-secondary'
-  div.mb-3.clearfix.d-flex.justify-content-between
-    div.mr-auto
+  .mb-3.d-flex.flex-wrap.align-items-start.justify-content-between.gap-2
+    .census-record-actions.d-flex.flex-wrap.align-items-center.gap-2
       - if can?(:create, Flag)
         = render 'shared/flag_it', item: @record, item_class: btn_class
       - if can?(:update, @record)
-        => link_to edit_polymorphic_path(@record, navigation: @navigation_context), class: btn_class do
+        = link_to edit_polymorphic_path(@record, navigation: @navigation_context), class: btn_class do
           i.fa.fa-pencil
           span.d-none.d-md-inline
             | &nbsp;Edit
@@ -29,8 +29,9 @@
           span.d-none.d-md-inline
             | &nbsp;Delete
       - if !@record.reviewed? && can?(:review, @record)
-        | &nbsp;
-        => link_to 'Review', [:reviewed, @record], class: 'btn btn-sm btn-danger', data: { turbo_method: :put, turbo_confirm: 'You are about to make this census record public.' }
+        = link_to 'Review', [:reviewed, @record], class: 'btn btn-sm btn-danger', data: { turbo_method: :put, turbo_confirm: 'You are about to make this census record public.' }
+      - if can_carry_census_record?(@model)
+        = render 'traveling_links/action', person: nil, record: @model
 
     - if can?(:create, CensusRecord)
       .add-another-form.ml-auto.d-flex.justify-content-right
@@ -39,6 +40,8 @@
           = submit_tag 'Add', class: 'btn btn-sm btn-primary'
 
 = render 'shared/flag_resolution', item: @record
+- if forge_view? && can_carry_census_record?(@model)
+  = render 'traveling_links/action', person: nil, record: @model, form_class: 'mb-3'
 
 .row
   .col-lg-6.col-md-12

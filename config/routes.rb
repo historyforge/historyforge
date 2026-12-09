@@ -181,6 +181,8 @@ Rails.application.routes.draw do
     end
   end
 
+  resource :traveling_link, only: %i[create update destroy]
+
   with_options(concerns: %i[reviewable]) do
     resources :narratives
     resources :photographs
