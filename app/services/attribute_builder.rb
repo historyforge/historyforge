@@ -13,7 +13,7 @@ class AttributeBuilder
       klass: options[:klass],
       key:,
       columns: options[:columns],
-      extras: { choices: options[:choices] || options[:collection], sortable: options[:sortable] },
+      extras: options.slice(:query_name, :sortable).merge(choices: options[:choices] || options[:collection]),
     ).to_json
   end
 
@@ -50,12 +50,16 @@ class AttributeBuilder
       @extras = extras
       @klass = @extras.delete(:klass) if @klass.nil? && @extras&.key?(:klass)
       @sortable = @extras&.delete(:sortable)
+      @query_name = @extras&.delete(:query_name)
+      @label = @extras&.delete(:label)
     end
 
     def to_json(*_args)
       json.set! key do
         json.type type
-        json.label label
+        field_label = @label || label
+        json.label field_label
+        json.query_name(@query_name || default_query_name(field_label))
         json.scopes do
           scopes
         end
@@ -64,6 +68,13 @@ class AttributeBuilder
     end
 
     def scopes; end
+
+    def default_query_name(field_label)
+      name = field_label.to_s.downcase.delete("'’").gsub(/[^a-z0-9]+/, '_').sub(/\A_/, '').sub(/_\z/, '')
+      return key.to_s if name.empty? || name.length > 32 || name.start_with?("#{key}_")
+
+      name
+    end
 
     def label
       filter_translation || label_translation

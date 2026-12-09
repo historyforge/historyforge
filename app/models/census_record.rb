@@ -51,7 +51,10 @@ class CensusRecord < ApplicationRecord
   scope :unhoused, -> { where(building_id: nil) }
   scope :unmatched, -> { where(person_id: nil) }
 
-  scope :name_cont, ->(name) { fuzzy_name_search(name.downcase) }
+  scope :name_cont, lambda { |name|
+    query = name.downcase
+    fuzzy_name_search(query).or(where('searchable_name %> ?', query))
+  }
 
   ransacker :city, formatter: lambda(&:downcase) do |parent|
     Arel::Nodes::NamedFunction.new('LOWER', [parent.table[:city]])

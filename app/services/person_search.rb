@@ -136,6 +136,14 @@ class PersonSearch < SearchQueryBuilder
 
   private
 
+  def filter_column(field)
+    case field
+    when 'localities_id' then 'locality_ids'
+    when 'names_first_name', 'names_last_name', 'name_fuzzy' then 'name'
+    else field
+    end
+  end
+
   def unpaginated_scope
     scoped.unscope(:select, :group, :order, :limit, :offset).distinct(false)
   end

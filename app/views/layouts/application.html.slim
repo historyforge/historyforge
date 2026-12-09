@@ -52,7 +52,7 @@ html
     - if params[:forge_view] == '1'
       = render 'layouts/forge_record_navigation'
     = yield :head
-  body data-turbo-suppress-warning="true" data-bs-no-jquery=""
+  body class=('record-list' if content_for?(:record_list)) data-turbo-suppress-warning="true" data-bs-no-jquery=""
     = yield :announcement
     - unless params[:forge_view] == '1' || @kiosk
       = render 'layouts/header'
@@ -68,7 +68,7 @@ html
     - elsif @full_layout
       = yield
     -else
-      div class="container#{@full_layout ? '-fluid' : ''} pb-5"
+      .container class=('pb-5' unless content_for?(:record_list))
         #alerts= flash_messages
         = yield :breadcrumb
         div.content-header

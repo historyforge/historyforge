@@ -3,6 +3,8 @@
 # Converts the census form into a format consumable by the "advanced search" filter button
 # using JBuilder object passed in as json
 class CensusFiltersGenerator
+  QUERY_NAMES = { pob: 'birthplace', pob_father: 'father_birthplace', pob_mother: 'mother_birthplace' }.freeze
+
   def self.generate(json, config)
     new(json, config).render
   end
@@ -51,7 +53,7 @@ class CensusFiltersGenerator
     when :radio_buttons, :radio_buttons_other
       AttributeBuilder.enumeration(json, klass, field)
     else
-      AttributeBuilder.text(json, field, klass:)
+      AttributeBuilder.text(json, field, klass:, query_name: QUERY_NAMES[field])
     end
   end
 
@@ -72,8 +74,17 @@ class CensusFiltersGenerator
     AttributeBuilder.collection(json, 
                                 :locality_id, 
                                 klass:,
-                                choices: Locality.all.map { |locality| [locality.name, locality.id] })
-    AttributeBuilder.text(json, :name, klass:)
+                                choices: Locality.all.map { |locality| [locality.name, locality.id] },
+                                query_name: 'locality')
+    json.name do
+      json.type 'text'
+      json.label 'Name'
+      json.query_name 'name'
+      json.scopes do
+        json.name_cont 'fuzzy matches'
+      end
+      json.sortable 'name'
+    end
     AttributeBuilder.text(json, :first_name, klass:)
     AttributeBuilder.text(json, :middle_name, klass:)
     AttributeBuilder.text(json, :last_name, klass:)
@@ -88,14 +99,14 @@ class CensusFiltersGenerator
     AttributeBuilder.text(json, :city, klass:)
     if klass.year >= 1880
       AttributeBuilder.number(json, :ward, klass:)
-      AttributeBuilder.number(json, :enum_dist, klass:)
+      AttributeBuilder.number(json, :enum_dist, klass:, query_name: 'enum')
     end
     if klass.year == 1950 || klass.year < 1870
       AttributeBuilder.text(json, :institution_name, klass:, blank_filters: true)
       AttributeBuilder.text(json, :institution_type, klass:)
     end
     AttributeBuilder.text(json, :institution, klass:) if klass.year >= 1870 && klass.year <= 1940
-    AttributeBuilder.text(json, :street_address, klass:)
+    AttributeBuilder.text(json, :street_address, klass:, query_name: 'address')
     AttributeBuilder.text(json, :dwelling_number, klass:) unless klass == Census1940Record
     AttributeBuilder.text(json, :family_id, klass:)
   end

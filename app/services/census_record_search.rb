@@ -176,7 +176,16 @@ class CensusRecordSearch < SearchQueryBuilder
 
   def prepare_search_filters
     super
+    normalize_name_filter!
     normalize_page_number_filter!
+  end
+
+  def normalize_name_filter!
+    # Older HFQL URLs used an equality predicate that Census did not apply.
+    legacy_name = @s.delete('name_eq') || @s.delete(:name_eq)
+    if legacy_name.present? && @s['name_cont'].blank? && @s[:name_cont].blank?
+      @s['name_cont'] = legacy_name
+    end
   end
 
   def normalize_page_number_filter!

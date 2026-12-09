@@ -67,7 +67,7 @@ class CensusGridTranslator
     family_id: 60,
     occupation: 160,
     industry: 130,
-    census_scope: 160,
+    census_scope: 260,
     name: 160,
     street_address: 160,
     notes: 160,

@@ -32,4 +32,4 @@
     - if @search.active?
       button.btn.btn-sm.btn-primary type="button" data-controller="save-search" data-search-kind=search_kind data-action="save-search#add" Save It
 
-= render 'shared/search_filters', search: @search, search_url: url_for(), columns_url: columns_url, resource_class: resource_class
+= render 'shared/search_filters', search: @search, search_url: url_for(), columns_url: columns_url, resource_class: resource_class, query_search: true

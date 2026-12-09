@@ -21,7 +21,7 @@ RSpec.describe 'Exploring a census summary' do
 
     expect(page).to have_css('#attribute-filters', text: 'Female')
     find('a[aria-label="View records for Belgium"]').click
-    expect(page).to have_content('Found 1 record')
+    expect(page).to have_content('1 matching record')
     expect(page).to have_css('[role="group"][aria-label="Census summary filters"]', text: 'Belgium')
     within('.pills') do
       expect(page).to have_link('Summary')
@@ -33,7 +33,7 @@ RSpec.describe 'Exploring a census summary' do
     find('#forge-sidebar-right-toggle').click
     within('#forge-right-col') { click_link 'Back to 1900 List' }
     expect(page).to have_current_path(census_records_path(year: 1900), ignore_query: true)
-    expect(page).to have_content('Found 1 record')
+    expect(page).to have_content('1 matching record')
     within('.pills') { click_button 'Map' }
 
     find('#forge-sidebar-right-toggle').click

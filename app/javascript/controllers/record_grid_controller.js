@@ -1,5 +1,6 @@
 import { Controller } from 'stimulus'
 import AdvancedSearch from '../search/AdvancedSearch'
+import QuerySearch from '../search/QuerySearch'
 import * as components from '../js/cell_renderers'
 import { gridRequestURL, readGridSort, writeGridSort } from '../search/gridRequestURL'
 
@@ -24,7 +25,9 @@ export default class extends Controller {
     this.activeSort = null
     const form = document.getElementById('new_s')
     if (form) {
-      new AdvancedSearch(form, this.element.dataset.filtersUrl, JSON.parse(this.element.dataset.filters), this.requests.signal)
+      const criteria = JSON.parse(this.element.dataset.filters)
+      const search = new AdvancedSearch(form, this.element.dataset.filtersUrl, criteria, this.requests.signal)
+      new QuerySearch(form, search.ready, criteria, this.requests.signal)
       form.addEventListener('formdata', ({ formData }) => {
         const sortModel = this.activeSort || this.initialSort
         writeGridSort(formData, sortModel)
