@@ -29,10 +29,13 @@ class CreatorFilter
   end
 
   def selected_creator_name
+    selected_creator&.full_name.presence || selected_creator&.login
+  end
+
+  def selected_creator
     return unless scope == :all && creator_id&.positive?
 
-    creator = User.find_by(id: creator_id)
-    creator&.full_name.presence || creator&.login
+    @selected_creator ||= User.find_by(id: creator_id)
   end
 
   def creation_date_label

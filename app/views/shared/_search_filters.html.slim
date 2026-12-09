@@ -13,16 +13,21 @@
   = form.submit 'Submit', name: nil, hidden: true
   = yield :search_fields
   - if query_search
+    - reset_url = url_for(reset: true)
+    - extra_filters = search.scope.present? || (search.respond_to?(:summary_rows) && search.summary_rows.present?)
     section.mb-3 aria-label="Record search"
       #filter-builder-panel role="group" aria-label="Filter builder"
         = render 'shared/filter_builder', creator_filter:, selected_creator_name:, query_switch: true
         - if search.s['g'].present?
           p.small.text-muted.mb-0.mt-2 Edit grouped filters in query search.
-      = render 'shared/query_search', resource_class:
+        - if search.active? || extra_filters
+          = link_to 'Start new search', reset_url, class: 'small d-inline-block mt-2'
+      = render 'shared/query_search', resource_class:, creator_filter:, reset_url:, extra_filters:
 
     .d-flex.flex-wrap.align-items-center.gap-2.px-3.py-2.bg-body-tertiary.border.border-bottom-0.rounded-top role="group" aria-label="Results controls"
       - count = search.total_records
-      span.small.fw-semibold.me-auto= "#{number_with_delimiter(count)} matching #{'record'.pluralize(count)}"
+      = yield :refinement_toolbar if count.positive?
+      span.results-count.small.fw-semibold.me-auto= "#{number_with_delimiter(count)} matching #{'record'.pluralize(count)}"
       = yield :filter_buttons
       = render 'shared/column_chooser', search:, resource_class:
   - else

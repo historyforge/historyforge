@@ -1,0 +1,88 @@
+- if resource_class == Building
+  - examples = [['address:"East State"', 'Match an exact street address. Quotes keep the words together.'], ['address:*State*', 'Find an address containing State.'], ['built:<=1900', 'Find buildings built in or before 1900.'], ['lining:Brick,Stone', 'Find either lining material.']]
+  - combined_example = '(lining:Brick OR lining:Stone) built:<=1900'
+  - comparison_example = 'address[cont]:State'
+  - two_details = ['lining:Brick built:<=1900', 'brick-lined buildings built in or before 1900']
+- elsif resource_class == Person
+  - examples = [['last_name:Smith', 'Match an exact last name.'], ['last_name:Mc*', 'Find last names beginning with Mc.'], ['pob:"New York"', 'Match a birthplace with more than one word.'], ['sex:M,F', 'Match either recorded value.']]
+  - combined_example = '(last_name:Smith OR last_name:Jones) pob:"New York"'
+  - comparison_example = 'last_name[cont]:Smith'
+  - two_details = ['last_name:Smith pob:"New York"', 'people named Smith who were born in New York']
+- else
+  - examples = [['name:Sarah*', 'Find full names beginning with Sarah.'], ['address:"East State"', 'Match an exact street address. Quotes keep the words together.'], ['age:20..40', 'Find ages 20 through 40, including both endpoints.'], ['pob:Italy,France', 'Find people born in either country.']]
+  - combined_example = '(last_name:Smith OR last_name:Jones) age:>=18'
+  - comparison_example = 'last_name[cont]:Smith'
+  - two_details = ['last_name:Smith pob:"New York"', 'people named Smith who were born in New York']
+
+#hfql-reference.collapse.small
+  section.border.rounded.p-3.mt-2 aria-labelledby="query-help-heading"
+    h2.h6#query-help-heading How to search
+    ol.mb-3.ps-3
+      li Start typing a field name. Select from the list, or press Return to pick the first match.
+      li Type a value or pick one from the suggestions. For list fields, keep picking or separate typed values with commas.
+      li Press Return to run the search.
+
+    p.mb-3
+      | To narrow your search, add another detail after a space.
+      =<> tag.code(two_details.first, class: 'text-break')
+      | finds #{two_details.last}.
+
+    h3.h6 Examples for this page
+    table.table.table-sm.mb-3
+      thead
+        tr
+          th scope="col" Search
+          th scope="col" What it finds
+      tbody
+        - examples.each do |query, explanation|
+          tr
+            th.fw-normal scope="row"
+              code.text-break= query
+            td= explanation
+
+    - if creator_filter
+      details.mb-2
+        summary.fw-semibold Search by creator or date
+        dl.mt-2.mb-0
+          dt
+            code created_by:me created_at:last30
+          dd Records you created in the last 30 days.
+          dt
+            code created_at:>=2026-11-09
+          dd Records created on or after November 9, 2026.
+        - if creator_lookup_url
+          p.mt-2.mb-0
+            | To find someone else’s records, type a name after
+            =<> tag.code('created_by:')
+            | and choose a match.
+
+    details.mb-2
+      summary.fw-semibold More ways to search
+      dl.mt-2.mb-0
+        dt Exclude values
+        dd
+          | Put a minus before the field name. For example,
+          =<> tag.code("-#{examples.last.first}")
+          | excludes both choices.
+        dt Combine conditions
+        dd
+          code.d-block.text-break= combined_example
+          | Use parentheses to group choices joined by OR. AND takes precedence over OR outside parentheses. Fuzzy name matching and creation filters belong outside these groups.
+        dt Choose a comparison
+        dd
+          | Type a field name and a colon to see its choices. You can also name a comparison directly, as in
+          =<> tag.code(comparison_example)
+          | .
+        dt Find blanks
+        dd
+          | Use
+          =<> tag.code('missing')
+          | for fields that offer it. Yes/no fields can also accept
+          =<> tag.code('true')
+          | or
+          =<> tag.code('false')
+          | .
+
+    details.mb-0
+      summary.fw-semibold Fields on this page
+      dl.mt-2.mb-0 data-query-reference=""

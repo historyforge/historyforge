@@ -288,7 +288,11 @@ module CensusRecords
     end
 
     def render_json
-      if params[:from]
+      if params[:query_values].is_a?(String)
+        render json: @search.query_values(params[:query_values], params[:term].to_s.strip)
+      elsif params[:refine] == '1'
+        render json: @search.refinement_counts
+      elsif params[:from]
         navigation = grid_navigation_context(*NAVIGATION_FILTERS)
         render json: @translator.row_data { |id| census_record_path(year:, id:, navigation:) }
       else

@@ -13,6 +13,7 @@ RSpec.describe 'Bulk updates of census records' do
     end
 
     visit '/census/1920'
+    click_button 'Manage records'
     click_on 'Bulk Update'
     expect(page).to have_content('Bulk Updates for 1920')
     expect(page).to have_content('None yet!')

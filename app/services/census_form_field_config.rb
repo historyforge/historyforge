@@ -39,6 +39,17 @@ class CensusFormFieldConfig
     inputs.reject { |_field, options| options[:as] == :divider || options[:view_only] }.keys
   end
 
+  def self.autocomplete_field?(field)
+    options = inputs[field]
+    options && options[:as].blank? && options[:collection].nil?
+  end
+
+  def self.search_value_lookup?(field)
+    return false unless autocomplete_field?(field)
+
+    %i[string text].include?(census_record_class.type_for_attribute(field.to_s).type)
+  end
+
   def self.census_record_class
     to_s.sub(/FormFields/, 'Record').safe_constantize
   end

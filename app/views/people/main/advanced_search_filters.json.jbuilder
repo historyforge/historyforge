@@ -8,6 +8,8 @@ json.filters do
     json.scopes do
       json.name_fuzzy_matches 'fuzzy matches'
       json.name_cont 'contains exactly'
+      json.name_start 'starts with'
+      json.name_end 'ends with'
     end
     json.sortable 'name'
   end
@@ -23,7 +25,7 @@ json.filters do
   race_choices += [['Left blank', 'blank'], %w[Unknown unknown], ['Other', RaceWriteInFilter::RACE_WRITE_IN_FILTER]]
   AttributeBuilder.collection json, :race, klass: Person, collection: race_choices, columns: 2, sortable: true
 
-  AttributeBuilder.text json, :pob, query_name: 'birthplace'
+  AttributeBuilder.text json, :pob, query_name: 'pob'
 
   AttributeBuilder.text json, :description
 

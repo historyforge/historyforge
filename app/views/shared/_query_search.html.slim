@@ -1,8 +1,12 @@
 #hfql-search hidden=true data-ungroupable-scopes=resource_class.ransackable_scopes.map(&:to_s).to_json
+  - if creator_filter
+    - creator_lookup_url = creator_autocomplete_users_path(format: :json) if creator_filter.scope == :all && can?(:search_by_creator, Person)
+    - creator = creator_filter.selected_creator if creator_lookup_url
+    input type="hidden" data-query-creation={ userId: current_user.id, lookupUrl: creator_lookup_url, creator: creator&.slice(:id, :login), presets: CreatorFilter::CREATION_DATE_CHOICES.reject { |_, value| value == 'custom' } }.to_json
   label.visually-hidden for="hfql-input" Search query
   button type="submit" data-query-submit="" hidden=true
   .d-flex.flex-wrap.align-items-center.gap-2
-    .position-relative.flex-grow-1
+    .position-relative.hfql-query-field
       .input-group
         span.input-group-text aria-hidden="true"
           i.fa.fa-search
@@ -13,53 +17,7 @@
     button.btn.btn-sm.btn-link type="button" data-bs-toggle="collapse" data-bs-target="#hfql-reference" aria-controls="hfql-reference" aria-expanded="false" Search help
     button.btn.btn-sm.btn-outline-secondary type="button" data-use-builder="" aria-controls="filter-builder-panel hfql-search" Switch to old experience
   #hfql-error.small.text-danger.mt-1 role="alert" hidden=true
-  #hfql-other-filters.small.text-muted.mt-1 hidden=true Other active filters are preserved when you edit this query.
-  #hfql-reference.collapse.small
-    .border.rounded.p-3.mt-2
-      h2.h6 HistoryForge Query Language
-      p Select a field from the suggestions or type its name. Separate conditions with spaces to require all of them. The fields and comparisons depend on the records you’re searching.
-      ul
-        li
-          code last_name:Smith
-          |  matches an exact value. Quote values with spaces, as in 
-          code address:"East State"
-          | .
-        li
-          code last_name:Mc*
-          |  matches values that start with Mc. Use 
-          code = '*son'
-          |  to match an ending or 
-          code = '*carpenter*'
-          |  to find text anywhere in a value.
-        li
-          code age:>=65
-          |  matches ages 65 and up. 
-          code age:20..40
-          |  includes both endpoints.
-        li
-          code race:White,Black
-          |  matches either choice. Where the field supports exclusion, use a leading minus, as in 
-          code = '-race:White,Black'
-          | .
-        li
-          code sex:M,female
-          | matches either choice. You can enter the census code or the long form.
-        li
-          code institution_name:missing
-          |  finds blank values on fields with that comparison. Boolean fields offer 
-          code true
-          | , 
-          code false
-          | , or 
-          code missing
-          | .
-        li
-          code last_name[cont]:Smith
-          |  selects a specific comparison. Type a field name and a colon to see its comparisons.
-        li
-          code = '(last_name:Smith OR last_name:Jones) AND age:>=18'
-          |  matches either last name and requires age 18 or older. Groups can be nested. Without parentheses, AND takes precedence over OR.
-      p Some comparisons, such as fuzzy name matching, must be used as conditions outside groups and OR expressions.
-      details
-        summary Fields on this page
-        dl.mt-2.mb-0 data-query-reference=""
+  #hfql-other-filters.small.text-muted.mt-1 hidden=true data-extra-filters=extra_filters.to_json
+    | Other filters are active outside this query.
+    =<> link_to 'Start new search', reset_url
+  = render 'shared/query_search_help', resource_class:, creator_filter:, creator_lookup_url:

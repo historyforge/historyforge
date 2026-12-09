@@ -1,4 +1,6 @@
-import { formatQuery, parseQuery, querySuggestions, withQueryNames } from './hfql'
+import { cleanQueryInput, creatorSuggestionTerm, encodeQueryValue, formatQuery, listValueHint, parseQuery, querySuggestions, queryValueHint, recordedValueSuggestionTerm, unfinishedField, withQueryNames } from './hfql'
+import { creationFormCriteria, creationQueryCriteria, creationQueryFields, creationQueryScopes, creatorQueryValue } from './creationQuery'
+import CensusRefinements from './CensusRefinements'
 
 const preferenceKey = 'historyforge:list-search-experience'
 
@@ -26,16 +28,26 @@ export default class QuerySearch {
   async load(ready) {
     const filters = await ready
     if (this.signal.aborted || !filters) return
-    this.filters = withQueryNames(filters)
+    const creation = this.panel.querySelector('[data-query-creation]')
+    if (creation) {
+      this.creationFilters = JSON.parse(creation.dataset.queryCreation)
+      this.creationFilters.creatorIds = new Map()
+      if (this.creationFilters.creator) this.rememberCreator(this.creationFilters.creator)
+      this.ungroupableScopes.push(...creationQueryScopes)
+    }
+    this.filters = withQueryNames(this.creationFilters ? { ...filters, ...creationQueryFields(this.creationFilters) } : filters)
 
-    const { query, scopes } = formatQuery(this.criteria, this.filters, this.ungroupableScopes)
+    const criteria = this.creationFilters ? creationQueryCriteria(this.criteria, this.creationFilters) : this.criteria
+    const { query, scopes } = formatQuery(criteria, this.filters, this.ungroupableScopes)
     this.input.value = query
     this.hasAppliedQuery = Boolean(query)
     this.updateClearButton()
-    this.untouched = Object.fromEntries(Object.entries(this.criteria).filter(([scope]) => !scopes.includes(scope)))
-    this.panel.querySelector('#hfql-other-filters').hidden = !Object.keys(this.untouched).length
+    this.untouched = Object.fromEntries(Object.entries(criteria).filter(([scope]) => !scopes.includes(scope)))
+    const otherFilters = this.panel.querySelector('#hfql-other-filters')
+    otherFilters.hidden = otherFilters.dataset.extraFilters !== 'true' && !Object.keys(this.untouched).length
     this.renderFieldReference()
     this.bindEvents()
+    if (this.form.querySelector('[data-refine-toggle]')) this.refinements = new CensusRefinements(this)
 
     let useQuerySearch = true
     try {
@@ -48,6 +60,7 @@ export default class QuerySearch {
   showMode(useQuerySearch) {
     this.builder.hidden = useQuerySearch
     this.panel.hidden = !useQuerySearch
+    this.refinements?.show(useQuerySearch)
     this.closeSuggestions()
   }
 
@@ -81,14 +94,17 @@ export default class QuerySearch {
     this.list.addEventListener('mousedown', event => event.preventDefault(), options)
     this.list.addEventListener('click', event => {
       const option = event.target.closest('[data-query-option]')
-      if (option) this.choose(Number(option.dataset.queryOption))
+      if (option) this.choose(this.suggestions[Number(option.dataset.queryOption)])
     }, options)
     this.form.addEventListener('submit', event => {
       if (event.submitter !== this.submit) return
 
       this.closeSuggestions()
       try {
-        this.pending = parseQuery(this.input.value, this.filters, this.ungroupableScopes)
+        const query = cleanQueryInput(this.input.value)
+        const criteria = parseQuery(query, this.filters, this.ungroupableScopes)
+        this.pending = this.creationFilters ? creationFormCriteria(criteria, this.creationFilters) : criteria
+        this.input.value = query
         this.showError('')
         // Turbo and the native form both construct FormData during submission.
         setTimeout(() => { this.pending = null }, 0)
@@ -126,11 +142,102 @@ export default class QuerySearch {
   }
 
   updateSuggestions() {
+    this.suggestionLookup?.abort()
+    this.recordedCompletion = null
     this.caret = this.input.selectionStart
     const tail = this.input.value.slice(this.caret)
-    this.suggestions = tail && !/^\s/.test(tail) ? []
-      : querySuggestions(this.input.value.slice(0, this.caret), this.filters)
-    this.list.replaceChildren(...this.suggestions.map(({ label, detail }, index) => {
+    const beforeCaret = this.input.value.slice(0, this.caret)
+    const canSuggest = !tail || /^\s/.test(tail)
+    const suggestions = canSuggest ? querySuggestions(beforeCaret, this.filters) : []
+    const creator = canSuggest && this.creationFilters?.lookupUrl ? creatorSuggestionTerm(beforeCaret) : null
+    const recorded = canSuggest ? recordedValueSuggestionTerm(beforeCaret, this.filters) : null
+    const hint = creator && creator.term.length < 2 ? 'Type a name to find a creator.'
+      : recorded?.listValue ? listValueHint
+      : recorded ? `Type to find a recorded value for ${recorded.label}.`
+      : canSuggest && queryValueHint(beforeCaret, this.filters)
+    this.renderSuggestions(suggestions, hint)
+    if (creator) this.lookupCreators(beforeCaret, suggestions, creator)
+    if (recorded) this.lookupRecordedValues(beforeCaret, suggestions, recorded)
+  }
+
+  rememberCreator(creator) {
+    const value = creatorQueryValue(creator, this.creationFilters.userId)
+    this.creationFilters.creatorIds.set(value.toLowerCase(), String(creator.id))
+    return value
+  }
+
+  lookupCreators(beforeCaret, suggestions, { term, start, trailingSpace }) {
+    if (term.length < 2) return
+    const value = term.toLowerCase()
+    if (trailingSpace && (value === 'me' || /^\d+$/.test(value) || this.creationFilters.creatorIds.has(value))) return
+
+    const url = new URL(this.creationFilters.lookupUrl, document.baseURI)
+    url.searchParams.set('term', term)
+    this.fetchSuggestions(url, beforeCaret, creators => {
+      const options = creators.map(creator => ({
+        label: creator.name,
+        detail: creator.name === creator.login ? '' : creator.login,
+        text: `${encodeQueryValue(this.rememberCreator(creator))} `,
+        start
+      }))
+      this.renderSuggestions([...suggestions, ...options])
+    })
+  }
+
+  lookupRecordedValues(beforeCaret, suggestions, { field, label, term, start, listValue, selected }, append = false) {
+    const grid = document.getElementById('grid')
+    const url = new URL(grid.dataset.resultsUrl, document.baseURI)
+    url.searchParams.set('query_values', field)
+    url.searchParams.set('term', term)
+    for (const scope of Object.keys(this.filters[field].scopes)) {
+      url.searchParams.delete(`s[${scope}]`)
+      url.searchParams.delete(`s[${scope}][]`)
+    }
+    const completion = !append && term ? { beforeCaret, term, options: null, requested: false } : null
+    this.recordedCompletion = completion
+    this.fetchSuggestions(url, beforeCaret, values => {
+      const options = values.filter(value => !selected.includes(value.toLowerCase())).map(value => ({
+        label: value,
+        text: (append ? ',' : '') + encodeQueryValue(value) + (listValue ? '' : ' '),
+        start: append ? beforeCaret.length : start,
+        listValue
+      }))
+      if (completion) {
+        completion.options = options
+        if (completion.requested) {
+          this.completeRecordedValue()
+          return
+        }
+      }
+      const hint = listValue ? listValueHint : options.length ? undefined : `No recorded ${label} values found.`
+      this.renderSuggestions([...options, ...suggestions], hint)
+    })
+  }
+
+  fetchSuggestions(url, beforeCaret, render) {
+    const lookup = new AbortController()
+    this.suggestionLookup = lookup
+    const signal = AbortSignal.any([lookup.signal, this.signal])
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(url, { signal, headers: { Accept: 'application/json' } })
+        const values = response.ok ? await response.json() : []
+        if (signal.aborted || this.input.value.slice(0, this.input.selectionStart) !== beforeCaret) return
+
+        render(values)
+      } catch (error) {
+        if (!signal.aborted) {
+          console.error('Could not load search suggestions', error)
+          if (this.input.value.slice(0, this.input.selectionStart) === beforeCaret) render([])
+        }
+      }
+    }, 250)
+    signal.addEventListener('abort', () => clearTimeout(timer), { once: true })
+  }
+
+  renderSuggestions(suggestions, hint) {
+    this.suggestions = suggestions
+    this.optionElements = this.suggestions.map(({ label, detail }, index) => {
       const option = document.createElement('div')
       option.id = `hfql-option-${index}`
       option.dataset.queryOption = index
@@ -145,14 +252,24 @@ export default class QuerySearch {
         option.append(description)
       }
       return option
-    }))
+    })
+    this.list.replaceChildren(...this.optionElements)
+    if (hint) {
+      const instruction = document.createElement('div')
+      instruction.className = 'list-group-item small text-body-secondary'
+      instruction.setAttribute('role', 'presentation')
+      instruction.textContent = hint
+      this.list.prepend(instruction)
+    }
     this.active = -1
-    this.list.hidden = !this.suggestions.length
+    this.list.hidden = !this.suggestions.length && !hint
     this.input.setAttribute('aria-expanded', String(!this.list.hidden))
     this.input.removeAttribute('aria-activedescendant')
   }
 
   closeSuggestions() {
+    this.suggestionLookup?.abort()
+    this.recordedCompletion = null
     this.list.hidden = true
     this.input.setAttribute('aria-expanded', 'false')
     this.input.removeAttribute('aria-activedescendant')
@@ -164,14 +281,14 @@ export default class QuerySearch {
 
     if (event.key === 'Enter') {
       event.preventDefault()
-      if (!this.list.hidden && this.active >= 0) this.choose(this.active)
-      else this.form.requestSubmit(this.submit)
+      if (!this.list.hidden && this.active >= 0) this.choose(this.suggestions[this.active])
+      else if (!this.completeField() && !this.completeRecordedValue()) this.form.requestSubmit(this.submit)
     } else if (event.key === 'Escape' && !this.list.hidden) {
       event.preventDefault()
       this.closeSuggestions()
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       if (this.list.hidden) this.updateSuggestions()
-      if (this.list.hidden) return
+      if (!this.suggestions.length) return
 
       event.preventDefault()
       const direction = event.key === 'ArrowDown' ? 1 : -1
@@ -180,24 +297,75 @@ export default class QuerySearch {
       const count = this.suggestions.length
       this.active = (this.active + direction + count) % count
       this.markOption(this.active, true)
-      const option = this.list.children[this.active]
+      const option = this.optionElements[this.active]
       this.input.setAttribute('aria-activedescendant', option.id)
       option.scrollIntoView({ block: 'nearest' })
     }
   }
 
   markOption(index, selected) {
-    const option = this.list.children[index]
+    const option = this.optionElements[index]
     option.classList.toggle('active', selected)
     option.setAttribute('aria-selected', String(selected))
   }
 
-  choose(index) {
-    const { text, start } = this.suggestions[index]
-    this.input.setRangeText(text, start, this.caret, 'end')
+  completeField() {
+    const caret = this.input.selectionStart
+    const tail = this.input.value.slice(caret)
+    if (tail && !/^[\s)]/.test(tail)) return false
+
+    const beforeCaret = this.input.value.slice(0, caret)
+    const fragment = unfinishedField(beforeCaret)
+    if (!fragment) return false
+
+    const first = querySuggestions(beforeCaret.trimEnd(), this.filters).find(suggestion => suggestion.kind === 'field')
+    this.choose(first || { text: '', start: fragment.start }, caret)
+    return true
+  }
+
+  completeRecordedValue() {
+    const completion = this.recordedCompletion
+    const caret = this.input.selectionStart
+    if (!completion || completion.beforeCaret !== this.input.value.slice(0, caret)) return false
+    if (!completion.options) {
+      completion.requested = true
+      return true
+    }
+
+    const { options, term } = completion
+    if (options.length && !options.some(option => option.label.toLowerCase() === term.toLowerCase())) {
+      this.choose(options[0], caret)
+      return true
+    }
+    if (completion.requested) {
+      this.form.requestSubmit(this.submit)
+      return true
+    }
+    return false
+  }
+
+  choose({ text, start, caretOffset, prompt, listValue }, caret = this.caret) {
+    this.input.setRangeText(text, start, caret, 'end')
+    if (caretOffset !== undefined) this.input.setSelectionRange(start + caretOffset, start + caretOffset)
     this.showError('')
     this.updateClearButton()
-    this.updateSuggestions()
+    if (prompt) this.renderSuggestions([], prompt)
+    else if (listValue) this.continueList()
+    else this.updateSuggestions()
+  }
+
+  continueList() {
+    this.suggestionLookup?.abort()
+    this.recordedCompletion = null
+    this.caret = this.input.selectionStart
+    const beforeCaret = this.input.value.slice(0, this.caret)
+    const nextValue = `${beforeCaret},`
+    const recorded = recordedValueSuggestionTerm(nextValue, this.filters)
+    const options = querySuggestions(nextValue, this.filters).filter(option => option.listValue).map(option => ({
+      ...option, start: this.caret, text: `,${option.text}`
+    }))
+    this.renderSuggestions(options, listValueHint)
+    if (recorded) this.lookupRecordedValues(beforeCaret, options, recorded, true)
   }
 
   renderFieldReference() {

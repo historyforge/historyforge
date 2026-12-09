@@ -470,6 +470,66 @@ body.record-list {
   }
 }
 
+.census-results {
+  display: flex;
+  flex: 1 0 12rem;
+  min-height: 12rem;
+
+  #grid { flex: 1 1 0; min-width: 0; }
+
+  #census-refinements {
+    flex: 0 0 13rem;
+    overflow: auto;
+  }
+
+  @media (max-width: 767px) {
+    flex-direction: column;
+
+    #grid { flex: 1 0 12rem; }
+    #census-refinements { flex-basis: auto; max-height: 15rem; }
+  }
+}
+
+.refine-toggle {
+  color: var(--bs-secondary-color);
+  margin-inline-start: -.35rem;
+
+  &:hover,
+  &:focus-visible,
+  &[aria-expanded="true"] {
+    background-color: var(--bs-secondary-bg);
+    color: var(--bs-emphasis-color);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 1px;
+  }
+}
+
+.refine-toggle:not([hidden]) + .results-count {
+  border-inline-start: 1px solid var(--bs-border-color);
+  padding-inline-start: .75rem;
+}
+
+.refine-sidebar-icon {
+  display: inline-flex;
+  width: 1.05rem;
+  height: .8rem;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+
+  &::before {
+    content: '';
+    width: 36%;
+    border-right: 1px solid currentColor;
+  }
+}
+
+.refine-toggle[aria-expanded="true"] .refine-sidebar-icon::before {
+  background-color: currentColor;
+}
+
 // Ensure ag-Grid column resize handles are visible and functional
 .ag-header-cell-resize {
   cursor: col-resize;
@@ -1064,6 +1124,11 @@ form .trix-content {
   max-height: 18rem;
 }
 
+.hfql-query-field {
+  flex: 1 1 34rem;
+  min-width: 0;
+}
+
 #grid-filters [aria-label="Results controls"] .dropdown {
   margin: 0;
 }
@@ -1090,4 +1155,66 @@ form .trix-content {
     @media (max-width: 767px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     @media (max-width: 480px) { grid-template-columns: 1fr; }
   }
+}
+
+.census-facet {
+  padding-block: .35rem;
+
+  & + & { border-top: 1px solid var(--bs-border-color); }
+
+  summary,
+  .census-facet-value {
+    border-radius: var(--bs-border-radius-sm);
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--bs-primary);
+      outline-offset: -2px;
+    }
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .4rem .5rem;
+    font-size: .875rem;
+    font-weight: 600;
+    list-style: none;
+
+    &::-webkit-details-marker { display: none; }
+    &:hover { background: var(--bs-tertiary-bg); }
+    .fa { font-size: .6rem; color: var(--bs-secondary-color); }
+  }
+
+  &[open] summary .fa { transform: rotate(90deg); }
+}
+
+.census-facet-value {
+  display: grid;
+  grid-template-columns: 1em minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: .4rem;
+  width: 100%;
+  padding: .35rem .5rem;
+  border: 0;
+  background: transparent;
+  color: var(--bs-body-color);
+  font-size: .8125rem;
+  text-align: left;
+
+  .fa { color: var(--bs-primary-text-emphasis); font-size: .7rem; }
+  span:first-of-type { overflow-wrap: anywhere; }
+
+  &:hover,
+  &:focus-visible,
+  &[aria-pressed="true"] {
+    background: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary-text-emphasis);
+  }
+}
+
+.census-facet-count {
+  color: var(--bs-secondary-color);
+  font-variant-numeric: tabular-nums;
 }

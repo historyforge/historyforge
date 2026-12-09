@@ -68,6 +68,26 @@ function encode(value) {
   return value
 }
 
+export { encode as encodeQueryValue }
+
+export function cleanQueryInput(query) {
+  let depth = 0
+  let start = 0
+  const fragments = []
+  for (const token of parts(query, /[\s()]/, true, true)) {
+    if (token.text === '(') depth++
+    if (token.text !== ')') continue
+    if (depth) {
+      depth--
+    } else {
+      fragments.push(query.slice(start, token.start))
+      start = token.start + 1
+    }
+  }
+  fragments.push(query.slice(start))
+  return fragments.join(' ').trim()
+}
+
 export function withQueryNames(filters) {
   const fields = Object.entries(filters).filter(([, field]) => field.scopes)
   const counts = new Map()
@@ -80,7 +100,10 @@ export function withQueryNames(filters) {
     const name = field.query_name || key
     // A conflicting label falls back to its unique filter key.
     const queryName = counts.get(name) === 1 && (key === name || !Object.hasOwn(filters, name)) ? name : key
-    return [key, { ...field, queryName }]
+    const scopes = field.query_value_lookup === 'list' ? {
+      ...field.scopes, [`${key}_eq_any`]: 'is in the list', [`${key}_not_eq_all`]: 'is not in the list'
+    } : field.scopes
+    return [key, { ...field, queryName, scopes }]
   }))
 }
 
@@ -157,8 +180,19 @@ function addCondition(criteria, condition, filters, ungroupableScopes) {
   if (!raw) throw new Error(`Enter a value for ${displayName}.`)
   if (minus && explicit) throw new Error(`Use either a leading minus or an explicit operator for ${displayName}.`)
 
+  function validateComparison(operator) {
+    if (accepts(field, key, operator)) return
+
+    const comparison = {
+      start: 'starts with', end: 'ends with', cont: 'contains', not_cont: 'does not contain'
+    }[operator]
+    const message = typeof comparison === 'string' ? `${field.label} does not support “${comparison}” searches.`
+      : `Choose a supported comparison for ${field.label}.`
+    throw new Error(message)
+  }
+
   function add(operator, value) {
-    if (!accepts(field, key, operator)) throw new Error(`${displayName} does not support the “${operator}” operator.`)
+    validateComparison(operator)
     const scope = `${key}_${operator}`
     if (ungroupableScopes?.includes(scope)) {
       throw new Error(`“${displayName}” with this comparison must be outside parenthesized groups and OR conditions.`)
@@ -178,6 +212,9 @@ function addCondition(criteria, condition, filters, ungroupableScopes) {
       if (field.type === 'checkboxes' && operator !== 'eq') return parts(text, /,/).map(readChoice)
       return readChoice({ text })
     }
+    if (field.query_value_lookup === 'list' && ['eq_any', 'not_eq_all'].includes(operator)) {
+      return parts(text, /,/).map(item => nonempty(item.text))
+    }
     const value = nonempty(text)
     if (field.type === 'number' && !validNumber(value)) throw new Error(`Enter a number for ${displayName}.`)
     return value
@@ -191,7 +228,7 @@ function addCondition(criteria, condition, filters, ungroupableScopes) {
 
   if (explicit) {
     const operator = explicit.toLowerCase()
-    if (!accepts(field, key, operator)) throw new Error(`${displayName} does not support the “${operator}” operator.`)
+    validateComparison(operator)
     add(operator, readValue(operator, raw))
     return
   }
@@ -249,6 +286,11 @@ function addCondition(criteria, condition, filters, ungroupableScopes) {
       }
       const operator = leading && trailing ? (minus ? 'not_cont' : 'cont') : leading ? 'end' : 'start'
       add(operator, readValue(operator, wildcard[Number(leading)].text))
+      return
+    }
+    if (field.query_value_lookup === 'list') {
+      const operator = minus ? 'not_eq_all' : parts(raw, /,/).length > 1 ? 'eq_any' : 'eq'
+      add(operator, readValue(operator, raw))
       return
     }
     if (minus) {
@@ -334,6 +376,8 @@ function formatCondition(field, key, operator, values) {
   const choices = choicesFor(field)
   const text = values.map(value => encode(displayChoice(value, choices, name))).join(',')
   if (operator === defaultOperator(field, key)) return `${name}:${text}`
+  if (field.query_value_lookup === 'list' && operator === 'eq_any' && values.length > 1) return `${name}:${text}`
+  if (field.query_value_lookup === 'list' && operator === 'not_eq_all') return `-${name}:${text}`
   if (field.type === 'checkboxes') {
     return operator === 'not_in' ? `-${name}:${text}` : explicit(text)
   }
@@ -388,7 +432,7 @@ export function formatQuery(criteria, filters, ungroupableScopes = []) {
     const [key, field] = match
     const operator = scope.slice(key.length + 1)
     const values = choiceValues(value)
-    if (!values.length || (values.length > 1 && field.type !== 'checkboxes')) return
+    if (!values.length || (values.length > 1 && field.type !== 'checkboxes' && field.query_value_lookup !== 'list')) return
 
     // Reuse parser validation so unsupported values stay in the existing form.
     const condition = formatCondition(field, key, operator, values)
@@ -441,12 +485,17 @@ function valueSuggestions(field, key, explicit, negative, raw, start) {
   const choices = choicesFor(field)
   if (!choices.length) return suggestions
 
-  const last = field.type === 'checkboxes' && scope !== 'eq' ? parts(raw, /,/, true).at(-1) : { text: raw, start: 0 }
+  const listValue = field.type === 'checkboxes' && scope !== 'eq'
+  const members = listValue ? parts(raw, /,/, true) : [{ text: raw, start: 0 }]
+  const last = members.at(-1)
   const prefix = decode(last.text, true).toLowerCase()
+  const selected = members.slice(0, -1).map(item => decode(item.text, true).toLowerCase())
   for (const [label, value] of choices) {
+    const display = displayChoice(value, choices, field.queryName)
+    if (selected.includes(value.toLowerCase()) || selected.includes(display.toLowerCase())) continue
     if ([label, value].some(item => item.toLowerCase().includes(prefix))) {
       suggestions.push({
-        label, detail: field.label, text: `${encode(displayChoice(value, choices, field.queryName))} `, start: start + last.start
+        label, detail: field.label, text: encode(display) + (listValue ? '' : ' '), start: start + last.start, listValue
       })
     }
   }
@@ -462,13 +511,13 @@ export function querySuggestions(queryBeforeCaret, filters) {
     const matchField = fieldFor(filters, name)
     if (!matchField || (minus && operator)) return []
     const [key, field] = matchField
+    if (field.query_value_lookup === 'list' && !operator) return []
     const valueOptions = valueSuggestions(field, key, operator?.toLowerCase(), Boolean(minus), raw, start + text.length - raw.length)
-    if (!raw && !minus && !operator && field.type === 'text') {
-      valueOptions.push(...Object.entries(field.scopes)
+    if (!raw && !minus && !operator && field.type === 'text' && !field.choices?.length) {
+      const comparisons = Object.entries(field.scopes)
         .filter(([scope]) => !isFlag(field, scope))
-        .map(([scope, label]) => ({
-          label, detail: field.label, text: `${field.queryName}[${scope.slice(key.length + 1)}]:`, start
-        })))
+        .map(([scope, label]) => textComparisonSuggestion(field, key, scope.slice(key.length + 1), label, start))
+      return [...comparisons, ...valueOptions.filter(option => !Object.hasOwn(COMPARISONS, option.label))]
     }
     return valueOptions
   }
@@ -492,7 +541,7 @@ export function querySuggestions(queryBeforeCaret, filters) {
       .filter(([key, field]) => field.scopes && (!negative || missingOperator(field, key, true) ||
         accepts(field, key, 'not_in') || accepts(field, key, 'not_cont')))
       .filter(([, field]) => [field.queryName.replaceAll('_', ' '), field.label].some(value => value.toLowerCase().includes(prefix)))
-      .map(([, field]) => ({ label: field.label, detail: field.queryName, text: `${negative ? '-' : ''}${field.queryName}:`, start: offset }))
+      .map(([, field]) => ({ label: field.label, detail: field.queryName, text: `${negative ? '-' : ''}${field.queryName}:`, start: offset, kind: 'field' }))
   }
 
   // A human label can contain spaces. Match the entire fragment after the last
@@ -506,4 +555,86 @@ export function querySuggestions(queryBeforeCaret, filters) {
     if (suggestions.length) return suggestions
   }
   return fieldSuggestions(text, start)
+}
+
+function textComparisonSuggestion(field, key, operator, label, start) {
+  const fieldPrefix = `${field.queryName}:`
+  const prompt = `Type a value for ${field.label}.`
+  if (operator === defaultOperator(field, key)) return { label, text: fieldPrefix, start, prompt }
+
+  const wildcards = {
+    start: [fieldPrefix, '*'],
+    end: [`${fieldPrefix}*`, ''],
+    cont: [`${fieldPrefix}*`, '*'],
+    not_cont: [`-${fieldPrefix}*`, '*']
+  }
+  if (Object.hasOwn(wildcards, operator)) {
+    const [prefix, suffix] = wildcards[operator]
+    return { label, text: prefix + suffix, start, caretOffset: prefix.length, prompt }
+  }
+  const comparison = Object.keys(COMPARISONS).find(symbol => COMPARISONS[symbol] === operator)
+  const text = comparison ? `${fieldPrefix}${comparison}` : `${field.queryName}[${operator}]:`
+  return { label, text, start, prompt }
+}
+
+export function unfinishedField(queryBeforeCaret) {
+  const last = parts(queryBeforeCaret.trimEnd(), /[\s()]/, true, true).at(-1)
+  if (/^-?[\p{L}\p{N}_-]+$/u.test(last.text) && !/^(?:AND|OR)$/i.test(last.text)) return last
+}
+
+export function queryValueHint(queryBeforeCaret, filters) {
+  const { text } = parts(queryBeforeCaret, /[\s()]/, true).at(-1)
+  const condition = text.match(CONDITION)
+  if (!condition) return
+
+  const [, , name, operator, raw] = condition
+  const field = fieldFor(filters, name)?.[1]
+  if (field?.type === 'checkboxes' && (!operator || /^(?:not_)?in$/i.test(operator))) return listValueHint
+  if (field?.type === 'number' && (!raw || Object.hasOwn(COMPARISONS, raw))) {
+    return `Type a number for ${field.label}.`
+  }
+  if (field?.type === 'text' && !field.choices?.length && !raw) {
+    return operator ? `Type a value for ${field.label}.` : 'Choose a comparison or type a value.'
+  }
+}
+
+export const listValueHint = 'Type or pick values. Separate typed values with commas.'
+
+export function creatorSuggestionTerm(queryBeforeCaret) {
+  const tokens = parts(queryBeforeCaret, /[\s()]/, true, true)
+  const token = tokens.findLast(({ text }) => CONDITION.test(text) || /^(?:AND|OR|\(|\))$/i.test(text))
+  const condition = token?.text.match(/^created_by(?:\[eq\])?:/i)
+  if (!condition) return
+
+  const start = token.start + condition[0].length
+  const raw = queryBeforeCaret.slice(start)
+  return { start, term: decode(raw, true).trim(), trailingSpace: /\s$/.test(raw) }
+}
+
+export function recordedValueSuggestionTerm(queryBeforeCaret, filters) {
+  const tokens = parts(queryBeforeCaret, /[\s()]/, true, true)
+  const token = tokens.findLast(({ text }) => CONDITION.test(text) || /^(?:AND|OR|\(|\))$/i.test(text))
+  const condition = token?.text.match(CONDITION)
+  if (!condition) return
+
+  const [, , name, operator, raw] = condition
+  const match = fieldFor(filters, name)
+  if (!match?.[1].query_value_lookup || operator || parts(raw, /\*/).length > 1) return
+
+  const value = queryBeforeCaret.slice(token.start + token.text.length - raw.length)
+  const members = parts(value, /,/, true)
+  const last = members.at(-1)
+  // Whitespace after a completed value begins the next condition.
+  if (/\s$/.test(last.text) && last.text.trim()) return
+
+  const term = decode(last.text, true).trim()
+  if (match[1].query_value_lookup === 'name' && !term) return
+
+  return {
+    field: match[0], label: match[1].label,
+    term,
+    listValue: match[1].query_value_lookup === 'list',
+    selected: members.slice(0, -1).map(item => decode(item.text, true).toLowerCase()),
+    start: queryBeforeCaret.length - last.text.length
+  }
 }
