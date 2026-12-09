@@ -85,6 +85,7 @@ jobs:
           bundle exec rspec \
             spec/features/bootstrap_components_spec.rb \
             spec/features/native_autocomplete_spec.rb \
+            spec/features/operator_census_activity_spec.rb \
             spec/features/buildings_spec.rb \
             spec/features/building_predecessors_spec.rb \
             spec/features/building_combinations_spec.rb \

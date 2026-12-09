@@ -9,8 +9,8 @@ RSpec.describe 'Operator census activity' do
     reviewer = create(:active_user)
     reviewer.add_role Role.find_by(name: 'reviewer')
     operator = create(:census_taker, login: 'canal_operator', full_name: 'Marisol Ruiz')
-    create(:census1910_record, created_by: operator, reviewed_at: Time.current)
-    create(:census1910_record, created_by: reviewer, reviewed_at: Time.current)
+    create(:census1910_record, first_name: 'Ada', last_name: 'Smith', created_by: operator, reviewed_at: Time.current)
+    create(:census1910_record, first_name: 'Ada', last_name: 'Brown', created_by: reviewer, reviewed_at: Time.current)
     sign_in reviewer
 
     within('#my-menu-item') do
@@ -28,6 +28,8 @@ RSpec.describe 'Operator census activity' do
       click_link '1910 US Census'
     end
     expect(page).to have_current_path(census_records_path(year: 1910, s: { creator_id: operator.id }))
-    expect(page).to have_button('Created by Marisol Ruiz')
+    expect(page).to have_field('Search query', with: 'created_by:canal_operator')
+    expect(page).to have_css('#grid', text: 'Smith, Ada')
+    expect(page).to have_no_css('#grid', text: 'Brown, Ada')
   end
 end
