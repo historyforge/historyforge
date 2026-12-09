@@ -51,7 +51,14 @@ class CensusRecord < ApplicationRecord
   scope :unhoused, -> { where(building_id: nil) }
   scope :unmatched, -> { where(person_id: nil) }
 
-  scope :name_cont, ->(name) { fuzzy_name_search(name.downcase) }
+  scope :name_cont, lambda { |name|
+    query = name.downcase
+    fuzzy_name_search(query).or(where('searchable_name %> ?', query))
+  }
+
+  ransacker :name do |parent|
+    parent.table[:searchable_name]
+  end
 
   ransacker :city, formatter: lambda(&:downcase) do |parent|
     Arel::Nodes::NamedFunction.new('LOWER', [parent.table[:city]])
@@ -72,7 +79,7 @@ class CensusRecord < ApplicationRecord
   end
 
   def self.ransackable_attributes(_auth_object = nil)
-    attributes = (super - %w[created_by_id]) + %w[street_address] + income_amount_fields.map { |field| "#{field}_amount" }
+    attributes = (super - %w[created_by_id]) + %w[name street_address] + income_amount_fields.map { |field| "#{field}_amount" }
     attributes << 'race_with_write_ins' if race_write_in_filter
     attributes
   end

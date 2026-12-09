@@ -68,7 +68,7 @@ class CensusFormGenerator
       options[:inline_label] ||= 'Yes'
     elsif %i[select radio_buttons radio_buttons_other].include?(options[:as])
       options[:collection] = options[:collection].call(form) if options[:collection].respond_to?(:call)
-    elsif options[:as].blank?
+    elsif config.autocomplete_field?(field)
       options[:input_html] ||= {}
       options[:input_html].merge!(autocomplete: :off, 'data-controller': 'autocomplete',
                                   'data-autocomplete-url': "/census/#{form.object.year}/autocomplete?attribute=#{field}")

@@ -15,13 +15,14 @@ RSpec.describe "buildings" do
     visit buildings_path
 
     expect(page).to have_content "Buildings"
-    expect(page).to have_content "Found 3 records"
+    expect(page).to have_content "3 matching records"
+    click_button "Switch to old experience"
     click_button "Add/edit filters"
     select "Street Address"
     select "contains"
     fill_in with: "405 N Titus"
     click_on "Apply filters"
-    expect(page).to have_content "Found 1 record"
+    expect(page).to have_content "1 matching record"
     # sleep 1 # Otherwise sometimes it says it can't find View
     expect(page).to have_content "405 N Titus Ave", wait: 5
     click_on "405 N Titus Ave"
@@ -38,6 +39,7 @@ RSpec.describe "buildings" do
     click_button 'Apply columns'
     expect(page).to have_css('.ag-header-cell[col-id=city]')
 
+    click_button "Quick filters", exact: true
     find('label[for="scope_unpeopled"]').click
     expect(page).to have_current_path(/scope=unpeopled/)
     accept_prompt(with: "Unpeopled <b>buildings</b>") { click_button "Save It" }
@@ -83,7 +85,7 @@ RSpec.describe "buildings" do
       click_link "Buildings"
     end
 
-    expect(page).to have_content("Found 1 record")
+    expect(page).to have_content("1 matching record")
     expect(page).to have_css(matching_link)
     expect(page).to have_no_css(other_link)
   end

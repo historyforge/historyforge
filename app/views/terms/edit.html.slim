@@ -6,4 +6,5 @@ p.lead Rename a term to an existing term to merge it with that term.
 = render 'form'
 
 - CensusYears.each do |year|
+  - next if @vocabulary.fields_by_year[year].blank?
   div.term-peeps data-controller="term-records" data-action="click->term-records#paginate" id="peeps_#{year}" data-year=year data-base-url=url_for([@vocabulary, @term])

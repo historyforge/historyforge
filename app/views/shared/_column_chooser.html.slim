@@ -1,0 +1,15 @@
+.dropdown
+  button.btn.btn-sm.btn-outline-secondary.dropdown-toggle type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" data-bs-display="static" aria-controls="fieldSelector" aria-expanded="false" Columns
+  #fieldSelector.dropdown-menu.dropdown-menu-end.p-3
+    p.small.text-muted.mb-2 These columns appear in the results and CSV export.
+    label.visually-hidden for="find-column" Find a column
+    input#find-column.form-control.form-control-sm.mb-2 type="search" placeholder="Find a column…" data-find-column=""
+    #fields.column-choices
+      - search.all_fields.partition { |field| search.f.include?(field) }.flatten.each do |field|
+        label.checkbox for="f_#{field}"
+          = check_box_tag 'f[]', field, search.f.include?(field), id: "f_#{field}", form: 'grid-columns-form', data: { default: search.default_field?(field) }
+          = translated_label resource_class, field
+    .d-flex.flex-wrap.gap-2.border-top.pt-2.mt-2
+      = button_tag 'Apply columns', name: nil, form: 'grid-columns-form', data: { turbo_submits_with: 'Applying…' }, class: 'btn btn-sm btn-primary'
+      = button_tag 'Restore default columns', name: 'columns_action', value: 'defaults', form: 'grid-columns-form', class: 'btn btn-sm btn-light'
+      button.btn.btn-sm.btn-light.checkall data-scope="#fields" type="button" Check all

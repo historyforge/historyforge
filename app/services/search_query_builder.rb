@@ -26,10 +26,8 @@ class SearchQueryBuilder
     @f = @f.values if @f.is_a?(Hash) # Shouldn't be a hash but somehow possible...
     @from = @from.to_i if @from
     @to = @to.to_i if @to
-    ransack_params.each_key do |key|
-      attr = entity_class.attribute_names.detect { |item| key.to_s.starts_with?(item) }
-      @f << attr if attr && @f&.exclude?(attr)
-    end
+    ransack_params
+    @f |= filter_columns(s).intersection(all_fields) if s.present?
   end
 
   def active?
@@ -106,6 +104,21 @@ class SearchQueryBuilder
 
   private
 
+  def filter_columns(filters)
+    filters.flat_map do |key, value|
+      if key.to_s == 'g'
+        value.values.flat_map { |group| filter_columns(group) }
+      else
+        predicate = Ransack::Predicate.detect_from_string(key.to_s)
+        filter_column(key.to_s.delete_suffix("_#{predicate}")) if predicate
+      end
+    end.compact
+  end
+
+  def filter_column(field)
+    field
+  end
+
   def sort_columns
     return [] unless sort.is_a?(Hash)
 
@@ -128,12 +141,22 @@ class SearchQueryBuilder
 
   def ransack_params
     prepare_search_filters
-    p = {}
-    s.each do |key, value|
+    build_ransack_params(s)
+  end
+
+  def build_ransack_params(filters)
+    params = {}
+    filters.each do |key, value|
       next if CreatorFilter::PARAM_KEYS.include?(key.to_sym)
 
+      if key.to_s == 'g'
+        params[:g] ||= []
+        params[:g].concat(value.values.map { |group| build_ransack_params(group) })
+        next
+      end
+
       if !value.is_a?(Array) || !value.include?("blank") || !key.to_s.end_with?("_in")
-        p[key.to_sym] = value
+        params[key.to_sym] = value
         next
       end
 
@@ -141,13 +164,13 @@ class SearchQueryBuilder
       blank_key = key.to_s.sub(/(?:not_)?in\z/, excluding ? "present" : "blank").to_sym
       choices = value - ["blank"]
       if choices.empty?
-        p[blank_key] = true
+        params[blank_key] = true
       else
-        p[:g] ||= []
-        p[:g] << { m: excluding ? "and" : "or", key.to_sym => choices, blank_key => true }
+        params[:g] ||= []
+        params[:g] << { m: excluding ? "and" : "or", key.to_sym => choices, blank_key => true }
       end
     end
-    p
+    params
   end
 
   memoize :ransack_params
@@ -167,18 +190,46 @@ class SearchQueryBuilder
   def prepare_search_filters
     @s = SearchQueryBuilder.parse_filters(@s)
     @s = @s.reject { |key, value| value == "" || (!@creator_scope && CreatorFilter::PARAM_KEYS.include?(key.to_sym)) }
-    @s.transform_values! do |value|
-      case value
-      when String
-        value.squish
-      when Array
-        value.map { |v| v.is_a?(String) ? v.squish : v }
-      when Hash
-        # Convert nested hash like {"0" => "2"} to array ["2"]
-        value.values.map { |v| v.is_a?(String) ? v.squish : v }
-      else
-        value
+    @s.each do |key, value|
+      @s[key] = key.to_s == 'g' ? normalize_groups(value) : normalize_filter_value(value)
+    end
+  end
+
+  def normalize_filter_value(value)
+    case value
+    when String
+      value.squish
+    when Array, Hash
+      (value.is_a?(Hash) ? value.values : value).map { |item| item.is_a?(String) ? item.squish : item }
+    else
+      value
+    end
+  end
+
+  def normalize_groups(groups, depth: 1, scopes: entity_class.ransackable_scopes.map(&:to_s))
+    raise InvalidFilters unless depth <= 10 && (groups.is_a?(Hash) || groups.is_a?(Array))
+
+    groups = groups.values if groups.is_a?(Hash)
+    groups.each_with_index.to_h do |group, index|
+      raise InvalidFilters unless group.is_a?(Hash)
+
+      normalized = group.each_with_object({}) do |(key, value), fields|
+        key = key.to_s
+        fields[key] = case key
+                      when 'g'
+                        normalize_groups(value, depth: depth + 1, scopes:)
+                      when 'm'
+                        raise InvalidFilters unless %w[and or].include?(value)
+
+                        value
+                      else
+                        raise InvalidFilters if scopes.include?(key) || !Ransack::Predicate.detect_from_string(key)
+
+                        normalize_filter_value(value)
+                      end
       end
+      # Explicit indexes keep sibling groups distinct in Rails query strings.
+      [index.to_s, normalized]
     end
   end
 end

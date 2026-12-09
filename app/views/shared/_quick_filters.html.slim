@@ -1,0 +1,8 @@
+- active = choices[search.scope.to_s.to_sym]
+.dropdown
+  button.btn.btn-sm.btn-outline-secondary.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" = active ? "Quick filters · #{active}" : 'Quick filters'
+  .dropdown-menu.dropdown-menu-end.p-2
+    .quick-filter-options data-controller="search-scope" data-action="change->search-scope#submit"
+      = checkbox_button 'All matches', 'on', search.scope.blank?
+      - choices.each do |scope, label|
+        = checkbox_button label, scope, search.scope.to_s == scope.to_s

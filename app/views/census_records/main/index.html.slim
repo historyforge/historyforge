@@ -9,9 +9,13 @@
   - %i[facet split_by order locality_slug].each do |key|
     = hidden_field_tag key, params[key] if params[key].is_a?(String) && params[key].present?
 
-#grid-filters data-turbo-cache="false"= render 'shared/grid_filters'
-= render 'shared/record_grid', columns: @translator.column_def, filters_url: File.join(request.path.sub(%r{/(unhoused|unreviewed|unmatched)$}, ""), "advanced_search_filters.json")
+- content_for :refinement_toolbar do
+  button.btn.btn-sm.refine-toggle.d-inline-flex.align-items-center.gap-2 type="button" data-refine-toggle="" aria-controls="census-refinements" aria-expanded="false" hidden=true
+    span.refine-sidebar-icon aria-hidden="true"
+    span Refine
 
-.navbar.navbar-light.bg-light.navbar-expand-lg.navbar-static.bottom#search-pagination-bottom
-  - count = @search.total_records
-  .nav-item.mr-auto= "Found #{number_with_delimiter count} #{'record'.pluralize(count)}"
+#grid-filters data-turbo-cache="false"= render 'shared/grid_filters'
+.census-results
+  aside#census-refinements.border.border-end-0.p-2 aria-label="Refine results" hidden=true
+    p.small.text-body-secondary role="status" Loading filters…
+  = render 'shared/record_grid', columns: @translator.column_def, filters_url: File.join(request.path.sub(%r{/(unhoused|unreviewed|unmatched)$}, ""), "advanced_search_filters.json")

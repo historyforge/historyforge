@@ -172,11 +172,50 @@ class CensusRecordSearch < SearchQueryBuilder
     form_fields_config.facets
   end
 
+  def refinement_counts
+    relation = scoped.except(:select, :order, :limit, :offset, :includes)
+    %i[pob occupation race].filter_map do |field|
+      next unless entity_class.column_names.include?(field.to_s)
+
+      column = entity_class.arel_table[field]
+      # Text equality in search ignores case, so count case variants together.
+      group = field == :race ? column : Arel::Nodes::NamedFunction.new('LOWER', [column])
+      count = Arel.star.count
+      values = relation.where.not(field => [nil, '']).group(group)
+                       .order(count.desc, group.asc).limit(4)
+                       .pluck(column.minimum, count)
+      { field:, label: Translator.filter(entity_class, field), values: }
+    end
+  end
+
+  def query_values(field, term)
+    return [] unless entity_class.column_names.include?(field) && term.length <= 100
+    return [] unless form_fields_config.search_value_lookup?(field.to_sym)
+
+    column = entity_class.arel_table[field]
+    normalized = Arel::Nodes::NamedFunction.new('LOWER', [column])
+    pattern = "%#{entity_class.sanitize_sql_like(term.downcase)}%"
+    scoped.except(:select, :order, :limit, :offset, :includes)
+          .where.not(field => [nil, ''])
+          .where(normalized.matches(pattern))
+          .group(normalized).order(Arel.star.count.desc, normalized.asc).limit(8)
+          .pluck(column.minimum)
+  end
+
   private
 
   def prepare_search_filters
     super
+    normalize_name_filter!
     normalize_page_number_filter!
+  end
+
+  def normalize_name_filter!
+    # Older HFQL URLs used an equality predicate that Census did not apply.
+    legacy_name = @s.delete('name_eq') || @s.delete(:name_eq)
+    if legacy_name.present? && @s['name_cont'].blank? && @s[:name_cont].blank?
+      @s['name_cont'] = legacy_name
+    end
   end
 
   def normalize_page_number_filter!

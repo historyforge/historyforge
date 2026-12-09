@@ -105,6 +105,16 @@ class BuildingSearch < SearchQueryBuilder
 
   private
 
+  def filter_column(field)
+    {
+      'locality_id' => 'locality',
+      'building_types_id' => 'building_type',
+      'lining_type_id' => 'lining',
+      'frame_type_id' => 'frame',
+      'architects_id' => 'architects'
+    }.fetch(field, field)
+  end
+
   def filter_by_distance
     coordinates = near.split('+').map(&:to_d)
     builder.near(coordinates)

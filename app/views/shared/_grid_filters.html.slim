@@ -7,18 +7,21 @@
   .d-flex.flex-wrap.align-items-center.justify-content-md-end.gap-2.mb-2
     - if can?(:create, resource_class)
       = link_to 'Add New Record', [:new, resource_class.model_name.singular_route_key.to_sym], class: 'btn btn-sm btn-light'
-    - if can?(:bulk_update, resource_class) && controller.respond_to?(:year)
-      = link_to 'Bulk Update', "/census/#{controller.year}/bulk", class: 'btn btn-sm btn-light'
-    - if can?(:review, resource_class) && controller.respond_to?(:year) && @search.census_scope_search?
-      - count = @search.scoped.unreviewed.count
-      - if count > 0
-        = link_to "Mark #{count} Reviewed", request.params.merge(action: :bulk_review, from: 1, to: 100), class: 'btn btn-sm btn-light', data: { remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
-      - count = @search.scoped.unmatched.count
-      - if count > 0
-        = link_to "Make #{count} Persons", request.params.merge(action: :bulk_person_match, from: 1, to: 100), class: 'btn btn-sm btn-light', data: { remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
-
-    - if @search.active?
-      = link_to 'Start New Search', url_for(reset: true), class: 'btn btn-sm btn-light'
+    - if search_year
+      - can_bulk_update = can?(:bulk_update, resource_class)
+      - can_review_scope = can?(:review, resource_class) && @search.census_scope_search?
+      - unreviewed = can_review_scope ? @search.scoped.unreviewed.count : 0
+      - unmatched = can_review_scope ? @search.scoped.unmatched.count : 0
+      - if can_bulk_update || unreviewed.positive? || unmatched.positive?
+        .dropdown
+          button.btn.btn-sm.btn-light.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" Manage records
+          .dropdown-menu.dropdown-menu-end
+            - if can_bulk_update
+              = link_to 'Bulk Update', "/census/#{search_year}/bulk", class: 'dropdown-item'
+            - if unreviewed.positive?
+              = link_to "Mark #{unreviewed} Reviewed", request.params.merge(action: :bulk_review, from: 1, to: 100), class: 'dropdown-item', data: { remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
+            - if unmatched.positive?
+              = link_to "Make #{unmatched} Persons", request.params.merge(action: :bulk_person_match, from: 1, to: 100), class: 'dropdown-item', data: { remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
     .dropdown data-controller="load-saved-search" data-search-kind=search_kind data-search-year=search_year
       button.dropdown-toggle.btn.btn-sm.btn-light type="button" data-bs-toggle="dropdown" aria-expanded="false" Load Search
       .dropdown-menu.dropdown-menu-end
@@ -32,4 +35,4 @@
     - if @search.active?
       button.btn.btn-sm.btn-primary type="button" data-controller="save-search" data-search-kind=search_kind data-action="save-search#add" Save It
 
-= render 'shared/search_filters', search: @search, search_url: url_for(), columns_url: columns_url, resource_class: resource_class
+= render 'shared/search_filters', search: @search, search_url: url_for(), columns_url: columns_url, resource_class: resource_class, query_search: true

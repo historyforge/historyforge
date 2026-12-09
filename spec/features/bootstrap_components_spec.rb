@@ -21,11 +21,14 @@ RSpec.describe "Bootstrap components" do
     expect(page.evaluate_script("window.bootstrapTestVisit")).to be true
     expect(page).to have_no_css("#passkeyPromptModal.show")
 
-    find(%q(button[data-bs-target="#fieldSelector"]), match: :first).click
+    click_button "Columns", exact: true
     expect(page).to have_css("#fieldSelector.show")
-    within("#fieldSelector") { find(%q(button[aria-label="Close"])).click }
+    fill_in "Find a column", with: "Lining"
+    expect(page).to have_css("#fields label", count: 1, text: /Lining/i)
+    click_button "Columns", exact: true
     expect(page).to have_no_css("#fieldSelector.show")
 
+    click_button "Quick filters", exact: true
     find('label[for="scope_unpeopled"]').click
     expect(page).to have_current_path(/scope=unpeopled/)
 

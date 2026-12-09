@@ -86,7 +86,7 @@ RSpec.describe "1920 US Census" do
 
     click_link "View All"
     expect(page).to have_content "1920 U.S. Census"
-    expect(page).to have_content "Found 1 record"
+    expect(page).to have_content "1 matching record"
     expect(find(".ag-cell", match: :first)).to have_content("Squarepants")
     # This tests that the record is marked unreviewed but mysteriously stopped working in the test
     # but not in reality.

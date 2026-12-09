@@ -8,7 +8,7 @@ export default class AdvancedSearch {
     this.filters = filters
     this.signal = signal
     this.bindFormEvents()
-    this.loadFilters(source)
+    this.ready = this.loadFilters(source)
   }
 
   async loadFilters(source) {
@@ -35,6 +35,7 @@ export default class AdvancedSearch {
         if (editableInputs.has(input.name)) input.remove()
       }
       this.bindFilterDialog(filters)
+      return filters
     } catch (error) {
       if (!this.signal.aborted) console.error('Could not load search filters', error)
     }
@@ -243,6 +244,25 @@ export default class AdvancedSearch {
         this.form.requestSubmit()
       }, options)
     })
+
+    const findColumn = this.form.querySelector('[data-find-column]')
+    if (findColumn) {
+      const labels = [...this.form.querySelectorAll('#fields label')]
+      const filterColumns = () => {
+        const term = findColumn.value.trim().toLowerCase()
+        for (const label of labels) label.hidden = !label.textContent.toLowerCase().includes(term)
+      }
+      findColumn.addEventListener('input', filterColumns, options)
+      findColumn.addEventListener('keydown', event => {
+        if (event.key === 'Enter') event.preventDefault()
+      }, options)
+      const dropdown = findColumn.closest('.dropdown')
+      dropdown.addEventListener('shown.bs.dropdown', () => findColumn.focus(), options)
+      dropdown.addEventListener('hidden.bs.dropdown', () => {
+        findColumn.value = ''
+        filterColumns()
+      }, options)
+    }
 
     this.form.querySelector('.checkall')?.addEventListener('click', event => {
       const inputs = [...this.form.querySelectorAll(`${event.currentTarget.dataset.scope} input[type=checkbox]`)]

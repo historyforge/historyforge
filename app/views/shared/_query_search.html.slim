@@ -1,0 +1,23 @@
+#hfql-search hidden=true data-ungroupable-scopes=resource_class.ransackable_scopes.map(&:to_s).to_json
+  - if creator_filter
+    - creator_lookup_url = creator_autocomplete_users_path(format: :json) if creator_filter.scope == :all && can?(:search_by_creator, Person)
+    - creator = creator_filter.selected_creator if creator_lookup_url
+    input type="hidden" data-query-creation={ userId: current_user.id, lookupUrl: creator_lookup_url, creator: creator&.slice(:id, :login), presets: CreatorFilter::CREATION_DATE_CHOICES.reject { |_, value| value == 'custom' } }.to_json
+  label.visually-hidden for="hfql-input" Search query
+  button type="submit" data-query-submit="" hidden=true
+  .d-flex.flex-wrap.align-items-center.gap-2
+    .position-relative.hfql-query-field
+      .input-group
+        span.input-group-text aria-hidden="true"
+          i.fa.fa-search
+        input#hfql-input.form-control.font-monospace type="text" role="combobox" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Select a field or type a query…" aria-autocomplete="list" aria-controls="hfql-suggestions" aria-expanded="false" aria-describedby="hfql-error hfql-other-filters"
+        button.input-group-text type="button" data-clear-query="" aria-label="Clear search" title="Clear search" hidden=true
+          i.fa.fa-times aria-hidden="true"
+      #hfql-suggestions.list-group.position-absolute.top-100.start-0.end-0.z-3.shadow.overflow-auto role="listbox" aria-label="Search suggestions" hidden=true
+    button.btn.btn-sm.btn-link type="button" data-bs-toggle="collapse" data-bs-target="#hfql-reference" aria-controls="hfql-reference" aria-expanded="false" Search help
+    button.btn.btn-sm.btn-outline-secondary type="button" data-use-builder="" aria-controls="filter-builder-panel hfql-search" Switch to old experience
+  #hfql-error.small.text-danger.mt-1 role="alert" hidden=true
+  #hfql-other-filters.small.text-muted.mt-1 hidden=true data-extra-filters=extra_filters.to_json
+    | Other filters are active outside this query.
+    =<> link_to 'Start new search', reset_url
+  = render 'shared/query_search_help', resource_class:, creator_filter:, creator_lookup_url:

@@ -30,7 +30,7 @@ RSpec.describe 'Census summaries', type: :request do
     get row_path
 
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include('Found 1 record', 'Race: Black', 'Sex: Female')
+    expect(response.body).to include('1 matching record', 'Race: Black', 'Sex: Female')
     list = Nokogiri::HTML(response.body)
     form = list.at_css('form#new_s')
     expect(list.at_css('#search-map[form="new_s"]')).to be_present
@@ -114,14 +114,14 @@ RSpec.describe 'Census summaries', type: :request do
     create(:census1910_record, sex: 'M')
     search_params = { s: { sex_in: ['F'] }, f: %w[name sex] }
     get census_records_path(year: 1910), params: search_params
-    expect(response.body).to include('Found 1 record')
+    expect(response.body).to include('1 matching record')
 
     get census_summary_path(year: 1910, facet: 'sex')
     link = Nokogiri::HTML(response.body).css('a').find { |candidate| candidate.text == 'List' }
     get link['href']
 
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include('Found 2 records')
+    expect(response.body).to include('2 matching records')
     get census_records_path(year: 1910)
     expect(response).to have_http_status(:redirect)
     expect(Rack::Utils.parse_nested_query(URI.parse(response.location).query)).to include(
@@ -166,7 +166,7 @@ RSpec.describe 'Census summaries', type: :request do
     get blank_link
 
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include('Found 2 records', 'Sex: Blank')
+    expect(response.body).to include('2 matching records', 'Sex: Blank')
     page = Nokogiri::HTML(response.body)
     expect(page.at_css('form#new_s input[name="results"]')['value']).to eq('1')
 
@@ -189,11 +189,11 @@ RSpec.describe 'Census summaries', type: :request do
     expect(Rack::Utils.parse_nested_query(URI.parse(breadcrumb).query)).to include('results' => '1')
     get breadcrumb
     expect(response).to have_http_status(:ok)
-    expect(response.body).to include('Found 2 records')
+    expect(response.body).to include('2 matching records')
 
     removal = Nokogiri::HTML(response.body).at_css('a[aria-label="Remove Sex: Blank filter"]')['href']
     get removal
-    expect(response.body).to include('Found 3 records')
+    expect(response.body).to include('3 matching records')
   end
 
   it 'matches recorded race codes, write-ins and unknown variants through the summary links' do
