@@ -63,12 +63,28 @@ function decode(raw, partial = false) {
 
 function encode(value) {
   if (!value || /[\s"'\\,*<>=():\[\]]/.test(value) || MISSING_VALUES.includes(value.toLowerCase())) {
-    return `"${value.replace(/["\\]/g, '\\$&')}"`
+    return `"${value.replace(/["\\*]/g, '\\$&')}"`
   }
   return value
 }
 
 export { encode as encodeQueryValue }
+
+function wildcardParts(raw, partial = false) {
+  const quoted = raw.match(/^(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)')$/s)
+  if (quoted) {
+    const content = quoted[1] ?? quoted[2]
+    const leading = content.startsWith('*')
+    const lastToken = [...content.matchAll(/\\[\s\S]|\*/g)].at(-1)
+    const trailing = lastToken?.[0] === '*' && lastToken.index === content.length - 1
+    if (leading || trailing) {
+      const end = trailing ? -1 : undefined
+      const quote = raw[0]
+      raw = `${leading ? '*' : ''}${quote}${content.slice(Number(leading), end)}${quote}${trailing ? '*' : ''}`
+    }
+  }
+  return parts(raw, /\*/, partial)
+}
 
 export function cleanQueryInput(query) {
   let depth = 0
@@ -277,7 +293,7 @@ function addCondition(criteria, condition, filters, ungroupableScopes) {
   }
 
   if (field.type === 'text') {
-    const wildcard = parts(raw, /\*/)
+    const wildcard = wildcardParts(raw)
     if (wildcard.length > 1) {
       const leading = wildcard[0].text === ''
       const trailing = wildcard.at(-1).text === ''
@@ -382,10 +398,12 @@ function formatCondition(field, key, operator, values) {
     return operator === 'not_in' ? `-${name}:${text}` : explicit(text)
   }
   if (field.type === 'text') {
-    if (operator === 'cont') return `${name}:*${text}*`
-    if (operator === 'not_cont') return `-${name}:*${text}*`
-    if (operator === 'start') return `${name}:${text}*`
-    if (operator === 'end') return `${name}:*${text}`
+    const leading = ['cont', 'not_cont', 'end'].includes(operator) ? '*' : ''
+    const trailing = ['cont', 'not_cont', 'start'].includes(operator) ? '*' : ''
+    if (leading || trailing) {
+      const pattern = text.startsWith('"') ? `"${leading}${text.slice(1, -1)}${trailing}"` : leading + text + trailing
+      return `${operator === 'not_cont' ? '-' : ''}${name}:${pattern}`
+    }
   }
   const symbol = Object.keys(COMPARISONS).find(item => COMPARISONS[item] === operator)
   if (symbol) return `${name}:${symbol}${text}`
@@ -619,7 +637,7 @@ export function recordedValueSuggestionTerm(queryBeforeCaret, filters) {
 
   const [, , name, operator, raw] = condition
   const match = fieldFor(filters, name)
-  if (!match?.[1].query_value_lookup || operator || parts(raw, /\*/).length > 1) return
+  if (!match?.[1].query_value_lookup || operator || wildcardParts(raw, true).length > 1) return
 
   const value = queryBeforeCaret.slice(token.start + token.text.length - raw.length)
   const members = parts(value, /,/, true)

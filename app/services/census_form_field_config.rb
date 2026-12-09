@@ -113,5 +113,9 @@ class CensusFormFieldConfig
   def self.additional_fields
     divider 'Additional'
     input :notes, as: :text, facet: false
+    input :person_id,
+          facet: false,
+          if: ->(form) { form.object.persisted? && form.template.can?(:review, form.object) },
+          label: 'Person ID'
   end
 end

@@ -1,5 +1,5 @@
 - if resource_class == Building
-  - examples = [['address:"East State"', 'Match an exact street address. Quotes keep the words together.'], ['address:*State*', 'Find an address containing State.'], ['built:<=1900', 'Find buildings built in or before 1900.'], ['lining:Brick,Stone', 'Find either lining material.']]
+  - examples = [['address:"East State"', 'Match an exact street address. Quotes keep the words together.'], ['address:"*East State*"', 'Find addresses that contain East State.'], ['built:<=1900', 'Find buildings built in or before 1900.'], ['lining:Brick,Stone', 'Find either lining material.']]
   - combined_example = '(lining:Brick OR lining:Stone) built:<=1900'
   - comparison_example = 'address[cont]:State'
   - two_details = ['lining:Brick built:<=1900', 'brick-lined buildings built in or before 1900']

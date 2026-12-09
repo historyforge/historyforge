@@ -3,6 +3,18 @@
 require "rails_helper"
 
 RSpec.describe "List query search" do
+  scenario "restores a multi-word wildcard search with the stars inside the quotes", :js do
+    create(:building, :reviewed, addresses: [build(:address, name: "Cayuga Heights")])
+    create(:building, :reviewed, addresses: [build(:address, name: "Market")])
+    visit buildings_path(s: { street_address_cont: "Cayuga Heights" })
+
+    expect(page).to have_field("Search query", with: 'address:"*Cayuga Heights*"')
+    find_field("Search query").send_keys(:enter)
+    expect(page).to have_content("1 matching record")
+    expect(page).to have_css("#grid", text: "Cayuga Heights")
+    expect(current_search_params.dig("s", "street_address_cont")).to eq("Cayuga Heights")
+  end
+
   scenario "accepts the first recorded value on Return while suggestions load", :js do
     create(:census1910_record, relation_to_head: "Head", reviewed_at: Time.current)
     visit census_records_path(year: 1910, s: { relation_to_head_eq: "hea" })
