@@ -3,6 +3,8 @@ const { test } = require('node:test')
 const vm = require('node:vm')
 const { buildSync } = require('esbuild')
 
+const applicationScript = 'https://example.test/assets/application.js'
+
 const code = buildSync({
   entryPoints: ['app/javascript/application.js'],
   bundle: true, platform: 'browser', format: 'iife', write: false,
@@ -25,6 +27,7 @@ function loadApplication() {
     setInterval() {},
     setTimeout() {},
   }
+  window.document.currentScript = { src: applicationScript }
   window.window = window
   vm.runInNewContext(code, window)
 
@@ -78,4 +81,59 @@ test('unhandled promise rejections report the reason once', () => {
   assert.equal(notices.length, 1)
   assert.equal(notices[0].context.unhandledRejection, true)
   assert.equal(notices[0].errors[0].message, reason.message)
+})
+
+const maskedSafariError = {
+  name: 'TypeError',
+  message: 'Cannot call a class as a function',
+  stack: '@webkit-masked-url://hidden/:161:161060\n@webkit-masked-url://hidden/:161:163450',
+}
+
+test('Safari window errors with only masked extension frames do not send notices', () => {
+  const { notices, reportError } = loadApplication()
+  reportError({ error: maskedSafariError })
+
+  assert.deepEqual(notices, [])
+})
+
+test('Safari rejections with only masked extension frames do not send notices', () => {
+  const { events, notices } = loadApplication()
+  events.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason: maskedSafariError }))
+
+  assert.deepEqual(notices, [])
+})
+
+test('Safari errors with masked and visible frames still send a notice', () => {
+  const { notices, reportError } = loadApplication()
+  const stack = maskedSafariError.stack + `\ninitializeMaps@${applicationScript}:40:115000`
+  reportError({ error: { ...maskedSafariError, stack } })
+
+  assert.equal(notices.length, 1)
+  assert.equal(notices[0].errors[0].backtrace[2].file, applicationScript)
+})
+
+const safariRejectionStack = [
+  `@${applicationScript}:40:114387`,
+  `Yl@${applicationScript}:40:112467`,
+  'dispatchEvent@[native code]',
+  'dispatch@webkit-masked-url://hidden/:54:12285',
+  '@webkit-masked-url://hidden/:54:13777',
+]
+
+test('Safari rejections dispatched entirely from masked code do not send a notice', () => {
+  const { events, notices } = loadApplication()
+  const reason = { stack: safariRejectionStack.join('\n') }
+  events.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }))
+
+  assert.deepEqual(notices, [])
+})
+
+test('Safari rejections with a visible caller are still reported', () => {
+  const { events, notices } = loadApplication()
+  const stack = [...safariRejectionStack, `initializeMaps@${applicationScript}:40:115000`].join('\n')
+  const reason = { stack }
+  events.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }))
+
+  assert.equal(notices.length, 1)
+  assert.equal(notices[0].errors[0].message, '[object Object]')
 })
