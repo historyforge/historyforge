@@ -1,8 +1,9 @@
 - set_page_title "Bulk Update for #{year}"
 - content_for :pills do
-  = link_to 'Bulk Updates', "/census/#{year}/bulk", class: 'btn btn-light'
-  = link_to 'Start Another', "/census/#{year}/bulk/new", class: 'btn btn-primary'
+  = link_to 'Bulk Updates', census_bulk_index_path(year:, search: @search_token), class: 'btn btn-light'
+  = link_to 'Start Another', new_census_bulk_path(year:, search: @search_token), class: 'btn btn-primary'
 
+= render 'scope', criteria: @bulk_update.search_criteria
 h3= "#{translated_label(resource_class, @bulk_update.field)} changed from #{@bulk_update.value_from} to #{@bulk_update.value_to}."
 h3= "#{pluralize @bulk_update.records.count, "Record"} affected:"
 = table do

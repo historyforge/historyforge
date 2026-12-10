@@ -1,5 +1,6 @@
 - set_page_title "Start Bulk Update For #{year}"
-= form_with url: "/census/#{year}/bulk",
+= render 'scope', criteria: @bulk_update.search_criteria
+= form_with url: census_bulk_index_path(year:, search: @search_token),
             model: @bulk_update,
             builder: SimpleForm::FormBuilder, data: { remote: false }, id: 'edit_census_record' do |form|
   = form.input :field, collection: census_fields_select

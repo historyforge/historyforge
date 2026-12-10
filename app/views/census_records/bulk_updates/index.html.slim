@@ -1,6 +1,8 @@
 - set_page_title "Bulk Updates for #{controller.year}"
+- start_path = new_census_bulk_path(year:, search: @search_token)
 - content_for :pills do
-  = link_to 'Start Bulk Update', "/census/#{year}/bulk/new", class: 'btn btn-primary'
+  = link_to 'Start Bulk Update', start_path, class: 'btn btn-primary'
+= render 'scope', criteria: @search_criteria
 - if @bulk_updates.any?
   = page_entries_info @bulk_updates
   = table do
@@ -29,4 +31,4 @@
   = paginate @bulk_updates
 - else
   p.lead None yet!
-  = link_to "Care to start?", "/census/#{year}/bulk/new"
+  = link_to "Care to start?", start_path

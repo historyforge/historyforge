@@ -17,7 +17,7 @@
           button.btn.btn-sm.btn-light.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" Manage records
           .dropdown-menu.dropdown-menu-end
             - if can_bulk_update
-              = link_to 'Bulk Update', "/census/#{search_year}/bulk", class: 'dropdown-item'
+              = link_to 'Bulk Update', census_bulk_index_path(year: search_year, search: bulk_update_search_token), class: 'dropdown-item'
             - if unreviewed.positive?
               = link_to "Mark #{unreviewed} Reviewed", request.params.merge(action: :bulk_review, from: 1, to: 100), class: 'dropdown-item', data: { remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
             - if unmatched.positive?

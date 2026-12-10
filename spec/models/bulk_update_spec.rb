@@ -2,14 +2,15 @@
 #
 # Table name: bulk_updates
 #
-#  id         :integer          not null, primary key
-#  year       :integer
-#  field      :string
-#  value_from :string
-#  value_to   :string
-#  user_id    :integer          not null
-#  created_at :datetime         not null
-#  updated_at :datetime         not null
+#  id              :integer          not null, primary key
+#  year            :integer
+#  field           :string
+#  value_from      :string
+#  value_to        :string
+#  user_id         :integer          not null
+#  created_at      :datetime         not null
+#  updated_at      :datetime         not null
+#  search_criteria :jsonb
 #
 # Indexes
 #

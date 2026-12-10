@@ -1,0 +1,12 @@
+section.card.bg-light.mb-3 aria-labelledby="bulk-update-scope"
+  .card-body
+    h2.h6#bulk-update-scope Candidate pool
+    - if criteria
+      - summary = CensusRecords::BulkUpdateFilterSummary.new(resource_class, criteria)
+      - search_path = census_records_path(year:, results: '1', locality_slug: summary.locality&.slug.to_s, **criteria.slice('s', 'scope', 'summary_rows').compact.symbolize_keys)
+      ul.mb-2
+        - summary.labels.each do |label|
+          li= label
+      = link_to 'View applied search filters', search_path
+    - else
+      p.mb-0 Entire census year

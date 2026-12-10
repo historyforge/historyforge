@@ -7,6 +7,7 @@
 
 class CensusRecordSearch < SearchQueryBuilder
   PAGE_NUMBER_MAX = 10_000
+  QUICK_FILTERS = { unhoused: 'No Building', unreviewed: 'Not Reviewed', unmatched: 'No Person' }.freeze
 
   attr_accessor :page, :s, :f, :g, :user, :sort, :from, :to, :scope, :entity_class, :form_fields_config
 
