@@ -12,11 +12,33 @@ import { loadMaps } from './loadMaps'
 import { Notifier } from '@airbrake/browser'
 
 if (window.airbrakeCreds && window.env === 'production') {
-  new Notifier({
+  const applicationScript = document.currentScript?.src
+  const airbrake = new Notifier({
     projectId: window.airbrakeCreds.app_id,
     projectKey: window.airbrakeCreds.api_key,
     host: window.airbrakeCreds.host,
     environment: 'production'
+  })
+
+  airbrake.addFilter(notice => {
+    const [{ backtrace, message }] = notice.errors
+    const isMaskedExtensionFrame = frame => frame.file === 'webkit-masked-url://hidden/'
+
+    // Safari hides extension script URLs in stacks exposed to the page.
+    if (backtrace.length > 0 && backtrace.every(isMaskedExtensionFrame)) return null
+
+    if (!applicationScript || !notice.context.unhandledRejection || message !== '[object Object]') return notice
+
+    // For a stackless rejection, Airbrake captures its own two reporting frames
+    // before Safari's dispatchEvent frame and the script that dispatched the event.
+    const [notify, listener, dispatch, ...callers] = backtrace
+    if (notify?.file === applicationScript && listener?.file === applicationScript &&
+        dispatch?.file === '[native code]' && dispatch.function === 'dispatchEvent' &&
+        callers.length > 0 && callers.every(isMaskedExtensionFrame)) {
+      return null
+    }
+
+    return notice
   })
 }
 
