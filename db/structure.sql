@@ -595,7 +595,8 @@ CREATE TABLE public.bulk_updates (
     value_to character varying,
     user_id bigint NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    search_criteria jsonb
 );
 
 
@@ -5972,6 +5973,7 @@ ALTER TABLE ONLY public.buildings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261209000000'),
 ('20261208000000'),
 ('20261202000000'),
 ('20261126000001'),

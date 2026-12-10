@@ -1,5 +1,6 @@
 - set_page_title "Finalize Bulk Update for #{year}"
-- records = @bulk_update.targets
+= render 'scope', criteria: @bulk_update.search_criteria
+- records = @records
 
 = form_with url: "/census/#{year}/bulk/#{@bulk_update.id}",
             model: @bulk_update,
@@ -19,6 +20,7 @@
       = form.input :value_to, **options.dup
 
   - if records.any?
+    = hidden_field_tag 'bulk_update[preview_token]', @preview_token
     = form.input :confirm, as: :boolean, label: "Confirm that you want to update #{pluralize records.size, 'record'}.", inline_label: "I hereby solemnly swear that I, #{current_user.name}, understand the consequences of changing these #{pluralize records.size, 'record'}."
   - elsif @bulk_update.value_from && @bulk_update.value_to
     p You won't be able to run the update until your criteria finds matching records.

@@ -2,61 +2,59 @@
 
 module CensusRecords
   class BulkUpdatesController < ApplicationController
+    before_action :authorize_bulk_update
+    before_action :load_search_criteria, only: %i[index new create]
+
     def index
-      authorize!(:bulk_update, BulkUpdate)
       @bulk_updates = BulkUpdate.where(year:).page(params[:page] || 1).order('updated_at desc')
     end
 
     def show
-      authorize!(:bulk_update, BulkUpdate)
       @bulk_update = BulkUpdate.where(year:).find(params[:id])
+      @search_token = search_token_for(@bulk_update)
     end
 
     def new
-      authorize!(:bulk_update, BulkUpdate)
-      @bulk_update = BulkUpdate.new(user: current_user, year:)
+      @bulk_update = BulkUpdate.new(user: current_user, year:, search_criteria: @search_criteria)
     end
 
     def edit
-      authorize!(:bulk_update, BulkUpdate)
       @bulk_update = BulkUpdate.where(year:).find(params[:id])
+      return redirect_to(census_bulk_path(year:, id: @bulk_update.id)) if @bulk_update.records.exists?
+
+      load_preview
     end
 
     def create
-      authorize!(:bulk_update, BulkUpdate)
-      @bulk_update = BulkUpdate.new(user: current_user, year:)
+      @bulk_update = BulkUpdate.new(user: current_user, year:, search_criteria: @search_criteria)
       @bulk_update.attributes = params.require(:bulk_update).permit(:field)
       if @bulk_update.save
-        redirect_to("/census/#{year}/bulk/#{@bulk_update.id}/edit")
+        redirect_to(edit_census_bulk_path(year:, id: @bulk_update.id))
       else
         render_form_with_errors(:new)
       end
     end
 
     def update
-      authorize!(:bulk_update, BulkUpdate)
       @bulk_update = BulkUpdate.where(year:).find(params[:id])
-      @bulk_update.attributes = params.require(:bulk_update).permit(:field, :value_from, :value_to, :confirm)
-      if @bulk_update.save
-        if @bulk_update.confirmed?
-          @bulk_update.perform
-          count = @bulk_update.records.count
-          flash[:notice] = "Bulk update completed! #{count} record(s) were changed."
-          redirect_to("/census/#{year}/bulk/#{@bulk_update.id}")
-        else
-          render_form_with_errors(:edit)
-        end
+      changes = params.require(:bulk_update).permit(:field, :value_from, :value_to, :confirm, :preview_token)
+
+      completed = @bulk_update.with_lock do
+        @bulk_update.records.exists? || preview_or_apply(changes)
+      end
+
+      if completed
+        redirect_to(census_bulk_path(year:, id: @bulk_update.id))
       else
         render_form_with_errors(:edit)
       end
     end
 
-
     def destroy
-      authorize!(:bulk_update, BulkUpdate)
       @bulk_update = BulkUpdate.where(year:).find(params[:id])
+      search_token = search_token_for(@bulk_update)
       @bulk_update.destroy
-      redirect_to("/census/#{year}/bulk")
+      redirect_to(census_bulk_index_path(year:, search: search_token))
     end
 
     def year
@@ -68,5 +66,70 @@ module CensusRecords
     end
 
     helper_method(:year, :resource_class)
+
+    private
+
+    def authorize_bulk_update
+      authorize!(:bulk_update, BulkUpdate)
+    end
+
+    def load_search_criteria
+      @search_token = params[:search]
+      return if @search_token.nil?
+
+      raise SearchQueryBuilder::InvalidFilters unless @search_token.is_a?(String)
+
+      user_id, search_year, criteria = BulkUpdate.search_verifier.verified(@search_token)
+      raise SearchQueryBuilder::InvalidFilters unless user_id == current_user.id && search_year == year
+
+      @search_criteria = criteria
+    end
+
+    def search_token_for(bulk_update)
+      if bulk_update.search_criteria
+        BulkUpdate.search_verifier.generate([current_user.id, year, bulk_update.search_criteria])
+      end
+    end
+
+    def preview_or_apply(changes)
+      confirmed = changes[:confirm] == '1'
+      @records = []
+      return false unless @bulk_update.update(changes.except(:confirm, :preview_token))
+
+      load_preview(lock: confirmed)
+      return false unless confirmed
+
+      unless valid_preview?(changes[:preview_token])
+        flash.now[:error] = 'The proposed change or matching records have changed. Review the updated preview before confirming.'
+        return false
+      end
+
+      @bulk_update.perform(@records)
+      flash[:notice] = "Bulk update completed! #{@records.size} record(s) were changed."
+      true
+    end
+
+    def load_preview(lock: false)
+      targets = @bulk_update.targets(creator_scope: creator_search_scope(resource_class)).order(:id)
+      targets = targets.lock if lock
+      @records = targets.to_a
+      return if @records.empty?
+
+      @preview_payload = preview_payload
+      @preview_token = preview_verifier.generate(@preview_payload)
+    end
+
+    def valid_preview?(token)
+      @preview_payload && token.is_a?(String) && preview_verifier.verified(token) == @preview_payload
+    end
+
+    def preview_payload
+      ids = Digest::SHA256.hexdigest(@records.map(&:id).join(','))
+      [current_user.id, @bulk_update.id, @bulk_update.field, @bulk_update.value_from, @bulk_update.value_to, ids]
+    end
+
+    def preview_verifier
+      Rails.application.message_verifier('census-bulk-update-preview')
+    end
   end
 end

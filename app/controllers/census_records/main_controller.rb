@@ -190,6 +190,7 @@ module CensusRecords
 
     memoize :year
     helper_method :year
+    helper_method :bulk_update_search_token
 
     private
 
@@ -269,6 +270,16 @@ module CensusRecords
 
     def search_params
       grid_search_params(:facet, :split_by, :order, :locality_slug, summary_rows: {})
+    end
+
+    def bulk_update_search_token
+      filters = @search.s if @search.active?
+      locality_id = Current.locality_id unless filters&.key?('locality_id_in')
+      return if filters.blank? && @search.scope.blank? && @search.summary_rows.empty? && locality_id.nil?
+
+      criteria = { 's' => filters, 'scope' => @search.scope&.to_s,
+                   'summary_rows' => @search.summary_rows, 'locality_id' => locality_id }
+      BulkUpdate.search_verifier.generate([current_user.id, year, criteria])
     end
 
     def load_census_records
