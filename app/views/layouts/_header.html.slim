@@ -117,5 +117,5 @@ header data-turbo-permanent="true" id="main-header"
                 = link_to "Log out", destroy_user_session_path, method: :delete, data: { turbo_method: :delete, turbo_confirm: 'Are you sure?' }, class: 'dropdown-item'
           - else
             li.nav-item id="login-menu-item"
-              = link_to 'Log in', new_user_session_path, class: 'nav-link'
+              = link_to 'Log in', new_user_session_path, class: 'nav-link', rel: 'nofollow'
 

@@ -15,6 +15,29 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     allow(Setting).to receive(:can_view_private?).with(1920).and_return(true)
   end
 
+  it 'shows contribution links only when the visitor can create the corresponding records' do
+    contribution_paths = [
+      new_building_photograph_path(building),
+      new_building_audio_path(building),
+      new_building_video_path(building),
+      new_building_narrative_path(building),
+    ]
+
+    get building_path(building)
+    expect(response).to have_http_status(:ok)
+    page = Nokogiri::HTML(response.body)
+    expect(page.css('button').map(&:text)).not_to include('Add Media')
+    expect(page.css('a').map { |link| link['href'] } & contribution_paths).to be_empty
+    expect(page.at_css("#main-header a[href='#{new_user_session_path}']")['rel']).to eq('nofollow')
+
+    sign_in create(:active_user)
+    get building_path(building)
+    expect(response).to have_http_status(:ok)
+    page = Nokogiri::HTML(response.body)
+    expect(page.css('button').map(&:text)).to include('Add Media')
+    expect(page.css('a').map { |link| link['href'] }).to include(*contribution_paths)
+  end
+
   context 'with census records from public, private, and disabled years' do
     let(:reader) { create(:active_user) }
     let!(:public_record) { resident(1910, 'Public Resident') }

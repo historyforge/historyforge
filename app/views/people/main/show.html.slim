@@ -26,8 +26,7 @@
         i.fa.fa-trash
         span.d-none.d-lg-inline
           | &nbsp; Delete
-    - if [Photograph, Audio, Video].any? { |type| can?(:create, type) }
-      = render 'media/add_menu', item: @person, button_class: btn_class
+    = render 'media/add_menu', item: @person, button_class: btn_class
     - if can?(:create, Narrative)
       = link_to 'Add Source/Narrative', new_person_narrative_path(@person), class: btn_class
     - if can_carry_person?(@person)
