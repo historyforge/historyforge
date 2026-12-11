@@ -350,13 +350,17 @@ RSpec.describe 'Census summaries', type: :request do
     expect(URI.parse(shortcut['href']).path).to eq('/census/1920/summary')
 
     get census_summary_path(year: 1910, facet: 'race', locality_slug: city.slug, s: { locality_id_in: [city.id] })
-    header = Nokogiri::HTML(response.body).at_css('#main-header')
-    switch = header.css('a').find { |link| link.text == town.short_name }
-    put switch['href']
+    submit_locality_form(set_locality_path(town), town.short_name)
     follow_redirect!
     html = Nokogiri::HTML(response.body)
     expect(html.at_css('h1').text).to eq('1910 Census Record Summaries for Town of Caroline')
     expect(html.css('table tbody th').map(&:text)).to eq(['White'])
+
+    submit_locality_form(reset_localities_path, 'Show All')
+    follow_redirect!
+    html = Nokogiri::HTML(response.body)
+    expect(html.at_css('h1').text).to eq('1910 Census Record Summaries')
+    expect(html.css('table tbody th').map(&:text)).to contain_exactly('White', 'Black')
   end
 
   it 'preserves grid filters and reports the chart denominator separately from locality coverage' do
@@ -618,5 +622,16 @@ RSpec.describe 'Census summaries', type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(Nokogiri::HTML(response.body).at_css('.demographics-explanation')).to be_nil
+  end
+
+  def submit_locality_form(path, label)
+    header = Nokogiri::HTML(response.body).at_css('#main-header')
+    expect(header.at_css("a[href^='#{path}']")).to be_nil
+    form = header.at_css("form[method='post'][action='#{path}']")
+    expect(form.at_css('button[type="submit"]').text).to eq(label)
+    params = form.css('input[type="hidden"]').to_h { |input| [input['name'], input['value']] }
+    expect(params).to include('_method' => 'put')
+    post(path, params:)
+    expect(response).to have_http_status(:see_other)
   end
 end

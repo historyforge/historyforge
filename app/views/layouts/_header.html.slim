@@ -64,10 +64,10 @@ header data-turbo-permanent="true" id="main-header"
                   | Localities
               .dropdown-menu
                 - if active_locality || summary_return_path
-                  = link_to 'Show All', reset_localities_path(locality_return), data: { turbo_method: :put }, class: 'dropdown-item'
+                  = button_to 'Show All', reset_localities_path, method: :put, params: locality_return, class: 'dropdown-item'
                 - localities.each do |row|
                   - next if row.id == active_locality
-                  = link_to row.short_name, set_locality_path(row, locality_return), data: { turbo_method: :put }, class: 'dropdown-item'
+                  = button_to row.short_name, set_locality_path(row), method: :put, params: locality_return, class: 'dropdown-item'
 
           li.nav-item= link_to 'The Forge', forge_path, class: 'nav-link'
           li.nav-item.dropdown
