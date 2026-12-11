@@ -25,7 +25,7 @@
     .dropdown data-controller="load-saved-search" data-search-kind=search_kind data-search-year=search_year
       button.dropdown-toggle.btn.btn-sm.btn-light type="button" data-bs-toggle="dropdown" aria-expanded="false" Load Search
       .dropdown-menu.dropdown-menu-end
-    = link_to 'CSV', csv_url, class: 'btn btn-sm btn-primary', data: { grid_csv: true }
+    = link_to 'CSV', csv_url, class: 'btn btn-sm btn-primary', rel: 'nofollow', data: { grid_csv: true }
     - if search_year
       - facet = @search.facets.map(&:to_s).include?(params[:facet]) ? params[:facet] : 'race'
       - summary_params = grid_results_query.slice('locality_slug', 'order').merge(year: search_year, facet: facet, s: @search.s.presence, scope: @search.scope, summary_rows: @search.summary_rows.presence)

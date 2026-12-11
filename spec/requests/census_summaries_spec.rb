@@ -23,6 +23,7 @@ RSpec.describe 'Census summaries', type: :request do
 
     get census_summary_path(query)
     expect(response).to have_http_status(:ok)
+    expect(response.headers['X-Robots-Tag']).to eq('noindex')
     document = Nokogiri::HTML(response.body)
     expect(document.css('progress').map { |bar| bar['value'].to_f }).to contain_exactly(50, 50, 100, 0)
     expect(document.at_css('select[name="split_by"] option[selected]').text).to eq('Sex')
@@ -32,6 +33,7 @@ RSpec.describe 'Census summaries', type: :request do
     expect(response).to have_http_status(:ok)
     expect(response.body).to include('1 matching record', 'Race: Black', 'Sex: Female')
     list = Nokogiri::HTML(response.body)
+    expect(list.at_css('a[data-grid-csv]')['rel']).to eq('nofollow')
     form = list.at_css('form#new_s')
     expect(list.at_css('#search-map[form="new_s"]')).to be_present
     expect(form.at_css('input[name="split_by"]')['value']).to eq('sex')
@@ -397,18 +399,21 @@ RSpec.describe 'Census summaries', type: :request do
     expect(source.at_css('summary').text).to include(locality.name, '5 transcribed / 5 expected')
     expect(source.text).to include('Census Table 1')
     expect(html.at_css('input[name="s[sex_in][]"]')['value']).to eq('F')
-    csv = html.css('a').find { |link| link.text == 'Download matching records' }['href']
-    csv_params = Rack::Utils.parse_nested_query(URI.parse(csv).query)
+    csv = html.css('a').find { |link| link.text == 'Download matching records' }
+    expect(csv['rel']).to eq('nofollow')
+    csv_params = Rack::Utils.parse_nested_query(URI.parse(csv['href']).query)
     expect(csv_params['s']).to eq('sex_in' => ['F'])
     expect(csv_params['f']).to include('race')
-    get csv
+    get csv['href']
     expect(CSV.parse(response.body, headers: true).size).to eq(3)
 
-    summary_csv = html.css('a').find { |link| link.text == 'Download CSV' }['href']
-    get summary_csv
+    summary_csv = html.css('a').find { |link| link.text == 'Download CSV' }
+    expect(summary_csv['rel']).to eq('nofollow')
+    get summary_csv['href']
 
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('text/csv')
+    expect(response.headers['X-Robots-Tag']).to eq('noindex')
     export = CSV.parse(response.body, headers: true)
     expect(export.size).to eq(1)
     expect(export.first.to_h).to include(

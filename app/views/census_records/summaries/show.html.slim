@@ -11,14 +11,14 @@
       button.btn.btn-sm.btn-light.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" Summary actions
       ul.dropdown-menu.dropdown-menu-end
         li
-          = link_to 'Download matching records', census_records_path(@report.matching_record_params.merge(format: :csv, f: @report.matching_record_columns)), class: 'dropdown-item'
+          = link_to 'Download matching records', census_records_path(@report.matching_record_params.merge(format: :csv, f: @report.matching_record_columns)), class: 'dropdown-item', rel: 'nofollow'
         - if statistics
           li
             hr.dropdown-divider
           li
             = link_to 'Copy link to this page', census_summary_path(@report.link_params.symbolize_keys), class: 'dropdown-item', data: { action: 'clipboard#copyLink' }
           li
-            = link_to 'Download CSV', census_summary_path(@report.link_params.merge(format: :csv).symbolize_keys), class: 'dropdown-item'
+            = link_to 'Download CSV', census_summary_path(@report.link_params.merge(format: :csv).symbolize_keys), class: 'dropdown-item', rel: 'nofollow'
 
 - content_for :search_fields do
   - query = @report.search_params.except(:summary_rows)

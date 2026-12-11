@@ -1,7 +1,7 @@
 - content_for :pills do
   = link_to 'Add New', { action: :new }, class: 'btn btn-light'
   = link_to 'All Vocabularies', :vocabularies, class: 'btn btn-light'
-  = link_to url_for(format: :csv), class: 'btn btn-light' do
+  = link_to url_for(format: :csv), class: 'btn btn-light', rel: 'nofollow' do
     i.fa.fa-sign-out
     | &nbsp; Export
   = link_to '#importModal', class: 'btn btn-light', data: {bs_toggle: 'modal'} do
