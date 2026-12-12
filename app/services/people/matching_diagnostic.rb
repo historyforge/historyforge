@@ -1,0 +1,139 @@
+# frozen_string_literal: true
+
+require 'csv'
+
+module People
+  class MatchingDiagnostic
+    KEY_COLUMNS = %w[census_year census_record_id person_id].freeze
+    COLUMNS = (KEY_COLUMNS + %w[
+      census_name person_name census_matching_birth_year person_birth_year birth_year_discrepancy
+      rank suggestion_count failure_reason other_linked_household_member appearance_in_another_census_year status
+    ]).freeze
+
+    def initialize(sample_size:, seed:, reviewer_id: nil, manifest: nil)
+      @sample_size = sample_size
+      @seed = seed
+      @reviewer_id = reviewer_id
+      @manifest = manifest
+    end
+
+    def write(csv)
+      keys = sample_keys
+      single_census = CensusRecords::OnlyOneCensusYear.call
+      ranks = Hash.new(0)
+      failures = Hash.new(0)
+      skipped = Hash.new(0)
+      csv << COLUMNS
+      keys.each do |key|
+        row = evaluate(key, single_census:)
+        csv << COLUMNS.map { |column| row[column.to_sym] }
+        if row[:status] != :evaluated
+          skipped[row[:status]] += 1
+        elsif row[:rank]
+          ranks[row[:rank]] += 1
+        else
+          failures[row.fetch(:failure_reason)] += 1
+        end
+      end
+
+      {
+        sampled: keys.size,
+        evaluated: ranks.values.sum + failures.values.sum,
+        linked_person_suggested: ranks.values.sum,
+        ranked_first: ranks[1],
+        ranked_2_to_5: (2..5).sum { |rank| ranks[rank] },
+        ranked_6_or_lower: ranks.sum { |rank, count| rank >= 6 ? count : 0 },
+        missing: failures.values.sum,
+        failure_reasons: failures.sort.to_h,
+        skipped: skipped.sort.to_h
+      }
+    end
+
+    private
+
+    def sample_keys
+      return manifest_keys if @manifest
+
+      keys = @reviewer_id ? reviewer_keys : linked_keys
+      keys.sort.sample(@sample_size, random: Random.new(@seed))
+    end
+
+    def linked_keys
+      CensusYears::YEARS.flat_map do |year|
+        CensusRecord.for_year(year).where.not(person_id: nil).pluck(:id, :person_id).map do |record_id, person_id|
+          [year, record_id, person_id]
+        end
+      end
+    end
+
+    def reviewer_keys
+      years_by_type = CensusYears::YEARS.index_by { |year| CensusRecord.for_year(year).name }
+      connections = {}
+      PaperTrail::Version.where(whodunnit: @reviewer_id.to_s, event: 'update', item_type: years_by_type.keys)
+                        .find_each do |version|
+        before, after = version.changeset&.fetch('person_id', nil)
+        next unless before.nil? && after
+
+        key = [years_by_type.fetch(version.item_type), version.item_id, after.to_i]
+        connections[key] = [connections[key], version.created_at].compact.max
+      end
+
+      created_at = Person.where(id: connections.keys.map(&:last).uniq).pluck(:id, :created_at).to_h
+      connections.filter_map do |key, linked_at|
+        created = created_at[key.last]
+        # Creating a Person from a census record can log a connection by the same reviewer.
+        # Use people who were already present before the day of the link.
+        key if created && created.to_date < linked_at.to_date
+      end
+    end
+
+    def manifest_keys
+      table = CSV.read(@manifest, headers: true)
+      unless KEY_COLUMNS.all? { |column| table.headers.include?(column) }
+        raise ArgumentError, "Manifest must contain #{KEY_COLUMNS.join(', ')}"
+      end
+
+      table.map do |row|
+        values = KEY_COLUMNS.map { |column| Integer(row[column].to_s, 10, exception: false) }
+        unless CensusYears::YEARS.include?(values.first) && values.all? { |value| value&.positive? }
+          raise ArgumentError, 'Manifest contains an invalid census year, census record ID, or person ID'
+        end
+
+        values
+      end.uniq
+    end
+
+    def evaluate(key, single_census:)
+      year, record_id, person_id = key
+      row = { census_year: year, census_record_id: record_id, person_id: }
+      record = CensusRecord.for_year(year).find_by(id: record_id)
+      return row.merge(status: :record_missing) unless record
+      return row.merge(status: :link_changed) unless record.person_id == person_id
+
+      person = record.person
+      return row.merge(status: :person_missing) unless person
+
+      matcher = LikelyMatches.new(record:, single_census:)
+      suggestions = matcher.call
+      index = suggestions.index { |suggestion| suggestion.person.id == person_id }
+      matching_year = matcher.matching_birth_year
+      failure_reason = matcher.exclusion_reason(person:, suggestions:) unless index
+      other_year = CensusYears::YEARS.any? do |census_year|
+        census_year != year && CensusRecord.for_year(census_year).exists?(person_id:)
+      end
+      row.merge(
+        census_name: record.name,
+        person_name: person.name,
+        census_matching_birth_year: matching_year,
+        person_birth_year: person.birth_year,
+        birth_year_discrepancy: matching_year && person.birth_year && person.birth_year - matching_year,
+        rank: index && index + 1,
+        suggestion_count: suggestions.size,
+        failure_reason:,
+        other_linked_household_member: record.family_id.present? && record.fellows.where.not(person_id: [nil, person_id]).exists?,
+        appearance_in_another_census_year: other_year,
+        status: :evaluated
+      )
+    end
+  end
+end
