@@ -1,15 +1,21 @@
 # frozen_string_literal: true
 
 module CensusRecords
-  # Finds the other family members of this census record. Wants the same locality_id, building_id or dwelling_number,
-  # same enumeration district, but allows census page before or after.
+  # Finds possible household peers by locality, family number, and available
+  # building, dwelling, and enumeration-district fields. Callers apply
+  # visibility and any census-specific household boundaries.
   class FindFamilyMembers
+    # @param record [CensusRecord] The source row.
+    # @return [ActiveRecord::Relation] Other possible household rows in census order.
     def self.call(record:)
       new(record:).call
     end
 
     # Load each distinct lookup once, in one query per year and set of lookup columns.
-    # Include the input rows so callers can choose their own household representative.
+    # @param records [Array<CensusRecord>] Input rows to group by lookup.
+    # @yieldparam anchors [Array<CensusRecord>] Input rows sharing the same lookup.
+    # @yieldparam rows [Array<CensusRecord>] Lookup results, including the anchors.
+    # @return [void]
     def self.each_group(records)
       records.group_by(&:class).each do |model, year_records|
         lookups = year_records.group_by { |record| new(record:).options }
@@ -27,10 +33,13 @@ module CensusRecords
       @record = record
     end
 
+    # @return [ActiveRecord::Relation] A lazy lookup that callers can constrain further.
     def call
       record.class.where(options).where.not(id: record.id).in_census_order
     end
 
+    # @return [Hash] Lookup predicates shared by individual and batched lookups.
+    #   An enumeration district may be nil in years where the column exists.
     def options
       {
         locality_id:,

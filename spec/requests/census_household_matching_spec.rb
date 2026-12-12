@@ -40,6 +40,7 @@ RSpec.describe 'Census household matching', type: :request do
     existing_record = create(:census1910_record, locality:, person: candidate, family_id: 2, dwelling_number: 2,
                              first_name: 'Elizabeth', middle_name: nil, last_name: 'Morales', sex: 'F', age: 24)
     existing_record.update_column(:reviewed_at, Time.current)
+    candidate.update!(birth_year: 1878, is_birth_year_estimated: false)
 
     get polymorphic_path(@record)
 
@@ -49,6 +50,7 @@ RSpec.describe 'Census household matching', type: :request do
     expect(items.size).to eq(2)
     name_item = items.find { |item| item.at_css("h5 a[href='#{person_path(name_match)}']") }
     expect(name_item).to be_present
+    expect(name_item.text).not_to include('Birth years agree')
     expect(name_item.at_css('form')['data-turbo-confirm']).to include(@record.decorate.name, name_match.name)
     candidate_item = items.find { |item| item.at_css("h5 a[href='#{person_path(candidate)}']") }
     expect(candidate_item).to be_present
@@ -60,7 +62,8 @@ RSpec.describe 'Census household matching', type: :request do
       polymorphic_path(@appearance) => @appearance.name
     )
     expect(candidate_item.text).to include('Shares 1 linked household member',
-                                           'Matching given or middle name or nickname', 'Different surname on the linked census record')
+                                           'Matching given or middle name or nickname', 'Different surname on the linked census record',
+                                           'Birth years differ by 8 years')
     existing_link = candidate_item.at_css("a[href='#{polymorphic_path(existing_record)}']")
     expect(existing_link).to be_present
     expect([existing_link, *existing_link.ancestors].any? { |node| node['class'].to_s.split.include?('text-danger') }).to be(true)
@@ -79,6 +82,18 @@ RSpec.describe 'Census household matching', type: :request do
     expect(response).to redirect_to(polymorphic_path(@record))
     expect(@record.reload.person).to eq(candidate)
     expect(existing_record.reload.person).to eq(candidate)
+  end
+
+  it 'keeps a surname-only suggestion without stating the surname or small birth-year agreement' do
+    person = create(:person, first_name: 'Martha', last_name: 'Westover', sex: 'F', birth_year: 1883)
+    record = create(:census1910_record, first_name: 'Ellen', middle_name: nil, last_name: 'Westover', sex: 'F', age: 24)
+    record.update_column(:reviewed_at, Time.current)
+
+    get polymorphic_path(record)
+
+    item = suggestion_sections.first.at_css('.list-group-item')
+    expect(item.at_css("h5 a[href='#{person_path(person)}']")).to be_present
+    expect(item.text).not_to include('Same surname only', 'Birth years within 3 years')
   end
 
   it 'omits the suggestion when its census evidence is in an unavailable year' do

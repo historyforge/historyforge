@@ -2,6 +2,7 @@
 
 module People
   class LikelyMatches
+    # Builds the shared PostgreSQL name comparison used for conventional and household discovery.
     class MatchingNames
       # Allow a weaker spelling match when the other part of the name agrees.
       SIMILARITY_WITH_MATCHING_NAME = 0.25
@@ -30,16 +31,20 @@ module People
 
       CONVENTIONAL_SURNAME_ONLY_RANK = 7
       HOUSEHOLD_SURNAME_ONLY_RANK = 9
+      # Surname alone contributes to ranking without adding a label to household evidence.
       HOUSEHOLD_REASONS = CONVENTIONAL_REASONS.merge(
         7 => 'Matching given or middle name or nickname',
-        8 => 'Similar given or middle name',
-        9 => 'Same surname only'
+        8 => 'Similar given or middle name'
       ).freeze
 
+      # @param record [CensusRecord] The source row with a given name and surname.
       def initialize(record)
         @record = record
       end
 
+      # @param household [Boolean] Include comparisons for given names when surnames differ.
+      # @return [String] A SQL expression aliased as name_match_rank. It expects
+      #   name columns under the person_names alias and returns NULL for no match.
       def rank_sql(household: false)
         names = given_names
         nicknames = names.flat_map { |name| Nicknames.matches_for(name, record.sex) }.uniq
@@ -79,6 +84,10 @@ module People
         SQL
       end
 
+      # @param people [ActiveRecord::Relation] Eligible people whose primary and variant names are compared.
+      # @param appearances [Array<CensusRecord>] Visible census appearances that supplied the household paths.
+      # @return [Hash{Integer => Integer, nil}] The best household name rank by person ID.
+      #   A nil value indicates no matching name.
       def household_ranks(people:, appearances:)
         ids = people.select(:id)
         names = [

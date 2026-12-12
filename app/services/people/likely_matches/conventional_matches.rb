@@ -2,15 +2,21 @@
 
 module People
   class LikelyMatches
+    # Shortlists same-sex people by stored names and the conventional birth-year window.
     class ConventionalMatches
       MAX_MATCHES = 20
       MAX_SURNAME_ONLY_MATCHES = 10
 
+      # @param record [CensusRecord] The source row with a given name and surname.
+      # @param birth_year [Integer, nil] The source year estimate, if available.
       def initialize(record:, birth_year:)
         @record = record
         @birth_year = birth_year
       end
 
+      # @param limit [Integer] Maximum candidates to read before applying the surname-only fallback.
+      # @return [Array<Suggestion>] Name-based suggestions. Surname-only results
+      #   are offered only when stronger name evidence is unavailable.
       def call(limit: MAX_MATCHES)
         ranked = ranked_people.limit(limit)
         supported, surname_only = ranked.partition { |person| person.name_match_rank != MatchingNames::CONVENTIONAL_SURNAME_ONLY_RANK }
@@ -22,6 +28,9 @@ module People
         end
       end
 
+      # @param person [Person] A person absent from the suggestions.
+      # @param suggestions [Array<Suggestion>] The matcher's returned list, which may include household results.
+      # @return [Symbol] Why conventional discovery did not produce a displayed suggestion.
       def exclusion_reason(person:, suggestions:)
         return :sex_mismatch unless person.sex == record.sex
 

@@ -13,11 +13,7 @@
   h5= link_to match, target: :_blank do
     => match.name
     i.fa.fa-external-link
-  - reasons = evidence ? evidence.reasons.dup : [suggestion.reason].compact
-  - if birth_year_gap == 0
-    - reasons << 'Birth years agree'
-  - elsif birth_year_gap && birth_year_gap <= People::LikelyMatches::AGE_TOLERANCE
-    - reasons << "Birth years within #{pluralize(birth_year_gap, 'year')}"
+  - reasons = suggestion.supporting_reasons
   - if reasons.any?
     p.mb-1.small= reasons.join('. ')
   - if evidence

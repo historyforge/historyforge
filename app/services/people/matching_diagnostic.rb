@@ -3,6 +3,8 @@
 require 'csv'
 
 module People
+  # Compares suggested ranks with existing census links for a repeatable sample.
+  # Name variants and birth-year estimates may already incorporate the sampled row.
   class MatchingDiagnostic
     KEY_COLUMNS = %w[census_year census_record_id person_id].freeze
     COLUMNS = (KEY_COLUMNS + %w[
@@ -11,6 +13,12 @@ module People
       household_connections household_suggestion_count primary_name_differs first_suggested_person_id first_suggested_name
     ]).freeze
 
+    # @param sample_size [Integer] Maximum sample size when no manifest is supplied.
+    # @param seed [Integer] Random seed for repeatable sampling of unchanged data.
+    # @param reviewer_id [Integer, nil] Limit sampling to recorded first links by this reviewer.
+    # @param manifest [String, nil] CSV path supplying the census year, record ID, and person ID.
+    # @param household [Boolean] Run the application's unified ranking using all rows in the
+    #   local database as visible evidence. The default evaluates conventional matching alone.
     def initialize(sample_size:, seed:, reviewer_id: nil, manifest: nil, household: false)
       @sample_size = sample_size
       @seed = seed
@@ -19,6 +27,8 @@ module People
       @household = household
     end
 
+    # @param csv [CSV] Open CSV writer that receives one row for each sample key.
+    # @return [Hash] Counts of evaluated ranks, misses, and skipped links.
     def write(csv)
       keys = sample_keys
       single_census = CensusRecords::OnlyOneCensusYear.call

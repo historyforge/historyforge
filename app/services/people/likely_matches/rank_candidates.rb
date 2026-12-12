@@ -2,7 +2,10 @@
 
 module People
   class LikelyMatches
-    # Orders the combined candidate pool using evidence the reviewer can inspect.
+    # Combines discovery results, then orders them using evidence the reviewer can inspect.
+    # Several distinct household anchors can outweigh a stronger name match.
+    # Missing ages are neutral. Larger age gaps and visible same-year appearances
+    # weigh against a suggestion without removing the candidate.
     class RankCandidates
       MAX_SUGGESTIONS = 30
       NAME_WEIGHT = {
@@ -17,12 +20,18 @@ module People
         surname_only: 1
       }.freeze
 
+      # @param record [CensusRecord] The source row, excluded from competing same-year appearances.
+      # @param readable [Proc] Receives a census row and returns whether the reviewer can see it.
+      # @param birth_year [Integer, nil] The source year estimate, if available.
       def initialize(record:, readable:, birth_year:)
         @record = record
         @readable = readable
         @birth_year = birth_year
       end
 
+      # @param conventional [Array<Suggestion>] The name-based shortlist.
+      # @param household [Array<AssessHouseholdCandidate::Match>] People and evidence found through households.
+      # @return [Array<Suggestion>] A capped list with one entry per person, strongest first.
       def call(conventional:, household:)
         candidates = merge(conventional, household)
         return [] if candidates.empty?

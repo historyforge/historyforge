@@ -4,10 +4,17 @@ module People
   class LikelyMatches
     # Assesses one person's evidence from the households that connect them to a census row.
     class AssessHouseholdCandidate
+      # Two records in the same other-year household. The anchor's person also
+      # appears in the source household. The appearance identifies the candidate.
       Connection = Data.define(:anchor, :appearance)
+
+      # Evidence for the reviewer and ranker. Connections contain each anchor
+      # person once. Corroborated means a household path independently qualifies
+      # the candidate for consideration. The recorded gap comes from the selected census appearance.
       Evidence = Data.define(:connections, :reasons, :name_rank, :recorded_birth_year_difference, :surname_differs, :corroborated)
       Match = Data.define(:person, :evidence)
       Comparison = Data.define(:appearance, :age_difference, :same_birthplace, :same_family_role) do
+        # @return [Array<Numeric>] Sort key favoring matching birthplace, family role, then closest known age.
         def order
           [same_birthplace ? 0 : 1, same_family_role ? 0 : 1, age_difference || Float::INFINITY]
         end
@@ -15,6 +22,8 @@ module People
 
       FAMILY_ROLES = %w[head wife husband spouse son daughter child mother father brother sister grandson granddaughter].freeze
 
+      # @param record [CensusRecord] The source row whose birthplace and family role are used for comparison.
+      # @param birth_year [Integer, nil] The source year estimate, if available.
       def initialize(record:, birth_year:)
         @birth_year = birth_year
         @surname = normalize(record.last_name)
@@ -24,6 +33,13 @@ module People
         @family_role = relation if FAMILY_ROLES.include?(relation)
       end
 
+      # @param person [Person] The candidate represented by the census appearances.
+      # @param paths [Hash{CensusRecord => Hash{Integer => CensusRecord}}] Each
+      #   candidate appearance mapped to connecting census rows keyed by anchor person ID.
+      # @param rank [Integer, nil] The best household name rank, if any name comparison matched.
+      # @param conventional [Boolean] Whether the name shortlist already includes this candidate.
+      # @return [Match, nil] The candidate and usable evidence, or nil when household
+      #   evidence is insufficient and the person is absent from the name shortlist.
       def call(person:, paths:, rank:, conventional:)
         estimate_difference = birth_year_difference(person.birth_year)
         name_match = MatchingNames::HOUSEHOLD_RANKS[rank]
