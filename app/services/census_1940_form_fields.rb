@@ -71,35 +71,35 @@ class Census1940FormFields < CensusFormFieldConfig
     divider 'Supplemental Questions', hint: 'The rest of this form pertains to persons whose names appear on the line numbers requiring supplementary question responses.'
 
     divider 'Place of Birth of Father/Mother & Mother Tongue'
-    input :pob_father, facet: false
-    input :pob_mother, facet: false
-    input :mother_tongue, facet: false
+    input :pob_father, summary: false
+    input :pob_mother, summary: false
+    input :mother_tongue, summary: false
 
     divider 'Veteran'
-    input :veteran, as: :boolean, dependents: true, facet: false
-    input :veteran_dead, as: :boolean, dependents: true, facet: false
+    input :veteran, as: :boolean, dependents: true, summary: false
+    input :veteran_dead, as: :boolean, dependents: true, summary: false
     input :war_fought,
           as: :radio_buttons_other,
           other_label: 'Ot - Other war or expedition',
           coded: true,
-          depends_on: :veteran, facet: false
+          depends_on: :veteran, summary: false
 
     divider 'Social Security'
-    input :soc_sec, as: :boolean, facet: false
-    input :deductions, as: :boolean, facet: false
-    input :deduction_rate, coded: true, as: :radio_buttons, facet: false
+    input :soc_sec, as: :boolean, summary: false
+    input :deductions, as: :boolean, summary: false
+    input :deduction_rate, coded: true, as: :radio_buttons, summary: false
 
     divider 'Usual Employment'
-    input :usual_occupation, facet: false
-    input :usual_industry, facet: false
-    input :usual_worker_class, as: :radio_buttons, coded: true, collection: Census1940Record.worker_class_choices, facet: false
-    input :usual_occupation_code, facet: false
-    input :usual_industry_code, facet: false
-    input :usual_worker_class_code, facet: false
+    input :usual_occupation, summary: false
+    input :usual_industry, summary: false
+    input :usual_worker_class, as: :radio_buttons, coded: true, collection: Census1940Record.worker_class_choices, summary: false
+    input :usual_occupation_code, summary: false
+    input :usual_industry_code, summary: false
+    input :usual_worker_class_code, summary: false
 
     divider 'Women'
-    input :multi_marriage, as: :boolean, facet: false
-    input :first_marriage_age, min: 0, facet: false
-    input :children_born, min: 0, facet: false
+    input :multi_marriage, as: :boolean, summary: false
+    input :first_marriage_age, min: 0, summary: false
+    input :children_born, min: 0, summary: false
   end
 end

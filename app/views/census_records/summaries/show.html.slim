@@ -30,7 +30,7 @@
       .row.g-2
         .col-sm
           = label_tag :facet, 'Summarize by', class: 'form-label mb-1'
-          = select_tag :facet, options_for_select(@report.search.facets.excluding(:age_months).map { |field| [translated_label(resource_class, field), field] }, @report.field), include_blank: 'Choose a field', class: 'form-select', data: { controller: 'search-scope', action: 'change->search-scope#submit' }
+          = select_tag :facet, options_for_select(@report.search.summary_fields.excluding(:age_months).map { |field| [translated_label(resource_class, field), field] }, @report.field), include_blank: 'Choose a field', class: 'form-select', data: { controller: 'search-scope', action: 'change->search-scope#submit' }
         .col-sm
           = label_tag :split_by, 'Split by', class: 'form-label mb-1'
           .d-flex.align-items-center.gap-2

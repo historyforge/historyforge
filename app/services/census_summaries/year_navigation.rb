@@ -12,7 +12,7 @@ module CensusSummaries
         next [year, nil] if year == report.year
 
         config = "Census#{year}FormFields".constantize
-        next if report.field && !config.facets.include?(report.field.to_sym)
+        next if report.field && !config.summary_fields.include?(report.field.to_sym)
 
         [year, summary_year_params(year, config)]
       end.to_h
