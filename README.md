@@ -35,3 +35,37 @@ Application-specific mail settings live in `config/initializers/historyforge_mai
 Settings needed during early boot are grouped under “HistoryForge configuration”
 at the bottom of `config/application.rb` and the environment files. Preserve those
 sections when running `rails app:update`. 
+
+### Evaluate person matching changes
+
+Use the read-only diagnostic to see whether the current matcher suggests the
+person already linked to each sampled census record. From a checkout with the
+diagnostic task, save a baseline before editing the matcher:
+
+```sh
+mkdir -p tmp
+SAMPLE=5000 SEED=42 OUTPUT=tmp/person-matching-baseline.csv bin/rails historyforge:diagnose_matching
+```
+
+After changing the matcher, use the same development database and pass the
+baseline CSV as the manifest. The task reuses its census year, record ID, and
+person ID and writes the new results to a separate file.
+
+```sh
+MANIFEST=tmp/person-matching-baseline.csv OUTPUT=tmp/person-matching-after.csv bin/rails historyforge:diagnose_matching
+git diff --no-index --word-diff=plain tmp/person-matching-baseline.csv tmp/person-matching-after.csv
+```
+
+Compare the summaries printed by the two runs, then inspect the CSV diff for
+individual changes. A newly populated rank means the linked person appeared.
+A rank that becomes blank on an evaluated row means the person dropped off the
+list. Check rank changes and suggestion counts together. Rows with deleted
+records or changed links are flagged and excluded from the ranking totals.
+
+Add `REVIEWER_ID` with the reviewer's numeric user ID to the baseline command
+to sample their first links to people who already existed before the day of
+the link. Use a separate output filename for that sample.
+
+The task queries the current database, where census links may already have
+contributed name or birth-year evidence. Use the results to investigate misses
+and compare changes on the same records.
