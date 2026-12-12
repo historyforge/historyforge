@@ -115,6 +115,9 @@ class CensusRecord < ApplicationRecord
     recorded_year = self[:birth_year] if has_attribute?(:birth_year)
     return recorded_year if recorded_year&.between?(year - 120, year)
 
+    # The 1900 schedule recorded birth months for people of all ages.
+    return if year == 1900 && !age_months&.between?(0, 12)
+
     birth_year_from_infant_fields
   end
 

@@ -150,6 +150,26 @@ RSpec.describe Person do
       expect(person.estimated_birth_year).to eq(1872)
     end
 
+    { 'blank' => nil, 'unknown' => 999 }.each do |description, age|
+      it "excludes a 1900 birth month alone when the age is #{description}" do
+        person = build(:person, census1900_records: [build(:census1900_record, age:, birth_month: 8)])
+
+        expect(person.estimated_birth_year).to be_nil
+      end
+    end
+
+    it 'uses the 1900 birth month for a recorded age of zero' do
+      person = build(:person, census1900_records: [build(:census1900_record, age: 0, birth_month: 8)])
+
+      expect(person.estimated_birth_year).to eq(1899)
+    end
+
+    it 'uses the 1900 birth month when a fractional age establishes infancy' do
+      person = build(:person, census1900_records: [build(:census1900_record, age: nil, age_months: 10, birth_month: 8)])
+
+      expect(person.estimated_birth_year).to eq(1899)
+    end
+
     it 'uses an infant age in months when the recorded age in years is unknown' do
       person = build(:person, census1910_records: [build(:census1910_record, age: 999, age_months: 7)])
 
