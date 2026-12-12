@@ -36,13 +36,14 @@ RSpec.describe 'Census record forms', type: :request do
     user = create(:census_taker)
     user.add_role Role.find_by(name: 'person record editor')
     person = create(:person)
-    record = create(:census1910_record, created_by: user)
+    record = create(:census1910_record, created_by: user, age: 34)
     sign_in user
 
     patch census1910_record_path(record), params: { context: 'person', census_record: { person_id: person.id } }
 
     expect(response).to redirect_to(person)
     expect(record.reload).to have_attributes(person:, created_by: user, reviewed_at: nil)
+    expect(person.reload.birth_year).to eq(1876)
   end
 
   it 'saves a relation to head using the existing vocabulary capitalization' do

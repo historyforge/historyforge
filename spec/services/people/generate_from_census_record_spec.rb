@@ -13,6 +13,26 @@ RSpec.describe People::GenerateFromCensusRecord do
   it { expect(person.last_name).to eq(record.last_name) }
   it { expect(person.id).to(eq(record.person_id)) }
 
+  [-1, 121, 999, nil].each do |age|
+    context "when the census gives #{age.nil? ? 'no age' : "an age of #{age}"}" do
+      let(:record) { create(:census1900_record, age:) }
+
+      it 'leaves the birth year unset' do
+        expect(person.reload.birth_year).to be_nil
+        expect(person.estimated_birth_year).to be_nil
+      end
+    end
+  end
+
+  context 'when the census gives an age of 120' do
+    let(:record) { create(:census1900_record, age: 120) }
+
+    it 'saves the oldest estimate allowed by the age range' do
+      expect(person.reload).to have_attributes(birth_year: 1780, is_birth_year_estimated: true)
+      expect(person.estimated_birth_year).to eq(1780)
+    end
+  end
+
   context 'when the 1910 census gives an infant age in months' do
     let(:record) { create(:census1910_record, age: nil, age_months: 7) }
 

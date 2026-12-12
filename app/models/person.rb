@@ -281,44 +281,7 @@ class Person < ApplicationRecord
   def estimated_birth_year
     return birth_year unless is_birth_year_estimated?
 
-    aged_records = census_records.reject { |r| r.age&.> 120 }
-    return if aged_records.blank?
-
-    aged_records.sum { |r| r.infant_birth_year || r.year - (r.age || 0) } / (census_records.length || 1)
-  end
-
-  # This gets called from AuditPersonConnection, which gets called when
-  # the person_id of a census record changes. The idea is to include the
-  # new census record's data in the estimated birth year and place.
-  def save_with_estimates
-    return if @saved_with_estimates
-
-    # If the person already has a birth year or POB and these are not
-    # estimated, then leave them alone. Otherwise if they are not already
-    # estimated, mark them as estimated.
-    self.is_birth_year_estimated ||= !birth_year
-    self.is_pob_estimated ||= !pob
-    estimate_birth_year
-    estimate_pob
-    @saved_with_estimates = true
-    save
-  end
-
-  def estimate_birth_year
-    return unless is_birth_year_estimated?
-
-    self.birth_year = estimated_birth_year
-  end
-
-  def estimate_pob
-    return pob unless is_pob_estimated?
-    return unless is_pob_estimated?
-
-    self.pob = estimated_pob
-  end
-
-  def estimated_pob
-    census_records.filter_map(&:pob).uniq.first
+    People::CensusEstimates.birth_year(records: census_records)
   end
 
   def unattached?

@@ -96,3 +96,30 @@ is covered in the [advanced deployment guide](deployment.md#advanced-recovery-an
 
 See [site configuration](configuration.md) for changes to names, email, map
 settings, and public visibility. These changes do not require publishing an image.
+
+### Refresh stored birth-year estimates
+
+After deploying the median estimator, use the maintenance task to refresh
+Person records with previously stored estimates. Preview the changes first.
+
+```sh
+dokku run "$HF_APP" bin/rails people:recalculate_birth_years
+```
+
+The report covers records marked as estimated. It counts records examined,
+years added or cleared, and records without usable census evidence. The
+distribution groups existing estimates by signed year change and counts moves
+of at least five years in either direction.
+
+To apply the changes, choose a period without census editing, linking, merging,
+or imports so the batch reads a consistent set of evidence.
+
+```sh
+dokku run "$HF_APP" env APPLY=1 bin/rails people:recalculate_birth_years
+```
+
+For a Rails installation outside Dokku, run `RAILS_ENV=production bin/rails
+people:recalculate_birth_years` from the deployed app and set `APPLY=1` to write.
+The task preserves established birth years, updates only changed estimates, and
+creates no change-history entries. It is safe to rerun after an interruption or
+if the report shows records skipped because they changed during the run.

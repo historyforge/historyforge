@@ -9,27 +9,32 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
   before do
     @user = create(:active_user)
     @person = create(:person)
-    @record = create(:census1910_record)
+    @record = create(:census1910_record, age: 30)
   end
 
   after do
     # Remove only records owned by this example; preserve the suite's seed data.
-    @record.destroy!
-    AuditLog.where(loggable: @person).delete_all
-    @person.names.delete_all
-    @person.localities.clear
-    @person.delete
+    [@record, @other_record].compact.each do |record|
+      record.destroy! unless record.destroyed?
+    end
+    [@person, @other_person].compact.each do |person|
+      AuditLog.where(loggable: person).delete_all
+      person.names.delete_all
+      person.localities.clear
+      person.delete
+    end
     @record.locality.destroy!
     @user.destroy!
     Current.reset
   end
 
-  it 'applies names, locality, and attributed audit history only after commit' do
+  it 'applies names, locality, birth-year estimates, and attributed audit history only after commit' do
     PaperTrail.request(whodunnit: @user.id.to_s) do
       Person.transaction do
         @record.update!(person: @person)
         expect(@person.audit_logs.where('message LIKE ?', 'Connected to%')).to be_empty
         expect(@person.localities).not_to include(@record.locality)
+        expect(@person.reload.birth_year).to be_nil
       end
     end
 
@@ -37,13 +42,14 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
     expect(logs.count).to eq(1)
     expect(logs.first.user_id).to eq(@user.id)
     expect(@person.reload.localities).to include(@record.locality)
+    expect(@person).to have_attributes(birth_year: 1880, is_birth_year_estimated: true)
     expect(@person.names.pluck(:first_name)).to include(@record.first_name)
 
     @record.update!(notes: 'Unrelated correction')
     expect(logs.count).to eq(1)
   end
 
-  it 'leaves no link, name, locality, or audit side effects on rollback' do
+  it 'leaves no link, name, locality, birth-year estimate, or audit side effects on rollback' do
     original_names = @person.names.pluck(:id)
     original_logs = @person.audit_logs.pluck(:id)
     Person.transaction do
@@ -55,5 +61,78 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
     expect(@person.names.pluck(:id)).to eq(original_names)
     expect(@person.audit_logs.pluck(:id)).to eq(original_logs)
     expect(@person.localities).not_to include(@record.locality)
+    expect(@person.reload.birth_year).to be_nil
+  end
+
+  it 'refreshes only the birth-year estimate after an age correction commits' do
+    @record.update!(person: @person, pob: 'New York')
+    @other_record = create(:census1920_record, person: @person, age: 36, locality: @record.locality)
+
+    Person.transaction do
+      @record.update!(age: 38, pob: 'France')
+      expect(@person.reload.birth_year).to eq(1882)
+    end
+
+    expect(@person.reload).to have_attributes(birth_year: 1878, pob: 'New York')
+  end
+
+  it 'recalculates the stored birth year after a recorded birth year is corrected' do
+    @other_record = create(:census1900_record, person: @person, birth_year: 1884, locality: @record.locality)
+    expect(@person.reload.birth_year).to eq(1884)
+
+    @other_record.update!(birth_year: 1886)
+
+    expect(@person.reload.birth_year).to eq(1886)
+  end
+
+  it 'clears the birth year and birthplace estimates when the only linked evidence is unlinked' do
+    @record.update!(person: @person, pob: 'New York')
+    expect(@person.reload).to have_attributes(birth_year: 1880, pob: 'New York')
+
+    @record.update!(person: nil)
+
+    expect(@person.reload).to have_attributes(birth_year: nil, is_birth_year_estimated: true,
+                                             pob: nil, is_pob_estimated: true)
+  end
+
+  it 'updates both people when census evidence is reassigned' do
+    @other_person = create(:person)
+    @record.update!(person: @person, pob: 'New York')
+    @other_record = create(:census1920_record, person: @other_person, age: 36, locality: @record.locality, pob: 'Italy')
+    expect(@person.reload).to have_attributes(birth_year: 1880, pob: 'New York')
+    expect(@other_person.reload).to have_attributes(birth_year: 1884, pob: 'Italy')
+
+    @record.update!(person: @other_person)
+
+    expect(@person.reload).to have_attributes(birth_year: nil, pob: nil)
+    expect(@other_person.reload).to have_attributes(birth_year: 1882, pob: 'New York')
+  end
+
+  it 'recalculates the estimate from the remaining evidence after deletion' do
+    @record.update!(person: @person)
+    @other_record = create(:census1920_record, person: @person, age: 36, locality: @record.locality)
+    expect(@person.reload.birth_year).to eq(1882)
+
+    @record.destroy!
+
+    expect(@person.reload.birth_year).to eq(1884)
+
+    @other_record.destroy!
+
+    expect(@person.reload.birth_year).to be_nil
+  end
+
+  it 'preserves an exact birth year and birthplace across linking, correcting, and deleting evidence' do
+    exact_birth_details = { birth_year: 1885, is_birth_year_estimated: false, pob: 'France', is_pob_estimated: false }
+    @person.update!(exact_birth_details)
+
+    @record.update!(person: @person, pob: 'New York')
+    expect(@person.reload).to have_attributes(exact_birth_details)
+
+    @record.update!(age: 38)
+    expect(@person.reload).to have_attributes(exact_birth_details)
+
+    @record.destroy!
+    expect(@person.reload).to have_attributes(exact_birth_details)
   end
 end
