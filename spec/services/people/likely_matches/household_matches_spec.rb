@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-RSpec.describe People::HouseholdMatches do
+RSpec.describe People::LikelyMatches::HouseholdMatches do
   let(:locality) { create(:locality) }
   let(:anchor) { create(:person, first_name: 'Orville', last_name: 'Howland', sex: 'M') }
   let(:record) { row(1870, first_name: 'Evretta', age: 24) }
@@ -192,7 +192,7 @@ RSpec.describe People::HouseholdMatches do
 
     expect(suggestions.map(&:person)).to eq(people.first(10))
 
-    stub_const('People::HouseholdMatches::MAX_HOUSEHOLD_SIZE', 12)
+    stub_const('People::LikelyMatches::HouseholdMatches::MAX_HOUSEHOLD_SIZE', 12)
     expect(suggestions).to be_empty
   end
 end
