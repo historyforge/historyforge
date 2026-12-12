@@ -42,6 +42,7 @@ module CensusRecords
       respond_to do |format|
         format.html do
           @record = @model.decorate
+          load_household_and_matches
           load_navigation
         end
         format.json { render json: CensusRecordSerializer.new(@model.decorate).serializable_hash }
@@ -189,10 +190,19 @@ module CensusRecords
     end
 
     memoize :year
+    helper_method :census_record_readable?
     helper_method :year
     helper_method :bulk_update_search_token
 
     private
+
+    def load_household_and_matches
+      readable = method(:census_record_readable?)
+      @readable_fellows = @model.fellows.select(&readable)
+      return unless @model.person_id.nil? && can?(:review, @model)
+
+      @person_match_suggestions = People::LikelyMatches.call(record: @model, readable:)
+    end
 
     def load_navigation
       navigation_params = grid_navigation_params(*NAVIGATION_FILTERS)

@@ -1,0 +1,42 @@
+- match = suggestion.person
+- evidence = suggestion.household_evidence
+.list-group-item
+  - if can?(:update, @model)
+    - confirmation = "Link #{@record.name} to #{match.name}?" if suggestion.household_only?
+    = form_for @record, html: { class: 'float-right', data: { turbo_confirm: confirmation } } do |form|
+      = hidden_field_tag 'census_record[person_id]', match.id
+      = form.submit 'Match!', class: 'btn btn-sm btn-secondary'
+  h5= link_to match, target: :_blank do
+    => match.name
+    i.fa.fa-external-link
+  - if suggestion.reason
+    - appearances = match.census_records.select { |appearance| census_record_readable?(appearance) }
+    - age = match.age_in_year(@record.year) if match.birth_year || appearances.size == match.census_records.size
+    - age ||= 'Unknown'
+    p.mb-1= suggestion.reason
+    p.mb-1
+      = ["Age: #{age}", match.race ? translated_option('race', match.race) : 'Race unspecified', appearances.map(&:occupation).compact_blank.uniq.join(', '), appearances.filter_map { |appearance| appearance.try(:relation_to_head).presence }.uniq.join(', ')].compact_blank.join(' | ')
+    - addresses = appearances.map(&:street_address).compact_blank.uniq
+    - if addresses.any?
+      p.mb-1= addresses.join(', ')
+  - if evidence
+    p.mb-1.small
+      strong= "Shares #{pluralize(evidence.connections.size, 'linked household member')}"
+    ul.mb-1.small
+      - evidence.connections.first(3).each do |connection|
+        li
+          => link_to connection.anchor.name, person_path(connection.anchor.person_id)
+          | in the
+          =< link_to "#{connection.anchor.year} census", connection.anchor
+          | , with
+          =< link_to connection.appearance.name, connection.appearance
+      - if evidence.connections.size > 3
+        li= "And #{pluralize(evidence.connections.size - 3, 'other linked member')}"
+    - reasons = evidence.reasons.dup
+    - birth_difference = evidence.birth_year_difference || evidence.recorded_birth_year_difference
+    - if birth_difference&.positive?
+      - reasons << "Birth year differs by #{pluralize(birth_difference, 'year')}"
+    - if evidence.birth_year_difference && evidence.recorded_birth_year_difference&.positive? && evidence.recorded_birth_year_difference != birth_difference
+      - reasons << "Recorded ages imply birth years #{pluralize(evidence.recorded_birth_year_difference, 'year')} apart"
+    - if reasons.any?
+      p.mb-0.small= reasons.join('. ')

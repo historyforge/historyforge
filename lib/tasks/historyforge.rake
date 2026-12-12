@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 namespace :historyforge do
-  desc 'Run the read-only person matching diagnostic (SAMPLE, SEED, REVIEWER_ID, MANIFEST, OUTPUT)'
+  desc 'Run the read-only person matching diagnostic (SAMPLE, SEED, REVIEWER_ID, MANIFEST, OUTPUT, HOUSEHOLD=1)'
   task diagnose_matching: :environment do
     sample_size = Integer(ENV.fetch('SAMPLE', '5000'), 10)
     seed = Integer(ENV.fetch('SEED', '42'), 10)
@@ -12,7 +12,7 @@ namespace :historyforge do
     abort 'REVIEWER_ID must identify an existing user' if reviewer_id && !User.exists?(reviewer_id)
     abort 'Specify either REVIEWER_ID or MANIFEST' if reviewer_id && manifest
 
-    diagnostic = People::MatchingDiagnostic.new(sample_size:, seed:, reviewer_id:, manifest:)
+    diagnostic = People::MatchingDiagnostic.new(sample_size:, seed:, reviewer_id:, manifest:, household: ENV['HOUSEHOLD'] == '1')
     summary = nil
     created_output = false
     begin

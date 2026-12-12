@@ -8,13 +8,15 @@ module People
     COLUMNS = (KEY_COLUMNS + %w[
       census_name person_name census_matching_birth_year person_birth_year birth_year_discrepancy
       rank suggestion_count failure_reason other_linked_household_member appearance_in_another_census_year status
+      household_connections household_suggestion_count
     ]).freeze
 
-    def initialize(sample_size:, seed:, reviewer_id: nil, manifest: nil)
+    def initialize(sample_size:, seed:, reviewer_id: nil, manifest: nil, household: false)
       @sample_size = sample_size
       @seed = seed
       @reviewer_id = reviewer_id
       @manifest = manifest
+      @household = household
     end
 
     def write(csv)
@@ -114,13 +116,17 @@ module People
       return row.merge(status: :person_missing) unless person
 
       matcher = LikelyMatches.new(record:, single_census:)
-      suggestions = matcher.call
+      # Keep the stored link for the manifest while the household matcher uses only other years.
+      # This offline diagnostic has access to all rows in the local database.
+      readable = ->(_appearance) { true } if @household
+      suggestions = matcher.call(readable:)
       index = suggestions.index { |suggestion| suggestion.person.id == person_id }
       matching_year = matcher.matching_birth_year
       failure_reason = matcher.exclusion_reason(person:, suggestions:) unless index
       other_year = CensusYears::YEARS.any? do |census_year|
         census_year != year && CensusRecord.for_year(census_year).exists?(person_id:)
       end
+      linked_household_member = record.family_id.present? && record.locality_id.present? && linked_household_member?(record)
       row.merge(
         census_name: record.name,
         person_name: person.name,
@@ -129,11 +135,19 @@ module People
         birth_year_discrepancy: matching_year && person.birth_year && person.birth_year - matching_year,
         rank: index && index + 1,
         suggestion_count: suggestions.size,
+        household_connections: index && suggestions[index].household_evidence&.connections&.size,
+        household_suggestion_count: suggestions.count(&:household_only?),
         failure_reason:,
-        other_linked_household_member: record.family_id.present? && record.fellows.where.not(person_id: [nil, person_id]).exists?,
+        other_linked_household_member: linked_household_member,
         appearance_in_another_census_year: other_year,
         status: :evaluated
       )
+    end
+
+    def linked_household_member?(record)
+      CensusHousehold.call(record:, readable: ->(_appearance) { true }).members.any? do |member|
+        member.person_id && member.person_id != record.person_id
+      end
     end
   end
 end
