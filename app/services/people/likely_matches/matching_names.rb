@@ -88,7 +88,8 @@ module People
           names << model.where(id: rows.map(&:id)).select(:person_id, :first_name, :middle_name, :last_name)
         end
         rank = rank_sql(household: true)
-        ranked = PersonName.from("(#{names.map(&:to_sql).join(' UNION ALL ')}) person_names")
+        ranked = PersonName.with(candidate_names: names)
+                           .from('candidate_names AS person_names')
                            .select(:person_id, Arel.sql(rank))
         PersonName.from(ranked, :ranked_names).group('ranked_names.person_id')
                   .pluck('ranked_names.person_id', Arel.sql('MIN(ranked_names.name_match_rank)')).to_h

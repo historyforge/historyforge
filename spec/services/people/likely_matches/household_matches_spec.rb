@@ -165,11 +165,12 @@ RSpec.describe People::LikelyMatches::HouseholdMatches do
     connect
     row(1880, person: candidate)
     existing = row(1870, person: candidate, family_id: '30')
-    snapshots = [record, candidate, existing].map(&:attributes)
+    records = [record, candidate, existing]
+    snapshots = records.map { |row| row.reload.attributes }
     person_names = PersonName.count
 
     expect(suggestions.map(&:person)).to eq([candidate])
-    expect([record, candidate, existing].map { |row| row.reload.attributes }).to eq(snapshots)
+    expect(records.map { |row| row.reload.attributes }).to eq(snapshots)
     expect(PersonName.count).to eq(person_names)
   end
 
