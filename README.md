@@ -52,9 +52,15 @@ baseline CSV as the manifest. The task reuses its census year, record ID, and
 person ID and writes the new results to a separate file.
 
 ```sh
-MANIFEST=tmp/person-matching-baseline.csv OUTPUT=tmp/person-matching-after.csv bin/rails historyforge:diagnose_matching
+HOUSEHOLD=1 MANIFEST=tmp/person-matching-baseline.csv OUTPUT=tmp/person-matching-after.csv bin/rails historyforge:diagnose_matching
 git diff --no-index --word-diff=plain tmp/person-matching-baseline.csv tmp/person-matching-after.csv
 ```
+
+Use `HOUSEHOLD=1` to include household-derived suggestions and support for
+name-based suggestions. The default runs conventional matching alone. The
+diagnostic can read all census rows in the local database. Person names and
+birth-year estimates may already incorporate the linked census row, so the
+results measure retrospective recovery and candidate counts.
 
 Compare the summaries printed by the two runs, then inspect the CSV diff for
 individual changes. A newly populated rank means the linked person appeared.

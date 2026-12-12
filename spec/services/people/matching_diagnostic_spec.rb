@@ -14,7 +14,7 @@ RSpec.describe People::MatchingDiagnostic do
     older_person = create(:person, first_name: 'Abraham', last_name: 'Pemberton', sex: 'M', birth_year: 1850)
     surname_only = create(:person, first_name: 'Zebulon', last_name: 'Pemberton', sex: 'M', birth_year: 1880)
     record = create(:census1910_record, first_name: 'Wilson', last_name: 'Pemberton', sex: 'M', age: 30)
-    fellow = create(:census1910_record, first_name: 'Abraham', last_name: 'Pemberton', sex: 'M', age: 30,
+    fellow = create(:census1910_record, first_name: 'Abraham', last_name: 'Pemberton', sex: 'M', age: 30, relation_to_head: 'Son',
                     locality: record.locality, family_id: record.family_id, enum_dist: record.enum_dist,
                     dwelling_number: record.dwelling_number)
     suppressed = create(:census1910_record, first_name: 'Wilson', last_name: 'Pemberton', sex: 'M', age: 30)
@@ -45,6 +45,28 @@ RSpec.describe People::MatchingDiagnostic do
       expect(summary[:skipped]).to eq(link_changed: 1)
       expect(rerun_rows[0].to_h).to include('person_id' => person.id.to_s, 'status' => 'link_changed')
     end
+  end
+
+  it 'compares household recovery with conventional ranking while leaving the saved link in place' do
+    target = create(:census1910_record, first_name: 'Elizabeth', middle_name: nil, last_name: 'Chen',
+                    relation_to_head: 'Daughter', age: 24, sex: 'F')
+    person = create(:person, first_name: 'Elizabeth', last_name: 'Morales', sex: 'F', birth_year: 1886)
+    anchor = create(:person, first_name: 'Robert', last_name: 'Chen', sex: 'M')
+    locality = target.locality
+    current_anchor = create(:census1910_record, locality:)
+    later_anchor = create(:census1920_record, locality:)
+    later_appearance = create(:census1920_record, locality:, first_name: 'Elizabeth', middle_name: nil, last_name: 'Morales',
+                              relation_to_head: 'Daughter', age: 34, sex: 'F')
+    [current_anchor, later_anchor].each { |row| row.update_columns(person_id: anchor.id) }
+    [target, later_appearance].each { |row| row.update_columns(person_id: person.id) }
+
+    _, conventional = report
+    _, household = report(household: true)
+    key = ->(row) { row['census_year'] == '1910' && row['census_record_id'] == target.id.to_s }
+
+    expect(conventional.find(&key)['rank']).to be_nil
+    expect(household.find(&key).to_h).to include('rank' => '1', 'household_connections' => '1', 'household_suggestion_count' => '1')
+    expect(target.reload.person_id).to eq(person.id)
   end
 
   it 'samples recorded first links to people already present before the day of the link', versioning: true do
