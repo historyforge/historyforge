@@ -281,7 +281,7 @@ class Person < ApplicationRecord
   def estimated_birth_year
     return birth_year unless is_birth_year_estimated?
 
-    People::EstimateBirthYear.call(records: census_records)
+    People::CensusEstimates.birth_year(records: census_records)
   end
 
   def unattached?

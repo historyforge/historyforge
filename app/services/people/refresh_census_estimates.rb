@@ -10,11 +10,11 @@ module People
 
       if person_to
         refresh_person(person_to)
-        CensusRecords::AuditPersonConnection.call(person: person_to, record:, connected: true)
+        person_to.audit_logs.create(message: "Connected to #{record.year} Census Record for #{record.name}")
       end
 
       if person_from
-        CensusRecords::AuditPersonConnection.call(person: person_from, record:, connected: false)
+        person_from.audit_logs.create(message: "Disconnected from #{record.year} Census Record for #{record.name}")
         refresh_person(person_from)
       end
     end
@@ -41,7 +41,7 @@ module People
       person.is_birth_year_estimated ||= !person.birth_year
       person.is_pob_estimated ||= !person.pob
       person.birth_year = person.estimated_birth_year if person.is_birth_year_estimated?
-      person.pob = EstimateBirthplace.call(records: person.census_records) if person.is_pob_estimated?
+      person.pob = CensusEstimates.birthplace(records: person.census_records) if person.is_pob_estimated?
       person.save
     end
   end
