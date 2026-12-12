@@ -5,6 +5,18 @@ module People
     # Allow a weaker spelling match when the other part of the name agrees.
     SIMILARITY_WITH_MATCHING_NAME = 0.25
 
+    HOUSEHOLD_RANKS = {
+      1 => :same_name,
+      2 => :nickname,
+      3 => :similar_given_name,
+      4 => :similar_surname,
+      5 => :similar_given_name_and_surname,
+      6 => :reversed_name,
+      7 => :changed_surname,
+      8 => :similar_given_name_with_changed_surname,
+      9 => :surname_only
+    }.freeze
+
     def initialize(record)
       @record = record
     end
@@ -46,6 +58,22 @@ module People
           #{household_ranks}
         END AS name_match_rank
       SQL
+    end
+
+    def household_ranks(people:, appearances:)
+      ids = people.select(:id)
+      names = [
+        PersonName.where(person_id: ids).select(:person_id, :first_name, :middle_name, :last_name),
+        people.select('id AS person_id', :first_name, :middle_name, :last_name)
+      ]
+      appearances.group_by(&:class).each do |model, rows|
+        names << model.where(id: rows.map(&:id)).select(:person_id, :first_name, :middle_name, :last_name)
+      end
+      rank = rank_sql(household: true)
+      ranked = PersonName.from("(#{names.map(&:to_sql).join(' UNION ALL ')}) person_names")
+                         .select(:person_id, Arel.sql(rank))
+      PersonName.from(ranked, :ranked_names).group('ranked_names.person_id')
+                .pluck('ranked_names.person_id', Arel.sql('MIN(ranked_names.name_match_rank)')).to_h
     end
 
     private

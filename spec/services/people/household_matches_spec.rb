@@ -39,7 +39,7 @@ RSpec.describe People::HouseholdMatches do
     expect(results.map(&:person)).to eq([other, candidate])
     expect(results.last).to be_household_only
     expect(results.last.household_evidence).to have_attributes(
-      connections: [described_class::Connection.new(anchor: linked_head, appearance:)],
+      connections: [have_attributes(anchor: linked_head, appearance:)],
       reasons: include('Similar given or middle name and same surname'),
       birth_year_difference: 8
     )
