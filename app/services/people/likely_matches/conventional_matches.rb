@@ -11,13 +11,14 @@ module People
         @birth_year = birth_year
       end
 
-      def call
-        ranked = ranked_people.limit(MAX_MATCHES).preload(*CensusYears.map { |year| :"census#{year}_records" }).to_a
+      def call(limit: MAX_MATCHES)
+        ranked = ranked_people.limit(limit)
         supported, surname_only = ranked.partition { |person| person.name_match_rank != MatchingNames::CONVENTIONAL_SURNAME_ONLY_RANK }
         matches = supported.presence || surname_only.first(MAX_SURNAME_ONLY_MATCHES)
 
         matches.map do |person|
-          Suggestion.new(person:, reason: MatchingNames::CONVENTIONAL_REASONS.fetch(person.name_match_rank), household_evidence: nil)
+          Suggestion.new(person:, reason: MatchingNames::CONVENTIONAL_REASONS.fetch(person.name_match_rank),
+                         household_evidence: nil, birth_year_difference: nil, existing_appearances: [])
         end
       end
 

@@ -14,7 +14,8 @@ RSpec.describe 'Census household matching', type: :request do
   let(:locality) { create(:locality) }
   let(:anchor) { create(:person, first_name: 'Robert', last_name: 'Chen') }
   let(:candidate) { create(:person, first_name: 'Elizabeth', last_name: 'Morales', sex: 'F') }
-  let(:household_section) { Nokogiri::HTML(response.body).at_css('section[aria-label="Household-supported suggestions"]') }
+  let!(:name_match) { create(:person, first_name: 'Elizabeth', last_name: 'Chen', sex: 'F', birth_year: 1886) }
+  let(:suggestion_sections) { Nokogiri::HTML(response.body).css('section[aria-label="Person match suggestions"]') }
 
   before do
     allow(Setting).to receive(:can_view_public?).and_call_original
@@ -35,24 +36,36 @@ RSpec.describe 'Census household matching', type: :request do
     sign_in reviewer
   end
 
-  it 'shows a household-only match and saves it through the confirmed match form' do
+  it 'shows name and household matches together and saves a confirmed match without changing the existing link' do
     existing_record = create(:census1910_record, locality:, person: candidate, family_id: 2, dwelling_number: 2,
                              first_name: 'Elizabeth', middle_name: nil, last_name: 'Morales', sex: 'F', age: 24)
+    existing_record.update_column(:reviewed_at, Time.current)
 
     get polymorphic_path(@record)
 
     expect(response).to have_http_status(:ok)
-    expect(household_section).to be_present
-    links = household_section.css('a').to_h { |link| [link['href'], link.text.squish] }
+    expect(suggestion_sections.size).to eq(1)
+    items = suggestion_sections.first.css('.list-group-item')
+    expect(items.size).to eq(2)
+    name_item = items.find { |item| item.at_css("h5 a[href='#{person_path(name_match)}']") }
+    expect(name_item).to be_present
+    expect(name_item.at_css('form')['data-turbo-confirm']).to include(@record.decorate.name, name_match.name)
+    candidate_item = items.find { |item| item.at_css("h5 a[href='#{person_path(candidate)}']") }
+    expect(candidate_item).to be_present
+    links = candidate_item.css('a').to_h { |link| [link['href'], link.text.squish] }
     expect(links).to include(
       person_path(candidate) => candidate.name,
       person_path(anchor) => anchor.name,
       polymorphic_path(@later_anchor) => '1920 census',
       polymorphic_path(@appearance) => @appearance.name
     )
-    expect(household_section.text).to include('Shares 1 linked household member')
+    expect(candidate_item.text).to include('Shares 1 linked household member',
+                                           'Matching given or middle name or nickname', 'Different surname on the linked census record')
+    existing_link = candidate_item.at_css("a[href='#{polymorphic_path(existing_record)}']")
+    expect(existing_link).to be_present
+    expect([existing_link, *existing_link.ancestors].any? { |node| node['class'].to_s.split.include?('text-danger') }).to be(true)
 
-    form = household_section.at_css("form[action='#{polymorphic_path(@record)}']")
+    form = candidate_item.at_css("form[action='#{polymorphic_path(@record)}']")
     expect(form).to be_present
     expect(form.at_css('input[name="_method"]')['value']).to eq('patch')
     expect(form.at_css('input[type="submit"]')['value']).to eq('Match!')
@@ -76,7 +89,12 @@ RSpec.describe 'Census household matching', type: :request do
     get polymorphic_path(@record)
 
     expect(response).to have_http_status(:ok)
-    expect(household_section).to be_nil
+    expect(suggestion_sections.size).to eq(1)
+    items = suggestion_sections.first.css('.list-group-item')
+    expect(items.size).to eq(1)
+    expect(items.first.at_css("h5 a[href='#{person_path(name_match)}']")).to be_present
+    expect(suggestion_sections.text).not_to include('linked household member')
+    expect(suggestion_sections.first.at_css("a[href='#{person_path(candidate)}']")).to be_nil
     expect(response.body).not_to include(polymorphic_path(@later_anchor), polymorphic_path(@appearance))
   end
 end

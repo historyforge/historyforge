@@ -2,7 +2,7 @@
 
 module People
   class LikelyMatches
-    Suggestion = Data.define(:person, :reason, :household_evidence) do
+    Suggestion = Data.define(:person, :reason, :household_evidence, :birth_year_difference, :existing_appearances) do
       def household_only?
         reason.nil?
       end
@@ -20,19 +20,17 @@ module People
     end
 
     def call(readable: nil)
+      @household_candidate_ids = nil
       return [] if unavailable_reason
 
-      conventional = conventional_matcher.call
-      return conventional unless readable
+      return conventional_matcher.call unless readable
 
-      household = HouseholdMatches.new(record:, readable:, birth_year: matching_birth_year).call.index_by { |match| match.person.id }
-      combined = conventional.map do |suggestion|
-        evidence = household.delete(suggestion.person.id)&.evidence
-        suggestion.with(household_evidence: evidence)
-      end
-      combined + household.values.first(HouseholdMatches::MAX_MATCHES).map do |match|
-        Suggestion.new(person: match.person, reason: nil, household_evidence: match.evidence)
-      end
+      birth_year = matching_birth_year
+      conventional = conventional_matcher(birth_year).call(limit: RankCandidates::MAX_SUGGESTIONS)
+      discovery = HouseholdMatches.new(record:, readable:, birth_year:)
+      household = discovery.call(conventional_ids: conventional.map { |suggestion| suggestion.person.id }.to_set)
+      @household_candidate_ids = household.map { |match| match.person.id }.to_set
+      RankCandidates.new(record:, readable:, birth_year:).call(conventional:, household:)
     end
 
     def matching_birth_year
@@ -41,6 +39,8 @@ module People
 
     # The caller has already checked that the person is absent from suggestions.
     def exclusion_reason(person:, suggestions:)
+      return :suggestion_limit if @household_candidate_ids&.include?(person.id)
+
       unavailable_reason || conventional_matcher.exclusion_reason(person:, suggestions:)
     end
 
@@ -48,8 +48,8 @@ module People
 
     attr_reader :record
 
-    def conventional_matcher
-      ConventionalMatches.new(record:, birth_year: matching_birth_year)
+    def conventional_matcher(birth_year = matching_birth_year)
+      ConventionalMatches.new(record:, birth_year:)
     end
 
     def unavailable_reason

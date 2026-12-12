@@ -3,7 +3,6 @@
 module People
   class LikelyMatches
     class HouseholdMatches
-      MAX_MATCHES = 10
       MAX_HOUSEHOLD_SIZE = 100
 
       def initialize(record:, readable:, birth_year:)
@@ -12,7 +11,7 @@ module People
         @birth_year = birth_year
       end
 
-      def call
+      def call(conventional_ids: Set.new)
         return [] if @record.family_id.blank? || @record.locality_id.blank? || !@readable.call(@record)
 
         anchor_ids = linked_household_member_ids
@@ -25,8 +24,9 @@ module People
         name_ranks = MatchingNames.new(@record).household_ranks(people:, appearances: paths.values.flat_map(&:keys))
         assessment = AssessHouseholdCandidate.new(record: @record, birth_year: @birth_year)
         people.filter_map do |person|
-          assessment.call(person:, paths: paths.fetch(person.id), rank: name_ranks[person.id])
-        end.sort_by(&:order)
+          assessment.call(person:, paths: paths.fetch(person.id), rank: name_ranks[person.id],
+                          conventional: conventional_ids.include?(person.id))
+        end
       end
 
       private

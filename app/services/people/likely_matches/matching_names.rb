@@ -29,9 +29,10 @@ module People
       }.freeze
 
       CONVENTIONAL_SURNAME_ONLY_RANK = 7
+      HOUSEHOLD_SURNAME_ONLY_RANK = 9
       HOUSEHOLD_REASONS = CONVENTIONAL_REASONS.merge(
-        7 => 'Matching given name, middle name, or nickname with a different surname',
-        8 => 'Similar given or middle name with a different surname',
+        7 => 'Matching given or middle name or nickname',
+        8 => 'Similar given or middle name',
         9 => 'Same surname only'
       ).freeze
 
@@ -59,7 +60,7 @@ module People
                             <<~SQL
                               WHEN #{same_given} OR #{known_given} THEN 7
                               WHEN (#{similar_given}) THEN 8
-                              WHEN #{same_surname} THEN 9
+                              WHEN #{same_surname} THEN #{HOUSEHOLD_SURNAME_ONLY_RANK}
                             SQL
                           else
                             "WHEN #{same_surname} THEN #{CONVENTIONAL_SURNAME_ONLY_RANK}"

@@ -146,21 +146,13 @@
         .card-body
           details.small
             summary How suggestions are ranked
-            p.mb-1 Name-based suggestions compare recorded names, known nicknames, and spelling similarities. When the census age is known, they use a five-year birth-year window. Surname-only suggestions appear when there are no stronger name matches.
-            p.mb-0 Household suggestions follow already-linked household members to other censuses. Corroborating evidence can include names, ages, birthplaces, and family relationships. Strong name evidence can outweigh an age discrepancy.
+            p.mb-0 Suggestions are ranked by name, birth year, and links through other household members. Several distinct linked members can move a candidate up. A large birth-year gap or another record in this census can move a candidate down.
         - if @person_match_suggestions.blank?
           .card-body
             p No person records suggested.
         - else
-          - household, conventional = @person_match_suggestions.partition(&:household_only?)
-          - if conventional.any?
-            .list-group
-              = render partial: 'match_suggestion', collection: conventional, as: :suggestion
-          - if household.any?
-            section aria-label="Household-supported suggestions"
-              h5.card-header Household-supported suggestions
-              .list-group
-                = render partial: 'match_suggestion', collection: household, as: :suggestion
+          section.list-group.list-group-flush aria-label="Person match suggestions"
+            = render partial: 'match_suggestion', collection: @person_match_suggestions, as: :suggestion
 
     - if can?(:review, CensusRecord)
       .alert.alert-info

@@ -5,8 +5,8 @@ module People
     # Assesses one person's evidence from the households that connect them to a census row.
     class AssessHouseholdCandidate
       Connection = Data.define(:anchor, :appearance)
-      Evidence = Data.define(:connections, :reasons, :birth_year_difference, :recorded_birth_year_difference)
-      Match = Data.define(:person, :evidence, :order)
+      Evidence = Data.define(:connections, :reasons, :name_rank, :recorded_birth_year_difference, :surname_differs, :corroborated)
+      Match = Data.define(:person, :evidence)
       Comparison = Data.define(:appearance, :age_difference, :same_birthplace, :same_family_role) do
         def order
           [same_birthplace ? 0 : 1, same_family_role ? 0 : 1, age_difference || Float::INFINITY]
@@ -24,21 +24,22 @@ module People
         @family_role = relation if FAMILY_ROLES.include?(relation)
       end
 
-      def call(person:, paths:, rank:)
+      def call(person:, paths:, rank:, conventional:)
         estimate_difference = birth_year_difference(person.birth_year)
         name_match = MatchingNames::HOUSEHOLD_RANKS[rank]
         shared_members = paths.values.flat_map(&:keys).uniq.size
         comparisons = paths.keys.map { |appearance| compare(appearance) }.sort_by do |comparison|
           [*comparison.order, comparison.appearance.year, comparison.appearance.id]
         end
-        best = comparisons.find { |comparison| eligible?(name_match, comparison, estimate_difference, shared_members) }
-        return unless best
+        corroborating = comparisons.find { |comparison| eligible?(name_match, comparison, estimate_difference, shared_members) }
+        return unless corroborating || conventional
 
+        best = corroborating || comparisons.first
         connections = distinct_connections(paths, [best, *comparisons].uniq)
-        evidence = Evidence.new(connections:, reasons: reasons(rank, name_match, best),
-                                birth_year_difference: estimate_difference, recorded_birth_year_difference: best.age_difference)
-        order = [rank || Float::INFINITY, -shared_members, *best.order, person.last_name.to_s, person.first_name.to_s, person.id]
-        Match.new(person:, evidence:, order:)
+        evidence = Evidence.new(connections:, reasons: reasons(rank, best), name_rank: rank,
+                                recorded_birth_year_difference: best.age_difference,
+                                surname_differs: @surname != normalize(best.appearance.last_name), corroborated: corroborating.present?)
+        Match.new(person:, evidence:)
       end
 
       private
@@ -80,12 +81,8 @@ module People
         end.uniq { |connection| connection.anchor.person_id }
       end
 
-      def reasons(rank, name_match, comparison)
+      def reasons(rank, comparison)
         reasons = [MatchingNames::HOUSEHOLD_REASONS[rank]].compact
-        surname_explained = %i[changed_surname similar_given_name_with_changed_surname].include?(name_match)
-        if !surname_explained && @surname != normalize(comparison.appearance.last_name)
-          reasons << 'Different surname on the linked census record'
-        end
         reasons << 'Same recorded birthplace' if comparison.same_birthplace
         reasons << 'Same family relationship to the household head' if comparison.same_family_role
         reasons

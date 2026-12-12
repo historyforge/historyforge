@@ -44,7 +44,7 @@ diagnostic task, save a baseline before editing the matcher:
 
 ```sh
 mkdir -p tmp
-SAMPLE=5000 SEED=42 OUTPUT=tmp/person-matching-baseline.csv bin/rails historyforge:diagnose_matching
+HOUSEHOLD=1 SAMPLE=5000 SEED=42 OUTPUT=tmp/person-matching-baseline.csv bin/rails historyforge:diagnose_matching
 ```
 
 After changing the matcher, use the same development database and pass the
@@ -56,8 +56,8 @@ HOUSEHOLD=1 MANIFEST=tmp/person-matching-baseline.csv OUTPUT=tmp/person-matching
 git diff --no-index --word-diff=plain tmp/person-matching-baseline.csv tmp/person-matching-after.csv
 ```
 
-Use `HOUSEHOLD=1` to include household-derived suggestions and support for
-name-based suggestions. The default runs conventional matching alone. The
+Use `HOUSEHOLD=1` in both runs when evaluating changes to the unified ranking
+shown in the application. The default runs conventional matching alone. The
 diagnostic can read all census rows in the local database. Person names and
 birth-year estimates may already incorporate the linked census row, so the
 results measure retrospective recovery and candidate counts.

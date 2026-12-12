@@ -8,7 +8,7 @@ module People
     COLUMNS = (KEY_COLUMNS + %w[
       census_name person_name census_matching_birth_year person_birth_year birth_year_discrepancy
       rank suggestion_count failure_reason other_linked_household_member appearance_in_another_census_year status
-      household_connections household_suggestion_count
+      household_connections household_suggestion_count primary_name_differs first_suggested_person_id first_suggested_name
     ]).freeze
 
     def initialize(sample_size:, seed:, reviewer_id: nil, manifest: nil, household: false)
@@ -137,11 +137,20 @@ module People
         suggestion_count: suggestions.size,
         household_connections: index && suggestions[index].household_evidence&.connections&.size,
         household_suggestion_count: suggestions.count(&:household_only?),
+        primary_name_differs: primary_name_differs?(record, person),
+        first_suggested_person_id: suggestions.first&.person&.id,
+        first_suggested_name: suggestions.first&.person&.name,
         failure_reason:,
         other_linked_household_member: linked_household_member,
         appearance_in_another_census_year: other_year,
         status: :evaluated
       )
+    end
+
+    def primary_name_differs?(record, person)
+      %i[first_name last_name].any? do |field|
+        record.public_send(field).to_s.squish.downcase != person.public_send(field).to_s.squish.downcase
+      end
     end
 
     def linked_household_member?(record)
