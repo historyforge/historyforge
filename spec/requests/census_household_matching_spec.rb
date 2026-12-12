@@ -48,12 +48,14 @@ RSpec.describe 'Census household matching', type: :request do
     expect(suggestion_sections.size).to eq(1)
     items = suggestion_sections.first.css('.list-group-item')
     expect(items.size).to eq(2)
-    name_item = items.find { |item| item.at_css("h5 a[href='#{person_path(name_match)}']") }
+    name_item = items.find { |item| item.at_css(".match-suggestion-person a[href='#{person_path(name_match)}']") }
     expect(name_item).to be_present
+    expect(name_item.at_css('.match-suggestion-person').text.squish).to eq("#{name_match.name} (b. 1886)")
     expect(name_item.text).not_to include('Birth years agree')
     expect(name_item.at_css('form')['data-turbo-confirm']).to include(@record.decorate.name, name_match.name)
-    candidate_item = items.find { |item| item.at_css("h5 a[href='#{person_path(candidate)}']") }
+    candidate_item = items.find { |item| item.at_css(".match-suggestion-person a[href='#{person_path(candidate)}']") }
     expect(candidate_item).to be_present
+    expect(candidate_item.at_css('.match-suggestion-person').text.squish).to eq("#{candidate.name} (b. 1878)")
     links = candidate_item.css('a').to_h { |link| [link['href'], link.text.squish] }
     expect(links).to include(
       person_path(candidate) => candidate.name,
@@ -92,11 +94,12 @@ RSpec.describe 'Census household matching', type: :request do
     get polymorphic_path(record)
 
     item = suggestion_sections.first.at_css('.list-group-item')
-    expect(item.at_css("h5 a[href='#{person_path(person)}']")).to be_present
+    expect(item.at_css(".match-suggestion-person a[href='#{person_path(person)}']")).to be_present
     expect(item.text).not_to include('Same surname only', 'Birth years within 3 years')
   end
 
   it 'omits the suggestion when its census evidence is in an unavailable year' do
+    name_match.update_column(:birth_year, nil)
     allow(Setting).to receive(:can_view_public?).with(1920).and_return(false)
     allow(Setting).to receive(:can_view_private?).and_call_original
     allow(Setting).to receive(:can_view_private?).with(1920).and_return(false)
@@ -107,7 +110,8 @@ RSpec.describe 'Census household matching', type: :request do
     expect(suggestion_sections.size).to eq(1)
     items = suggestion_sections.first.css('.list-group-item')
     expect(items.size).to eq(1)
-    expect(items.first.at_css("h5 a[href='#{person_path(name_match)}']")).to be_present
+    expect(items.first.at_css(".match-suggestion-person a[href='#{person_path(name_match)}']")).to be_present
+    expect(items.first.at_css('.match-suggestion-person').text.squish).to eq(name_match.name)
     expect(suggestion_sections.text).not_to include('linked household member')
     expect(suggestion_sections.first.at_css("a[href='#{person_path(candidate)}']")).to be_nil
     expect(response.body).not_to include(polymorphic_path(@later_anchor), polymorphic_path(@appearance))
