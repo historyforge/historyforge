@@ -54,42 +54,106 @@ RSpec.describe Person do
   end
 
   describe '#estimated_birth_year' do
-    context 'with a birth year' do
-      let(:person) { build(:person, birth_year: 1872, is_birth_year_estimated: false) }
+    it 'preserves an exact birth year' do
+      person = build(:person, birth_year: 1872, is_birth_year_estimated: false,
+                              census1900_records: [build(:census1900_record, age: 25)])
 
-      it 'returns the birth year' do
-        expect(person.estimated_birth_year).to eq(person.birth_year)
-      end
+      expect(person.estimated_birth_year).to eq(1872)
     end
 
-    context 'with multiple census records that all have an age' do
-      subject { person.estimated_birth_year }
+    it 'estimates from a single census age' do
+      person = build(:person, census1900_records: [build(:census1900_record, age: 28)])
 
-      let(:person) do
-        build(:person,
-              census1900_records: [build(:census1900_record, age: 28)],
-              census1910_records: [build(:census1910_record, age: 38)],
-              census1920_records: [build(:census1920_record, age: 48)],
-              census1930_records: [build(:census1930_record, age: 58)],
-              census1940_records: [build(:census1940_record, age: 68)])
-      end
-
-      it { is_expected.to eq 1872 }
+      expect(person.estimated_birth_year).to eq(1872)
     end
 
-    context 'with multiple census records that will not all have an age because one is a baby' do
-      subject { person.estimated_birth_year }
+    it 'uses a valid adult age when the census birth year disagrees' do
+      person = build(:person, census1900_records: [build(:census1900_record, age: 28, birth_year: 1870)])
 
-      let(:person) do
-        build(:person,
-              census1900_records: [build(:census1900_record, age: nil)],
-              census1910_records: [build(:census1910_record, age: 10)],
-              census1920_records: [build(:census1920_record, age: 20)],
-              census1930_records: [build(:census1930_record, age: 30)],
-              census1940_records: [build(:census1940_record, age: 40)])
-      end
+      expect(person.estimated_birth_year).to eq(1872)
+    end
 
-      it { is_expected.to eq 1900 }
+    it 'returns the shared estimate when census ages agree' do
+      person = build(:person,
+                     census1900_records: [build(:census1900_record, age: 28)],
+                     census1910_records: [build(:census1910_record, age: 38)],
+                     census1920_records: [build(:census1920_record, age: 48)])
+
+      expect(person.estimated_birth_year).to eq(1872)
+    end
+
+    it 'returns the median when census ages differ modestly' do
+      person = build(:person,
+                     census1900_records: [build(:census1900_record, age: 27)],
+                     census1910_records: [build(:census1910_record, age: 37)],
+                     census1920_records: [build(:census1920_record, age: 50)])
+
+      expect(person.estimated_birth_year).to eq(1873)
+    end
+
+    it 'returns the median when one usable age implies a much earlier birth year' do
+      person = build(:person,
+                     census1900_records: [build(:census1900_record, age: 29)],
+                     census1910_records: [build(:census1910_record, age: 80)],
+                     census1920_records: [build(:census1920_record, age: 47)],
+                     census1930_records: [build(:census1930_record, age: 58)],
+                     census1940_records: [build(:census1940_record, age: 66)])
+
+      expect(person.estimated_birth_year).to eq(1872)
+    end
+
+    it 'rounds down the midpoint of the two middle years for an even number of estimates' do
+      person = build(:person,
+                     census1900_records: [build(:census1900_record, age: 28)],
+                     census1910_records: [build(:census1910_record, age: 39)],
+                     census1920_records: [build(:census1920_record, age: 45)],
+                     census1930_records: [build(:census1930_record, age: 51)])
+
+      expect(person.estimated_birth_year).to eq(1873)
+    end
+
+    it 'uses only the records with usable evidence when some census ages are missing or invalid' do
+      person = build(:person,
+                     census1900_records: [build(:census1900_record, age: nil)],
+                     census1910_records: [build(:census1910_record, age: 999)],
+                     census1920_records: [build(:census1920_record, age: -1)],
+                     census1930_records: [build(:census1930_record, age: 121)],
+                     census1940_records: [build(:census1940_record, age: 68)])
+
+      expect(person.estimated_birth_year).to eq(1872)
+    end
+
+    it 'returns nil without any attached census records' do
+      expect(build(:person).estimated_birth_year).to be_nil
+    end
+
+    it 'returns nil for attached records with no usable observations' do
+      person = build(:person,
+                     census1900_records: [build(:census1900_record, age: nil)],
+                     census1910_records: [build(:census1910_record, age: 999)],
+                     census1920_records: [build(:census1920_record, age: -1)],
+                     census1930_records: [build(:census1930_record, age: 121)],
+                     census1940_records: [build(:census1940_record, age: 'unknown')])
+
+      expect(person.estimated_birth_year).to be_nil
+    end
+
+    it 'uses the census year when the recorded age is zero and there is no other evidence' do
+      person = build(:person, census1900_records: [build(:census1900_record, age: 0)])
+
+      expect(person.estimated_birth_year).to eq(1900)
+    end
+
+    it 'uses the recorded birth year when the census age is missing' do
+      person = build(:person, census1900_records: [build(:census1900_record, age: nil, birth_year: 1872)])
+
+      expect(person.estimated_birth_year).to eq(1872)
+    end
+
+    it 'uses an infant age in months when the recorded age in years is unknown' do
+      person = build(:person, census1910_records: [build(:census1910_record, age: 999, age_months: 7)])
+
+      expect(person.estimated_birth_year).to eq(1909)
     end
   end
 

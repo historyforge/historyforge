@@ -42,6 +42,17 @@ module People
       expect(target.audit_logs.pluck(:message)).to include(match(/Connected to 1920 Census Record/))
     end
 
+    it "recalculates the target's estimated birth year from both people's census records" do
+      source_record.update!(age: 30)
+      target_record.update!(age: 36)
+      expect(source.reload.birth_year).to eq(1880)
+      expect(target.reload.birth_year).to eq(1884)
+
+      described_class.call(source:, target:)
+
+      expect(target.reload).to have_attributes(birth_year: 1882, is_birth_year_estimated: true)
+    end
+
     it "keeps the target death year and its exact status when both people have a year" do
       source.update!(death_year: 1941, is_death_year_estimated: true)
       target.update!(death_year: 1940, is_death_year_estimated: false)

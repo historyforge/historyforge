@@ -10,7 +10,7 @@ RSpec.describe 'Traveling links', type: :request do
   end
   let(:person) { create(:person, first_name: 'Elizabeth', last_name: 'Chen') }
   let(:census_record) do
-    create(:census1910_record, first_name: 'Lizzie', middle_name: nil, last_name: 'Chen').tap do |record|
+    create(:census1910_record, first_name: 'Lizzie', middle_name: nil, last_name: 'Chen', age: 24).tap do |record|
       record.update_column(:reviewed_at, Time.current)
     end
   end
@@ -67,6 +67,7 @@ RSpec.describe 'Traveling links', type: :request do
     expect(response).to have_http_status(:see_other)
     expect(response).to redirect_to(polymorphic_path(census_record))
     expect(census_record.reload.person).to eq(person)
+    expect(person.reload.birth_year).to eq(1886)
 
     follow_redirect!
     expect(traveling_link_panel.text).to include('Lizzie', 'Elizabeth', 'Saved')

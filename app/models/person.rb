@@ -281,10 +281,11 @@ class Person < ApplicationRecord
   def estimated_birth_year
     return birth_year unless is_birth_year_estimated?
 
-    aged_records = census_records.reject { |r| r.age&.> 120 }
-    return if aged_records.blank?
+    observations = census_records.filter_map(&:implied_birth_year).sort
+    return if observations.empty?
 
-    aged_records.sum { |r| r.infant_birth_year || r.year - (r.age || 0) } / (census_records.length || 1)
+    # For an even number of observations, round the midpoint down to the earlier year.
+    (observations[(observations.length - 1) / 2] + observations[observations.length / 2]) / 2
   end
 
   # This gets called from AuditPersonConnection, which gets called when

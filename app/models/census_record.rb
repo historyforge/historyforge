@@ -32,7 +32,8 @@ class CensusRecord < ApplicationRecord
   before_save :ensure_housing
   after_commit :add_name_to_person_record, if: :saved_change_to_person_id?
   after_commit :add_locality_to_person_record, if: :saved_change_to_person_id?
-  after_commit :audit_person_connection, if: :saved_change_to_person_id?
+  after_commit :audit_person_connection, on: %i[create update], if: :saved_change_to_person_id?
+  after_commit :refresh_person_birth_year, on: %i[update destroy], if: :birth_year_evidence_changed?
   after_commit :auto_generate_person_record, if: :saved_change_to_reviewed_at?
 
   define_enumeration :page_side, %w[A B].freeze, strict: true, if: :page_side?
@@ -101,6 +102,23 @@ class CensusRecord < ApplicationRecord
   def infant_birth_year
     return unless age.nil? || age.zero?
 
+    birth_year_from_infant_fields
+  end
+
+  def implied_birth_year
+    # The integer column can cast malformed input on an unsaved record to zero.
+    years_old = Integer(age_before_type_cast.to_s, 10, exception: false)
+    return year - years_old if years_old&.between?(1, 120)
+    return infant_birth_year || year if years_old == 0
+
+    # The 1900 schedule records a birth year separately from the age.
+    recorded_year = self[:birth_year] if has_attribute?(:birth_year)
+    return recorded_year if recorded_year&.between?(year - 120, year)
+
+    birth_year_from_infant_fields
+  end
+
+  private def birth_year_from_infant_fields
     recorded_year = self[:birth_year] if has_attribute?(:birth_year)
     return recorded_year if recorded_year&.between?(year - 1, year)
 
@@ -208,6 +226,21 @@ class CensusRecord < ApplicationRecord
     person_from = Person.find_by(id: person_from_id) if person_from_id.present?
     person_to = Person.find_by(id: person_to_id) if person_to_id.present?
     CensusRecords::AuditPersonConnection.call(person_from:, person_to:, year:, name:)
+  end
+
+  private def birth_year_evidence_changed?
+    return true if destroyed?
+
+    # The link callback already refreshes both affected people on a reassignment.
+    !saved_change_to_person_id? && previous_changes.keys.intersect?(%w[age age_months birth_month birth_year])
+  end
+
+  private def refresh_person_birth_year
+    linked_person = Person.find_by(id: person_id) if person_id
+    return unless linked_person&.is_birth_year_estimated?
+
+    linked_person.estimate_birth_year
+    linked_person.save if linked_person.will_save_change_to_birth_year?
   end
 
   def add_name_to_person_record
