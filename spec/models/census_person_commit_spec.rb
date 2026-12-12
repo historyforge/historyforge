@@ -64,16 +64,16 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
     expect(@person.reload.birth_year).to be_nil
   end
 
-  it 'recalculates the stored birth year after an age correction commits' do
-    @record.update!(person: @person)
+  it 'refreshes only the birth-year estimate after an age correction commits' do
+    @record.update!(person: @person, pob: 'New York')
     @other_record = create(:census1920_record, person: @person, age: 36, locality: @record.locality)
 
     Person.transaction do
-      @record.update!(age: 38)
+      @record.update!(age: 38, pob: 'France')
       expect(@person.reload.birth_year).to eq(1882)
     end
 
-    expect(@person.reload.birth_year).to eq(1878)
+    expect(@person.reload).to have_attributes(birth_year: 1878, pob: 'New York')
   end
 
   it 'recalculates the stored birth year after a recorded birth year is corrected' do
@@ -85,26 +85,27 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
     expect(@person.reload.birth_year).to eq(1886)
   end
 
-  it 'clears the estimate when the only linked evidence is unlinked' do
-    @record.update!(person: @person)
-    expect(@person.reload.birth_year).to eq(1880)
+  it 'clears the birth year and birthplace estimates when the only linked evidence is unlinked' do
+    @record.update!(person: @person, pob: 'New York')
+    expect(@person.reload).to have_attributes(birth_year: 1880, pob: 'New York')
 
     @record.update!(person: nil)
 
-    expect(@person.reload).to have_attributes(birth_year: nil, is_birth_year_estimated: true)
+    expect(@person.reload).to have_attributes(birth_year: nil, is_birth_year_estimated: true,
+                                             pob: nil, is_pob_estimated: true)
   end
 
   it 'updates both people when census evidence is reassigned' do
     @other_person = create(:person)
-    @record.update!(person: @person)
-    @other_record = create(:census1920_record, person: @other_person, age: 36, locality: @record.locality)
-    expect(@person.reload.birth_year).to eq(1880)
-    expect(@other_person.reload.birth_year).to eq(1884)
+    @record.update!(person: @person, pob: 'New York')
+    @other_record = create(:census1920_record, person: @other_person, age: 36, locality: @record.locality, pob: 'Italy')
+    expect(@person.reload).to have_attributes(birth_year: 1880, pob: 'New York')
+    expect(@other_person.reload).to have_attributes(birth_year: 1884, pob: 'Italy')
 
     @record.update!(person: @other_person)
 
-    expect(@person.reload.birth_year).to be_nil
-    expect(@other_person.reload.birth_year).to eq(1882)
+    expect(@person.reload).to have_attributes(birth_year: nil, pob: nil)
+    expect(@other_person.reload).to have_attributes(birth_year: 1882, pob: 'New York')
   end
 
   it 'recalculates the estimate from the remaining evidence after deletion' do
@@ -121,16 +122,17 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
     expect(@person.reload.birth_year).to be_nil
   end
 
-  it 'preserves an exact birth year across linking, correcting, and deleting evidence' do
-    @person.update!(birth_year: 1885, is_birth_year_estimated: false)
+  it 'preserves an exact birth year and birthplace across linking, correcting, and deleting evidence' do
+    exact_birth_details = { birth_year: 1885, is_birth_year_estimated: false, pob: 'France', is_pob_estimated: false }
+    @person.update!(exact_birth_details)
 
-    @record.update!(person: @person)
-    expect(@person.reload).to have_attributes(birth_year: 1885, is_birth_year_estimated: false)
+    @record.update!(person: @person, pob: 'New York')
+    expect(@person.reload).to have_attributes(exact_birth_details)
 
     @record.update!(age: 38)
-    expect(@person.reload).to have_attributes(birth_year: 1885, is_birth_year_estimated: false)
+    expect(@person.reload).to have_attributes(exact_birth_details)
 
     @record.destroy!
-    expect(@person.reload).to have_attributes(birth_year: 1885, is_birth_year_estimated: false)
+    expect(@person.reload).to have_attributes(exact_birth_details)
   end
 end

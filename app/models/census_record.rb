@@ -32,7 +32,7 @@ class CensusRecord < ApplicationRecord
   before_save :ensure_housing
   after_commit :add_name_to_person_record, if: :saved_change_to_person_id?
   after_commit :add_locality_to_person_record, if: :saved_change_to_person_id?
-  after_commit :audit_person_connection, on: %i[create update], if: :saved_change_to_person_id?
+  after_commit :refresh_census_connection, on: %i[create update], if: :saved_change_to_person_id?
   after_commit :refresh_person_birth_year, on: %i[update destroy], if: :birth_year_evidence_changed?
   after_commit :auto_generate_person_record, if: :saved_change_to_reviewed_at?
 
@@ -100,46 +100,11 @@ class CensusRecord < ApplicationRecord
   end
 
   def infant_birth_year
-    return unless age.nil? || age.zero?
-
-    birth_year_from_infant_fields
+    CensusRecords::BirthYearEvidence.new(record: self).infant_birth_year
   end
 
   def implied_birth_year
-    # The integer column can cast malformed input on an unsaved record to zero.
-    years_old = Integer(age_before_type_cast.to_s, 10, exception: false)
-    return year - years_old if years_old&.between?(1, 120)
-    return infant_birth_year || year if years_old == 0
-
-    # The 1900 schedule records a birth year separately from the age.
-    recorded_year = self[:birth_year] if has_attribute?(:birth_year)
-    return recorded_year if recorded_year&.between?(year - 120, year)
-
-    # The 1900 schedule recorded birth months for people of all ages.
-    return if year == 1900 && !age_months&.between?(0, 12)
-
-    birth_year_from_infant_fields
-  end
-
-  private def birth_year_from_infant_fields
-    recorded_year = self[:birth_year] if has_attribute?(:birth_year)
-    return recorded_year if recorded_year&.between?(year - 1, year)
-
-    census_month, census_day = case year
-                              when 1850, 1860, 1870, 1880, 1900 then [6, 1]
-                              when 1910 then [4, 15]
-                              when 1920 then [1, 1]
-                              when 1930, 1940, 1950 then [4, 1]
-                              else return
-                              end
-    month = self[:birth_month] if has_attribute?(:birth_month)
-    months_old = self[:age_months] if has_attribute?(:age_months)
-
-    # A birth in the census month could be in either year. Prefer the recorded age in months in that case.
-    return month < census_month ? year : year - 1 if month&.between?(1, 12) && month != census_month
-    return (Date.new(year, census_month, census_day) << months_old).year if months_old&.between?(0, 12)
-
-    year - 1 if month == census_month
+    CensusRecords::BirthYearEvidence.new(record: self).implied_birth_year
   end
 
   def per_side
@@ -223,12 +188,8 @@ class CensusRecord < ApplicationRecord
     self.building = BuildingFromAddress.new(self).perform
   end
 
-  def audit_person_connection
-    person_from_id, person_to_id = saved_change_to_person_id
-    # A merge may delete the former Person before this after-commit callback runs.
-    person_from = Person.find_by(id: person_from_id) if person_from_id.present?
-    person_to = Person.find_by(id: person_to_id) if person_to_id.present?
-    CensusRecords::AuditPersonConnection.call(person_from:, person_to:, year:, name:)
+  private def refresh_census_connection
+    People::RefreshCensusEstimates.call(record: self, connection_changed: true)
   end
 
   private def birth_year_evidence_changed?
@@ -239,11 +200,7 @@ class CensusRecord < ApplicationRecord
   end
 
   private def refresh_person_birth_year
-    linked_person = Person.find_by(id: person_id) if person_id
-    return unless linked_person&.is_birth_year_estimated?
-
-    linked_person.estimate_birth_year
-    linked_person.save if linked_person.will_save_change_to_birth_year?
+    People::RefreshCensusEstimates.call(record: self)
   end
 
   def add_name_to_person_record
