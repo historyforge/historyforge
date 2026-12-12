@@ -2,9 +2,31 @@
 # Deliberately independent of Rails and its database.
 require 'json'
 require 'fileutils'
+require 'open3'
 require 'shellwords'
 require 'tempfile'
 require 'time'
+
+def command_failure(instance, stage, *command)
+  recent_output = []
+  status = Open3.popen2e(*command) do |stdin, output, process|
+    stdin.close
+    output.each_line do |line|
+      puts "#{instance}: #{line.chomp}"
+      next if line.strip.empty?
+
+      recent_output << line.chomp
+      recent_output.shift if recent_output.size > 3
+    end
+    process.value
+  end
+  return if status.success?
+
+  reason = status.signaled? ? "terminated by signal #{status.termsig}" : "exited with status #{status.exitstatus}"
+  (["#{stage} #{reason}"] + recent_output.map { |line| "    #{line}" }).join("\n")
+rescue Errno::ENOENT, Errno::EACCES => e
+  "#{stage} could not start #{command.first} (#{e.message})"
+end
 
 root = File.expand_path('..', __dir__)
 config = JSON.parse(File.read(ENV.fetch('DEPLOY_CONFIG', File.join(root, 'config/deploy.json'))))
@@ -26,6 +48,7 @@ installations.each do |i|
 end
 state_dir = ENV.fetch('DEPLOY_STATE_DIR', File.join(root, 'tmp/deploy'))
 FileUtils.mkdir_p(state_dir)
+$stdout.sync = true
 File.open(File.join(state_dir, 'lock'), 'w') do |lock|
   abort 'Another deployment is running from this coordinator.' unless lock.flock(File::LOCK_EX | File::LOCK_NB)
   state_path = File.join(state_dir, 'releases.json')
@@ -35,57 +58,74 @@ File.open(File.join(state_dir, 'lock'), 'w') do |lock|
     File.rename("#{state_path}.tmp", state_path)
   end
   state_lock = Mutex.new
+  instance_label = lambda do |installation|
+    name, host, app = installation.values_at('name', 'host', 'app')
+    "#{name} (#{host}/#{app})"
+  end
   deploy = lambda do |installation, label|
     name, host, app, url = installation.values_at('name', 'host', 'app', 'url')
     key = "#{host}/#{app}"
+    instance = instance_label.call(installation)
     entry = state_lock.synchronize do
       record = state[key] ||= {}
       record.merge!('desired' => release, 'status' => 'deploying', 'updated_at' => Time.now.utc.iso8601)
       save.call
-      puts "#{label}: #{name} (#{key}) -> #{release}"
-      $stdout.flush
+      puts "#{label}: #{instance} -> #{release}"
       record
     end
     # Override locale values forwarded by SSH (macOS may send LC_CTYPE=UTF-8).
     command = ['env', 'LANG=C.UTF-8', 'LC_ALL=C.UTF-8', 'LC_CTYPE=C.UTF-8',
                'dokku', 'git:from-image', app, release].shelljoin
-    deployed = system('ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', host, command)
-    healthy = deployed && Tempfile.create('health', state_dir) do |response|
-      system('curl', '--fail', '--silent', '--show-error', '--max-time', '20',
-             '--retry', '3', '--output', response.path, "#{url.sub(%r{/$}, '')}/check.txt") &&
-        response.read.include?('simple_check')
+    deploy_failure = command_failure(instance, 'SSH/Dokku deployment', 'ssh', '-o', 'BatchMode=yes',
+                                     '-o', 'ConnectTimeout=15', host, command)
+    failure = deploy_failure || Tempfile.create('health', state_dir) do |response|
+      health_url = "#{url.sub(%r{/$}, '')}/check.txt"
+      request_failure = command_failure(instance, "Health check request to #{health_url}",
+                                        'curl', '--fail', '--silent', '--show-error', '--max-time', '20',
+                                        '--retry', '3', '--output', response.path, health_url)
+      request_failure || ("Health check at #{health_url} returned a response without simple_check" unless response.read.include?('simple_check'))
     end
     state_lock.synchronize do
-      if healthy
+      if failure
+        entry['status'] = deploy_failure ? 'deploy_failed' : 'verification_failed'
+      else
         if entry['successful'] != release
           entry['previous_successful'] = entry['successful']
           entry['successful'] = release
         end
         entry['status'] = 'verified'
-      else
-        entry['status'] = deployed ? 'verification_failed' : 'deploy_failed'
       end
       entry['updated_at'] = Time.now.utc.iso8601
       save.call
-      if healthy
-        puts "Verified: #{name} -> #{release}"
-      else
-        warn "FAILED: #{name}. Inspect Dokku logs and #{state_path}."
-      end
+      puts "Verified: #{name} -> #{release}" unless failure
     end
-    healthy
+    "FAILED: #{instance}: #{failure}" if failure
   end
 
   canary, *remaining = installations
-  abort 'Canary failed. Rollout stopped.' unless deploy.call(canary, 'Canary')
-
-  workers = remaining.group_by { |installation| installation.fetch('host') }.values.map do |sites|
-    Thread.new do
-      sites.all? { |installation| deploy.call(installation, 'Deploying') }
+  canary_failure = deploy.call(canary, 'Canary')
+  issues = if canary_failure
+    [canary_failure] + remaining.map do |installation|
+      "SKIPPED: #{instance_label.call(installation)}: canary #{canary.fetch('name')} failed"
     end
+  else
+    workers = remaining.group_by { |installation| installation.fetch('host') }.values.map do |sites|
+      Thread.new do
+        failed_name = nil
+        sites.filter_map do |installation|
+          if failed_name
+            "SKIPPED: #{instance_label.call(installation)}: #{failed_name} failed on the same host"
+          else
+            failure = deploy.call(installation, 'Deploying')
+            failed_name = installation.fetch('name') if failure
+            failure
+          end
+        end
+      end
+    end
+    workers.flat_map(&:value)
   end
-  results = workers.map(&:value)
-  abort 'Rollout failed on one or more hosts.' unless results.all?
+  abort(['Deployment failed:', *issues, "State: #{state_path}"].join("\n")) unless issues.empty?
 
   puts "Deployment completed for #{installations.size} installation(s). State: #{state_path}"
 end

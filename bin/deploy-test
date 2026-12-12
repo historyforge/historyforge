@@ -35,9 +35,17 @@ class RolloutTest(unittest.TestCase):
             '    [ -e "$PARALLEL_CHECK/$peer" ] || exit 1\n'
             '  fi\n'
             'fi\n'
-            'case "$*" in *badhost*) exit 1;; esac\n')
+            'case "$*" in\n'
+            '  *badhost*) echo "Dokku could not pull the image" >&2; exit 1;;\n'
+            '  *otherhost*) if [ -n "${FAIL_OTHER_HOST:-}" ]; then\n'
+            '    echo "ssh: Connection refused" >&2; exit 255\n'
+            '  fi;;\n'
+            'esac\n')
         (executables / 'curl').write_text(
             '#!/usr/bin/env python3\nimport os, sys\nfrom pathlib import Path\n'
+            'if os.environ.get("FAIL_HEALTH_REQUEST"):\n'
+            '    print("curl: (22) The requested URL returned error: 503", file=sys.stderr)\n'
+            '    sys.exit(22)\n'
             'Path(sys.argv[sys.argv.index("--output")+1]).write_text('
             'os.environ.get("HEALTH_BODY", "simple_check"))\n')
         for executable in executables.iterdir():
@@ -57,7 +65,7 @@ class RolloutTest(unittest.TestCase):
                         CALLS=str(self.path / 'calls'))
 
     def run_deploy(self, *args):
-        return subprocess.run(['ruby', 'script/deploy.rb', *args], cwd=ROOT,
+        return subprocess.run(['bin/deploy', *args], cwd=ROOT,
                               env=self.env, capture_output=True, text=True)
 
     def state(self):
@@ -68,6 +76,9 @@ class RolloutTest(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertNotIn('otherhost', (self.path / 'calls').read_text())
         self.assertEqual('deploy_failed', self.state()['badhost/hf']['status'])
+        self.assertIn('FAILED: second (badhost/hf): SSH/Dokku deployment exited with status 1', result.stderr)
+        self.assertIn('Dokku could not pull the image', result.stderr)
+        self.assertIn('SKIPPED: third (otherhost/hf): canary second failed', result.stderr)
 
     def test_hosts_run_in_parallel_and_failure_skips_remaining_apps_on_that_host(self):
         config = json.loads(self.config.read_text())
@@ -81,6 +92,17 @@ class RolloutTest(unittest.TestCase):
         self.assertEqual(RELEASE, self.state()['goodhost/hf']['successful'])
         self.assertEqual('deploy_failed', self.state()['badhost/hf']['status'])
         self.assertEqual(RELEASE, self.state()['otherhost/hf']['successful'])
+        self.assertIn('second (badhost/hf): Dokku could not pull the image', result.stdout)
+        self.assertIn('SKIPPED: fourth (badhost/skipped-app): second failed on the same host', result.stderr)
+        self.assertNotIn('third (otherhost/hf)', result.stderr)
+
+    def test_summary_lists_failures_from_each_host(self):
+        self.env['FAIL_OTHER_HOST'] = '1'
+        result = self.run_deploy(RELEASE)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('FAILED: second (badhost/hf): SSH/Dokku deployment exited with status 1', result.stderr)
+        self.assertIn('FAILED: third (otherhost/hf): SSH/Dokku deployment exited with status 255', result.stderr)
+        self.assertIn('ssh: Connection refused', result.stderr)
 
     def test_selected_rollout_preserves_previous_release_on_retry(self):
         for release in [RELEASE, NEXT_RELEASE, NEXT_RELEASE]:
@@ -98,12 +120,24 @@ class RolloutTest(unittest.TestCase):
     def test_external_check_failure_keeps_last_verified_release(self):
         self.assertEqual(0, self.run_deploy(RELEASE, 'first').returncode)
         self.env['HEALTH_BODY'] = 'wrong response'
-        self.assertNotEqual(0, self.run_deploy(NEXT_RELEASE).returncode)
+        result = self.run_deploy(NEXT_RELEASE)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('FAILED: first (goodhost/hf): Health check at https://example.org/check.txt '
+                      'returned a response without simple_check', result.stderr)
         entry = self.state()['goodhost/hf']
         self.assertEqual('verification_failed', entry['status'])
         self.assertEqual(RELEASE, entry['successful'])
         self.assertEqual(NEXT_RELEASE, entry['desired'])
         self.assertNotIn('badhost', (self.path / 'calls').read_text())
+
+    def test_health_request_failure_reports_curl_error(self):
+        self.env['FAIL_HEALTH_REQUEST'] = '1'
+        result = self.run_deploy(RELEASE, 'first')
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('FAILED: first (goodhost/hf): Health check request to https://example.org/check.txt '
+                      'exited with status 22', result.stderr)
+        self.assertIn('curl: (22) The requested URL returned error: 503', result.stderr)
+        self.assertEqual('verification_failed', self.state()['goodhost/hf']['status'])
 
     def test_concurrent_coordinator_run_is_rejected(self):
         state_dir = self.path / 'state'
