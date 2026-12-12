@@ -7,7 +7,7 @@ class CensusFacet
   def initialize(search, facet)
     @search = search
     @facet = facet.to_s.to_sym
-    raise ArgumentError, 'Unsupported census summary field' unless search.facets.include?(@facet)
+    raise ArgumentError, 'Unsupported census summary field' unless search.summary_fields.include?(@facet)
   end
 
   def calculate(counts = recorded_counts(@search.scoped))

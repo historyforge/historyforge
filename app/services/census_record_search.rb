@@ -21,7 +21,7 @@ class CensusRecordSearch < SearchQueryBuilder
 
   def summary_rows
     @summary_rows ||= if @requested_summary_rows.is_a?(Hash)
-      @requested_summary_rows.stringify_keys.slice(*facets.map(&:to_s)).select do |_field, row|
+      @requested_summary_rows.stringify_keys.slice(*summary_fields.map(&:to_s)).select do |_field, row|
         row.is_a?(String) && (row.start_with?('value:') || SUMMARY_ROW_LABELS.key?(row))
       end
     else
@@ -169,8 +169,8 @@ class CensusRecordSearch < SearchQueryBuilder
     @scope == :unmatched
   end
 
-  def facets
-    form_fields_config.facets
+  def summary_fields
+    form_fields_config.summary_fields
   end
 
   def refinement_counts

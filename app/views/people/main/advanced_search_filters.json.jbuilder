@@ -14,8 +14,9 @@ json.filters do
     json.sortable 'name'
   end
 
-  AttributeBuilder.text   json, :names_first_name, query_name: 'first_name'
-  AttributeBuilder.text   json, :names_last_name, query_name: 'last_name'
+  PersonSearch::NAME_PART_FILTERS.each do |field, query_name|
+    AttributeBuilder.text json, field.to_sym, query_name:
+  end
 
   localities = Locality.all.map { |item| [item.name, item.id] }
   AttributeBuilder.collection json, :localities_id, klass: Person, collection: localities, query_name: 'locality'

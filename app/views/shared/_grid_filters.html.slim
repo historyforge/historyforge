@@ -27,7 +27,7 @@
       .dropdown-menu.dropdown-menu-end
     = link_to 'CSV', csv_url, class: 'btn btn-sm btn-primary', rel: 'nofollow', data: { grid_csv: true }
     - if search_year
-      - facet = @search.facets.map(&:to_s).include?(params[:facet]) ? params[:facet] : 'race'
+      - facet = @search.summary_fields.map(&:to_s).include?(params[:facet]) ? params[:facet] : 'race'
       - summary_params = grid_results_query.slice('locality_slug', 'order').merge(year: search_year, facet: facet, s: @search.s.presence, scope: @search.scope, summary_rows: @search.summary_rows.presence)
       = render 'census_records/shared/view_switch', active: :list, destination: summary_params.symbolize_keys
     - elsif resource_class == Building

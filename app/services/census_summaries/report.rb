@@ -22,7 +22,7 @@ module CensusSummaries
       @field = params[:facet].presence
       @field = 'age' if @field == 'age_months' && age_months_available?
       if @field
-        raise InvalidSelection unless search.facets.map(&:to_s).include?(@field)
+        raise InvalidSelection unless search.summary_fields.map(&:to_s).include?(@field)
 
         @split_field = params[:split_by] if split_fields.map(&:to_s).include?(params[:split_by])
         @split = Split.new(search, @field, @split_field, page: params[:chart_page]) if @split_field
@@ -78,7 +78,7 @@ module CensusSummaries
     end
 
     def split_fields
-      search.facets.excluding(:age_months, field&.to_sym)
+      search.summary_fields.excluding(:age_months, field&.to_sym)
     end
 
     def locality_return_params

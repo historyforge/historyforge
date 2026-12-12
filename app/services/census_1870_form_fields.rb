@@ -4,7 +4,7 @@ class Census1870FormFields < CensusFormFieldConfig
   scope_fields_for 1870
   name_fields
 
-  divider 'Personal Description'
+  divider :personal_description, 'Personal Description'
   input :age, as: :integer, min: 0, max: 130
   input :age_months, as: :integer, min: 0, max: 12
   input :sex, as: :radio_buttons, coded: true
@@ -22,13 +22,13 @@ class Census1870FormFields < CensusFormFieldConfig
   input :cannot_read, as: :boolean
   input :cannot_write, as: :boolean
 
-  divider 'Physical and Mental Condition'
+  divider :physical_and_mental_condition, 'Physical and Mental Condition'
   input :deaf_dumb, as: :boolean
   input :blind, as: :boolean
   input :insane, as: :boolean
   input :idiotic, as: :boolean
 
-  divider 'Constitutional Relations'
+  divider :constitutional_relations, 'Constitutional Relations'
   input :full_citizen, as: :boolean
   input :denied_citizen, as: :boolean
 
