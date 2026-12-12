@@ -114,9 +114,12 @@ tests or rebuild the image, which also makes it suitable for recovery.
 The first selected installation is the canary. After its Dokku deployment and
 external health check pass, the remaining hosts deploy in parallel. Apps on the
 same SSH host deploy in inventory order. A failure skips that host's remaining
-apps while other hosts finish, and the command exits nonzero. There is no `--all`
-rebuild and no implicit use of `latest`. `bin/deploy-push` is a compatibility alias
-for `bin/deploy`; the old `lib/docker/build` command prints migration guidance.
+apps while other hosts finish, and the command exits nonzero. The final summary
+lists failed and skipped installations by name and host/app. For failures it
+reports the failing step and includes recent SSH/Dokku or curl output when
+available. There is no `--all` rebuild and no implicit use of `latest`.
+`bin/deploy-push` is a compatibility alias for `bin/deploy`; the old
+`lib/docker/build` command prints migration guidance.
 
 Use `DEPLOY_CONFIG` to select another configuration. State is recorded atomically
 in `tmp/deploy/releases.json`, keyed by host/app, with desired, successful and
