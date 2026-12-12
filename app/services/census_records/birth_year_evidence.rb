@@ -3,10 +3,6 @@
 module CensusRecords
   # Interprets birth-year evidence from a single census appearance.
   class BirthYearEvidence
-    def initialize(record:)
-      @record = record
-    end
-
     def infant_birth_year
       return unless record.age.nil? || record.age.zero?
 
@@ -14,6 +10,7 @@ module CensusRecords
     end
 
     def implied_birth_year
+      year = record.year
       # The integer column can cast malformed input on an unsaved record to zero.
       years_old = Integer(record.age_before_type_cast.to_s, 10, exception: false)
       return year - years_old if years_old&.between?(1, 120)
@@ -33,13 +30,16 @@ module CensusRecords
 
     attr_reader :record
 
-    delegate :year, to: :record
+    def initialize(record:)
+      @record = record
+    end
 
     def recorded_birth_year
       record[:birth_year] if record.has_attribute?(:birth_year)
     end
 
     def birth_year_from_infant_fields
+      year = record.year
       recorded_year = recorded_birth_year
       return recorded_year if recorded_year&.between?(year - 1, year)
 

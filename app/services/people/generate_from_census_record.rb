@@ -6,10 +6,6 @@ module People
       new(record:).call
     end
 
-    def initialize(record:)
-      @record = record
-    end
-
     def call
       person = person_from_census_record
       Person.transaction do
@@ -21,6 +17,10 @@ module People
     private
 
     attr_reader :record
+
+    def initialize(record:)
+      @record = record
+    end
 
     def person_from_census_record
       # Create person without associations first to avoid premature callbacks

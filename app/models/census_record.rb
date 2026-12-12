@@ -32,8 +32,12 @@ class CensusRecord < ApplicationRecord
   before_save :ensure_housing
   after_commit :add_name_to_person_record, if: :saved_change_to_person_id?
   after_commit :add_locality_to_person_record, if: :saved_change_to_person_id?
-  after_commit :refresh_census_connection, on: %i[create update], if: :saved_change_to_person_id?
-  after_commit :refresh_person_birth_year, on: %i[update destroy], if: :birth_year_evidence_changed?
+  after_commit on: %i[create update], if: :saved_change_to_person_id? do
+    People::RefreshCensusEstimates.new(record: self).refresh_connection
+  end
+  after_commit on: %i[update destroy], if: :birth_year_evidence_changed? do
+    People::RefreshCensusEstimates.new(record: self).refresh_birth_year
+  end
   after_commit :auto_generate_person_record, if: :saved_change_to_reviewed_at?
 
   define_enumeration :page_side, %w[A B].freeze, strict: true, if: :page_side?
@@ -165,12 +169,6 @@ class CensusRecord < ApplicationRecord
       .exists?
   end
 
-  private def census_sheet_attributes
-    attrs = { locality_id:, ward:, page_number:, page_side: }
-    attrs[:enum_dist] = enum_dist if enum_dist_defined?
-    attrs
-  end
-
   # @return [Array<People::LikelyMatches::Suggestion>]
   def person_match_suggestions
     People::LikelyMatches.call(record: self)
@@ -188,21 +186,6 @@ class CensusRecord < ApplicationRecord
     self.building = BuildingFromAddress.new(self).perform
   end
 
-  private def refresh_census_connection
-    People::RefreshCensusEstimates.call(record: self, connection_changed: true)
-  end
-
-  private def birth_year_evidence_changed?
-    return true if destroyed?
-
-    # The link callback already refreshes both affected people on a reassignment.
-    !saved_change_to_person_id? && previous_changes.keys.intersect?(%w[age age_months birth_month birth_year])
-  end
-
-  private def refresh_person_birth_year
-    People::RefreshCensusEstimates.call(record: self)
-  end
-
   def add_name_to_person_record
     person&.add_name_from!(self)
   end
@@ -215,5 +198,20 @@ class CensusRecord < ApplicationRecord
     return unless reviewed? && person_id.blank? && CensusRecords::OnlyOneCensusYear.call
 
     People::GenerateFromCensusRecord.call(record: self)
+  end
+
+  private
+
+  def census_sheet_attributes
+    attrs = { locality_id:, ward:, page_number:, page_side: }
+    attrs[:enum_dist] = enum_dist if enum_dist_defined?
+    attrs
+  end
+
+  def birth_year_evidence_changed?
+    return true if destroyed?
+
+    # The link callback already refreshes both affected people on a reassignment.
+    !saved_change_to_person_id? && previous_changes.keys.intersect?(%w[age age_months birth_month birth_year])
   end
 end
