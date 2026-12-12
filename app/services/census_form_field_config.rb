@@ -17,11 +17,13 @@ class CensusFormFieldConfig
     inputs[field] = options
   end
 
-  def self.divider(title, **options)
+  def self.divider(id, title, **options)
     self.fields ||= []
     self.inputs ||= {}
-    fields << title
-    inputs[title] = options.merge({ as: :divider, label: title })
+    # Divider keys are strings, while input keys are symbols.
+    key = id.to_s
+    fields << key
+    inputs[key] = options.merge(as: :divider, label: title)
   end
 
   def self.options_for(field)
@@ -37,6 +39,18 @@ class CensusFormFieldConfig
 
   def self.editable_fields
     inputs.reject { |_field, options| options[:as] == :divider || options[:view_only] }.keys
+  end
+
+  def self.each_search_detail_field
+    section = nil
+    fields.each do |field|
+      options = options_for(field)
+      if options[:as] == :divider
+        section = field
+      elsif !options[:edit_only] && !%w[name census_scope].include?(section)
+        yield field, options
+      end
+    end
   end
 
   def self.autocomplete_field?(field)
@@ -56,7 +70,7 @@ class CensusFormFieldConfig
 
   def self.scope_fields_for(year)
     with_options edit_only: true do
-      divider 'Census Scope'
+      divider :census_scope, 'Census Scope'
       input :page_number, as: :integer, min: 0, max: 10_000, summary: false
       input :page_side, as: :select, summary: false if year > 1870
       input :line_number, as: :integer, min: 0, max: 100, summary: false
@@ -93,7 +107,7 @@ class CensusFormFieldConfig
   end
 
   def self.name_fields
-    divider 'Name'
+    divider :name, 'Name'
     input :last_name, summary: false
     input :first_name, summary: false
     input :middle_name, summary: false
@@ -102,7 +116,7 @@ class CensusFormFieldConfig
   end
 
   def self.pre_1870_name_fields
-    divider 'Name'
+    divider :name, 'Name'
     input :first_name, summary: false
     input :middle_name, summary: false
     input :last_name, summary: false
@@ -111,7 +125,7 @@ class CensusFormFieldConfig
   end
 
   def self.additional_fields
-    divider 'Additional'
+    divider :additional, 'Additional'
     input :notes, as: :text, summary: false
     input :person_id,
           summary: false,

@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
-# Converts the census form into a format consumable by the "advanced search" filter button
-# using JBuilder object passed in as json
+# Lists the columns available in census search results.
 class CensusFieldListGenerator
   def self.generate(config)
     new(config).render
@@ -10,44 +9,35 @@ class CensusFieldListGenerator
   def initialize(config)
     @config = config
     @klass = config.census_record_class
-    @card = nil
     @fields = []
   end
 
   def render
     output_header_fields
-    config.fields.each { |field| add_field field, config.options_for(field) }
+    config.each_search_detail_field { |field, _options| @fields << field.to_s }
     output_footer_fields
     @fields
   end
 
   private
 
-  attr_reader :card, :klass, :config
-
-  def add_field(field, options)
-    return if options[:edit_only]
-
-    @card = options[:label] and return if options[:as] == :divider
-    return if card == 'Name' || card == 'Census Scope'
-
-    @fields << field.to_s
-  end
+  attr_reader :klass, :config
 
   def output_header_fields
     @fields.concat %w[locality_id name first_name middle_name last_name census_scope page_number]
-    @fields << 'page_side' if klass.year >= 1880
+    @fields << 'page_side' if config.inputs.key?(:page_side)
     @fields.concat %w[line_number county city]
-    @fields << 'post_office' if [1860, 1870].include?(klass.year)
-    @fields << 'ward' unless klass.year <= 1880
-    @fields << 'enum_dist' if klass.year >= 1880
+    @fields << 'post_office' if config.inputs.key?(:post_office)
+    # Ward stays available in saved 1950 column selections.
+    @fields << 'ward' if config.inputs.key?(:ward) || klass.year == 1950
+    @fields << 'enum_dist' if config.inputs.key?(:enum_dist)
     @fields.concat %w[street_address]
-    if klass == Census1950Record || klass.year < 1870
+    if config.inputs.key?(:institution_name)
       @fields.concat %w[institution_name institution_type]
     else
       @fields << 'institution'
     end
-    @fields << 'dwelling_number' unless klass == Census1940Record || klass == Census1950Record
+    @fields << 'dwelling_number' if config.inputs.key?(:dwelling_number)
     @fields << 'family_id'
   end
 
