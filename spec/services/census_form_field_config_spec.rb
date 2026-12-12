@@ -8,7 +8,7 @@ RSpec.describe CensusFormFieldConfig do
     config.input :default_field
     config.input :excluded_field, summary: false
     config.input :included_field, summary: true
-    config.divider 'Section', summary: true
+    config.divider :section, 'Section', summary: true
 
     expect(config.summary_fields).to eq(%i[default_field included_field])
   end
@@ -27,5 +27,19 @@ RSpec.describe CensusFormFieldConfig do
     expect(Census1910FormFields.editable_fields).to include(:dwelling_number, :language_spoken)
     expect(Census1950FormFields.editable_fields).to include(:institution_name, :hours_worked)
     expect(Census1950FormFields.editable_fields).not_to include(:dwelling_number, :language_spoken)
+  end
+
+  it 'keeps search fields independent of section labels' do
+    config = Census1910FormFields
+    filters_before = CensusFiltersGenerator.generate(Jbuilder.new, config).attributes!
+    columns_before = CensusFieldListGenerator.generate(config)
+
+    allow(config).to receive(:options_for).and_wrap_original do |original, field|
+      options = original.call(field)
+      options[:as] == :divider ? options.merge(label: "Renamed #{field}") : options
+    end
+
+    expect(CensusFiltersGenerator.generate(Jbuilder.new, config).attributes!).to eq(filters_before)
+    expect(CensusFieldListGenerator.generate(config)).to eq(columns_before)
   end
 end

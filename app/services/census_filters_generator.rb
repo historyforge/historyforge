@@ -13,26 +13,20 @@ class CensusFiltersGenerator
     @json = json
     @config = config
     @klass = config.census_record_class
-    @card = nil
   end
 
   def render
     output_header_fields
-    config.fields.each { |field| add_field field, config.options_for(field) }
+    config.each_search_detail_field { |field, options| add_field(field, options) }
     output_footer_fields
     json
   end
 
   private
 
-  attr_reader :json, :card, :klass, :config
+  attr_reader :json, :klass, :config
 
   def add_field(field, options)
-    return if options[:edit_only]
-
-    @card = options[:label] and return if options[:as] == :divider
-    return if card == 'Name' || card == 'Census Scope'
-
     if options[:collection]
       collection = options[:coded] ? coded_collection(field, options) : options[:collection]
       collection += [['Other', CensusRecord::RACE_WRITE_IN_FILTER]] if field == :race && klass.race_write_in_filter
@@ -102,22 +96,22 @@ class CensusFiltersGenerator
       json.sortable 'census_scope'
     end
     AttributeBuilder.number(json, :page_number, klass:)
-    AttributeBuilder.enumeration(json, klass, :page_side) if klass.year >= 1880
+    AttributeBuilder.enumeration(json, klass, :page_side) if config.inputs.key?(:page_side)
     AttributeBuilder.number(json, :line_number, sortable: false, klass:)
     text_filter(:county)
     text_filter(:city)
-    if klass.year >= 1880
-      AttributeBuilder.number(json, :ward, klass:)
-      AttributeBuilder.number(json, :enum_dist, klass:, query_name: 'enum')
-    end
-    if klass.year == 1950 || klass.year < 1870
+    # Ward remains searchable in 1880 and 1950, where the form omits it.
+    AttributeBuilder.number(json, :ward, klass:) if config.inputs.key?(:ward) || [1880, 1950].include?(klass.year)
+    AttributeBuilder.number(json, :enum_dist, klass:, query_name: 'enum') if config.inputs.key?(:enum_dist)
+    if config.inputs.key?(:institution_name)
       AttributeBuilder.text(json, :institution_name, klass:, blank_filters: true)
       AttributeBuilder.text(json, :institution_type, klass:)
     end
-    text_filter(:institution) if klass.year >= 1870 && klass.year <= 1940
+    text_filter(:institution) if config.inputs.key?(:institution)
     AttributeBuilder.text(json, :street_address, klass:, query_name: 'address')
     text_filter(:street_name, query_name: 'street')
-    text_filter(:dwelling_number) unless klass == Census1940Record
+    # Keep the 1950 dwelling number filter for existing searches.
+    text_filter(:dwelling_number) if config.inputs.key?(:dwelling_number) || klass.year == 1950
     text_filter(:family_id)
   end
 

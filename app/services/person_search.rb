@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class PersonSearch < SearchQueryBuilder
+  NAME_PART_FILTERS = { 'names_first_name' => 'first_name', 'names_last_name' => 'last_name' }.freeze
+
   def self.generate(params: {}, user: nil, creator_scope: nil)
     new user:,
         creator_scope:,
@@ -137,9 +139,11 @@ class PersonSearch < SearchQueryBuilder
   private
 
   def filter_column(field)
+    return 'name' if NAME_PART_FILTERS.key?(field)
+
     case field
     when 'localities_id' then 'locality_ids'
-    when 'names_first_name', 'names_last_name', 'name_fuzzy' then 'name'
+    when 'name_fuzzy' then 'name'
     else field
     end
   end
