@@ -8,37 +8,50 @@ module People
       new(record:, readable:).call
     end
 
+    def self.each_group(records:, readable:)
+      records = records.select { |row| row.family_id.present? && row.locality_id.present? }
+      CensusRecords::FindFamilyMembers.each_group(records) do |anchors, candidates|
+        anchors.group_by { |row| new(record: row, readable:).context }.each_value do |context_anchors|
+          record = context_anchors.first
+          result = new(record:, readable:).call(candidates: candidates - [record])
+          yield context_anchors, [record, *result.members] if result.members.any?
+        end
+      end
+    end
+
     def initialize(record:, readable:)
       @record = record
       @readable = readable
     end
 
-    def call
-      candidates = @record.fellows.to_a
+    def call(candidates: @record.fellows.to_a)
       fellows = candidates.select(&@readable)
       members = []
       head = nil
       if @record.family_id.present? && @record.locality_id.present?
-        context = candidates.select { |fellow| same_household_context?(fellow) }
-        heads = [@record, *context].select { |row| row.try(:relation_to_head).to_s.strip.casecmp?('head') }
+        household_context = context
+        household = candidates.select do |fellow|
+          household_context == [fellow.ward, fellow.page_number, fellow.page_side].first(household_context.size)
+        end
+        heads = [@record, *household].select { |row| row.try(:relation_to_head).to_s.strip.casecmp?('head') }
         # An unreadable head still counts when checking for ambiguity.
         if heads.size <= 1
-          members = fellows & context
+          members = fellows & household
           head = heads.first if members.include?(heads.first)
         end
       end
       Result.new(fellows:, head:, members:)
     end
 
-    private
-
-    def same_household_context?(fellow)
-      return false unless @record.ward == fellow.ward
-      return true if @record.building_id.present? || @record.dwelling_number.present?
-      return true if household_number_spans_sheets?
-
-      @record.page_number == fellow.page_number && @record.page_side == fellow.page_side
+    def context
+      if @record.building_id.present? || @record.dwelling_number.present? || household_number_spans_sheets?
+        [@record.ward]
+      else
+        [@record.ward, @record.page_number, @record.page_side]
+      end
     end
+
+    private
 
     def household_number_spans_sheets?
       return false if @record.try(:enum_dist).blank?

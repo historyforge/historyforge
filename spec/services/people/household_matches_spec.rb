@@ -1,0 +1,198 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe People::HouseholdMatches do
+  let(:locality) { create(:locality) }
+  let(:anchor) { create(:person, first_name: 'Orville', last_name: 'Howland', sex: 'M') }
+  let(:record) { row(1870, first_name: 'Evretta', age: 24) }
+  let(:candidate) { create(:person, first_name: 'Everetta', last_name: 'Howland', sex: 'F', birth_year: 1838) }
+  let(:readable) { ->(_record) { true } }
+
+  def row(year, person: nil, **attrs)
+    @line = (@line || 0) + 1
+    details = { locality:, first_name: 'Everetta', last_name: 'Howland', sex: 'F', age: 42, pob: 'New York',
+                page_number: 3, line_number: @line, dwelling_number: '20', family_id: '25' }
+    details[:post_office] = 'Ithaca' if year == 1870
+    details.merge!(page_side: 'A', enum_dist: '1', relation_to_head: 'Wife') if year >= 1880
+    create(:"census#{year}_record", **details.merge(attrs)).tap do |appearance|
+      appearance.update_columns(person_id: person.id) if person
+    end
+  end
+
+  def connect(member = anchor, later: {})
+    row(1870, person: member, sex: member.sex, first_name: member.first_name, age: 40)
+    row(1880, person: member, sex: member.sex, first_name: member.first_name, relation_to_head: 'Head', **later)
+  end
+
+  def suggestions
+    People::LikelyMatches.call(record:, readable:)
+  end
+
+  it 'finds Evretta through the linked head despite an eight-year age discrepancy, alongside conventional matches' do
+    other = create(:person, first_name: 'Evretta', last_name: 'Howland', sex: 'F', birth_year: 1846)
+    linked_head = connect
+    appearance = row(1880, person: candidate)
+    expect(People::LikelyMatches.call(record:).map(&:person)).to eq([other])
+
+    results = suggestions
+    expect(results.map(&:person)).to eq([other, candidate])
+    expect(results.last).to be_household_only
+    expect(results.last.household_evidence).to have_attributes(
+      connections: [described_class::Connection.new(anchor: linked_head, appearance:)],
+      reasons: include('Similar given or middle name and same surname'),
+      birth_year_difference: 8
+    )
+  end
+
+  it 'deduplicates both suggestion sources and counts two distinct anchors despite repeated appearances' do
+    candidate.update!(birth_year: 1846)
+    head = connect
+    child = create(:person, first_name: 'Edward', last_name: 'Howland', sex: 'M')
+    child_appearance = connect(child, later: { relation_to_head: 'Son' })
+    row(1880, person: child, first_name: 'Eddie', sex: 'M', relation_to_head: 'Son')
+    appearance = row(1880, person: candidate, age: 34)
+    row(1880, person: candidate, first_name: 'Etta', age: 34)
+
+    results = suggestions
+    expect(results.map(&:person)).to eq([candidate])
+    expect(results.first).not_to be_household_only
+    expect(results.first.household_evidence.connections.map(&:anchor)).to eq([head, child_appearance])
+    expect(results.first.household_evidence.connections.map(&:appearance)).to all(eq(appearance))
+  end
+
+  it 'batches connected household lookups for distinct households in the same year' do
+    connect
+    row(1880, person: candidate)
+    second_anchor = create(:person, first_name: 'Edward', last_name: 'Howland', sex: 'M')
+    connect(second_anchor, later: { dwelling_number: '21', family_id: '26' })
+    row(1880, person: candidate, dwelling_number: '21', family_id: '26')
+    target = record
+    census_queries = []
+    observer = ->(*args) do
+      payload = args.last
+      census_queries << payload[:sql] if payload[:name] == 'Census1880Record Load'
+    end
+
+    matches = ActiveSupport::Notifications.subscribed(observer, 'sql.active_record') do
+      described_class.new(record: target, readable:, birth_year: 1846).call
+    end
+
+    expect(matches.sole.evidence.connections.size).to eq(2)
+    expect(census_queries.size).to eq(2) # One for anchor appearances and one for both households.
+  end
+
+  it 'allows a changed surname and recognizes a new household role' do
+    entry = row(1880, first_name: 'Evretta', age: 20, relation_to_head: 'Daughter')
+    row(1880, person: anchor, first_name: 'Orville', sex: 'M', age: 50, relation_to_head: 'Head')
+    row(1900, person: anchor, first_name: 'Orville', sex: 'M', relation_to_head: 'Father')
+    married = create(:person, first_name: 'Evretta', last_name: 'Van Kirk', sex: 'F', birth_year: 1860)
+    row(1900, person: married, first_name: 'Evretta', last_name: 'Van Kirk', age: 40, relation_to_head: 'Head')
+
+    result = People::LikelyMatches.call(record: entry, readable:).sole
+    expect(result.person).to eq(married)
+    expect(result.household_evidence.reasons).to include('Matching given name, middle name, or nickname with a different surname')
+  end
+
+  it 'uses stored variant middle names and nicknames' do
+    connect
+    person = create(:person, first_name: 'Augusta', last_name: 'Howland', sex: 'F', birth_year: 1838)
+    create(:person_name, person:, first_name: 'Augusta', middle_name: 'Elizabeth', last_name: 'Howland')
+    row(1880, person:, first_name: 'Augusta')
+    entry = row(1870, first_name: 'Lizzie', age: 24)
+
+    result = People::LikelyMatches.call(record: entry, readable:).sole
+    expect(result.person).to eq(person)
+    expect(result.household_evidence.reasons).to include('Known nickname and same surname')
+  end
+
+  it 'requires corroboration for weak names and does not suggest unrelated boarders, wrong-sex residents or the anchors' do
+    connect
+    row(1880, person: candidate)
+    boarder = create(:person, first_name: 'Martha', last_name: 'Howland', sex: 'F', birth_year: 1846)
+    row(1880, person: boarder, first_name: 'Martha', age: 34, relation_to_head: 'Boarder')
+    wrong_sex = create(:person, first_name: 'Evretta', last_name: 'Howland', sex: 'M', birth_year: 1846)
+    row(1880, person: wrong_sex, first_name: 'Evretta', sex: 'M', age: 34, relation_to_head: 'Boarder')
+
+    expect(suggestions.select(&:household_only?).map(&:person)).to eq([candidate])
+  end
+
+  it 'has no household suggestions when nobody in the target household is linked' do
+    row(1870, first_name: 'Orville')
+    row(1880, person: candidate)
+
+    expect(suggestions).to be_empty
+  end
+
+  it 'has no household suggestions when the connected household contains no other linked identity' do
+    connect
+    row(1880)
+
+    expect(suggestions).to be_empty
+  end
+
+  it 'does not cross an ambiguous household boundary, even if its second head is unreadable' do
+    connect
+    row(1880, person: candidate)
+    forbidden_head = row(1880, first_name: 'Martha', relation_to_head: 'Head')
+    allow(self).to receive(:readable).and_return(->(appearance) { appearance != forbidden_head })
+
+    expect(suggestions).to be_empty
+  end
+
+  it 'does not infer a household from missing identifiers or another locality' do
+    connect
+    row(1880, person: candidate, locality: create(:locality))
+    expect(suggestions).to be_empty
+
+    row(1880, person: candidate)
+    record.update_columns(family_id: nil)
+    expect(suggestions).to be_empty
+  end
+
+  it 'requires readable rows at each step of a household path' do
+    head = connect
+    appearance = row(1880, person: candidate)
+    original_fellow = record.fellows.sole
+
+    [original_fellow, head, appearance].each do |forbidden|
+      allow(self).to receive(:readable).and_return(->(row) { row != forbidden })
+      expect(suggestions).to be_empty
+    end
+  end
+
+  it 'keeps the candidate eligible with an existing target-year appearance and makes no writes' do
+    connect
+    row(1880, person: candidate)
+    existing = row(1870, person: candidate, family_id: '30')
+    snapshots = [record, candidate, existing].map(&:attributes)
+    person_names = PersonName.count
+
+    expect(suggestions.map(&:person)).to eq([candidate])
+    expect([record, candidate, existing].map { |row| row.reload.attributes }).to eq(snapshots)
+    expect(PersonName.count).to eq(person_names)
+  end
+
+  it 'does not follow a second household connection from a discovered candidate' do
+    connect
+    row(1880, person: candidate)
+    row(1900, person: candidate, relation_to_head: 'Head')
+    indirect = create(:person, first_name: 'Evretta', last_name: 'Howland', sex: 'F', birth_year: 1838)
+    row(1900, person: indirect, first_name: 'Evretta', age: 62)
+
+    expect(suggestions.map(&:person)).to eq([candidate])
+  end
+
+  it 'skips oversized households and caps household-only results in stable order' do
+    connect
+    people = 12.times.map do
+      create(:person, first_name: 'Everetta', last_name: 'Howland', sex: 'F', birth_year: 1838)
+    end
+    people.each_with_index { |person, i| row(1880, person:, first_name: "Everetta #{i}") }
+
+    expect(suggestions.map(&:person)).to eq(people.first(10))
+
+    stub_const('People::HouseholdMatches::MAX_HOUSEHOLD_SIZE', 12)
+    expect(suggestions).to be_empty
+  end
+end

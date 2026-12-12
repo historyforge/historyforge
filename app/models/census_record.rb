@@ -169,12 +169,6 @@ class CensusRecord < ApplicationRecord
       .exists?
   end
 
-  # @return [Array<People::LikelyMatches::Suggestion>]
-  def person_match_suggestions
-    People::LikelyMatches.call(record: self)
-  end
-  memoize :person_match_suggestions
-
   def fellows
     CensusRecords::FindFamilyMembers.call(record: self)
   end

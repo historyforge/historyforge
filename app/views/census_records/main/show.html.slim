@@ -115,7 +115,7 @@
         = CensusFormGenerator.generate form, census_form_renderer
 
   .col-md-12.col-lg-6
-    - if @record.fellows.present?
+    - if @readable_fellows.present?
       .card.mb-3
         .card-header
           | Other Family Members
@@ -129,7 +129,7 @@
                 th Relation
               th Occupation
           tbody
-            - @record.fellows.each do |raw_row|
+            - @readable_fellows.each do |raw_row|
               - row = raw_row.decorate
               tr
                 td= link_to row.name, row
@@ -146,25 +146,21 @@
         .card-body
           details.small
             summary How suggestions are ranked
-            p.mb-0 Suggestions compare recorded names, known nicknames, and spelling similarities. An exact surname or matching given name allows a weaker spelling match on the other name. Candidates must have the same recorded sex. When the census age is known, candidates with a known birth year must be within five years of the implied birth year. Surname-only suggestions appear when there are no stronger name matches.
-        - if @record.person_match_suggestions.blank?
+            p.mb-1 Name-based suggestions compare recorded names, known nicknames, and spelling similarities. When the census age is known, they use a five-year birth-year window. Surname-only suggestions appear when there are no stronger name matches.
+            p.mb-0 Household suggestions follow already-linked household members to other censuses. Corroborating evidence can include names, ages, birthplaces, and family relationships. Strong name evidence can outweigh an age discrepancy.
+        - if @person_match_suggestions.blank?
           .card-body
             p No person records suggested.
         - else
-          .list-group
-            - @record.person_match_suggestions.each do |suggestion|
-              - match = suggestion.person
-              .list-group-item
-                = form_for @record, html: { class: 'float-right' } do |form|
-                  = hidden_field_tag 'census_record[person_id]', match.id
-                  = form.submit 'Match!', class: 'btn btn-sm btn-secondary'
-                h5= link_to match, target: :_blank do
-                  => match.name
-                  i.fa.fa-external-link
-                p.mb-1= suggestion.reason
-                p
-                  | Age: #{match.age_in_year(@record.year)} |&nbsp; #{match.race ? translated_option('race', match.race) : 'Race unspecified'} |&nbsp; #{match.occupation} |&nbsp; #{match.relation_to_head}
-                p.mb-0= match.address
+          - household, conventional = @person_match_suggestions.partition(&:household_only?)
+          - if conventional.any?
+            .list-group
+              = render partial: 'match_suggestion', collection: conventional, as: :suggestion
+          - if household.any?
+            section aria-label="Household-supported suggestions"
+              h5.card-header Household-supported suggestions
+              .list-group
+                = render partial: 'match_suggestion', collection: household, as: :suggestion
 
     - if can?(:review, CensusRecord)
       .alert.alert-info
