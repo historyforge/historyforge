@@ -118,6 +118,17 @@ RSpec.describe People::LikelyMatches::HouseholdMatches do
     expect(suggestions.first.existing_appearances).to be_empty
   end
 
+  it 'does not boost a rare name over household evidence when a visible same-year appearance conflicts' do
+    connect
+    candidate.update!(birth_year: 1840)
+    row(1880, person: candidate, first_name: 'Evretta', age: 40)
+    lookalike = create(:person, first_name: 'Evretta', last_name: 'Howland', sex: 'F', birth_year: 1843)
+    same_year = row(1870, person: lookalike, first_name: 'Evretta', family_id: '30', age: 27)
+
+    expect(suggestions.map(&:person)).to eq([candidate, lookalike])
+    expect(suggestions.last).to have_attributes(name_rarity: be_present, existing_appearances: [same_year])
+  end
+
   it 'batches connected household lookups for distinct households in the same year' do
     connect
     row(1880, person: candidate)

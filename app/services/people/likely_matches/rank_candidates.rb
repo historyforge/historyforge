@@ -5,7 +5,8 @@ module People
     # Combines discovery results, then orders them using evidence the reviewer can inspect.
     # Several distinct household anchors can outweigh a stronger name match.
     # Missing ages are neutral. Larger age gaps and visible same-year appearances
-    # weigh against a suggestion without removing the candidate.
+    # weigh against a suggestion without removing the candidate. A visible
+    # same-year appearance also cancels the uncommon-name bonus.
     class RankCandidates
       MAX_SUGGESTIONS = 30
       NAME_WEIGHT = {
@@ -78,7 +79,7 @@ module People
         age_gap = candidate.birth_year_difference || candidate.household_evidence&.recorded_birth_year_difference
         existing_appearance = candidate.existing_appearances.any?
         score = NAME_WEIGHT.fetch(name_match, 0) + age_weight(age_gap) + household_weight(candidate.household_evidence, name_match)
-        score += 1 if candidate.name_rarity
+        score += 1 if candidate.name_rarity && !existing_appearance
         score -= 2 if existing_appearance
 
         [-score, rank || Float::INFINITY, age_gap || Float::INFINITY, person.last_name.to_s,
