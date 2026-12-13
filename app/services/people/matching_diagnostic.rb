@@ -11,6 +11,7 @@ module People
       census_name person_name census_matching_birth_year person_birth_year birth_year_discrepancy
       rank suggestion_count failure_reason other_linked_household_member appearance_in_another_census_year status
       household_connections household_suggestion_count primary_name_differs first_suggested_person_id first_suggested_name
+      full_name_frequency linked_adaptive_age_match adaptive_suggestion_count
     ]).freeze
 
     # @param sample_size [Integer] Maximum sample size when no manifest is supplied.
@@ -150,6 +151,9 @@ module People
         primary_name_differs: primary_name_differs?(record, person),
         first_suggested_person_id: suggestions.first&.person&.id,
         first_suggested_name: suggestions.first&.person&.name,
+        full_name_frequency: matcher.full_name_frequency,
+        linked_adaptive_age_match: index && suggestions[index].adaptive_age_match,
+        adaptive_suggestion_count: suggestions.count(&:adaptive_age_match),
         failure_reason:,
         other_linked_household_member: linked_household_member,
         appearance_in_another_census_year: other_year,

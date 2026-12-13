@@ -31,15 +31,19 @@ module People
 
       # @param conventional [Array<Suggestion>] The name-based shortlist.
       # @param household [Array<AssessHouseholdCandidate::Match>] People and evidence found through households.
+      # @param distinctive [Array<Suggestion>] People who qualified through the adaptive age window.
+      # @param rarity [Hash{Integer => NameRarity::Evidence}] Uncommon name evidence keyed by person ID.
       # @return [Array<Suggestion>] A capped list with one entry per person, strongest first.
-      def call(conventional:, household:)
-        candidates = merge(conventional, household)
+      def call(conventional:, household:, distinctive:, rarity:)
+        candidates = merge(conventional, household, distinctive)
         return [] if candidates.empty?
 
         target_appearances = existing_appearances(candidates)
         candidates.map do |candidate|
+          gap = birth_year_difference(candidate.person.birth_year)
           candidate.with(
-            birth_year_difference: birth_year_difference(candidate.person.birth_year),
+            birth_year_difference: gap,
+            name_rarity: supported_rarity(candidate.person, rarity[candidate.person.id], gap),
             existing_appearances: target_appearances.fetch(candidate.person.id, [])
           )
         end.sort_by { |candidate| order(candidate) }.first(MAX_SUGGESTIONS)
@@ -47,16 +51,18 @@ module People
 
       private
 
-      def merge(conventional, household)
-        household_by_id = household.index_by { |match| match.person.id }
-        shared = conventional.map do |candidate|
-          evidence = household_by_id.delete(candidate.person.id)&.evidence
-          candidate.with(household_evidence: evidence)
+      def merge(conventional, household, distinctive)
+        candidates = distinctive.index_by { |candidate| candidate.person.id }
+        conventional.each do |candidate|
+          id = candidate.person.id
+          candidates[id] = candidate.with(adaptive_age_match: candidates.key?(id))
         end
-        shared + household_by_id.values.map do |match|
-          Suggestion.new(person: match.person, reason: nil, household_evidence: match.evidence,
-                         birth_year_difference: nil, existing_appearances: [])
+        household.each do |match|
+          id = match.person.id
+          candidate = candidates[id] || Suggestion.new(person: match.person)
+          candidates[id] = candidate.with(household_evidence: match.evidence)
         end
+        candidates.values
       end
 
       def existing_appearances(candidates)
@@ -72,6 +78,7 @@ module People
         age_gap = candidate.birth_year_difference || candidate.household_evidence&.recorded_birth_year_difference
         existing_appearance = candidate.existing_appearances.any?
         score = NAME_WEIGHT.fetch(name_match, 0) + age_weight(age_gap) + household_weight(candidate.household_evidence, name_match)
+        score += 1 if candidate.name_rarity
         score -= 2 if existing_appearance
 
         [-score, rank || Float::INFINITY, age_gap || Float::INFINITY, person.last_name.to_s,
@@ -79,12 +86,21 @@ module People
       end
 
       def name_rank(candidate)
-        household_rank = candidate.household_evidence&.name_rank
-        return household_rank if household_rank
-        return if candidate.household_only?
+        ranks = [candidate.household_evidence&.name_rank, candidate.name_rarity&.name_rank]
+        ranks << conventional_name_rank(candidate.person) if candidate.reason
+        ranks.compact.min
+      end
 
-        rank = candidate.person.name_match_rank
+      def conventional_name_rank(person)
+        rank = person.name_match_rank
         rank == MatchingNames::CONVENTIONAL_SURNAME_ONLY_RANK ? MatchingNames::HOUSEHOLD_SURNAME_ONLY_RANK : rank
+      end
+
+      def supported_rarity(person, evidence, gap)
+        return unless evidence && DistinctiveMatches.chronology_allows?(person, @record.year)
+        return if gap && gap > AGE_TOLERANCE && !person.is_birth_year_estimated?
+
+        evidence
       end
 
       def age_weight(gap)

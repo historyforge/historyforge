@@ -23,8 +23,7 @@ module People
         matches = supported.presence || surname_only.first(MAX_SURNAME_ONLY_MATCHES)
 
         matches.map do |person|
-          Suggestion.new(person:, reason: MatchingNames::CONVENTIONAL_REASONS.fetch(person.name_match_rank),
-                         household_evidence: nil, birth_year_difference: nil, existing_appearances: [])
+          Suggestion.new(person:, reason: MatchingNames::CONVENTIONAL_REASONS.fetch(person.name_match_rank))
         end
       end
 
@@ -41,7 +40,7 @@ module People
         return :no_matching_name unless name_rank
         if name_rank == MatchingNames::CONVENTIONAL_SURNAME_ONLY_RANK
           stronger_match = suggestions.any? do |suggestion|
-            !suggestion.household_only? && suggestion.person.name_match_rank != MatchingNames::CONVENTIONAL_SURNAME_ONLY_RANK
+            suggestion.reason && suggestion.person.name_match_rank != MatchingNames::CONVENTIONAL_SURNAME_ONLY_RANK
           end
           return stronger_match ? :surname_only_suppressed : :surname_only_limit
         end

@@ -68,6 +68,11 @@ A rank that becomes blank on an evaluated row means the person dropped off the
 list. Check rank changes and suggestion counts together. Rows with deleted
 records or changed links are flagged and excluded from the ranking totals.
 
+The rarity columns indicate how many distinct people share the source name
+and whether a suggestion qualified through the wider age window.
+`full_name_frequency` stops at four, which means four or more matches,
+and stays blank when an indexed name lookup was unavailable.
+
 Add `REVIEWER_ID` with the reviewer's numeric user ID to the baseline command
 to sample their first links to people who already existed before the day of
 the link. Use a separate output filename for that sample.

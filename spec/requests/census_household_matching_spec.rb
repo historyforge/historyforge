@@ -98,6 +98,27 @@ RSpec.describe 'Census household matching', type: :request do
     expect(item.text).not_to include('Same surname only', 'Birth years within 3 years')
   end
 
+  it 'shows the uncommon name and the birth-year gap only to users who can review matches' do
+    person = create(:person, first_name: 'Prudencia', last_name: 'Hawkwell', sex: 'F', birth_year: 1876)
+    record = create(:census1910_record, first_name: 'Prudencia', middle_name: nil, last_name: 'Hawkwell', sex: 'F', age: 24)
+    record.update_column(:reviewed_at, Time.current)
+
+    get polymorphic_path(record)
+
+    item = suggestion_sections.first.at_css('.list-group-item')
+    expect(item.at_css("a[href='#{person_path(person)}']")).to be_present
+    expect(item.text).to include('Uncommon full-name match', 'Birth years differ by 10 years')
+    expect(item.at_css('input[type="submit"]')['value']).to eq('Match!')
+    expect(record.reload.person_id).to be_nil
+
+    sign_out reviewer
+    sign_in create(:active_user)
+    get polymorphic_path(record)
+
+    expect(response).to have_http_status(:ok)
+    expect(Nokogiri::HTML(response.body).at_css('section[aria-label="Person match suggestions"]')).to be_nil
+  end
+
   it 'omits the suggestion when its census evidence is in an unavailable year' do
     name_match.update_column(:birth_year, nil)
     allow(Setting).to receive(:can_view_public?).with(1920).and_return(false)

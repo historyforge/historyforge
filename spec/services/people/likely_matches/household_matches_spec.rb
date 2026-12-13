@@ -237,10 +237,27 @@ RSpec.describe People::LikelyMatches::HouseholdMatches do
     connect
     row(1880, person: candidate)
     row(1900, person: candidate, relation_to_head: 'Head')
-    indirect = create(:person, first_name: 'Evretta', last_name: 'Howland', sex: 'F', birth_year: 1838)
-    row(1900, person: indirect, first_name: 'Evretta', age: 62)
+    indirect = create(:person, first_name: 'Evretta', last_name: 'Howland', sex: 'F', birth_year: 1825)
+    row(1900, person: indirect, first_name: 'Evretta', age: 75)
 
     expect(suggestions.map(&:person)).to eq([candidate])
+  end
+
+  it 'keeps one suggestion when an uncommon match also has household or conventional support' do
+    connect
+    exact = create(:person, first_name: 'Evretta', last_name: 'Howland', sex: 'F', birth_year: 1838)
+    row(1880, person: exact, first_name: 'Evretta')
+
+    expect(suggestions.sole).to have_attributes(
+      person: exact, adaptive_age_match: true, household_evidence: be_present,
+      supporting_reasons: include('Uncommon full-name match')
+    )
+
+    exact.update!(birth_year: 1846)
+    expect(suggestions.sole).to have_attributes(
+      person: exact, adaptive_age_match: false, household_evidence: be_present, name_rarity: be_present,
+      reason: 'Same given or middle name and surname'
+    )
   end
 
   it 'skips oversized households and caps the ranked results in stable order' do
