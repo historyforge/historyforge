@@ -37,8 +37,10 @@ RSpec.describe 'Census household matching', type: :request do
   end
 
   it 'shows name and household matches together and saves a confirmed match without changing the existing link' do
-    existing_record = create(:census1910_record, locality:, person: candidate, family_id: 2, dwelling_number: 2,
-                             first_name: 'Elizabeth', middle_name: nil, last_name: 'Morales', sex: 'F', age: 24)
+    other_locality = create(:locality)
+    existing_record = create(:census1910_record, locality: other_locality, person: candidate, family_id: 2,
+                             dwelling_number: 2, first_name: 'Elizabeth', middle_name: nil, last_name: 'Morales',
+                             sex: 'F', age: 24, relation_to_head: 'Boarder')
     existing_record.update_column(:reviewed_at, Time.current)
     candidate.update!(birth_year: 1878, is_birth_year_estimated: false)
 
@@ -68,6 +70,7 @@ RSpec.describe 'Census household matching', type: :request do
                                            'Birth years differ by 8 years')
     existing_link = candidate_item.at_css("a[href='#{polymorphic_path(existing_record)}']")
     expect(existing_link).to be_present
+    expect(existing_link.text.squish).to eq("Elizabeth Morales (#{other_locality.name}, Boarder, age 24)")
     expect([existing_link, *existing_link.ancestors].any? { |node| node['class'].to_s.split.include?('text-danger') }).to be(true)
 
     form = candidate_item.at_css("form[action='#{polymorphic_path(@record)}']")
@@ -96,6 +99,27 @@ RSpec.describe 'Census household matching', type: :request do
     item = suggestion_sections.first.at_css('.list-group-item')
     expect(item.at_css(".match-suggestion-person a[href='#{person_path(person)}']")).to be_present
     expect(item.text).not_to include('Same surname only', 'Birth years within 3 years')
+  end
+
+  it 'shows the uncommon name and the birth-year gap only to users who can review matches' do
+    person = create(:person, first_name: 'Prudencia', last_name: 'Hawkwell', sex: 'F', birth_year: 1876)
+    record = create(:census1910_record, first_name: 'Prudencia', middle_name: nil, last_name: 'Hawkwell', sex: 'F', age: 24)
+    record.update_column(:reviewed_at, Time.current)
+
+    get polymorphic_path(record)
+
+    item = suggestion_sections.first.at_css('.list-group-item')
+    expect(item.at_css("a[href='#{person_path(person)}']")).to be_present
+    expect(item.text).to include('Uncommon full-name match', 'Birth years differ by 10 years')
+    expect(item.at_css('input[type="submit"]')['value']).to eq('Match!')
+    expect(record.reload.person_id).to be_nil
+
+    sign_out reviewer
+    sign_in create(:active_user)
+    get polymorphic_path(record)
+
+    expect(response).to have_http_status(:ok)
+    expect(Nokogiri::HTML(response.body).at_css('section[aria-label="Person match suggestions"]')).to be_nil
   end
 
   it 'omits the suggestion when its census evidence is in an unavailable year' do

@@ -37,10 +37,10 @@ module People
       # @param paths [Hash{CensusRecord => Hash{Integer => CensusRecord}}] Each
       #   candidate appearance mapped to connecting census rows keyed by anchor person ID.
       # @param rank [Integer, nil] The best household name rank, if any name comparison matched.
-      # @param conventional [Boolean] Whether the name shortlist already includes this candidate.
+      # @param shortlisted [Boolean] Whether name discovery already includes this candidate.
       # @return [Match, nil] The candidate and usable evidence, or nil when household
       #   evidence is insufficient and the person is absent from the name shortlist.
-      def call(person:, paths:, rank:, conventional:)
+      def call(person:, paths:, rank:, shortlisted:)
         estimate_difference = birth_year_difference(person.birth_year)
         name_match = MatchingNames::HOUSEHOLD_RANKS[rank]
         shared_members = paths.values.flat_map(&:keys).uniq.size
@@ -48,7 +48,7 @@ module People
           [*comparison.order, comparison.appearance.year, comparison.appearance.id]
         end
         corroborating = comparisons.find { |comparison| eligible?(name_match, comparison, estimate_difference, shared_members) }
-        return unless corroborating || conventional
+        return unless corroborating || shortlisted
 
         best = corroborating || comparisons.first
         connections = distinct_connections(paths, [best, *comparisons].uniq)

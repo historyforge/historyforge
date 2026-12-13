@@ -53,4 +53,4 @@
               => '.'
             => 'Already linked in this census'
             - existing_appearances.each do |appearance|
-              =< link_to appearance.name, appearance, class: 'link-danger me-2'
+              =< link_to same_census_appearance_label(appearance), appearance, class: 'link-danger me-2'

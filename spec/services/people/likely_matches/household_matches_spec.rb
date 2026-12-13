@@ -118,6 +118,17 @@ RSpec.describe People::LikelyMatches::HouseholdMatches do
     expect(suggestions.first.existing_appearances).to be_empty
   end
 
+  it 'does not boost a rare name over household evidence when a visible same-year appearance conflicts' do
+    connect
+    candidate.update!(birth_year: 1840)
+    row(1880, person: candidate, first_name: 'Evretta', age: 40)
+    lookalike = create(:person, first_name: 'Evretta', last_name: 'Howland', sex: 'F', birth_year: 1843)
+    same_year = row(1870, person: lookalike, first_name: 'Evretta', family_id: '30', age: 27)
+
+    expect(suggestions.map(&:person)).to eq([candidate, lookalike])
+    expect(suggestions.last).to have_attributes(name_rarity: be_present, existing_appearances: [same_year])
+  end
+
   it 'batches connected household lookups for distinct households in the same year' do
     connect
     row(1880, person: candidate)
@@ -237,10 +248,38 @@ RSpec.describe People::LikelyMatches::HouseholdMatches do
     connect
     row(1880, person: candidate)
     row(1900, person: candidate, relation_to_head: 'Head')
-    indirect = create(:person, first_name: 'Evretta', last_name: 'Howland', sex: 'F', birth_year: 1838)
-    row(1900, person: indirect, first_name: 'Evretta', age: 62)
+    indirect = create(:person, first_name: 'Evretta', last_name: 'Howland', sex: 'F', birth_year: 1825)
+    row(1900, person: indirect, first_name: 'Evretta', age: 75)
 
     expect(suggestions.map(&:person)).to eq([candidate])
+  end
+
+  it 'keeps one suggestion when an uncommon match also has household or conventional support' do
+    connect
+    exact = create(:person, first_name: 'Evretta', last_name: 'Howland', sex: 'F', birth_year: 1838)
+    row(1880, person: exact, first_name: 'Evretta')
+
+    expect(suggestions.sole).to have_attributes(
+      person: exact, adaptive_age_match: true, household_evidence: be_present,
+      supporting_reasons: include('Uncommon full-name match')
+    )
+
+    exact.update!(birth_year: 1846)
+    expect(suggestions.sole).to have_attributes(
+      person: exact, adaptive_age_match: false, household_evidence: be_present, name_rarity: be_present,
+      reason: 'Same given or middle name and surname'
+    )
+  end
+
+  it 'retains an independently supported household candidate with conflicting same-census evidence' do
+    connect
+    exact = create(:person, first_name: 'Evretta', last_name: 'Howland', sex: 'F', birth_year: 1838)
+    row(1880, person: exact, first_name: 'Evretta')
+    other_appearance = row(1870, person: exact, locality: create(:locality), first_name: 'Evretta', age: 32)
+
+    expect(suggestions.sole).to have_attributes(
+      person: exact, household_evidence: be_present, existing_appearances: [other_appearance]
+    )
   end
 
   it 'skips oversized households and caps the ranked results in stable order' do

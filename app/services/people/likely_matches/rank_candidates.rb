@@ -5,8 +5,11 @@ module People
     # Combines discovery results, then orders them using evidence the reviewer can inspect.
     # Several distinct household anchors can outweigh a stronger name match.
     # Missing ages are neutral. Larger age gaps and visible same-year appearances
-    # weigh against a suggestion without removing the candidate.
+    # weigh against a suggestion without removing the candidate. A visible
+    # same-year appearance also cancels the uncommon-name bonus.
     class RankCandidates
+      Result = Data.define(:suggestions, :exclusions)
+
       MAX_SUGGESTIONS = 30
       NAME_WEIGHT = {
         same_name: 12,
@@ -31,32 +34,74 @@ module People
 
       # @param conventional [Array<Suggestion>] The name-based shortlist.
       # @param household [Array<AssessHouseholdCandidate::Match>] People and evidence found through households.
-      # @return [Array<Suggestion>] A capped list with one entry per person, strongest first.
-      def call(conventional:, household:)
-        candidates = merge(conventional, household)
-        return [] if candidates.empty?
+      # @param distinctive [Array<Suggestion>] People who qualified through the adaptive age window.
+      # @param rarity [Hash{Integer => NameRarity::Evidence}] Uncommon name evidence keyed by person ID.
+      # @return [Result] A capped list with one entry per person, strongest first,
+      #   and the documentary reasons for excluding otherwise eligible candidates.
+      def call(conventional:, household:, distinctive:, rarity:)
+        candidates = merge(conventional, household, distinctive)
+        return Result.new(suggestions: [], exclusions: {}) if candidates.empty?
 
         target_appearances = existing_appearances(candidates)
-        candidates.map do |candidate|
-          candidate.with(
-            birth_year_difference: birth_year_difference(candidate.person.birth_year),
-            existing_appearances: target_appearances.fetch(candidate.person.id, [])
-          )
+        exclusions = rarity_exclusions(candidates, target_appearances)
+        suggestions = candidates.reject { |candidate| exclusions.key?(candidate.person.id) }.map do |candidate|
+          id = candidate.person.id
+          with_evidence(candidate, target_appearances.fetch(id, []), rarity[id])
         end.sort_by { |candidate| order(candidate) }.first(MAX_SUGGESTIONS)
+        Result.new(suggestions:, exclusions:)
       end
 
       private
 
-      def merge(conventional, household)
-        household_by_id = household.index_by { |match| match.person.id }
-        shared = conventional.map do |candidate|
-          evidence = household_by_id.delete(candidate.person.id)&.evidence
-          candidate.with(household_evidence: evidence)
+      def rarity_exclusions(candidates, target_appearances)
+        surname_candidates = []
+        exclusions = {}
+        candidates.each do |candidate|
+          next unless candidate.adaptive_age_match && candidate.reason.nil? && !candidate.household_evidence&.corroborated
+
+          id = candidate.person.id
+          if same_census_conflict?(target_appearances.fetch(id, []))
+            exclusions[id] = :conflicting_same_census_appearance
+          elsif candidate.name_rarity.kind == :full_name
+            surname_candidates << id
+          end
         end
-        shared + household_by_id.values.map do |match|
-          Suggestion.new(person: match.person, reason: nil, household_evidence: match.evidence,
-                         birth_year_difference: nil, existing_appearances: [])
+        context = SurnameContext.new(record: @record, readable: @readable, birth_year: @birth_year)
+        context.needing_corroboration(surname_candidates).each { |id| exclusions[id] = :surname_context_needs_corroboration }
+        exclusions
+      end
+
+      def same_census_conflict?(appearances)
+        return false if @record.locality_id.nil? || @birth_year.nil?
+
+        appearances.any? do |appearance|
+          next false if appearance.locality_id.nil? || appearance.locality_id == @record.locality_id
+
+          gap = birth_year_difference(appearance.implied_birth_year)
+          gap && gap > AGE_TOLERANCE
         end
+      end
+
+      def with_evidence(candidate, appearances, rarity)
+        gap = birth_year_difference(candidate.person.birth_year)
+        candidate.with(
+          birth_year_difference: gap, name_rarity: supported_rarity(candidate.person, rarity, gap),
+          existing_appearances: appearances
+        )
+      end
+
+      def merge(conventional, household, distinctive)
+        candidates = distinctive.index_by { |candidate| candidate.person.id }
+        conventional.each do |candidate|
+          id = candidate.person.id
+          candidates[id] = candidate.with(adaptive_age_match: candidates.key?(id))
+        end
+        household.each do |match|
+          id = match.person.id
+          candidate = candidates[id] || Suggestion.new(person: match.person)
+          candidates[id] = candidate.with(household_evidence: match.evidence)
+        end
+        candidates.values
       end
 
       def existing_appearances(candidates)
@@ -72,6 +117,7 @@ module People
         age_gap = candidate.birth_year_difference || candidate.household_evidence&.recorded_birth_year_difference
         existing_appearance = candidate.existing_appearances.any?
         score = NAME_WEIGHT.fetch(name_match, 0) + age_weight(age_gap) + household_weight(candidate.household_evidence, name_match)
+        score += 1 if candidate.name_rarity && !existing_appearance
         score -= 2 if existing_appearance
 
         [-score, rank || Float::INFINITY, age_gap || Float::INFINITY, person.last_name.to_s,
@@ -79,12 +125,20 @@ module People
       end
 
       def name_rank(candidate)
-        household_rank = candidate.household_evidence&.name_rank
-        return household_rank if household_rank
-        return if candidate.household_only?
+        ranks = [candidate.household_evidence&.name_rank, candidate.name_rarity&.name_rank]
+        ranks << conventional_name_rank(candidate.person) if candidate.reason
+        ranks.compact.min
+      end
 
-        rank = candidate.person.name_match_rank
+      def conventional_name_rank(person)
+        rank = person.name_match_rank
         rank == MatchingNames::CONVENTIONAL_SURNAME_ONLY_RANK ? MatchingNames::HOUSEHOLD_SURNAME_ONLY_RANK : rank
+      end
+
+      def supported_rarity(person, evidence, gap)
+        return unless evidence && DistinctiveMatches.chronology_allows?(person, @record.year)
+
+        evidence if gap.nil? || person.is_birth_year_estimated? || gap <= DistinctiveMatches.age_tolerance(person, evidence)
       end
 
       def age_weight(gap)

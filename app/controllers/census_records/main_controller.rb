@@ -201,6 +201,8 @@ module CensusRecords
       return unless @model.person_id.nil? && can?(:review, @model)
 
       @person_match_suggestions = People::LikelyMatches.call(record: @model, readable:)
+      other_appearances = @person_match_suggestions.flat_map(&:existing_appearances)
+      ActiveRecord::Associations::Preloader.new(records: other_appearances, associations: :locality).call
     end
 
     def load_navigation

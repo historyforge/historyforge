@@ -61,13 +61,13 @@ class PersonName < ApplicationRecord
   end
 
   # @param record [Person, PersonName]
-  # @ return [Boolean]
+  # @return [Boolean] Whether the given name and surname agree or the full display names agree.
   def same_name_as?(record)
     (record.first_name == first_name && record.last_name == last_name) || record.name == name
   end
 
   # @param record [Person, PersonName]
-  # @ return [Boolean]
+  # @return [Boolean] Whether all name fields agree or the full display names agree.
   def exact_same_name_as?(record)
     (record.first_name == first_name &&
       record.last_name == last_name &&

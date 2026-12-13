@@ -16,11 +16,11 @@ module People
         @birth_year = birth_year
       end
 
-      # @param conventional_ids [Set<Integer>] People already shortlisted by name.
+      # @param shortlisted_ids [Set<Integer>] People already shortlisted by name.
       #   Their household paths can be retained for inspection even when they
       #   would not independently qualify the person for inclusion.
       # @return [Array<AssessHouseholdCandidate::Match>] Household matches before the final rank and limit.
-      def call(conventional_ids: Set.new)
+      def call(shortlisted_ids: Set.new)
         return [] if @record.family_id.blank? || @record.locality_id.blank? || !@readable.call(@record)
 
         anchor_ids = linked_household_member_ids
@@ -34,7 +34,7 @@ module People
         assessment = AssessHouseholdCandidate.new(record: @record, birth_year: @birth_year)
         people.filter_map do |person|
           assessment.call(person:, paths: paths.fetch(person.id), rank: name_ranks[person.id],
-                          conventional: conventional_ids.include?(person.id))
+                          shortlisted: shortlisted_ids.include?(person.id))
         end
       end
 
