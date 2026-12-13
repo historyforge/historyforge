@@ -1,13 +1,25 @@
 # frozen_string_literal: true
 
 module People
+  # Applies census-specific boundaries and visibility to possible household peers.
   class CensusHousehold
+    # Fellows are visible rows from the broad lookup. Members share an unambiguous
+    # household with the source row. Head is nil unless the head is a visible peer.
     Result = Data.define(:fellows, :head, :members)
 
+    # @param record [CensusRecord] The source row, excluded from the returned peers.
+    # @param readable [Proc] Returns whether a census row may be shown.
+    # @return [Result] Visible peers and safely inferred household members.
     def self.call(record:, readable:)
       new(record:, readable:).call
     end
 
+    # @param records [Array<CensusRecord>] Visible anchor rows, which the caller
+    #   has already authorized and may include more than one row in a household.
+    # @param readable [Proc] Returns whether a peer may be included.
+    # @yieldparam anchors [Array<CensusRecord>] Input rows sharing the inferred household.
+    # @yieldparam members [Array<CensusRecord>] Visible household rows, including the representative anchor.
+    # @return [void]
     def self.each_group(records:, readable:)
       records = records.select { |row| row.family_id.present? && row.locality_id.present? }
       CensusRecords::FindFamilyMembers.each_group(records) do |anchors, candidates|
@@ -24,6 +36,9 @@ module People
       @readable = readable
     end
 
+    # @param candidates [Array<CensusRecord>] Broad lookup results with the source
+    #   row removed. Unreadable rows still help detect ambiguous boundaries.
+    # @return [Result] Peers with visibility applied.
     def call(candidates: @record.fellows.to_a)
       fellows = candidates.select(&@readable)
       members = []
@@ -43,6 +58,8 @@ module People
       Result.new(fellows:, head:, members:)
     end
 
+    # @return [Array] The ward and, when a household number is only reliable within
+    #   a sheet, the sheet number and side. This key is scoped to one broad lookup.
     def context
       if @record.building_id.present? || @record.dwelling_number.present? || household_number_spans_sheets?
         [@record.ward]

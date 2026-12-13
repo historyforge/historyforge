@@ -4,6 +4,11 @@
 
 module People
   class Nicknames
+    # @param name [String] A lowercased name, as stored in the nickname groups.
+    # @param gender [String, nil] Census sex code used to choose a name list.
+    #   Nil searches both lists.
+    # @return [Array<String>] Distinct names from matching groups, or the supplied
+    #   name alone when no group contains it.
     def self.matches_for(name, gender = nil)
       match_against = if gender
                         gender.downcase == 'm' ? MALE_NAMES : FEMALE_NAMES

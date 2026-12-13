@@ -190,7 +190,6 @@ module CensusRecords
     end
 
     memoize :year
-    helper_method :census_record_readable?
     helper_method :year
     helper_method :bulk_update_search_token
 

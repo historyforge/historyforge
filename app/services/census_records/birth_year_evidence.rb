@@ -3,12 +3,16 @@
 module CensusRecords
   # Interprets birth-year evidence from a single census appearance.
   class BirthYearEvidence
+    # @return [Integer, nil] The year derived from infant fields and the census
+    #   reference date. This applies only when the whole-year age is zero or missing.
     def infant_birth_year
       return unless record.age.nil? || record.age.zero?
 
       birth_year_from_infant_fields
     end
 
+    # @return [Integer, nil] The year implied by a usable recorded age, or by
+    #   a valid birth year or infant field when age evidence is unavailable.
     def implied_birth_year
       year = record.year
       # The integer column can cast malformed input on an unsaved record to zero.
@@ -30,6 +34,7 @@ module CensusRecords
 
     attr_reader :record
 
+    # @param record [CensusRecord] The appearance supplying the observations.
     def initialize(record:)
       @record = record
     end

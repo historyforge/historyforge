@@ -40,9 +40,9 @@ RSpec.describe People::LikelyMatches::HouseholdMatches do
     expect(results.last).to be_household_only
     expect(results.last.household_evidence).to have_attributes(
       connections: [have_attributes(anchor: linked_head, appearance:)],
-      reasons: include('Similar given or middle name and same surname'),
-      birth_year_difference: 8
+      reasons: include('Similar given or middle name and same surname')
     )
+    expect(results.last.birth_year_difference).to eq(8)
   end
 
   it 'deduplicates both suggestion sources and counts two distinct anchors despite repeated appearances' do
@@ -59,6 +59,63 @@ RSpec.describe People::LikelyMatches::HouseholdMatches do
     expect(results.first).not_to be_household_only
     expect(results.first.household_evidence.connections.map(&:anchor)).to eq([head, child_appearance])
     expect(results.first.household_evidence.connections.map(&:appearance)).to all(eq(appearance))
+  end
+
+  it 'ranks a spelling variant with two independent household links above exact names even outside the name shortlist' do
+    candidate.update!(birth_year: 1846)
+    exact_matches = 2.times.map do
+      create(:person, first_name: 'Evretta', middle_name: nil, last_name: 'Howland', sex: 'F', birth_year: 1846)
+    end
+    connect
+    row(1880, person: candidate, age: 34)
+    stub_const('People::LikelyMatches::RankCandidates::MAX_SUGGESTIONS', 2)
+
+    expect(suggestions.map(&:person)).to eq(exact_matches)
+
+    child = create(:person, first_name: 'Edward', last_name: 'Howland', sex: 'M')
+    connect(child, later: { relation_to_head: 'Son' })
+    results = People::LikelyMatches.call(record: record.class.find(record.id), readable:)
+    expect(results.map(&:person)).to eq([candidate, exact_matches.first])
+    expect(results.first.household_evidence.connections.size).to eq(2)
+  end
+
+  it 'does not reward repeated paths through one member as if they were independent' do
+    candidate.update!(birth_year: 1846)
+    exact = create(:person, first_name: 'Evretta', last_name: 'Howland', sex: 'F', birth_year: 1846)
+    connect
+    row(1880, person: anchor, first_name: 'Orville', sex: 'M', age: 50, relation_to_head: 'Husband')
+    row(1880, person: candidate, age: 34)
+    row(1880, person: candidate, first_name: 'Etta', age: 34)
+
+    expect(suggestions.map(&:person)).to eq([exact, candidate])
+    expect(suggestions.last.household_evidence.connections.size).to eq(1)
+  end
+
+  it 'ranks missing age evidence ahead of a conflicting birth year with equivalent names and household links' do
+    connect
+    row(1880, person: candidate)
+    unknown_age = create(:person, first_name: 'Everetta', last_name: 'Howland', sex: 'F', birth_year: nil)
+    row(1880, person: unknown_age, age: nil)
+
+    results = suggestions
+    expect(results.map(&:person)).to eq([unknown_age, candidate])
+    expect(results.first.birth_year_difference).to be_nil
+    expect(results.last.birth_year_difference).to eq(8)
+  end
+
+  it 'lowers the rank for a readable target-year appearance and keeps it eligible' do
+    earlier, later = 2.times.map do
+      create(:person, first_name: 'Evretta', middle_name: nil, last_name: 'Howland', sex: 'F', birth_year: 1846)
+    end
+    row(1880)
+    already_linked = row(1870, person: earlier, family_id: '30')
+
+    expect(suggestions.map(&:person)).to eq([later, earlier])
+    expect(suggestions.last.existing_appearances).to eq([already_linked])
+
+    allow(self).to receive(:readable).and_return(->(appearance) { appearance != already_linked })
+    expect(suggestions.map(&:person)).to eq([earlier, later])
+    expect(suggestions.first.existing_appearances).to be_empty
   end
 
   it 'batches connected household lookups for distinct households in the same year' do
@@ -91,7 +148,9 @@ RSpec.describe People::LikelyMatches::HouseholdMatches do
 
     result = People::LikelyMatches.call(record: entry, readable:).sole
     expect(result.person).to eq(married)
-    expect(result.household_evidence.reasons).to include('Matching given name, middle name, or nickname with a different surname')
+    expect(result.household_evidence).to have_attributes(
+      surname_differs: true, reasons: include('Matching given or middle name or nickname')
+    )
   end
 
   it 'uses stored variant middle names and nicknames' do
@@ -169,7 +228,7 @@ RSpec.describe People::LikelyMatches::HouseholdMatches do
     snapshots = records.map { |row| row.reload.attributes }
     person_names = PersonName.count
 
-    expect(suggestions.map(&:person)).to eq([candidate])
+    expect(suggestions.sole).to have_attributes(person: candidate, existing_appearances: [existing])
     expect(records.map { |row| row.reload.attributes }).to eq(snapshots)
     expect(PersonName.count).to eq(person_names)
   end
@@ -184,13 +243,14 @@ RSpec.describe People::LikelyMatches::HouseholdMatches do
     expect(suggestions.map(&:person)).to eq([candidate])
   end
 
-  it 'skips oversized households and caps household-only results in stable order' do
+  it 'skips oversized households and caps the ranked results in stable order' do
     connect
     people = 12.times.map do
-      create(:person, first_name: 'Everetta', last_name: 'Howland', sex: 'F', birth_year: 1838)
+      create(:person, first_name: 'Everetta', middle_name: nil, last_name: 'Howland', sex: 'F', birth_year: 1838)
     end
     people.each_with_index { |person, i| row(1880, person:, first_name: "Everetta #{i}") }
 
+    stub_const('People::LikelyMatches::RankCandidates::MAX_SUGGESTIONS', 10)
     expect(suggestions.map(&:person)).to eq(people.first(10))
 
     stub_const('People::LikelyMatches::HouseholdMatches::MAX_HOUSEHOLD_SIZE', 12)
