@@ -139,4 +139,58 @@ RSpec.describe People::LikelyMatches, 'distinctive names' do
 
     expect(suggestions.sole).to have_attributes(person: candidate, existing_appearances: [])
   end
+
+  context 'when the source row shares a surname with a spouse' do
+    let(:locality) { create(:locality) }
+    let(:record) do
+      create(:census1920_record, locality:, first_name: 'Euphrasia', last_name: 'Treman', sex: 'F', age: 40,
+                                 relation_to_head: 'Wife', family_id: '10', dwelling_number: '12')
+    end
+    let!(:spouse) do
+      create(:census1920_record, locality:, first_name: 'Arthur', last_name: 'Treman', sex: 'M',
+                                 relation_to_head: 'Head', family_id: '10', dwelling_number: '12')
+    end
+    let(:candidate) { person }
+
+    def candidate_appearance(age: 38, role: 'Daughter', marital_status: 'S')
+      create(:census1910_record, first_name: 'Euphrasia', last_name: 'Treman', sex: 'F', age:,
+                                relation_to_head: role, marital_status:)
+        .update_column(:person_id, candidate.id)
+    end
+
+    it 'requires more than a shared surname recorded only in a child role to widen the age window' do
+      candidate_appearance
+      matcher = described_class.new(record:)
+
+      expect(matcher.call(readable:)).to be_empty
+      expect(matcher.exclusion_reason(person: candidate, suggestions: [])).to eq(:surname_context_needs_corroboration)
+    end
+
+    it 'keeps the candidate when another appearance corroborates the source age' do
+      candidate_appearance
+      candidate_appearance(age: 30)
+
+      expect(suggestions.sole).to have_attributes(person: candidate, adaptive_age_match: true)
+    end
+
+    it 'keeps the candidate when the surname is also recorded outside a child role' do
+      candidate_appearance
+      candidate_appearance(age: 39, role: 'Lodger')
+
+      expect(suggestions.sole).to have_attributes(person: candidate, adaptive_age_match: true)
+    end
+
+    it 'does not assume the surname of a daughter with no recorded marital status is a birth surname' do
+      candidate_appearance(marital_status: nil)
+
+      expect(suggestions.sole).to have_attributes(person: candidate, adaptive_age_match: true)
+    end
+
+    it 'does not infer the source surname context from an unreadable spouse' do
+      candidate_appearance
+      visible = ->(appearance) { appearance != spouse }
+
+      expect(described_class.call(record:, readable: visible).sole).to have_attributes(person: candidate)
+    end
+  end
 end

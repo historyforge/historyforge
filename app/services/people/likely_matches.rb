@@ -54,7 +54,7 @@ module People
     # @return [Array<Suggestion>] Ranked suggestions, or an empty list when matching is unavailable.
     def call(readable: nil)
       @contextual_candidate_ids = nil
-      @census_conflict_ids = nil
+      @documentary_exclusions = {}
       @full_name_frequency = nil
       return [] if unavailable_reason
 
@@ -71,7 +71,7 @@ module People
       @contextual_candidate_ids = (household + distinctive).map { |match| match.person.id }.to_set
       ranker = RankCandidates.new(record:, readable:, birth_year:)
       result = ranker.call(conventional:, household:, distinctive:, rarity: names.evidence)
-      @census_conflict_ids = result.census_conflict_ids
+      @documentary_exclusions = result.exclusions
       result.suggestions
     end
 
@@ -85,7 +85,8 @@ module People
     # @param suggestions [Array<Suggestion>] Results from the same instance's most recent #call.
     # @return [Symbol] A diagnostic reason, including when the shortlist or final limit was reached.
     def exclusion_reason(person:, suggestions:)
-      return :conflicting_same_census_appearance if @census_conflict_ids&.include?(person.id)
+      reason = @documentary_exclusions&.[](person.id)
+      return reason if reason
       return :suggestion_limit if @contextual_candidate_ids&.include?(person.id)
 
       unavailable_reason || conventional_matcher.exclusion_reason(person:, suggestions:)
