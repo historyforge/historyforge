@@ -48,13 +48,23 @@ RSpec.describe People::LikelyMatches, 'distinctive names' do
     record.update!(last_name: 'Green')
     candidate = person(last_name: 'Greene', birth_year: 1888)
     person(last_name: 'Greene', birth_year: 1889)
+    person(last_name: 'Greene', birth_year: 1874, is_birth_year_estimated: false)
 
     expect(described_class.call(record:)).to be_empty
     expect(suggestions.sole).to have_attributes(person: candidate, birth_year_difference: 8, adaptive_age_match: true)
   end
 
+  it 'allows an uncommon full name when the stored year is explicitly entered and the census is eight years off' do
+    candidate = person(birth_year: 1872, is_birth_year_estimated: false)
+
+    expect(suggestions.sole).to have_attributes(
+      person: candidate, birth_year_difference: 8, adaptive_age_match: true,
+      supporting_reasons: include('Uncommon full-name match')
+    )
+  end
+
   {
-    'a manually recorded birth year' => { is_birth_year_estimated: false },
+    'an explicitly entered birth year with more than an eight-year gap' => { birth_year: 1871, is_birth_year_estimated: false },
     'an age gap over fifteen years' => { birth_year: 1864 },
     'a death before the source census' => { death_year: 1909 },
     'a different sex' => { sex: 'M' }

@@ -99,9 +99,8 @@ module People
 
       def supported_rarity(person, evidence, gap)
         return unless evidence && DistinctiveMatches.chronology_allows?(person, @record.year)
-        return if gap && gap > AGE_TOLERANCE && !person.is_birth_year_estimated?
 
-        evidence
+        evidence if gap.nil? || person.is_birth_year_estimated? || gap <= DistinctiveMatches.age_tolerance(person, evidence)
       end
 
       def age_weight(gap)
