@@ -4,7 +4,15 @@
 - recorded_gap = evidence&.recorded_birth_year_difference
 - birth_year_gap = estimated_gap || recorded_gap
 - discrepancies = []
-.list-group-item
+- reasons = suggestion.supporting_reasons
+- existing_appearances = suggestion.existing_appearances
+- if evidence&.surname_differs
+  - discrepancies << 'Different surname on the linked census record'
+- if birth_year_gap && birth_year_gap > People::LikelyMatches::AGE_TOLERANCE
+  - discrepancies << "Birth years differ by #{pluralize(birth_year_gap, 'year')}"
+- if estimated_gap && recorded_gap && recorded_gap > People::LikelyMatches::AGE_TOLERANCE && recorded_gap != estimated_gap
+  - discrepancies << "Recorded ages imply birth years #{pluralize(recorded_gap, 'year')} apart"
+.list-group-item.py-1
   .d-flex.align-items-center.justify-content-between.gap-2
     .match-suggestion-person
       => link_to match.name, match, target: :_blank, rel: 'noopener'
@@ -16,32 +24,33 @@
       = form_for @record, html: { class: 'flex-shrink-0', data: { turbo_confirm: confirmation } } do |form|
         = hidden_field_tag 'census_record[person_id]', match.id
         = form.submit 'Match!', class: 'btn btn-sm btn-secondary'
-  - reasons = suggestion.supporting_reasons
-  - if reasons.any?
-    p.mb-1.small= reasons.join('. ')
-  - if evidence
-    p.mb-1.small
-      strong= "Shares #{pluralize(evidence.connections.size, 'linked household member')}"
-    ul.mb-1.small
-      - evidence.connections.first(3).each do |connection|
-        li
-          => link_to connection.anchor.name, person_path(connection.anchor.person_id)
-          | in the
-          =< link_to "#{connection.anchor.year} census", connection.anchor
-          | , with
-          =< link_to connection.appearance.name, connection.appearance
-      - if evidence.connections.size > 3
-        li= "And #{pluralize(evidence.connections.size - 3, 'other linked member')}"
-  - if evidence&.surname_differs
-    - discrepancies << 'Different surname on the linked census record'
-  - if birth_year_gap && birth_year_gap > People::LikelyMatches::AGE_TOLERANCE
-    - discrepancies << "Birth years differ by #{pluralize(birth_year_gap, 'year')}"
-  - if estimated_gap && recorded_gap && recorded_gap > People::LikelyMatches::AGE_TOLERANCE && recorded_gap != estimated_gap
-    - discrepancies << "Recorded ages imply birth years #{pluralize(recorded_gap, 'year')} apart"
-  - if discrepancies.any?
-    p.mb-1.small.text-danger= discrepancies.join('. ')
-  - if suggestion.existing_appearances.any?
-    p.mb-0.small.text-danger
-      => 'Already linked in this census'
-      - suggestion.existing_appearances.each do |appearance|
-        =< link_to appearance.name, appearance, class: 'link-danger me-2'
+  - if reasons.any? || evidence || discrepancies.any? || existing_appearances.any?
+    .small.lh-sm.mt-1
+      - if reasons.any?
+        div= reasons.join('. ')
+      - if evidence
+        .match-suggestion-household
+          - if evidence.connections.one?
+            => 'Household via'
+          - else
+            => "Shares #{pluralize(evidence.connections.size, 'linked household member')} through"
+          - evidence.connections.first(3).each_with_index do |connection, index|
+            - if index.positive?
+              span.mx-1 ·
+            => link_to connection.anchor.name, person_path(connection.anchor.person_id)
+            | (
+            = link_to "#{connection.anchor.year} census", connection.anchor
+            | ) with
+            =< link_to connection.appearance.name, connection.appearance
+          - if evidence.connections.size > 3
+            =< "and #{pluralize(evidence.connections.size - 3, 'other linked member')}"
+      - if discrepancies.any? || existing_appearances.any?
+        .text-danger
+          - if discrepancies.any?
+            = discrepancies.join('. ')
+          - if existing_appearances.any?
+            - if discrepancies.any?
+              => '.'
+            => 'Already linked in this census'
+            - existing_appearances.each do |appearance|
+              =< link_to appearance.name, appearance, class: 'link-danger me-2'

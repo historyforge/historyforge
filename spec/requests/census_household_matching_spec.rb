@@ -63,8 +63,8 @@ RSpec.describe 'Census household matching', type: :request do
       polymorphic_path(@later_anchor) => '1920 census',
       polymorphic_path(@appearance) => @appearance.name
     )
-    expect(candidate_item.text).to include('Shares 1 linked household member',
-                                           'Matching given or middle name or nickname', 'Different surname on the linked census record',
+    expect(candidate_item.at_css('.match-suggestion-household').text.squish).to start_with('Household via')
+    expect(candidate_item.text).to include('Matching given or middle name or nickname', 'Different surname on the linked census record',
                                            'Birth years differ by 8 years')
     existing_link = candidate_item.at_css("a[href='#{polymorphic_path(existing_record)}']")
     expect(existing_link).to be_present
@@ -112,7 +112,7 @@ RSpec.describe 'Census household matching', type: :request do
     expect(items.size).to eq(1)
     expect(items.first.at_css(".match-suggestion-person a[href='#{person_path(name_match)}']")).to be_present
     expect(items.first.at_css('.match-suggestion-person').text.squish).to eq(name_match.name)
-    expect(suggestion_sections.text).not_to include('linked household member')
+    expect(items.first.at_css('.match-suggestion-household')).to be_nil
     expect(suggestion_sections.first.at_css("a[href='#{person_path(candidate)}']")).to be_nil
     expect(response.body).not_to include(polymorphic_path(@later_anchor), polymorphic_path(@appearance))
   end
