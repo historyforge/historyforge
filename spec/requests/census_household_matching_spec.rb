@@ -37,8 +37,10 @@ RSpec.describe 'Census household matching', type: :request do
   end
 
   it 'shows name and household matches together and saves a confirmed match without changing the existing link' do
-    existing_record = create(:census1910_record, locality:, person: candidate, family_id: 2, dwelling_number: 2,
-                             first_name: 'Elizabeth', middle_name: nil, last_name: 'Morales', sex: 'F', age: 24)
+    other_locality = create(:locality)
+    existing_record = create(:census1910_record, locality: other_locality, person: candidate, family_id: 2,
+                             dwelling_number: 2, first_name: 'Elizabeth', middle_name: nil, last_name: 'Morales',
+                             sex: 'F', age: 24, relation_to_head: 'Boarder')
     existing_record.update_column(:reviewed_at, Time.current)
     candidate.update!(birth_year: 1878, is_birth_year_estimated: false)
 
@@ -68,6 +70,7 @@ RSpec.describe 'Census household matching', type: :request do
                                            'Birth years differ by 8 years')
     existing_link = candidate_item.at_css("a[href='#{polymorphic_path(existing_record)}']")
     expect(existing_link).to be_present
+    expect(existing_link.text.squish).to eq("Elizabeth Morales (#{other_locality.name}, Boarder, age 24)")
     expect([existing_link, *existing_link.ancestors].any? { |node| node['class'].to_s.split.include?('text-danger') }).to be(true)
 
     form = candidate_item.at_css("form[action='#{polymorphic_path(@record)}']")

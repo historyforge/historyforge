@@ -271,6 +271,17 @@ RSpec.describe People::LikelyMatches::HouseholdMatches do
     )
   end
 
+  it 'retains an independently supported household candidate with conflicting same-census evidence' do
+    connect
+    exact = create(:person, first_name: 'Evretta', last_name: 'Howland', sex: 'F', birth_year: 1838)
+    row(1880, person: exact, first_name: 'Evretta')
+    other_appearance = row(1870, person: exact, locality: create(:locality), first_name: 'Evretta', age: 32)
+
+    expect(suggestions.sole).to have_attributes(
+      person: exact, household_evidence: be_present, existing_appearances: [other_appearance]
+    )
+  end
+
   it 'skips oversized households and caps the ranked results in stable order' do
     connect
     people = 12.times.map do

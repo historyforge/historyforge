@@ -111,4 +111,32 @@ RSpec.describe People::LikelyMatches, 'distinctive names' do
     expect(rows.map { |row| row.reload.attributes }).to eq(snapshot)
     expect(PersonName.count).to eq(name_count)
   end
+
+  it 'excludes a rarity-only suggestion with a visible conflicting age in a different locality in the same census' do
+    candidate = person
+    other_appearance = create(:census1910_record, age: 38, relation_to_head: 'Boarder')
+    other_appearance.update_column(:person_id, candidate.id)
+    matcher = described_class.new(record:)
+
+    expect(matcher.call(readable:)).to be_empty
+    expect(matcher.exclusion_reason(person: candidate, suggestions: [])).to eq(:conflicting_same_census_appearance)
+
+    visible = ->(appearance) { appearance != other_appearance }
+    expect(matcher.call(readable: visible).sole).to have_attributes(person: candidate, existing_appearances: [])
+  end
+
+  it 'keeps a different-locality appearance with a compatible age eligible' do
+    candidate = person
+    other_appearance = create(:census1910_record, age: 31)
+    other_appearance.update_column(:person_id, candidate.id)
+
+    expect(suggestions.sole).to have_attributes(person: candidate, existing_appearances: [other_appearance])
+  end
+
+  it 'keeps a candidate with a census appearance in another locality in a different year' do
+    candidate = person
+    create(:census1920_record, age: 48).update_column(:person_id, candidate.id)
+
+    expect(suggestions.sole).to have_attributes(person: candidate, existing_appearances: [])
+  end
 end

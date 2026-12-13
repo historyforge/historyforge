@@ -1,6 +1,15 @@
 # frozen_string_literal: true
 
 module CensusRecordsHelper
+  # @param appearance [CensusRecord] A readable appearance from the same census as the matching row.
+  # @return [String] The recorded name and context that help distinguish the two rows.
+  def same_census_appearance_label(appearance)
+    age = appearance.age
+    recorded_age = "age #{age}" if age && age >= 0 && age != 999
+    details = [appearance.locality&.name, appearance.try(:relation_to_head), recorded_age].compact_blank
+    details.empty? ? appearance.name : "#{appearance.name} (#{details.join(', ')})"
+  end
+
   def census_grid_path(record_class, navigation)
     query = navigation || {}
     query = query.except(:results) if query[:summary_rows].blank? && query[:facet].blank?

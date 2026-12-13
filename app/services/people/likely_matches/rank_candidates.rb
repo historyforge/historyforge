@@ -8,6 +8,8 @@ module People
     # weigh against a suggestion without removing the candidate. A visible
     # same-year appearance also cancels the uncommon-name bonus.
     class RankCandidates
+      Result = Data.define(:suggestions, :census_conflict_ids)
+
       MAX_SUGGESTIONS = 30
       NAME_WEIGHT = {
         same_name: 12,
@@ -34,23 +36,48 @@ module People
       # @param household [Array<AssessHouseholdCandidate::Match>] People and evidence found through households.
       # @param distinctive [Array<Suggestion>] People who qualified through the adaptive age window.
       # @param rarity [Hash{Integer => NameRarity::Evidence}] Uncommon name evidence keyed by person ID.
-      # @return [Array<Suggestion>] A capped list with one entry per person, strongest first.
+      # @return [Result] A capped list with one entry per person, strongest first,
+      #   and the IDs excluded because of conflicting same-census appearances.
       def call(conventional:, household:, distinctive:, rarity:)
         candidates = merge(conventional, household, distinctive)
-        return [] if candidates.empty?
+        census_conflict_ids = Set.new
+        return Result.new(suggestions: [], census_conflict_ids:) if candidates.empty?
 
         target_appearances = existing_appearances(candidates)
-        candidates.map do |candidate|
-          gap = birth_year_difference(candidate.person.birth_year)
-          candidate.with(
-            birth_year_difference: gap,
-            name_rarity: supported_rarity(candidate.person, rarity[candidate.person.id], gap),
-            existing_appearances: target_appearances.fetch(candidate.person.id, [])
-          )
+        suggestions = candidates.filter_map do |candidate|
+          id = candidate.person.id
+          appearances = target_appearances.fetch(id, [])
+          if rarity_only_conflict?(candidate, appearances)
+            census_conflict_ids.add(id)
+            next
+          end
+
+          with_evidence(candidate, appearances, rarity[id])
         end.sort_by { |candidate| order(candidate) }.first(MAX_SUGGESTIONS)
+        Result.new(suggestions:, census_conflict_ids:)
       end
 
       private
+
+      def rarity_only_conflict?(candidate, appearances)
+        return false unless candidate.adaptive_age_match && candidate.reason.nil? && !candidate.household_evidence&.corroborated
+        return false if @record.locality_id.nil? || @birth_year.nil?
+
+        appearances.any? do |appearance|
+          next false if appearance.locality_id.nil? || appearance.locality_id == @record.locality_id
+
+          gap = birth_year_difference(appearance.implied_birth_year)
+          gap && gap > AGE_TOLERANCE
+        end
+      end
+
+      def with_evidence(candidate, appearances, rarity)
+        gap = birth_year_difference(candidate.person.birth_year)
+        candidate.with(
+          birth_year_difference: gap, name_rarity: supported_rarity(candidate.person, rarity, gap),
+          existing_appearances: appearances
+        )
+      end
 
       def merge(conventional, household, distinctive)
         candidates = distinctive.index_by { |candidate| candidate.person.id }
