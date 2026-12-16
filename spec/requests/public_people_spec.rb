@@ -82,11 +82,16 @@ RSpec.describe 'Public Person pages', type: :request do
     expect(head.css('link[rel="canonical"]').size).to eq(1)
   end
 
-  it 'serves the existing robots policy without blocking Person paths' do
+  it 'serves crawl rules for Forge and census variants while leaving record paths crawlable' do
     get '/robots.txt'
 
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('text/plain')
-    expect(response.body.lines.grep(/\ADisallow:/).map(&:strip)).to contain_exactly('Disallow: /forge', 'Disallow: /*/forge')
+    expect(response.body.lines.grep(/\ADisallow:/).map(&:strip)).to contain_exactly(
+      'Disallow: /forge',
+      'Disallow: /*/forge',
+      'Disallow: /census/*?',
+      'Disallow: /census/*/summary',
+    )
   end
 end
