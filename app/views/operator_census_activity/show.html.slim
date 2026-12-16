@@ -24,7 +24,7 @@
         - @counts.sort.each do |year, count|
           tr
             th scope="row"
-              = link_to "#{year} US Census", census_records_path(year:, s: { creator_id: @creator.id })
+              = link_to "#{year} US Census", census_search_path(year:, s: { creator_id: @creator.id })
             td.text-end = number_with_delimiter(count)
   - else
     p No census records were created by this operator.

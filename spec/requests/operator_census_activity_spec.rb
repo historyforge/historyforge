@@ -83,7 +83,7 @@ RSpec.describe 'Operator census activity', type: :request do
     { 1910 => [census_1910], 1930 => census_1930 }.each do |year, records|
       link = rows.css('th a').find { |anchor| anchor.text == "#{year} US Census" }
       url = URI.parse(link['href'])
-      expect(url.path).to eq(census_records_path(year:))
+      expect(url.path).to eq(census_search_path(year:))
       expect(Rack::Utils.parse_nested_query(url.query).dig('s', 'creator_id')).to eq(operator.id.to_s)
 
       get "#{url.path}.json?#{url.query}"

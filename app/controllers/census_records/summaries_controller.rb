@@ -6,6 +6,12 @@ module CensusRecords
 
     prepend_before_action :check_access
 
+    # Redirects old report links, including CSV exports, with the query string intact.
+    def legacy
+      path = census_summary_path(year:, format: request.path_parameters[:format])
+      redirect_to [path, request.query_string.presence].compact.join('?'), status: :moved_permanently
+    end
+
     def show
       authorize! :read, resource_class
       response.headers['X-Robots-Tag'] = 'noindex'

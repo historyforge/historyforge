@@ -33,3 +33,12 @@ test('new saved searches keep their criteria and sort while using the current co
     ['results', '1']
   ])
 })
+
+test('saved census searches find their year on both current and legacy paths', () => {
+  const moduleStub = { exports: {} }
+  vm.runInNewContext(code, { module: moduleStub })
+  const SavedSearches = moduleStub.exports.default
+
+  assert.equal(SavedSearches.censusYear(new URL('https://example.test/census/search/1950?results=1')), '1950')
+  assert.equal(SavedSearches.censusYear(new URL('https://example.test/census/1910?results=1')), '1910')
+})

@@ -27,7 +27,7 @@ RSpec.describe 'Operator census activity' do
       expect(page).to have_css('td', exact_text: '1')
       click_link '1910 US Census'
     end
-    expect(page).to have_current_path(census_records_path(year: 1910, s: { creator_id: operator.id }))
+    expect(page).to have_current_path(census_search_path(year: 1910, s: { creator_id: operator.id }))
     click_button 'Advanced query search'
     expect(page).to have_field('Search query', with: 'created_by:canal_operator')
     expect(page).to have_css('#grid', text: 'Smith, Ada')

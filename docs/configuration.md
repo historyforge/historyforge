@@ -84,9 +84,11 @@ reachable and does not need this setting.
 
 The Forge itself is an interactive JavaScript map. Its map view offers little
 standalone content for a search result; the individual record pages are more
-useful destinations. The bundled `robots.txt` excludes Forge views, census search
-pages with query strings, and census summaries from crawling. Individual census
-record pages remain crawlable with or without query strings.
+useful destinations. The bundled `robots.txt` excludes Forge views, filtered
+census searches under `/census/search/`, and summaries under `/census/summary/`.
+Year landing pages and individual census records remain crawlable. Existing
+filtered search pages, CSV downloads, and summary links redirect with their
+original query strings.
 
 ### Person sitemaps
 
