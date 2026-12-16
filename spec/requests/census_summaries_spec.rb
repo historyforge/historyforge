@@ -74,6 +74,9 @@ RSpec.describe 'Census summaries', type: :request do
     page = Nokogiri::HTML(response.body)
     modes = page.css('input[type="radio"][name="chart_mode"]')
     expect(modes.map { |input| input['value'] }).to eq(%w[grouped stacked percent])
+    expect(page.css('label[for^="chart_mode_"]').map(&:text)).to eq(
+      ['Compare counts', 'Totals and breakdown', 'Compare percentages']
+    )
     expect(modes.find { |input| input.key?('checked') }['value']).to eq('percent')
     expect(page.css('tbody tr').map { |row| row.css('th, td').map(&:text) }).to contain_exactly(
       ['Black', '1 (33.33%)', '2 (66.67%)', '3'], ['White', '0 (0%)', '4 (100%)', '4']

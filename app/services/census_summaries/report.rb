@@ -5,9 +5,9 @@ module CensusSummaries
     class InvalidSelection < StandardError; end
 
     CHART_MODES = {
-      'percent' => '100% stacked bars',
-      'stacked' => 'Stacked bars',
-      'grouped' => 'Grouped bars'
+      'grouped' => 'Compare counts',
+      'stacked' => 'Totals and breakdown',
+      'percent' => 'Compare percentages'
     }.freeze
     DEFAULT_CHART_MODE = 'percent'
     MAX_UNPAGED_CROSSTAB_CELLS = 5_000

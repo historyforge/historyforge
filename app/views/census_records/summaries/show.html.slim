@@ -27,7 +27,7 @@
     = hidden_field_tag name, value, id: nil, data: { filter_fallback: name.start_with?('s[') }
   = hidden_field_tag :order, @report.order unless @report.order == 'value'
   .d-flex.flex-column.flex-md-row.align-items-start.align-items-md-end.justify-content-between.gap-2.mb-2
-    div class=(split ? 'col-12 col-lg-9' : 'col-12 col-md-7')
+    .col-12.col-md-7
       .row.g-2
         .col-sm
           = label_tag :facet, 'Summarize by', class: 'form-label mb-1'
@@ -38,14 +38,6 @@
             = select_tag :split_by, options_for_select(@report.split_fields.map { |field| [translated_label(resource_class, field), field] }, @report.split_field), include_blank: 'None', disabled: @report.field.nil?, class: 'form-select', data: { controller: 'search-scope', action: 'change->search-scope#submit' }
             - if split
               = link_to '', census_summary_path(@report.link_params.except(:split_by, :chart_mode).symbolize_keys), class: 'btn-close flex-shrink-0', aria: { label: 'Clear chart split' }, title: 'Clear chart split'
-        - if split
-          fieldset.col-sm-auto
-            legend.form-label.fs-6.float-none.w-auto.mb-1 Chart type
-            .btn-group.text-nowrap data-controller="search-scope" data-action="change->search-scope#submit"
-              - { 'grouped' => 'Grouped', 'stacked' => 'Stacked', 'percent' => '100% stacked' }.each do |mode, label|
-                - input_id = "chart_mode_#{mode}"
-                = radio_button_tag :chart_mode, mode, @report.chart_mode == mode, id: input_id, class: 'btn-check', autocomplete: 'off', aria: { label: CensusSummaries::Report::CHART_MODES.fetch(mode) }
-                = label_tag input_id, label, class: 'btn btn-outline-secondary px-2'
       noscript
         = submit_tag 'Show summary', name: nil, class: 'btn btn-primary mt-2'
     - if year_destinations.size > 1
@@ -97,7 +89,18 @@ div data-controller="summary-filters" data-action="turbo:before-cache@document->
 .row.g-4
   div class=(side_by_side ? 'col-12 col-lg-5' : 'col-12')
     - if statistics
-      h2.h4.mb-1= split ? "#{field_label} by #{split_label.downcase}" : field_label
+      - if split
+        .d-flex.flex-wrap.justify-content-between.align-items-end.gap-2.mb-2
+          h2.h4.mb-0= "#{field_label} by #{split_label.downcase}"
+          fieldset.mw-100
+            legend.form-label.small.float-none.w-auto.mb-1 Chart view
+            .btn-group.d-flex data-controller="search-scope" data-action="change->search-scope#submit"
+              - CensusSummaries::Report::CHART_MODES.each do |mode, label|
+                - input_id = "chart_mode_#{mode}"
+                = radio_button_tag :chart_mode, mode, @report.chart_mode == mode, id: input_id, form: 'new_s', class: 'btn-check', autocomplete: 'off'
+                = label_tag input_id, label, class: 'btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center px-1 px-sm-2'
+      - else
+        h2.h4.mb-1= field_label
       - if @report.locality_selection.nil? && @report.localities.any?
         p.small.text-muted.mb-2= @report.localities.map(&:name).to_sentence
       - if statistics[:explanation].present?
