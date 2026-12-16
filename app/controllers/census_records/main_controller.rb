@@ -212,7 +212,7 @@ module CensusRecords
       filters = query['s']
       SearchQueryBuilder.parse_filters(filters) if query.key?('s') && !filters.is_a?(Hash)
       path = census_search_path(year:, format: request.path_parameters[:format])
-      redirect_to "#{path}?#{request.query_string}", status: :moved_permanently
+      redirect_to "#{path}?#{request.query_string}", allow_other_host: false, status: :moved_permanently
     end
 
     def grid_results_path

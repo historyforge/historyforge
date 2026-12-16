@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Census crawl routes', type: :request do
-  let(:query) { 's%5Blast_name_cont%5D=Van+Dyke&facet=race&facet=sex&ref=%2fsearch%20results' }
+  let(:query) { 's%5Blast_name_cont%5D=Van+Dyke&facet=race&facet=sex&ref=https%3a%2f%2fexample.test%2fsearch%20results' }
 
   it 'permanently redirects filtered HTML indexes without rewriting the query string' do
     expect(census_search_path(year: 1910)).to eq('/census/search/1910')
