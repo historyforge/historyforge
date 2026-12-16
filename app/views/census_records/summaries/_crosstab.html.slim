@@ -27,7 +27,7 @@
             - count = group[:counts].fetch(label, 0)
             td.text-end.text-nowrap
               - if count.positive?
-                = link_to number_with_delimiter(count), census_records_path(report.matching_record_params(row: "value:#{label}", group_row: "value:#{group[:label]}")), aria: { label: "View records for #{label} in #{group[:label]}" }
+                = link_to number_with_delimiter(count), census_search_path(report.matching_record_params(row: "value:#{label}", group_row: "value:#{group[:label]}")), aria: { label: "View records for #{label} in #{group[:label]}" }
               - else
                 = number_with_delimiter(count)
               span.text-muted= " (#{number_to_percentage(split.percentage(label, count), precision: 2, strip_insignificant_zeros: true)})"
@@ -42,7 +42,7 @@
         - if split.excluded[key].positive?
           tr.text-muted
             th.fw-normal scope="row" colspan=(split.groups.size + 1)
-              = link_to "#{split_label} · #{label}", census_records_path(report.matching_record_params(group_row: key))
+              = link_to "#{split_label} · #{label}", census_search_path(report.matching_record_params(group_row: key))
             td.text-end= number_with_delimiter(split.excluded[key])
         - if report.statistics[key.to_sym].positive?
           tr.text-muted

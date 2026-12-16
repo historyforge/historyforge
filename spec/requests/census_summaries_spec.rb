@@ -171,7 +171,7 @@ RSpec.describe 'Census summaries', type: :request do
     create(:census1910_record, sex: 'F')
     create(:census1910_record, sex: 'M')
     search_params = { s: { sex_in: ['F'] }, f: %w[name sex] }
-    get census_records_path(year: 1910), params: search_params
+    get census_search_path(year: 1910), params: search_params
     expect(response.body).to include('1 matching record')
 
     get census_summary_path(year: 1910, facet: 'sex')
@@ -192,7 +192,7 @@ RSpec.describe 'Census summaries', type: :request do
     administrator = create(:administrator)
     post user_session_path, params: { user: { email: administrator.email, password: 'b1g_sekrit' } }
 
-    get census_records_path(year: 1910, scope: 'unreviewed')
+    get census_search_path(year: 1910, scope: 'unreviewed')
     list = Nokogiri::HTML(response.body)
     expect(list.at_css('input[type="radio"][name="scope"][value="unreviewed"][checked]')).to be_present
     get list.at_css('[aria-label="Census view"]').css('a').find { |link| link.text == 'Summary' }['href']
@@ -350,7 +350,7 @@ RSpec.describe 'Census summaries', type: :request do
 
     nav = Nokogiri::HTML(response.body).at_css('nav[aria-label="Census summary years"]')
     jump = nav.css('.dropdown-item[href]').find { |link| link.text == '1950' }['href']
-    expect(URI.parse(jump).path).to eq('/census/1950/summary')
+    expect(URI.parse(jump).path).to eq(census_summary_path(year: 1950))
     expect(nav.at_css('[rel="next"]').text).to include('1920')
     expect(nav.text).not_to include('1930')
     query = Rack::Utils.parse_nested_query(URI.parse(jump).query)
@@ -432,7 +432,7 @@ RSpec.describe 'Census summaries', type: :request do
     create(:census1910_record, locality: other_locality, sex: 'M', reviewed_at: Time.current)
     filters = { sex_in: ['F'] }
 
-    get census_records_path(year: 1910), params: { s: filters }
+    get census_search_path(year: 1910), params: { s: filters }
     html = Nokogiri::HTML(response.body)
     summary_url = html.css('a').find { |link| link.text == 'Summary' }['href']
     expect(Rack::Utils.parse_nested_query(URI.parse(summary_url).query)['s']).to eq('sex_in' => ['F'])

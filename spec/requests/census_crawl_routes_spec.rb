@@ -1,0 +1,67 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe 'Census crawl routes', type: :request do
+  let(:query) { 's%5Blast_name_cont%5D=Van+Dyke&facet=race&facet=sex&ref=https%3a%2f%2fexample.test%2fsearch%20results' }
+
+  it 'permanently redirects filtered HTML indexes without rewriting the query string' do
+    expect(census_search_path(year: 1910)).to eq('/census/search/1910')
+
+    get "/census/1910?#{query}"
+
+    expect(response).to have_http_status(:moved_permanently)
+    expect(response.location).to eq("http://www.example.com/census/search/1910?#{query}")
+
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq('text/html')
+  end
+
+  it 'permanently redirects legacy filtered CSV exports with their query string' do
+    get "/census/1910.csv?#{query}"
+
+    expect(response).to have_http_status(:moved_permanently)
+    expect(response.location).to eq("http://www.example.com/census/search/1910.csv?#{query}")
+  end
+
+  [nil, :csv].each do |format|
+    suffix = format ? ".#{format}" : ''
+
+    it "permanently redirects legacy #{format || 'HTML'} summaries with their query string" do
+      expect(census_summary_path(year: 1910, format:)).to eq("/census/summary/1910#{suffix}")
+
+      get "/census/1910/summary#{suffix}?#{query}"
+
+      expect(response).to have_http_status(:moved_permanently)
+      expect(response.location).to eq("http://www.example.com/census/summary/1910#{suffix}?#{query}")
+    end
+  end
+
+  it 'serves the unfiltered landing page at the existing year URL' do
+    get '/census/1910'
+
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq('text/html')
+  end
+
+  it 'serves the filtered legacy machine-readable index at the existing year URL' do
+    get '/census/1910.json?s%5Blast_name_cont%5D=Brown'
+
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq('application/json')
+  end
+
+  it 'serves individual records with and without query parameters' do
+    record = create(:census1910_record, reviewed_at: Time.current)
+    path = "/census/1910/#{record.id}"
+
+    [path, "#{path}?ref=%2fsummary&s%5Blast_name_cont%5D=Brown"].each do |url|
+      get url
+
+      expect(response).to have_http_status(:ok)
+      expect(response.media_type).to eq('text/html')
+      expect(response.headers['X-Robots-Tag']).to be_nil
+    end
+  end
+end

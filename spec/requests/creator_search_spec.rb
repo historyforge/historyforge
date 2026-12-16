@@ -138,7 +138,7 @@ RSpec.describe 'Creator search', :versioning, type: :request do
     expect(menu.at_css('.dropdown-toggle').text).to eq('My')
     menu_links = menu.css('.dropdown-item').map { |link| link['href'] }
     filters = { creator_id: creator.id }
-    search_links = [buildings_path(s: filters), people_path(s: filters), census_records_path(year: 1910, s: filters)]
+    search_links = [buildings_path(s: filters), people_path(s: filters), census_search_path(year: 1910, s: filters)]
     expect(menu_links).to include(my_stuff_users_path, *search_links)
     recent_links = html.css('#recent-creations a').map { |link| link['href'] }
     expect(recent_links).to eq([census_record_path(year: 1910, id: census_record.id), building_path(building), person_path(person)])

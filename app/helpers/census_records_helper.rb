@@ -10,10 +10,15 @@ module CensusRecordsHelper
     details.empty? ? appearance.name : "#{appearance.name} (#{details.join(', ')})"
   end
 
+  # @param record_class [Class<CensusRecord>] The model for the current census year.
+  # @param navigation [Hash, nil] Filters carried from the previous search.
+  # @return [String] The filtered grid or the unfiltered year landing page.
   def census_grid_path(record_class, navigation)
     query = navigation || {}
     query = query.except(:results) if query[:summary_rows].blank? && query[:facet].blank?
-    polymorphic_path(record_class, query)
+    return polymorphic_path(record_class) if query.blank?
+
+    census_search_path(year: record_class.year, **query)
   end
 
   def path_to_census_sheet(record)
@@ -23,7 +28,7 @@ module CensusRecordsHelper
       page_side_eq: record.page_side
     }
     query.merge!(enum_dist_eq: record.enum_dist) if record.enum_dist_defined?
-    public_send "census#{record.year}_records_path", s: query
+    census_search_path(year: record.year, s: query)
   end
 
   def census_card_edit(title: nil, list: nil)

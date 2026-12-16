@@ -36,6 +36,8 @@ RSpec.describe 'Locality-scoped search responses', type: :request do
           get "#{path}.json", params: { locality_slug: first_locality.slug, f: fields, from: 0, to: 100 }
           expect(response.parsed_body.map { |row| row.fetch(cell).fetch('id') }).to eq([first_record.id])
           get "#{path}.csv", params: { f: fields }
+          follow_redirect! if directory == :census
+          expect(response).to have_http_status(:ok)
           expect(CSV.parse(response.body).drop(1).map { |row| row.last.to_i }).to eq([first_record.id])
 
           user = create(:administrator)
@@ -50,6 +52,7 @@ RSpec.describe 'Locality-scoped search responses', type: :request do
         notes = "Archive, \"canal warehouse\"\nCafé records"
         first_record.update!(notes: notes)
         get "#{path}.csv", params: { locality_slug: first_locality.slug, f: fields + ['notes'] }
+        follow_redirect! if directory == :census
         expect(response).to have_http_status(:ok)
         expect(response.media_type).to eq('text/csv')
         expect(response.headers['Content-Disposition']).to include('attachment;', '.csv')

@@ -3,7 +3,7 @@
 
 - if @search.summary_rows.any?
   - content_for :summary_row_filters do
-    = render 'census_records/shared/summary_row_filters', search: @search, query: grid_results_query.except('summary_rows').merge(year: controller.year, results: '1', action: :index)
+    = render 'census_records/shared/summary_row_filters', search: @search, query: grid_results_query.except('summary_rows').merge(year: controller.year, results: '1', action: :search)
 - content_for :search_fields do
   = hidden_field_tag :results, '1' if params[:facet].present? || @search.summary_rows.any?
   - %i[facet split_by chart_mode order locality_slug].each do |key|
@@ -18,4 +18,4 @@
 .census-results
   aside#census-refinements.border.border-end-0.p-2 aria-label="Refine results" hidden=true
     p.small.text-body-secondary role="status" Loading filters…
-  = render 'shared/record_grid', columns: @translator.column_def, filters_url: File.join(request.path.sub(%r{/(unhoused|unreviewed|unmatched)$}, ""), "advanced_search_filters.json")
+  = render 'shared/record_grid', columns: @translator.column_def, filters_url: advanced_search_filters_census_records_path(year: controller.year, format: :json)

@@ -32,7 +32,7 @@ RSpec.describe 'Exploring a census summary' do
     expect(page).to have_no_link('View matching records')
     find('#forge-sidebar-right-toggle').click
     within('#forge-right-col') { click_link 'Back to 1900 List' }
-    expect(page).to have_current_path(census_records_path(year: 1900), ignore_query: true)
+    expect(page).to have_current_path(census_search_path(year: 1900), ignore_query: true)
     expect(page).to have_content('1 matching record')
     within('.pills') { click_button 'Map' }
 

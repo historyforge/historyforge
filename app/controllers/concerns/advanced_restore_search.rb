@@ -13,11 +13,15 @@ module AdvancedRestoreSearch
     fields = Array(params.permit(f: [])[:f]).intersection(@search.all_fields)
     fields = nil if params[:columns_action] == 'defaults'
     RestoreAdvancedSearch.update_columns(fields:, user: current_user, session:, search_key:)
-    index_path = url_for(action: :index, only_path: true)
-    redirect_to "#{index_path}?#{grid_results_query.merge('results' => '1').to_query}", status: :see_other
+    redirect_to "#{grid_results_path}?#{grid_results_query.merge('results' => '1').to_query}", status: :see_other
   end
 
   private
+
+  # @return [String] The grid path to revisit after updating column preferences.
+  def grid_results_path
+    url_for(action: :index, only_path: true)
+  end
 
   def grid_results_query
     request.query_parameters.except('f', 'reset', 'from', 'to')
@@ -56,10 +60,16 @@ module AdvancedRestoreSearch
 
     if redirect_url
       redirect_url = redirect_url.merge(forge_view: '1') if params[:forge_view] == '1'
-      redirect_to redirect_url
+      redirect_to restored_search_location(redirect_url)
     elsif !query.key?(:f)
       @preferred_grid_columns = RestoreAdvancedSearch.columns(user: current_user, session:, search_key:)
     end
+  end
+
+  # @param options [Hash] Restored criteria and the current controller action.
+  # @return [Hash, String] The destination after restoring or clearing a search.
+  def restored_search_location(options)
+    options
   end
 
   def search_key

@@ -84,16 +84,19 @@ reachable and does not need this setting.
 
 The Forge itself is an interactive JavaScript map. Its map view offers little
 standalone content for a search result; the individual record pages are more
-useful destinations. For that reason, `robots.txt` excludes `/forge` and
-`/*/forge` from crawling on every site, while allowing other pages.
+useful destinations. The bundled `robots.txt` excludes Forge views, filtered
+census searches under `/census/search/`, and summaries under `/census/summary/`.
+Year landing pages and individual census records remain crawlable. Existing
+filtered search pages, CSV downloads, and summary links redirect with their
+original query strings.
 
 ### Person sitemaps
 
 Submit `https://your-host.example/sitemap.xml` on the canonical host to search
 engines. The index links to root-level files such as `/sitemap-people-0.xml`.
-The static `robots.txt` keeps its existing crawl rules. If an installation
-serves its own robots.txt at the proxy, it can advertise the absolute index URL
-with a `Sitemap:` directive.
+An installation that serves its own `robots.txt` at the proxy can advertise the
+absolute index URL with a `Sitemap:` directive. Copy the bundled crawl rules to
+the proxy file to apply the same policy.
 
 The application generates the index and each file on demand. Each file covers
 a fixed range of up to 50,000 Person IDs. The index skips empty ranges, and

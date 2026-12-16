@@ -5,3 +5,7 @@ User-agent: *
 # provide the standalone content useful in search results and remain crawlable.
 Disallow: /forge
 Disallow: /*/forge
+
+# Filtered census searches and summaries can generate many views of the same records.
+Disallow: /census/search/
+Disallow: /census/summary/

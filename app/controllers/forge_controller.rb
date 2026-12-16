@@ -45,9 +45,9 @@ class ForgeController < ApplicationController
 
     path = href.split('?', 2).first
     case path
-    when census_records_path(year:)
+    when census_records_path(year:), census_search_path(year:)
       { href:, label: "Back to #{year} List" }
-    when census_summary_path(year:)
+    when census_summary_path(year:), "#{census_records_path(year:)}/summary"
       { href:, label: "Back to #{year} Summary" }
     end
   end

@@ -125,7 +125,7 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
         apply_columns(columns_census_records_path(year: 1940), f: fields_1940)
 
         sheet = { s: { enum_dist_eq: '1', page_number_eq: '1', page_side_eq: 'A' } }
-        get census_records_path(year: 1930), params: sheet
+        get census_search_path(year: 1930), params: sheet
         expect(response).to have_http_status(:ok)
         expect(query(grid_url(response))).to include('s' => sheet[:s].stringify_keys)
         expect(query(grid_url(response)).fetch('f')).to include(*fields_1930)

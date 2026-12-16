@@ -82,11 +82,32 @@ RSpec.describe 'Public Person pages', type: :request do
     expect(head.css('link[rel="canonical"]').size).to eq(1)
   end
 
-  it 'serves the existing robots policy without blocking Person paths' do
+  it 'disallows Forge, filtered census searches, and summaries while allowing individual records' do
     get '/robots.txt'
 
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('text/plain')
-    expect(response.body.lines.grep(/\ADisallow:/).map(&:strip)).to contain_exactly('Disallow: /forge', 'Disallow: /*/forge')
+    disallows = response.body.scan(/^Disallow:[ \t]+([^\s]+)/).flatten
+    expect(disallows.grep(%r{\A/census})).to contain_exactly('/census/search/', '/census/summary/')
+
+    rules = disallows.map do |pattern|
+      /\A#{Regexp.escape(pattern).gsub('\\*', '.*')}/
+    end
+    blocked = ['/forge', '/locality/forge']
+    crawlable = ['/people/123?ref=search', '/buildings/123']
+    CensusYears::YEARS.each do |year|
+      landing = "/census/#{year}"
+      blocked.concat(["/census/search/#{year}?s%5Bage_eq%5D=30", "/census/summary/#{year}.csv?facet=age"])
+      crawlable.concat([landing, "#{landing}/123", "#{landing}/123?navigation=previous", "#{landing}/123?ref=/summary"])
+    end
+
+    aggregate_failures 'robots.txt URL matching' do
+      blocked.each do |path|
+        expect(rules.any? { |rule| rule.match?(path) }).to be(true), "Expected robots.txt to disallow #{path}"
+      end
+      crawlable.each do |path|
+        expect(rules.none? { |rule| rule.match?(path) }).to be(true), "Expected robots.txt to allow #{path}"
+      end
+    end
   end
 end

@@ -12,7 +12,7 @@
       button.btn.btn-sm.btn-light.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" Summary actions
       ul.dropdown-menu.dropdown-menu-end
         li
-          = link_to 'Download matching records', census_records_path(@report.matching_record_params.merge(format: :csv, f: @report.matching_record_columns)), class: 'dropdown-item', rel: 'nofollow'
+          = link_to 'Download matching records', census_search_path(@report.matching_record_params.merge(format: :csv, f: @report.matching_record_columns)), class: 'dropdown-item', rel: 'nofollow'
         - if statistics
           li
             hr.dropdown-divider
@@ -153,7 +153,7 @@ div data-controller="summary-filters" data-action="turbo:before-cache@document->
                 tr
                   th scope="row"
                     - if count.positive?
-                      = link_to label, census_records_path(@report.matching_record_params(row: "value:#{label}")), aria: { label: "View records for #{label}" }
+                      = link_to label, census_search_path(@report.matching_record_params(row: "value:#{label}")), aria: { label: "View records for #{label}" }
                     - else
                       = label
                   td.text-end= number_with_delimiter(count)
@@ -167,7 +167,7 @@ div data-controller="summary-filters" data-action="turbo:before-cache@document->
               - if statistics[key.to_sym].positive?
                 tr.text-muted
                   th.fw-normal scope="row"
-                    = link_to label, census_records_path(@report.matching_record_params(row: key)), aria: { label: "View records for #{label}" }
+                    = link_to label, census_search_path(@report.matching_record_params(row: key)), aria: { label: "View records for #{label}" }
                   td.text-end= number_with_delimiter(statistics[key.to_sym])
                   td
             tr

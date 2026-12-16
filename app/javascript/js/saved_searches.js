@@ -20,7 +20,7 @@ class SavedSearches {
 
   /** @param {URL} url */
   static censusYear(url) {
-    return url.pathname.match(/\/census\/(\d{4})(?:\/|$)/)?.[1]
+    return url.pathname.match(/\/census\/(?:search\/)?(\d{4})(?:\/|$)/)?.[1]
   }
 
   constructor(thing) {

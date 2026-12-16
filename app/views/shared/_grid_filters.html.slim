@@ -2,7 +2,9 @@
 - search_kind = search_year ? 'census' : (resource_class == Building ? 'building' : 'people')
 - columns_path = search_year ? columns_census_records_path(year: search_year) : (resource_class == Building ? columns_buildings_path : columns_people_path)
 - columns_url = "#{columns_path}?#{grid_results_query.to_query}"
-- csv_url = "#{url_for(action: :index, format: :csv, only_path: true)}?#{grid_results_query.merge('f' => @search.f).to_query}"
+- search_path = search_year ? census_search_path(year: search_year) : url_for()
+- csv_path = search_year ? census_search_path(year: search_year, format: :csv) : url_for(action: :index, format: :csv, only_path: true)
+- csv_url = "#{csv_path}?#{grid_results_query.merge('f' => @search.f).to_query}"
 - content_for :pills do
   .d-flex.flex-wrap.align-items-center.justify-content-md-end.gap-2.mb-2
     - if can?(:create, resource_class)
@@ -35,4 +37,4 @@
     - if @search.active?
       button.btn.btn-sm.btn-primary type="button" data-controller="save-search" data-search-kind=search_kind data-action="save-search#add" Save It
 
-= render 'shared/search_filters', search: @search, search_url: url_for(), columns_url: columns_url, resource_class: resource_class, query_search: true
+= render 'shared/search_filters', search: @search, search_url: search_path, columns_url: columns_url, resource_class: resource_class, query_search: true

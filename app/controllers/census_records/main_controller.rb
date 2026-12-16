@@ -11,12 +11,15 @@ module CensusRecords
     include SqlInjectionProtection
 
     NAVIGATION_FILTERS = %i[summary_rows facet split_by chart_mode order locality_slug].freeze
+    SEARCH_QUERY_KEYS = (%i[s scope from to f g sort results] + NAVIGATION_FILTERS).map(&:to_s).freeze
 
+    prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? || request.format.csv? }
     prepend_before_action :check_access, except: :rebuild
     before_action :load_census_records, only: :columns
+    before_action :restore_search, only: %i[index search], if: -> { request.format.html? }
 
-    respond_to :json, only: %i[index show]
-    respond_to :csv, only: :index
+    respond_to :json, only: %i[index search show]
+    respond_to :csv, only: %i[index search]
     respond_to :html
 
     def rebuild
@@ -28,11 +31,16 @@ module CensusRecords
       redirect_back_or_to(root_path)
     end
 
-    # Serves the authorized census search as HTML, CSV, or JSON.
+    # Serves the census landing page and the existing JSON index.
     def index
       @page_title = page_title
       load_census_records
       render_census_records
+    end
+
+    # Serves filtered searches under a route distinct from public record URLs.
+    def search
+      index
     end
 
     def advanced_search_filters; end
@@ -195,6 +203,30 @@ module CensusRecords
     helper_method :bulk_update_search_token
 
     private
+
+    # Preserves the original query encoding and rejects malformed filters before redirecting.
+    def redirect_filtered_landing
+      query = request.query_parameters
+      return if query['reset'] || (query.keys & SEARCH_QUERY_KEYS).empty?
+
+      filters = query['s']
+      SearchQueryBuilder.parse_filters(filters) if query.key?('s') && !filters.is_a?(Hash)
+      path = census_search_path(year:, format: request.path_parameters[:format])
+      redirect_to "#{path}?#{request.query_string}", allow_other_host: false, status: :moved_permanently
+    end
+
+    def grid_results_path
+      census_search_path(year:)
+    end
+
+    def restored_search_location(options)
+      query = options.except(:action)
+      if query.except(:forge_view).empty?
+        census_records_path(year:, **query)
+      else
+        census_search_path(year:, **query)
+      end
+    end
 
     def load_household_and_matches
       readable = method(:census_record_readable?)
