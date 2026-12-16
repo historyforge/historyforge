@@ -6,6 +6,34 @@ User-agent: *
 Disallow: /forge
 Disallow: /*/forge
 
-# Filtered census URLs and summaries can generate many variants of the same records.
-Disallow: /census/*?
-Disallow: /census/*/summary
+# List years explicitly so a wildcard cannot cross into a record path.
+Disallow: /census/1850?
+Disallow: /census/1850/?
+Disallow: /census/1850/summary
+Disallow: /census/1860?
+Disallow: /census/1860/?
+Disallow: /census/1860/summary
+Disallow: /census/1870?
+Disallow: /census/1870/?
+Disallow: /census/1870/summary
+Disallow: /census/1880?
+Disallow: /census/1880/?
+Disallow: /census/1880/summary
+Disallow: /census/1900?
+Disallow: /census/1900/?
+Disallow: /census/1900/summary
+Disallow: /census/1910?
+Disallow: /census/1910/?
+Disallow: /census/1910/summary
+Disallow: /census/1920?
+Disallow: /census/1920/?
+Disallow: /census/1920/summary
+Disallow: /census/1930?
+Disallow: /census/1930/?
+Disallow: /census/1930/summary
+Disallow: /census/1940?
+Disallow: /census/1940/?
+Disallow: /census/1940/summary
+Disallow: /census/1950?
+Disallow: /census/1950/?
+Disallow: /census/1950/summary
