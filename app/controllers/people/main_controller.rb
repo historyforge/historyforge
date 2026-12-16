@@ -9,6 +9,7 @@ module People
 
     before_action :load_people_search, only: %i[index columns]
 
+    # Serves the authorized search as HTML, CSV, or JSON.
     def index
       @translator = PersonGridTranslator.new(@search)
       respond_to do |format|
@@ -18,6 +19,7 @@ module People
           render json: @translator.row_data { |id| person_path(id, navigation:) }
         end
         format.csv { render_csv('people', Person) }
+        format.any { head :not_acceptable }
       end
     end
 
