@@ -96,10 +96,17 @@ RSpec.describe 'Building predecessor history' do
     expect(successor.reload.hive_year).to eq(1915)
 
     click_link 'Edit'
+    # The picker sets its autocomplete exclusions when it connects.
+    split = find('#earlier-buildings > [data-transition-type="split"]:has([data-autocomplete-excluded-ids])')
     expect(page).to have_no_button('Record a split')
-    click_button 'Edit split'
-    within('dialog[open]') { click_button 'Remove' }
-    click_button 'Done'
+    within(split) do
+      click_button 'Edit split'
+      within('dialog[open]') do
+        expect(page).to have_field('First year recorded separately', with: '1915')
+        click_button 'Remove', exact: true
+        click_button 'Done'
+      end
+    end
     within('.address-history-actions') { expect(page).to have_button('Record a split') }
     within('.address-history-rows #earlier-buildings') { expect(page).to have_no_button('Edit split') }
     within('.form-actions') { click_button 'Save', exact: true }
