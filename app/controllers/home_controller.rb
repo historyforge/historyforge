@@ -4,8 +4,12 @@ class HomeController < ApplicationController
 
   before_action :load_announcement, only: :index
 
+  # Serves the HTML landing page and returns HTTP 406 for unsupported formats.
   def index
-    @html_title = 'Home - HistoryForge'
+    respond_to do |format|
+      format.html { @html_title = 'Home - HistoryForge' }
+      format.any { head :not_acceptable }
+    end
   end
 
   def stats

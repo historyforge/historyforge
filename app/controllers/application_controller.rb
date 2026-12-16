@@ -16,7 +16,6 @@ class ApplicationController < ActionController::Base
   if Rails.env.production?
     rescue_from ActiveRecord::RecordNotFound,
                 ActionController::RoutingError,
-                Mime::Type::InvalidMimeType,
                 ActionController::MethodNotAllowed, with: :page_not_found
   end
   before_action :check_cms_for_page

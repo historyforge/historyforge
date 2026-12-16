@@ -33,6 +33,13 @@ RSpec.describe 'Public Person pages', type: :request do
     expect(summary.at_css('a')['href']).to eq(polymorphic_url(record, host: 'history.example', protocol: 'https'))
   end
 
+  it 'returns 406 when a crawler requests only Markdown' do
+    get person_path(create(:person)), headers: { 'Accept' => 'text/markdown', 'User-Agent' => 'MarkdownWorker 1.0' }
+
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+  end
+
   it 'keeps signed-in census evidence out of search metadata' do
     person = create(:person)
     create(:census1910_record, person:, occupation: 'Carpenter')

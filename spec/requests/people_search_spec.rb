@@ -3,6 +3,13 @@
 require 'rails_helper'
 
 RSpec.describe 'People search', type: :request do
+  it 'returns 406 for a search URL with a Markdown extension' do
+    get people_path(format: :md)
+
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+  end
+
   it 'follows the unfiltered grid order from its person links across pages' do
     youngest = create(:person, birth_year: 1900)
     middle = create(:person, birth_year: 1880)

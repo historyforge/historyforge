@@ -28,6 +28,7 @@ module CensusRecords
       redirect_back_or_to(root_path)
     end
 
+    # Serves the authorized census search as HTML, CSV, or JSON.
     def index
       @page_title = page_title
       load_census_records
@@ -306,6 +307,7 @@ module CensusRecords
         format.html { render action: :index }
         format.csv { render_csv("census-records-#{year}", resource_class) }
         format.json { render_json }
+        format.any { head :not_acceptable }
       end
     end
 
