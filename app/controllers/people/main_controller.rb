@@ -39,11 +39,17 @@ module People
       render json: data
     end
 
+    # Renders the HTML detail page for a readable Person. The versioned API serves JSON.
     def show
       @person = Person.find params[:id]
       authorize! :read, @person
-      load_representation
-      load_navigation
+      respond_to do |format|
+        format.html do
+          load_representation
+          load_navigation
+        end
+        format.any { head :not_acceptable }
+      end
     end
 
     def new
