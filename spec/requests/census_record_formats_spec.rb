@@ -10,6 +10,15 @@ RSpec.describe 'Census record response formats', type: :request do
                               reviewed_at: Time.current)
   end
 
+  it 'returns 406 for a filtered index URL with a Markdown extension' do
+    get census_records_path(year: 1950, format: :md),
+        params: { s: { enum_dist_eq: '47', page_number_eq: '3' }, year: 1950 },
+        headers: { 'User-Agent' => 'Andi-SearchBot 1.0' }
+
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+  end
+
   it 'serves the HTML detail page' do
     get census_record_path(year: 1880, id: record.id)
 
