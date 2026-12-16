@@ -1,36 +1,28 @@
-- if split.groups.empty?
-  p No matching records have a usable value for the split field.
+- if report.statistics[:included].zero?
+  p No matching records have a usable value for both fields.
 - else
+  - categories = split.visible_categories(report.table_rows)
   - if split.page_count > 1
-    nav.d-flex.flex-wrap.align-items-center.gap-2.mb-3 aria-label="Summary chart groups"
+    - navigation_label = report.paged_crosstab? ? 'Summary chart and table categories' : 'Summary chart categories'
+    nav.d-flex.flex-wrap.align-items-center.gap-2.mb-3 aria-label=navigation_label
       - if split.page > 1
-        = link_to 'Previous groups', census_summary_path(report.link_params.merge(chart_page: split.page - 1).symbolize_keys), class: 'btn btn-sm btn-outline-secondary', rel: 'prev'
-      span.small.text-muted= "Groups #{split.first_index + 1}–#{split.first_index + split.visible_groups.size} of #{split.groups.size}"
+        = link_to 'Previous categories', census_summary_path(report.link_params.merge(chart_page: split.page - 1).symbolize_keys), class: 'btn btn-sm btn-outline-secondary', rel: 'prev'
+      span.small.text-muted= "Categories #{split.first_index + 1}–#{split.first_index + categories.size} of #{split.primary_totals.size}"
       - if split.page < split.page_count
-        = link_to 'Next groups', census_summary_path(report.link_params.merge(chart_page: split.page + 1).symbolize_keys), class: 'btn btn-sm btn-outline-secondary', rel: 'next'
-  .row.row-cols-1.row-cols-lg-2.g-3
-    - split.visible_groups.each do |group|
-      .col
-        section.card.h-100
-          .card-body
-            h3.h5.mb-1= group[:label]
-            p.small.text-muted.mb-3= "#{number_with_delimiter(group[:included])} of #{number_with_delimiter(group[:matching])} records included"
-            - if group[:included].zero?
-              p.mb-0 No usable values for the summary field.
-            - else
-              .d-flex.justify-content-between.small.text-muted aria-hidden="true"
-                span 0%
-                span 50%
-                span 100%
-              ul.list-unstyled.mb-0
-                - report.statistics[:rows].each do |label, _total|
-                  - count = group[:counts].fetch(label, 0)
-                  - percent = count.fdiv(group[:included]) * 100
-                  li.mb-2.position-relative
-                    .d-flex.justify-content-between.gap-2.small
-                      - if count.positive?
-                        = link_to label, census_records_path(report.matching_record_params(row: "value:#{label}", group_row: "value:#{group[:label]}")), class: 'stretched-link', aria: { label: "View records for #{label} in #{group[:label]}" }
-                      - else
-                        span= label
-                      span= number_to_percentage(percent, precision: 1)
-                    progress.d-block.w-100 max="100" value=percent aria-label="#{label} share within #{group[:label]}"
+        = link_to 'Next categories', census_summary_path(report.link_params.merge(chart_page: split.page + 1).symbolize_keys), class: 'btn btn-sm btn-outline-secondary', rel: 'next'
+  - percentages = report.chart_mode == 'percent'
+  - chart_data = split.chart_data(categories, percentages: percentages)
+  - bars_per_category = report.chart_mode == 'grouped' ? [chart_data[:datasets].size, 8].min : 1
+  - chart_height = [categories.size * (bars_per_category * 18 + 12) + 130, 300].max
+  - axis_title = percentages ? "Share within each #{field_label.downcase} category" : 'Records'
+  .position-relative(
+    hidden=true
+    style="height: #{chart_height}px"
+    data-controller="census-summary-chart"
+    data-action="turbo:before-cache@document->census-summary-chart#disconnect"
+    data-census-summary-chart-url=asset_path('census-summary-chart.js')
+    data-census-summary-chart-mode=report.chart_mode
+    data-census-summary-chart-series=chart_data.to_json
+    data-census-summary-chart-axis-title=axis_title
+  )
+    canvas role="img" aria-label="#{field_label} by #{split_label.downcase}. #{CensusSummaries::Report::CHART_MODES.fetch(report.chart_mode)}. Values are available in the table below."

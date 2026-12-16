@@ -1,3 +1,4 @@
 web: bin/rails server -b ${BINDING:-127.0.0.1} -p 3000
 js: yarn build:app --watch
 maps: yarn build:maps --watch
+charts: yarn build:charts --watch

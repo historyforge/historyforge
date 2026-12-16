@@ -4,8 +4,16 @@ module CensusSummaries
   class Report
     class InvalidSelection < StandardError; end
 
+    CHART_MODES = {
+      'grouped' => 'Compare counts',
+      'stacked' => 'Totals and breakdown',
+      'percent' => 'Compare percentages'
+    }.freeze
+    DEFAULT_CHART_MODE = 'percent'
+    MAX_UNPAGED_CROSSTAB_CELLS = 5_000
+
     attr_reader :year, :search, :search_params, :field, :localities, :locality_selection,
-                :coverage_targets, :coverage_counts, :statistics, :order, :split_field, :split
+                :coverage_targets, :coverage_counts, :statistics, :order, :split_field, :split, :chart_mode
 
     def initialize(year:, params:, user:, creator_scope:)
       @year = year
@@ -25,7 +33,10 @@ module CensusSummaries
         raise InvalidSelection unless search.summary_fields.map(&:to_s).include?(@field)
 
         @split_field = params[:split_by] if split_fields.map(&:to_s).include?(params[:split_by])
-        @split = Split.new(search, @field, @split_field, page: params[:chart_page]) if @split_field
+        if @split_field
+          @chart_mode = params[:chart_mode].presence_in(CHART_MODES.keys) || DEFAULT_CHART_MODE
+          @split = Split.new(search, @field, @split_field, page: params[:chart_page])
+        end
         @statistics = @split ? @split.statistics : CensusFacet.new(search, @field).calculate
       end
       load_summary_coverage
@@ -46,6 +57,9 @@ module CensusSummaries
       fields
     end
 
+    # @param row [String, nil] Primary-field row selector, such as `value:Black`.
+    # @param group_row [String, nil] Split-field row selector in the same format.
+    # @return [Hash] Census List parameters retaining the report's record filters.
     def matching_record_params(row: nil, group_row: nil)
       result = link_params.except(:summary_locality).merge(results: '1').compact
       if row || group_row
@@ -60,6 +74,7 @@ module CensusSummaries
     def link_params
       path_params = search_params.merge(year:, facet: field)
       path_params[:split_by] = split_field if split_field
+      path_params[:chart_mode] = chart_mode if chart_mode && chart_mode != DEFAULT_CHART_MODE
       path_params[:order] = order unless order == 'value'
       if search.s[:locality_id_in].blank? && Current.locality
         path_params[:s] = search_params.fetch(:s, {}).merge(locality_id_in: [Current.locality.id])
@@ -69,12 +84,18 @@ module CensusSummaries
       path_params
     end
 
+    # @return [Array<Array>] Primary labels and totals, in the selected table order.
     def table_rows
-      rows = split ? split.rows : statistics.fetch(:rows)
+      rows = split ? split.primary_totals.to_a : statistics.fetch(:rows)
       return rows if order == 'value'
 
       direction = order == 'count_asc' ? 1 : -1
       rows.each_with_index.sort_by { |(_, count), index| [direction * count, index] }.map(&:first)
+    end
+
+    # Large cross-tabs follow chart pagination to bound the number of HTML cells.
+    def paged_crosstab?
+      split.page_count > 1 && split.primary_totals.size * split.groups.size > MAX_UNPAGED_CROSSTAB_CELLS
     end
 
     def split_fields
@@ -83,7 +104,7 @@ module CensusSummaries
 
     def locality_return_params
       search_params.except(:locality_slug).merge(
-        year:, facet: field, split_by: split_field, order: link_params[:order],
+        year:, facet: field, split_by: split_field, chart_mode: link_params[:chart_mode], order: link_params[:order],
         s: search_params.fetch(:s, {}).except('locality_id_in').presence
       )
     end

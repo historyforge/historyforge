@@ -10,7 +10,7 @@ module CensusRecords
     include RenderCsv
     include SqlInjectionProtection
 
-    NAVIGATION_FILTERS = %i[summary_rows facet split_by order locality_slug].freeze
+    NAVIGATION_FILTERS = %i[summary_rows facet split_by chart_mode order locality_slug].freeze
 
     prepend_before_action :check_access, except: :rebuild
     before_action :load_census_records, only: :columns
@@ -281,7 +281,7 @@ module CensusRecords
     end
 
     def search_params
-      grid_search_params(:facet, :split_by, :order, :locality_slug, summary_rows: {})
+      grid_search_params(:facet, :split_by, :chart_mode, :order, :locality_slug, summary_rows: {})
     end
 
     def bulk_update_search_token

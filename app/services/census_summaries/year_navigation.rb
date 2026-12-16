@@ -2,6 +2,8 @@
 
 module CensusSummaries
   class YearNavigation
+    # @return [Hash{Integer => Hash, nil}] Links for years supporting the primary field.
+    #   The current year has a nil destination.
     attr_reader :destinations
 
     def initialize(report, available_years, &creator_search_scope)
@@ -33,11 +35,13 @@ module CensusSummaries
       end
       @report.search_params.except(:s, :summary_rows).merge(
         year: candidate, s: filters.presence, facet: @report.field, order: @report.link_params[:order],
-        split_by: @report.split_field,
+        split_by: @report.split_field, chart_mode: @report.link_params[:chart_mode],
         omitted_filters: (current_filters.size - filters.size + @report.search.summary_rows.size).nonzero?
       ).compact
     end
 
+    # Filters tied to a particular sheet or enumeration area cannot carry across years.
+    # Coded filters carry across only when all selected codes exist in the target census.
     def transferable_summary_filters(config, current_filters)
       return {} if current_filters.empty?
 

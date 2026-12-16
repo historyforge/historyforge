@@ -8,7 +8,7 @@ RSpec.describe 'Census summaries', type: :request do
     allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
   end
 
-  it 'compares race within each sex and drills into the same pair of values through List and Map' do
+  it 'compares sex within each race and drills into the same pair of values through List and Map' do
     locality = create(:locality)
     attributes = { locality:, page_number: 3, reviewed_at: Time.current }
     included = create(:building, :reviewed, locality:)
@@ -19,13 +19,17 @@ RSpec.describe 'Census summaries', type: :request do
     create(:census1910_record, **attributes, sex: nil, race: 'B')
     create(:census1910_record, **attributes, sex: 'F', race: nil)
     create(:census1910_record, **attributes.merge(page_number: 4), sex: 'F', race: 'B')
-    query = { year: 1910, facet: 'race', split_by: 'sex', summary_locality: locality.id, s: { page_number_eq: '3' } }
+    query = { year: 1910, facet: 'race', split_by: 'sex', chart_mode: 'stacked', summary_locality: locality.id, s: { page_number_eq: '3' } }
 
     get census_summary_path(query)
     expect(response).to have_http_status(:ok)
     expect(response.headers['X-Robots-Tag']).to eq('noindex')
     document = Nokogiri::HTML(response.body)
-    expect(document.css('progress').map { |bar| bar['value'].to_f }).to contain_exactly(50, 50, 100, 0)
+    expect(document.css('thead th').map { |cell| cell.text.strip }).to eq(['Race↑', 'Male', 'Female', 'Total↕'])
+    expect(document.css('tbody tr').map { |row| row.css('th, td').map(&:text) }).to eq([
+      ['White', '0 (0%)', '1 (100%)', '1'], ['Black', '1 (50%)', '1 (50%)', '2']
+    ])
+    expect(document.at_css('tbody a[aria-label="View records for White in Male"]')).to be_nil
     expect(document.at_css('select[name="split_by"] option[selected]').text).to eq('Sex')
     row_path = document.at_css('a[aria-label="View records for Black in Female"]')['href']
     get row_path
@@ -37,6 +41,7 @@ RSpec.describe 'Census summaries', type: :request do
     form = list.at_css('form#new_s')
     expect(list.at_css('#search-map[form="new_s"]')).to be_present
     expect(form.at_css('input[name="split_by"]')['value']).to eq('sex')
+    expect(form.at_css('input[name="chart_mode"]')['value']).to eq('stacked')
     expect(form.at_css('input[name="summary_rows[race]"]')['value']).to eq('value:Black')
     expect(form.at_css('input[name="summary_rows[sex]"]')['value']).to eq('value:Female')
 
@@ -51,28 +56,75 @@ RSpec.describe 'Census summaries', type: :request do
       .to contain_exactly(['Female', 'Black', '50.0'], ['Female', 'White', '50.0'], ['Male', 'Black', '100.0'])
     expect(rows.first.values_at('matching_records', 'included_records', 'blank_records', 'split_blank_records'))
       .to eq(%w[5 3 1 1])
+    expect(rows.map { |row| row.values_at('split_value', 'recorded_value', 'percent_of_primary_value') })
+      .to contain_exactly(['Female', 'Black', '50.0'], ['Female', 'White', '100.0'], ['Male', 'Black', '50.0'])
+  end
+
+  it 'switches between counts and within-race percentages for 1950 farm residents' do
+    allow(Setting).to receive(:can_view_public?).with(1950).and_return(true)
+    attributes = { first_name: 'Helen', last_name: 'Davis', locality: create(:locality), page_number: 1, page_side: 'A',
+                   enum_dist: '1', family_id: '1', relation_to_head: 'Head', reviewed_at: Time.current }
+    records = [['B', true], ['B', false], ['B', false], ['B', nil], *Array.new(4, ['W', false])]
+    records.each_with_index do |(race, lives_on_farm), index|
+      create(:census1950_record, **attributes, race:, lives_on_farm:, line_number: index + 1)
+    end
+    query = { year: 1950, facet: 'race', split_by: 'lives_on_farm' }
+
+    get census_summary_path(query.merge(chart_mode: 'unsupported'))
+    page = Nokogiri::HTML(response.body)
+    modes = page.css('input[type="radio"][name="chart_mode"]')
+    expect(modes.map { |input| input['value'] }).to eq(%w[grouped stacked percent])
+    expect(page.css('label[for^="chart_mode_"]').map(&:text)).to eq(
+      ['Compare counts', 'Totals and breakdown', 'Compare percentages']
+    )
+    expect(modes.find { |input| input.key?('checked') }['value']).to eq('percent')
+    expect(page.css('tbody tr').map { |row| row.css('th, td').map(&:text) }).to contain_exactly(
+      ['Black', '1 (33.33%)', '2 (66.67%)', '3'], ['White', '0 (0%)', '4 (100%)', '4']
+    )
+    chart, series = split_chart(response.body)
+    expect(chart['data-census-summary-chart-mode']).to eq('percent')
+    expect(series.transform_values { |values| values.transform_values { |value| value.round(2) } }).to eq(
+      'Yes' => { 'Black' => 33.33, 'White' => 0 }, 'No' => { 'Black' => 66.67, 'White' => 100 }
+    )
+
+    get census_summary_path(query.merge(s: { race_in: ['B'] }))
+    page = Nokogiri::HTML(response.body)
+    expect(page.css('tbody tr').map { |row| row.css('th, td').map(&:text) }).to eq([
+      ['Black', '1 (33.33%)', '2 (66.67%)', '3']
+    ])
+
+    %w[stacked grouped].each do |mode|
+      get census_summary_path(query.merge(chart_mode: mode))
+      chart, series = split_chart(response.body)
+      expect(chart['data-census-summary-chart-mode']).to eq(mode)
+      expect(chart['data-census-summary-chart-axis-title']).to eq('Records')
+      expect(series).to eq(
+        'Yes' => { 'Black' => 1, 'White' => 0 }, 'No' => { 'Black' => 2, 'White' => 4 }
+      )
+    end
   end
 
   it 'paginates charts without limiting the table, numeric sort, or CSV' do
     attributes = { reviewed_at: Time.current, sex: 'F' }
-    places = %w[Belgium Canada Denmark England France Germany Italy]
+    places = %w[Belgium Canada Denmark England France Germany Greece Ireland Italy Mexico Norway Russia Sweden]
     places.each { |pob| create(:census1910_record, **attributes, pob:) }
     create(:census1910_record, **attributes, pob: 'Italy')
-    query = { year: 1910, facet: 'sex', split_by: 'pob', order: 'count_desc' }
+    query = { year: 1910, facet: 'pob', split_by: 'sex', order: 'count_desc', chart_mode: 'stacked' }
 
     get census_summary_path(query)
     page = Nokogiri::HTML(response.body)
-    expect(page.css('.card h3').map(&:text)).to eq(places.first(6))
-    expect(page.at_css('tbody tr td').text).to eq('Italy')
-    expect(page.css('tbody tr').size).to eq(7)
+    sorted_places = ['Italy', *(places - ['Italy'])]
+    expect(split_chart(response.body).last.fetch('Female').keys).to eq(sorted_places.first(12))
+    expect(page.css('tbody th').map(&:text)).to eq(sorted_places)
 
-    get page.at_css('nav[aria-label="Summary chart groups"] a[rel="next"]')['href']
+    get page.at_css('nav[aria-label="Summary chart categories"] a[rel="next"]')['href']
     page = Nokogiri::HTML(response.body)
-    expect(page.css('.card h3').map(&:text)).to eq(['Italy'])
-    expect(page.css('tbody tr').size).to eq(7)
+    expect(page.at_css('input[name="chart_mode"][checked]')['value']).to eq('stacked')
+    expect(split_chart(response.body).last).to eq('Female' => { 'Sweden' => 1 })
+    expect(page.css('tbody th').map(&:text)).to eq(sorted_places)
 
     get census_summary_path(query.merge(format: :csv, chart_page: 2))
-    expect(CSV.parse(response.body, headers: true).map { |row| row['split_value'] }).to eq(places)
+    expect(CSV.parse(response.body, headers: true).map { |row| row['recorded_value'] }).to eq(places)
   end
 
   it 'offers Summary in the census toolbar even when the retired setting is off' do
@@ -80,7 +132,11 @@ RSpec.describe 'Census summaries', type: :request do
     Setting.find_by!(key: 'census_summaries_enabled').update!(value: '0')
 
     get census_records_path(year: 1910)
-    switch = Nokogiri::HTML(response.body).at_css('.pills [aria-label="Census view"]')
+    html = Nokogiri::HTML(response.body)
+    header_links = html.css('#main-header a').map { |link| link.text.strip }
+    expect(header_links).to include('1910 US Census')
+    expect(header_links).not_to include('Census Summaries')
+    switch = html.at_css('.pills [aria-label="Census view"]')
     expect(switch.at_css('[aria-current="page"]').text).to eq('List')
     summary = switch.css('a').find { |link| link.text == 'Summary' }
     get summary['href']
@@ -348,8 +404,6 @@ RSpec.describe 'Census summaries', type: :request do
     get census_summary_path(year: 1910, facet: 'race')
     html = Nokogiri::HTML(response.body)
     expect(html.at_css('h1').text).to eq('1910 Census Record Summaries for City of Ithaca')
-    shortcut = html.css('#main-header a').find { |link| link.text == 'Census Summaries' }
-    expect(URI.parse(shortcut['href']).path).to eq('/census/1920/summary')
 
     get census_summary_path(year: 1910, facet: 'race', locality_slug: city.slug, s: { locality_id_in: [city.id] })
     submit_locality_form(set_locality_path(town), town.short_name)
@@ -627,6 +681,15 @@ RSpec.describe 'Census summaries', type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(Nokogiri::HTML(response.body).at_css('.demographics-explanation')).to be_nil
+  end
+
+  def split_chart(html)
+    chart = Nokogiri::HTML(html).at_css('[data-controller="census-summary-chart"]')
+    series = JSON.parse(chart['data-census-summary-chart-series'])
+    by_label = series.fetch('datasets').to_h do |entry|
+      [entry.fetch('label'), series.fetch('labels').zip(entry.fetch('data')).to_h]
+    end
+    [chart, by_label]
   end
 
   def submit_locality_form(path, label)
