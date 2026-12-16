@@ -39,9 +39,13 @@
             - if split
               = link_to '', census_summary_path(@report.link_params.except(:split_by, :chart_mode).symbolize_keys), class: 'btn-close flex-shrink-0', aria: { label: 'Clear chart split' }, title: 'Clear chart split'
         - if split
-          .col-sm
-            = label_tag :chart_mode, 'Chart type', class: 'form-label mb-1'
-            = select_tag :chart_mode, options_for_select(CensusSummaries::Report::CHART_MODES.invert, @report.chart_mode), class: 'form-select', data: { controller: 'search-scope', action: 'change->search-scope#submit' }
+          fieldset.col-sm-auto
+            legend.form-label.fs-6.float-none.w-auto.mb-1 Chart type
+            .btn-group.text-nowrap data-controller="search-scope" data-action="change->search-scope#submit"
+              - { 'grouped' => 'Grouped', 'stacked' => 'Stacked', 'percent' => '100% stacked' }.each do |mode, label|
+                - input_id = "chart_mode_#{mode}"
+                = radio_button_tag :chart_mode, mode, @report.chart_mode == mode, id: input_id, class: 'btn-check', autocomplete: 'off', aria: { label: CensusSummaries::Report::CHART_MODES.fetch(mode) }
+                = label_tag input_id, label, class: 'btn btn-outline-secondary px-2'
       noscript
         = submit_tag 'Show summary', name: nil, class: 'btn btn-primary mt-2'
     - if year_destinations.size > 1

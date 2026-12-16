@@ -72,7 +72,9 @@ RSpec.describe 'Census summaries', type: :request do
 
     get census_summary_path(query.merge(chart_mode: 'unsupported'))
     page = Nokogiri::HTML(response.body)
-    expect(page.at_css('#chart_mode option[selected]').text).to eq('100% stacked bars')
+    modes = page.css('input[type="radio"][name="chart_mode"]')
+    expect(modes.map { |input| input['value'] }).to eq(%w[grouped stacked percent])
+    expect(modes.find { |input| input.key?('checked') }['value']).to eq('percent')
     expect(page.css('tbody tr').map { |row| row.css('th, td').map(&:text) }).to contain_exactly(
       ['Black', '1 (33.33%)', '2 (66.67%)', '3'], ['White', '0 (0%)', '4 (100%)', '4']
     )
@@ -114,7 +116,7 @@ RSpec.describe 'Census summaries', type: :request do
 
     get page.at_css('nav[aria-label="Summary chart categories"] a[rel="next"]')['href']
     page = Nokogiri::HTML(response.body)
-    expect(page.at_css('#chart_mode option[selected]').text).to eq('Stacked bars')
+    expect(page.at_css('input[name="chart_mode"][checked]')['value']).to eq('stacked')
     expect(split_chart(response.body).last).to eq('Female' => { 'Sweden' => 1 })
     expect(page.css('tbody th').map(&:text)).to eq(sorted_places)
 
@@ -127,7 +129,11 @@ RSpec.describe 'Census summaries', type: :request do
     Setting.find_by!(key: 'census_summaries_enabled').update!(value: '0')
 
     get census_records_path(year: 1910)
-    switch = Nokogiri::HTML(response.body).at_css('.pills [aria-label="Census view"]')
+    html = Nokogiri::HTML(response.body)
+    header_links = html.css('#main-header a').map { |link| link.text.strip }
+    expect(header_links).to include('1910 US Census')
+    expect(header_links).not_to include('Census Summaries')
+    switch = html.at_css('.pills [aria-label="Census view"]')
     expect(switch.at_css('[aria-current="page"]').text).to eq('List')
     summary = switch.css('a').find { |link| link.text == 'Summary' }
     get summary['href']
@@ -395,8 +401,6 @@ RSpec.describe 'Census summaries', type: :request do
     get census_summary_path(year: 1910, facet: 'race')
     html = Nokogiri::HTML(response.body)
     expect(html.at_css('h1').text).to eq('1910 Census Record Summaries for City of Ithaca')
-    shortcut = html.css('#main-header a').find { |link| link.text == 'Census Summaries' }
-    expect(URI.parse(shortcut['href']).path).to eq('/census/1920/summary')
 
     get census_summary_path(year: 1910, facet: 'race', locality_slug: city.slug, s: { locality_id_in: [city.id] })
     submit_locality_form(set_locality_path(town), town.short_name)
