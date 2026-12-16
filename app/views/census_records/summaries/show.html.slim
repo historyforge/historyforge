@@ -93,7 +93,7 @@ div data-controller="summary-filters" data-action="turbo:before-cache@document->
         .d-flex.flex-wrap.justify-content-between.align-items-end.gap-2.mb-2
           h2.h4.mb-0= "#{field_label} by #{split_label.downcase}"
           fieldset.mw-100
-            legend.form-label.small.float-none.w-auto.mb-1 Chart view
+            legend.visually-hidden Chart view
             .btn-group.d-flex data-controller="search-scope" data-action="change->search-scope#submit"
               - CensusSummaries::Report::CHART_MODES.each do |mode, label|
                 - input_id = "chart_mode_#{mode}"
