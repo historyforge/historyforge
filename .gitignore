@@ -86,5 +86,8 @@ yarn-debug.log*
 /config/deploy*.json
 !/config/deploy.example.json
 
+# Ignore repomix xml files
+*repomix.xml
+
 docs/wiki
 docs/demo-acceptance.md
