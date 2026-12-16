@@ -32,6 +32,7 @@ module Buildings
     before_action :load_buildings, only: %i[index columns bulk_review]
     before_action :review_building, only: %i[update review]
 
+    # Serves the authorized search as HTML, CSV, or JSON.
     def index
       respond_to do |format|
         format.html
@@ -47,6 +48,7 @@ module Buildings
             render plain: query.to_json, content_type: 'application/json'
           end
         end
+        format.any { head :not_acceptable }
       end
     end
 

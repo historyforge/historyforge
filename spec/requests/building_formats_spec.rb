@@ -5,6 +5,13 @@ require 'rails_helper'
 RSpec.describe 'Building response formats', type: :request do
   let(:building) { create(:building, :reviewed) }
 
+  it 'returns 406 for a search URL with a Markdown extension' do
+    get buildings_path(format: :md)
+
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+  end
+
   it 'serves JSON when requested' do
     get building_path(building), headers: { 'Accept' => 'application/json' }
 
