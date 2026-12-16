@@ -62,8 +62,15 @@ RSpec.describe 'Exploring a census summary' do
 
     visit summary
     select 'Sex', from: 'Split by'
-    expect(page).to have_css('.card h3', text: 'Female')
-    expect(page).to have_css('.card h3', text: 'Male')
+    expect(page).to have_select('Chart type', selected: '100% stacked bars')
+    expect(split_chart_scale).to eq([true, 100])
+    expect(page).to have_css('tbody td', exact_text: '1 (50%)', count: 2)
+    select 'Grouped bars', from: 'Chart type'
+    expect(page).to have_current_path(/chart_mode=grouped/)
+    expect(split_chart_scale).to eq([false, nil])
+    select 'Stacked bars', from: 'Chart type'
+    expect(page).to have_current_path(/chart_mode=stacked/)
+    expect(split_chart_scale).to eq([true, nil])
     summary = URI.parse(page.current_url).request_uri
     within('.pills') { click_button 'Map' }
     find('#forge-sidebar-right-toggle').click
@@ -89,19 +96,32 @@ RSpec.describe 'Exploring a census summary' do
       click_link 'Summarize these records'
     end
     expect(page).to have_select('Split by', selected: 'Sex')
-    expect(page).to have_css('tbody td', exact_text: '1')
+    expect(page).to have_select('Chart type', selected: 'Stacked bars')
+    expect(page).to have_css('tbody td', exact_text: '1 (100%)')
     page.go_back
     find('#forge-sidebar-right-toggle').click
     click_link 'Back to 1900 Summary'
     expect(page).to have_current_path(summary)
-    expect(page).to have_css('.card h3', text: 'Female')
-    expect(page).to have_css('.card h3', text: 'Male')
+    expect(page).to have_select('Chart type', selected: 'Stacked bars')
+    expect(page).to have_css('tbody td', exact_text: '1 (50%)', count: 2)
 
     click_link 'Clear chart split'
     expect(page).to have_select('Split by', selected: 'None')
+    expect(page).to have_no_select('Chart type')
     expect(page).to have_no_link('Clear chart split')
     expect(page).to have_select('Summarize by', selected: 'Place of Birth')
     expect(page).to have_css('#attribute-filters', text: locality.name)
     expect(page).to have_css('thead th[aria-sort="descending"]', text: 'Records')
+  end
+
+  def split_chart_scale
+    canvas = find('[data-controller="census-summary-chart"] canvas[width]')
+    page.evaluate_async_script(<<~JS, canvas)
+      const [canvas, done] = arguments
+      import(canvas.parentElement.dataset.censusSummaryChartUrl).then(({ Chart }) => {
+        const { stacked, max } = Chart.getChart(canvas).options.scales.x
+        done([stacked, max])
+      })
+    JS
   end
 end

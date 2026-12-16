@@ -2,10 +2,12 @@
 
 module CensusSummaries
   class Split
-    GROUPS_PER_PAGE = 6
+    CATEGORIES_PER_PAGE = 12
 
-    attr_reader :statistics, :groups, :excluded, :page
+    attr_reader :statistics, :groups, :excluded, :primary_totals, :page
 
+    # Counts the authorized search records once. Only records classified as usable for
+    # both fields contribute to primary totals and within-category percentages.
     def initialize(search, field, split_field, page:)
       primary = CensusFacet.new(search, field)
       secondary = CensusFacet.new(search, split_field)
@@ -34,6 +36,7 @@ module CensusSummaries
 
       @statistics = primary.calculate(primary_counts)
       @statistics[:matching] += excluded.values.sum
+      @primary_totals = @statistics.fetch(:rows).select { |_, count| count.positive? }.to_h
       secondary_statistics = secondary.calculate(secondary_counts)
       @conditional = secondary_statistics.fetch(:conditional)
       @groups = secondary_statistics.fetch(:rows).filter_map do |label, count|
@@ -50,25 +53,37 @@ module CensusSummaries
     end
 
     def page_count
-      groups.size.fdiv(GROUPS_PER_PAGE).ceil
+      primary_totals.size.fdiv(CATEGORIES_PER_PAGE).ceil
     end
 
-    def visible_groups
-      groups.slice(first_index, GROUPS_PER_PAGE)
+    # @param categories [Array<Array>] Primary label-and-total pairs in display order.
+    # @return [Array<Array>] Pairs for the current chart page.
+    def visible_categories(categories)
+      categories.slice(first_index, CATEGORIES_PER_PAGE)
     end
 
     def first_index
-      (page - 1) * GROUPS_PER_PAGE
+      (page - 1) * CATEGORIES_PER_PAGE
     end
 
-    def rows
-      rows_by_value = Hash.new { |hash, label| hash[label] = [] }
-      groups.each do |group|
-        group.fetch(:rows).each do |label, count|
-          rows_by_value[label] << [label, count, group] if count.positive?
+    # @return [Float] Percentage of usable records with this primary label, before rounding.
+    def percentage(label, count)
+      count.fdiv(primary_totals.fetch(label)) * 100
+    end
+
+    # @param categories [Array<Array>] Primary label-and-total pairs for the current page.
+    # @param percentages [Boolean] Express values as shares of each primary category.
+    # @return [Hash] Chart labels and datasets for the split values with data on this page.
+    def chart_data(categories, percentages:)
+      datasets = groups.each_with_index.filter_map do |group, index|
+        counts = group.fetch(:counts)
+        data = categories.map do |label, _|
+          count = counts.fetch(label, 0)
+          percentages ? percentage(label, count) : count
         end
+        { label: group.fetch(:label).to_s, index:, data: } if data.any?(&:positive?)
       end
-      statistics.fetch(:rows).flat_map { |label, _count| rows_by_value[label] }
+      { labels: categories.map { |label, _| label.to_s }, datasets: }
     end
   end
 end

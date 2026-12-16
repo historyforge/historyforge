@@ -10,7 +10,7 @@ module CensusRecords
       authorize! :read, resource_class
       response.headers['X-Robots-Tag'] = 'noindex'
       @report = CensusSummaries::Report.new(
-        year:, params: grid_search_params(:locality_slug, :summary_locality, :facet, :split_by, :chart_page, :order, { summary_rows: {} }),
+        year:, params: grid_search_params(:locality_slug, :summary_locality, :facet, :split_by, :chart_mode, :chart_page, :order, summary_rows: {}),
         user: current_user, creator_scope: creator_search_scope(resource_class)
       )
       @page_title = @report.title

@@ -44,10 +44,13 @@ module CensusSummaries
 
     private
 
+    # Preserve the split-category percentage and append the primary-category share
+    # used by the chart and cross-tabulation.
     def write_split(csv, headers, values, context)
       csv << headers + %w[split_field split_value group_matching_records group_included_records
                          group_blank_records group_unknown_records group_outside_chart_range
-                         split_blank_records split_unknown_records split_outside_chart_range] + values
+                         split_blank_records split_unknown_records split_outside_chart_range] + values +
+             ['percent_of_primary_value']
       split = @report.split
       exclusions = split.excluded.values_at('blank', 'unknown', 'outside_range').map { |count| count || 0 }
       if split.groups.empty?
@@ -64,7 +67,8 @@ module CensusSummaries
           group[:rows].each do |label, count|
             next if count.zero?
 
-            csv << [*group_context, spreadsheet_text(label), count, (count.fdiv(group[:included]) * 100).round(2)]
+            csv << [*group_context, spreadsheet_text(label), count, (count.fdiv(group[:included]) * 100).round(2),
+                    split.percentage(label, count).round(2)]
           end
         end
       end
