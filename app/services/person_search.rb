@@ -148,15 +148,17 @@ class PersonSearch < SearchQueryBuilder
 
   def name_sort_expressions
     matched = has_names_joined?
-    table = matched ? 'person_names' : 'people'
+    table = matched ? PersonName.arel_table : Person.arel_table
     parts = matched ? %w[last_name first_name] : %w[last_name first_name middle_name]
     parts.map do |part|
-      expression = Arel.sql("LOWER(COALESCE(#{table}.#{part}, ''))")
+      fallback = Arel::Nodes.build_quoted('')
+      name = Arel::Nodes::NamedFunction.new('COALESCE', [table[part], fallback])
+      expression = Arel::Nodes::NamedFunction.new('LOWER', [name])
       next expression if navigation
 
       key = "sortable_#{part}"
       builder.select(expression.as(key))
-      Arel.sql(key)
+      Arel::Nodes::UnqualifiedColumn.new(table[key])
     end
   end
 

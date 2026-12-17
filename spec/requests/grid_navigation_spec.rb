@@ -57,11 +57,12 @@ RSpec.describe 'Search result navigation', type: :request do
   end
 
   it 'deduplicates buildings with multiple matching addresses' do
+    street = { name: 'Cayuga', prefix: nil, suffix: 'St' }
     alpha = create(:building, :reviewed, name: 'Alpha', addresses: [
-                     build(:address, name: 'Cayuga', house_number: '10', is_primary: true),
-                     build(:address, name: 'Cayuga', house_number: '12', is_primary: false),
+                     build(:address, **street, house_number: '10', is_primary: true),
+                     build(:address, **street, house_number: '12', is_primary: false),
                    ])
-    bravo = create(:building, :reviewed, name: 'Bravo', addresses: [build(:address, name: 'Cayuga', house_number: '20')])
+    bravo = create(:building, :reviewed, name: 'Bravo', addresses: [build(:address, **street, house_number: '20')])
 
     %w[name street_address].each do |column|
       navigation = { results: '1', s: { street_name_eq: 'Cayuga' }, sort: { '0' => { colId: column, sort: 'asc' } } }
