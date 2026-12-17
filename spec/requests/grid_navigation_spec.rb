@@ -13,6 +13,10 @@ RSpec.describe 'Search result navigation', type: :request do
     ]
   end
 
+  def navigation_paths
+    navigation_links.map { |link| URI.parse(link).path if link }
+  end
+
   it 'follows the unfiltered Buildings grid in the selected sort order' do
     earlier = create(:building, :reviewed, name: 'Alpha')
     middle = create(:building, :reviewed, name: 'Bravo')
@@ -50,6 +54,87 @@ RSpec.describe 'Search result navigation', type: :request do
     previous, following = navigation_links
     expect(previous).to be_nil
     expect(URI.parse(following).path).to eq(building_path(later))
+  end
+
+  it 'deduplicates buildings with multiple matching addresses' do
+    street = { name: 'Cayuga', prefix: nil, suffix: 'St' }
+    alpha = create(:building, :reviewed, name: 'Alpha', addresses: [
+                     build(:address, **street, house_number: '10', is_primary: true),
+                     build(:address, **street, house_number: '12', is_primary: false),
+                   ])
+    bravo = create(:building, :reviewed, name: 'Bravo', addresses: [build(:address, **street, house_number: '20')])
+
+    %w[name street_address].each do |column|
+      navigation = { results: '1', s: { street_name_eq: 'Cayuga' }, sort: { '0' => { colId: column, sort: 'asc' } } }
+      get building_path(alpha, navigation:)
+      expect(response).to have_http_status(:ok)
+      expect(navigation_paths).to eq([nil, building_path(bravo)])
+
+      get navigation_links.last
+      expect(response).to have_http_status(:ok)
+      expect(navigation_paths).to eq([building_path(alpha), nil])
+    end
+  end
+
+  it 'keeps building navigation within the nearby search limit' do
+    buildings = create_list(:building, 6, :reviewed, lat: -42.50002, lon: 71.20002)
+    navigation = { results: '1', near: '-42.5+71.2', sort: { '0' => { colId: 'id', sort: 'asc' } } }
+
+    get building_path(buildings[4], navigation:)
+    expect(response).to have_http_status(:ok)
+    expect(navigation_paths).to eq([building_path(buildings[3]), nil])
+
+    get building_path(buildings[5], navigation:)
+    expect(response).to have_http_status(:ok)
+    expect(navigation_links).to eq([nil, nil])
+  end
+
+  it 'filters building neighbors by readable Census residents' do
+    first, hidden, last = create_list(:building, 3, :reviewed)
+    create(:census1910_record, building: first, last_name: 'Brown', reviewed_at: Time.current)
+    create(:census1910_record, building: hidden, last_name: 'Brown', reviewed_at: nil)
+    create(:census1910_record, building: last, last_name: 'Brown', reviewed_at: Time.current)
+    navigation = { results: '1', people: '1910', peopleParams: { last_name_eq: 'Brown' },
+                   sort: { '0' => { colId: 'id', sort: 'asc' } } }
+
+    get building_path(first, navigation:)
+    expect(response).to have_http_status(:ok)
+    expect(navigation_paths).to eq([nil, building_path(last)])
+  end
+
+  it 'uses the first matching name in each sort direction when a person appears more than once' do
+    duplicate = create(:person, first_name: 'Adam', last_name: 'Smith')
+    create(:person_name, person: duplicate, first_name: 'Zoe', last_name: 'Smith')
+    bob = create(:person, first_name: 'Bob', last_name: 'Smith')
+    carol = create(:person, first_name: 'Carol', last_name: 'Smith')
+
+    { 'asc' => [bob, carol], 'desc' => [carol, bob] }.each do |direction, (middle, last)|
+      navigation = { results: '1', s: { names_last_name_eq: 'Smith' }, sort: { '0' => { colId: 'name', sort: direction } } }
+      get person_path(middle, navigation:)
+      expect(response).to have_http_status(:ok)
+      expect(navigation_paths).to eq([person_path(duplicate), person_path(last)])
+
+      get navigation_links.last
+      expect(response).to have_http_status(:ok)
+      expect(navigation_paths).to eq([person_path(middle), nil])
+    end
+  end
+
+  it 'serves crawled people and buildings without looking up neighbors' do
+    navigation = { results: '1', sort: { '0' => { colId: 'id', sort: 'asc' } } }
+    people = create_list(:person, 2)
+    buildings = create_list(:building, 2, :reviewed)
+    [people, buildings].each do |first, second|
+      get polymorphic_path(first, navigation:)
+      expect(navigation_paths).to eq([nil, polymorphic_path(second)])
+    end
+
+    expect(SearchNavigationNeighbors).not_to receive(:new)
+    [people.first, buildings.first].each do |first|
+      get polymorphic_path(first, navigation:), headers: { 'User-Agent' => 'Googlebot' }
+      expect(response).to have_http_status(:ok)
+      expect(navigation_links).to eq([nil, nil])
+    end
   end
 
   it 'keeps Census filters, scope, and sorting when moving between records' do
@@ -154,7 +239,7 @@ RSpec.describe 'Search result navigation', type: :request do
     expect(navigation_links.first).to be_nil
     expect(URI.parse(navigation_links.last).path).to eq(census_record_path(year: 1910, id: second.id))
 
-    expect(CensusRecords::NavigationNeighbors).not_to receive(:new)
+    expect(SearchNavigationNeighbors).not_to receive(:new)
     get path, headers: { 'User-Agent' => 'Googlebot' }
     expect(response).to have_http_status(:ok)
     expect(navigation_links).to eq([nil, nil])

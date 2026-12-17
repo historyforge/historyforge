@@ -172,12 +172,14 @@ module Buildings
     private
 
     def load_navigation
+      return if bot?
+
       navigation_params = grid_navigation_params(*NAVIGATION_FILTERS)
       return unless navigation_params
 
       search = build_search(navigation_params)
       search.expanded = true
-      @navigation_neighbors = search.navigation_neighbors(@building.id, unique: true)
+      @navigation_neighbors = search.adjacent_record_ids(@building.id)
     end
 
     def detail_filters
