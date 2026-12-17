@@ -68,6 +68,23 @@ class BuildingSearch < SearchQueryBuilder
 
   memoize :scoped
 
+  # Finds neighbors in the filtered grid, keeping the first row per building.
+  # @param record_id [Integer] The current building's ID.
+  # @return [Hash, nil] Adjacent building IDs, or nil when the building is outside the results.
+  def adjacent_record_ids(record_id)
+    # The distance search already limits the ordered result to five rows. The
+    # limit applies before deduplication, and distance is a Geocoder SQL alias.
+    return navigation_neighbors(record_id, unique: true) if near
+
+    @navigation = true
+    # Address joins can repeat a building. The neighbor query deduplicates the
+    # narrow projection instead of grouping the building and address rows.
+    relation = scoped.except(:group, :limit, :offset)
+    sorts_by_address = building_sort_columns.any? { |column, _| column == 'street_address' }
+    relation = relation.distinct unless sorts_by_address
+    SearchNavigationNeighbors.new(relation, deduplicate: sorts_by_address).call(record_id)
+  end
+
   def active?
     keys = ransack_params.keys
     creator_filter&.active? || (keys.any? && keys != [:lat_not_null])
@@ -142,6 +159,8 @@ class BuildingSearch < SearchQueryBuilder
     people_records = @census_search.scoped.except(:order, :includes)
     people_records = people_records.accessible_by(Ability.new(user))
     people_records = people_records.reviewed unless @census_search.unreviewed?
+    return builder.where(id: people_records.select(:building_id)) if navigation && !near
+
     building_ids = people_records.pluck(:building_id)
 
     @num_residents = building_ids.size
@@ -149,9 +168,7 @@ class BuildingSearch < SearchQueryBuilder
   end
 
   def add_order_clause
-    columns = sort_columns.select { |column, _| column == 'street_address' || Building.column_names.include?(column) }
-    columns = [['street_address', 'asc']] if columns.empty?
-    columns.each do |column, direction|
+    building_sort_columns.each do |column, direction|
       if column == 'street_address'
         builder.order_by_street_address(direction)
       else
@@ -159,5 +176,10 @@ class BuildingSearch < SearchQueryBuilder
       end
     end
     builder.order(Building.table_name => { id: :asc }) unless near
+  end
+
+  def building_sort_columns
+    columns = sort_columns.select { |column, _| column == 'street_address' || Building.column_names.include?(column) }
+    columns.presence || [['street_address', 'asc']]
   end
 end

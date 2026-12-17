@@ -71,7 +71,7 @@ class CensusRecordSearch < SearchQueryBuilder
   # @return [Hash, nil] Previous and next IDs, or nil when the record is outside the results.
   def adjacent_record_ids(record_id)
     @navigation = true
-    CensusRecords::NavigationNeighbors.new(scoped.except(:limit, :offset)).call(record_id)
+    SearchNavigationNeighbors.new(scoped.except(:limit, :offset)).call(record_id)
   end
 
   def add_scopes

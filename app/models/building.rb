@@ -119,14 +119,15 @@ class Building < ApplicationRecord
     order(Arel.sql(sanitize_sql_for_order("#{col} #{dir}")))
   }
 
+  # Order by the primary address components, treating the leading house number as numeric.
   scope :order_by_street_address, lambda { |dir|
+    primary = Arel::Table.new(:primary_address)
+    keys = [:name, :prefix, :suffix].map { |field| primary[field] }
+    keys << Arel.sql("substring(primary_address.house_number, '^[0-9]+')::int")
     all
       .joins("LEFT OUTER JOIN addresses primary_address ON primary_address.building_id=buildings.id AND primary_address.is_primary=TRUE")
       .group("buildings.id, primary_address.id")
-      .order('primary_address.name': dir)
-      .order('primary_address.prefix': dir)
-      .order('primary_address.suffix': dir)
-      .order(Arel.sql("substring(primary_address.house_number, '^[0-9]+')::int") => dir)
+      .order(keys.index_with(dir))
   }
 
   scope :by_street_address, -> { order_by_street_address("asc") }

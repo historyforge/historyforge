@@ -4,6 +4,7 @@ module People
   class MainController < ApplicationController
     include FastMemoize
     include AdvancedRestoreSearch
+    include BotDetection
     include RenderCsv
     include SqlInjectionProtection
 
@@ -121,6 +122,8 @@ module People
     end
 
     def load_navigation
+      return if bot?
+
       navigation_params = grid_navigation_params
       return unless navigation_params
 
@@ -128,7 +131,7 @@ module People
         params: navigation_params,
         user: current_user,
         creator_scope: creator_search_scope(Person),
-      ).navigation_neighbors(@person.id, unique: true)
+      ).adjacent_record_ids(@person.id)
     end
 
     def search_params

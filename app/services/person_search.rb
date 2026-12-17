@@ -45,6 +45,18 @@ class PersonSearch < SearchQueryBuilder
 
   memoize :scoped
 
+  # Finds neighbors in the full filtered grid, keeping the first matching name for each person.
+  # @param record_id [Integer] The current person's ID.
+  # @return [Hash, nil] Adjacent person IDs, or nil when the person is outside the results.
+  def adjacent_record_ids(record_id)
+    @navigation = true
+    # Keep the joined rows available so navigation can take each person's first
+    # matching sort key, including when several names matched the filter.
+    relation = scoped.except(:group, :limit, :offset).distinct(false)
+    deduplicate = relation.joins_values.any? || relation.left_outer_joins_values.any?
+    SearchNavigationNeighbors.new(relation, deduplicate:).call(record_id)
+  end
+
   def count
     entity_class.where(id: unpaginated_scope.select("people.id")).count
   end
@@ -64,8 +76,12 @@ class PersonSearch < SearchQueryBuilder
   end
 
   private def add_census_record_link(year)
+    builder.select(census_record_link(year).as("census#{year}"))
+  end
+
+  private def census_record_link(year)
     table = CensusRecord.for_year(year).table_name
-    builder.select("(select array_agg(#{table}.id order by #{table}.id) from #{table} where person_id=people.id) AS census#{year}")
+    Arel.sql("(select array_agg(#{table}.id order by #{table}.id) from #{table} where person_id=people.id)")
   end
 
   def add_see_names
@@ -84,33 +100,9 @@ class PersonSearch < SearchQueryBuilder
   end
 
   def add_sorts
-    order = sort_columns.filter_map { |column, direction| sort_clause(column, direction) }
-    order << name_order_clause("asc") if order.empty?
-    order << "people.id ASC"
-    builder.order(Arel.sql(order.join(", ")))
-  end
-
-  private def sort_clause(column, direction)
-    if column == "name"
-      name_order_clause(direction)
-    elsif entity_class.column_names.include?(column)
-      "people.#{entity_class.connection.quote_column_name(column)} #{direction}"
-    elsif (year = CensusYears::YEARS.find { |year| column == "census#{year}" })
-      add_census_record_link(year) if navigation || !f.include?(column)
-      "#{column} #{direction}"
-    end
-  end
-
-  def name_order_clause(dir)
-    matched = has_names_joined?
-    table = matched ? 'person_names' : 'people'
-    parts = matched ? %w[last_name first_name] : %w[last_name first_name middle_name]
-
-    parts.map do |part|
-      key = "sortable_#{part}"
-      builder.select("LOWER(COALESCE(#{table}.#{part}, '')) AS #{key}")
-      "#{key} #{dir}"
-    end.join(', ')
+    orders = sort_columns.flat_map { |column, direction| orders_for(column, direction) }
+    orders = orders_for('name', 'asc') if orders.empty?
+    builder.order(*orders, Person.arel_table[:id].asc)
   end
 
   def default_fields
@@ -137,6 +129,36 @@ class PersonSearch < SearchQueryBuilder
   end
 
   private
+
+  def orders_for(column, direction)
+    sort_expressions(column).map { |expression| expression.public_send(direction) }
+  end
+
+  def sort_expressions(column)
+    return name_sort_expressions if column == 'name'
+    return [Person.arel_table[column]] if entity_class.column_names.include?(column)
+
+    year = CensusYears::YEARS.find { |census_year| column == "census#{census_year}" }
+    return [] unless year
+    return [census_record_link(year)] if navigation
+
+    add_census_record_link(year) unless f.include?(column)
+    [Arel.sql(column)]
+  end
+
+  def name_sort_expressions
+    matched = has_names_joined?
+    table = matched ? 'person_names' : 'people'
+    parts = matched ? %w[last_name first_name] : %w[last_name first_name middle_name]
+    parts.map do |part|
+      expression = Arel.sql("LOWER(COALESCE(#{table}.#{part}, ''))")
+      next expression if navigation
+
+      key = "sortable_#{part}"
+      builder.select(expression.as(key))
+      Arel.sql(key)
+    end
+  end
 
   def filter_column(field)
     return 'name' if NAME_PART_FILTERS.key?(field)
