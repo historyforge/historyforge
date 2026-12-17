@@ -46,6 +46,12 @@ module People
       # @return [String] A SQL expression aliased as name_match_rank. It expects
       #   name columns under the person_names alias and returns NULL for no match.
       def rank_sql(household: false)
+        "#{rank_expression(household:)} AS name_match_rank"
+      end
+
+      # @param household [Boolean] Include comparisons for given names when surnames differ.
+      # @return [String] The unaliased SQL rank for use in predicates and aggregates.
+      def rank_expression(household: false)
         names = given_names
         nicknames = names.flat_map { |name| Nicknames.matches_for(name, record.sex) }.uniq
         same_surname = 'LOWER(person_names.last_name) = :surname'
@@ -71,7 +77,7 @@ module People
                             "WHEN #{same_surname} THEN #{CONVENTIONAL_SURNAME_ONLY_RANK}"
                           end
 
-        PersonName.sanitize_sql_array([<<~SQL, { names:, nicknames:, surname: record.last_name.downcase, minimum: SIMILARITY_WITH_MATCHING_NAME }])
+        PersonName.sanitize_sql_array([<<~SQL, { names:, nicknames:, surname: record.last_name.downcase, minimum: SIMILARITY_WITH_MATCHING_NAME }]).strip
           CASE
             WHEN #{same_surname} AND #{same_given} THEN 1
             WHEN #{same_surname} AND #{known_given} THEN 2
@@ -80,7 +86,7 @@ module People
             WHEN person_names.last_name % :surname AND (#{similar_given}) THEN 5
             WHEN LOWER(person_names.first_name) = :surname AND LOWER(person_names.last_name) IN (:names) THEN 6
             #{household_ranks}
-          END AS name_match_rank
+          END
         SQL
       end
 

@@ -36,7 +36,8 @@ module People
         window = birth_year_window
         return :birth_year_outside_window if person.birth_year && window && !window.cover?(person.birth_year)
 
-        name_rank = ranked_people(eligible: eligible_people.where(id: person.id)).pick('best_name.name_match_rank')
+        rank = name_rank_expression
+        name_rank = matching_people(eligible_people.where(id: person.id), rank).pick(rank.minimum)
         return :no_matching_name unless name_rank
         if name_rank == MatchingNames::CONVENTIONAL_SURNAME_ONLY_RANK
           stronger_match = suggestions.any? do |suggestion|
@@ -62,23 +63,25 @@ module People
         window ? eligible.where(birth_year: [nil, window]) : eligible
       end
 
-      def ranked_people(eligible: eligible_people)
-        rank = MatchingNames.new(record).rank_sql
-        name_ranks = PersonName.where(person_id: eligible.select(:id)).select(:person_id, Arel.sql(rank))
-        people = Person.with(name_ranks:)
-                       .joins(<<~SQL.squish)
-                         INNER JOIN (
-                           SELECT person_id, MIN(name_match_rank) AS name_match_rank
-                           FROM name_ranks
-                           WHERE name_match_rank IS NOT NULL
-                           GROUP BY person_id
-                         ) best_name ON best_name.person_id = people.id
-                       SQL
-                       .select('people.*', 'best_name.name_match_rank')
-                       .order('best_name.name_match_rank')
+      def ranked_people
+        rank = name_rank_expression
+        best_rank = rank.minimum
+        people = matching_people(eligible_people, rank)
+                 .select('people.*', best_rank.as('name_match_rank'))
+                 .order('name_match_rank ASC')
 
         people = people.order(Arel.sql('ABS(people.birth_year - ?) ASC NULLS LAST', birth_year)) if birth_year
         people.order(:last_name, :first_name, :middle_name, :id)
+      end
+
+      def name_rank_expression
+        Arel.sql(MatchingNames.new(record).rank_expression)
+      end
+
+      # Filter unmatched names before grouping. Keeping the person in the join
+      # lets PostgreSQL rank their best name without joining the people table again.
+      def matching_people(eligible, rank)
+        eligible.joins(:names).where(rank.not_eq(nil)).group(Person.arel_table[:id])
       end
     end
   end
