@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 module ApplicationHelper
+  # Tompkins already sends data to this property through Google's Universal Analytics migration.
+  GA4_MIGRATIONS = { 'UA-178700167-1' => 'G-NKBVM5K7R9' }.freeze
+
   def forge_view?
     params[:forge_view] == '1'
   end
@@ -48,17 +51,14 @@ module ApplicationHelper
   # Turbo reloads when the tag is added or removed so scripts from the previous page
   # cannot keep running on the sign-in form.
   # @return [ActiveSupport::SafeBuffer, nil] tag bootstrap script, if enabled for this page
-  def google_tag_manager
+  def google_analytics_tag
     return unless Rails.env.production? && ENV['GOOGLE_ANALYTICS']
     return if controller_path == 'users/sessions'
 
-    <<~HTML.html_safe
-      <script data-turbo-track="reload">(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-      new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-      j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-      'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-      })(window,document,'script','dataLayer','#{AppConfig[:google_analytics]}');</script>
-    HTML
+    legacy_id = AppConfig[:google_analytics]
+    return if legacy_id.blank?
+
+    render 'layouts/google_analytics', legacy_id:, measurement_id: GA4_MIGRATIONS[legacy_id]
   end
 
   # Renders form using readonly, display-friendly view.
