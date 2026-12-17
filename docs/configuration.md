@@ -70,6 +70,8 @@ the app has not been deployed yet. Keep passwords and application secrets privat
 | `RAILS_MAX_THREADS` | Puma threads and the container database connection pool; tune together with memory and workload. |
 | `FACEBOOK_LOGIN_APP_ID`, `FACEBOOK_LOGIN_SECRET` | Optional OAuth credentials read during initialization. |
 | `AIRBRAKE_ID`, `AIRBRAKE_KEY`, `AIRBRAKE_URL` | Optional error reporting configuration. |
+| `GA4_MEASUREMENT_ID` | Optional Google Analytics 4 measurement ID (`G-…`). A valid ID loads the Google tag directly and takes precedence over `GOOGLE_ANALYTICS`. |
+| `GOOGLE_ANALYTICS` | Optional legacy tag or container ID. Used when no valid `GA4_MEASUREMENT_ID` is configured. |
 
 Choose a stable domain: changing it later can affect saved passkeys (the login
 credentials stored on users' devices). SMTP being unset does not disable mail.

@@ -1,9 +1,6 @@
 # frozen_string_literal: true
 
 module ApplicationHelper
-  # Tompkins already sends data to this property through Google's Universal Analytics migration.
-  GA4_MIGRATIONS = { 'UA-178700167-1' => 'G-NKBVM5K7R9' }.freeze
-
   def forge_view?
     params[:forge_view] == '1'
   end
@@ -48,17 +45,19 @@ module ApplicationHelper
   end
 
   # Loads the configured production analytics tag outside of sign-in.
+  # A valid GA4 measurement ID takes precedence over the legacy analytics setting.
   # Turbo reloads when the tag is added or removed so scripts from the previous page
   # cannot keep running on the sign-in form.
   # @return [ActiveSupport::SafeBuffer, nil] tag bootstrap script, if enabled for this page
   def google_analytics_tag
-    return unless Rails.env.production? && ENV['GOOGLE_ANALYTICS']
+    return unless Rails.env.production?
     return if controller_path == 'users/sessions'
 
-    legacy_id = AppConfig[:google_analytics]
-    return if legacy_id.blank?
+    measurement_id = ENV['GA4_MEASUREMENT_ID'].to_s[/\AG-[A-Z0-9]+\z/]
+    legacy_id = AppConfig[:google_analytics] if !measurement_id && ENV['GOOGLE_ANALYTICS']
+    return if measurement_id.nil? && legacy_id.blank?
 
-    render 'layouts/google_analytics', legacy_id:, measurement_id: GA4_MIGRATIONS[legacy_id]
+    render 'layouts/google_analytics', legacy_id:, measurement_id:
   end
 
   # Renders form using readonly, display-friendly view.
