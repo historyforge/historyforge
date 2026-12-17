@@ -66,6 +66,14 @@ class CensusRecordSearch < SearchQueryBuilder
 
   memoize :scoped
 
+  # Finds the neighbors in the full filtered grid, without the grid's pagination.
+  # @param record_id [Integer] The current record's primary key.
+  # @return [Hash, nil] Previous and next IDs, or nil when the record is outside the results.
+  def adjacent_record_ids(record_id)
+    @navigation = true
+    CensusRecords::NavigationNeighbors.new(scoped.except(:limit, :offset)).call(record_id)
+  end
+
   def add_scopes
     builder.includes(:building) if (f.include?('latitude') || f.include?('longitude')) && !navigation
     builder.unhoused if unhoused?
@@ -74,52 +82,9 @@ class CensusRecordSearch < SearchQueryBuilder
   end
 
   def add_sorts
-    orders = sort_columns.filter_map { |column, direction| order_clause_for(column, direction) }
-    if orders.empty?
-      add_default_sort_order
-    else
-      orders.each { |order| builder.order(Arel.sql(order)) }
-    end
-    builder.order(id: :asc)
-  end
-
-  def add_default_sort_order
-    builder.order census_page_order_clause('asc')
-  end
-
-  def order_clause_for(col, dir)
-    if col == 'name'
-      name_order_clause(dir)
-    elsif col == 'street_address'
-      street_address_order_clause(dir)
-    elsif col == 'census_scope'
-      census_page_order_clause(dir)
-    elsif col == 'family_id'
-      "NULLIF(regexp_replace(NULLIF(family_id, ''), '[^0-9]+', '', 'g'), '')::numeric #{dir}"
-    elsif entity_class.column_names.include?(col) && col.include?('wages')
-      # Use parameterized query to prevent SQL injection
-      sanitized_col = entity_class.connection.quote_column_name(col)
-      "NULLIF(regexp_replace(NULLIF(#{sanitized_col}, ''), '[^0-9]+', '', 'g'), '')::numeric #{dir}"
-    elsif entity_class.column_names.include?(col)
-      sanitized_col = entity_class.connection.quote_column_name(col)
-      "#{sanitized_col} #{dir}"
-    end
-  end
-
-  def street_address_order_clause(dir)
-    Arel.sql "street_name #{dir}, street_prefix #{dir}, street_suffix #{dir}, substring(street_house_number, '^[0-9]+')::int #{dir}"
-  end
-
-  def census_page_order_clause(dir)
-    if entity_class.year < 1880
-      Arel.sql "page_number #{dir}, page_side #{dir}, line_number #{dir}"
-    else
-      Arel.sql "ward #{dir}, NULLIF(regexp_replace(NULLIF(enum_dist, ''), '[^0-9]+', '', 'g'), '')::numeric #{dir}, enum_dist #{dir}, page_number #{dir}, page_side #{dir}, line_number #{dir}"
-    end
-  end
-
-  def name_order_clause(dir)
-    "lower(last_name) #{dir}, lower(first_name) #{dir}, middle_name #{dir} NULLS FIRST"
+    orders = sort_columns.flat_map { |column, direction| orders_for(column, direction) }
+    orders = orders_for('census_scope', 'asc') if orders.empty?
+    builder.order(*orders, entity_class.arel_table[:id].asc.nulls_last)
   end
 
   def self.generate(year:, params: {}, user:, creator_scope: nil)
@@ -204,6 +169,52 @@ class CensusRecordSearch < SearchQueryBuilder
   end
 
   private
+
+  # Both the grid and neighbor query use these terms. PostgreSQL defaults to
+  # NULLS LAST for ASC and NULLS FIRST for DESC. Middle names always sort NULLS FIRST.
+  def orders_for(column, direction)
+    sort_expressions(column).map do |expression|
+      order = expression.public_send(direction)
+      nulls_first = direction == 'desc' || (column == 'name' && expression == entity_class.arel_table[:middle_name])
+      nulls_first ? order.nulls_first : order.nulls_last
+    end
+  end
+
+  def sort_expressions(column)
+    table = entity_class.arel_table
+    case column
+    when 'name'
+      [Arel.sql('lower(last_name)'), Arel.sql('lower(first_name)'), table[:middle_name]]
+    when 'street_address'
+      street = %i[street_name street_prefix street_suffix].map { |field| table[field] }
+      [*street, Arel.sql("substring(street_house_number, '^[0-9]+')::int")]
+    when 'census_scope'
+      census_page_sort_expressions
+    when 'family_id'
+      [numeric_sort_expression(column)]
+    else
+      column_sort_expressions(column)
+    end
+  end
+
+  def census_page_sort_expressions
+    table = entity_class.arel_table
+    page = [table[:page_number], table[:page_side], table[:line_number]]
+    return page if entity_class.year < 1880
+
+    [table[:ward], numeric_sort_expression('enum_dist'), table[:enum_dist], *page]
+  end
+
+  def column_sort_expressions(column)
+    return [] unless entity_class.column_names.include?(column)
+
+    [column.include?('wages') ? numeric_sort_expression(column) : entity_class.arel_table[column]]
+  end
+
+  def numeric_sort_expression(column)
+    quoted = entity_class.connection.quote_column_name(column)
+    Arel.sql("NULLIF(regexp_replace(NULLIF(#{quoted}, ''), '[^0-9]+', '', 'g'), '')::numeric")
+  end
 
   def prepare_search_filters
     super

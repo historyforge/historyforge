@@ -7,6 +7,7 @@ module CensusRecords
   class MainController < ApplicationController
     include FastMemoize
     include AdvancedRestoreSearch
+    include BotDetection
     include RenderCsv
     include SqlInjectionProtection
 
@@ -238,13 +239,16 @@ module CensusRecords
       ActiveRecord::Associations::Preloader.new(records: other_appearances, associations: :locality).call
     end
 
+    # Resolves neighbors for browser navigation through filtered search results.
     def load_navigation
+      return if bot?
+
       navigation_params = grid_navigation_params(*NAVIGATION_FILTERS)
       return unless navigation_params
 
       @navigation = CensusRecordSearch.generate(
         params: navigation_params, year:, user: current_user, creator_scope: creator_search_scope(resource_class)
-      ).navigation_neighbors(@model.id)
+      ).adjacent_record_ids(@model.id)
     end
 
     def search_key
