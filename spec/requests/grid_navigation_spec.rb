@@ -122,4 +122,41 @@ RSpec.describe 'Search result navigation', type: :request do
     breadcrumb = Nokogiri::HTML(response.body).at_css('nav[aria-label="breadcrumb"] a')['href']
     expect(breadcrumb).to eq(view_all)
   end
+
+  it 'follows mixed Census sorting across blank values and tied rows' do
+    reviewed_at = 1.day.ago
+    older = create(:census1910_record, reviewed_at:, age: 40, last_name: 'Brown')
+    tied = create_list(:census1910_record, 2, reviewed_at:, age: 30, last_name: 'Brown')
+    same_age = create(:census1910_record, reviewed_at:, age: 30, last_name: 'Jones')
+    missing_age = create(:census1910_record, reviewed_at:, age: nil, last_name: 'Jones')
+    create(:census1910_record, reviewed_at: nil, age: nil, last_name: 'Brown')
+    sort = { '0' => { colId: 'age', sort: 'desc' }, '1' => { colId: 'last_name', sort: 'asc' } }
+
+    get census_records_path(year: 1910, format: :json), params: { from: 0, to: 10, sort: }
+    rows = response.parsed_body.map { |row| row.fetch('name') }
+    expect(rows.pluck('id')).to eq([missing_age, older, *tied, same_age].map(&:id))
+
+    rows.each_with_index do |row, index|
+      get row.fetch('href')
+      expect(response).to have_http_status(:ok)
+      expected_previous = rows[index - 1].fetch('href') if index.positive?
+      expect(navigation_links).to eq([expected_previous, rows[index + 1]&.fetch('href')])
+    end
+  end
+
+  it 'serves a crawled Census record without looking up or rendering neighbors' do
+    reviewed_at = 1.day.ago
+    first, second = create_list(:census1910_record, 2, reviewed_at:, last_name: 'Brown')
+    navigation = { results: '1', s: { last_name_eq: 'Brown' }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
+    path = census_record_path(year: 1910, id: first.id, navigation:)
+
+    get path
+    expect(navigation_links.first).to be_nil
+    expect(URI.parse(navigation_links.last).path).to eq(census_record_path(year: 1910, id: second.id))
+
+    expect(CensusRecords::NavigationNeighbors).not_to receive(:new)
+    get path, headers: { 'User-Agent' => 'Googlebot' }
+    expect(response).to have_http_status(:ok)
+    expect(navigation_links).to eq([nil, nil])
+  end
 end
