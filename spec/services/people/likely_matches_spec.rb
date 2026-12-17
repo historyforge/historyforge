@@ -153,5 +153,22 @@ module People
         expect(suggestions.first.reason).to eq("Given name and surname appear reversed")
       end
     end
+
+    context "when equally strong matches have different primary names and birth years" do
+      let(:record) { create(:census1910_record, first_name: "Nathan", middle_name: nil, last_name: "Gordon", sex: "M", age: 30) }
+      let(:matching_person) { create(:person, first_name: "Nathan", last_name: "Gordon", sex: "M", birth_year: 1880) }
+
+      it "breaks equal age gaps with primary names and ranks unknown birth years last" do
+        caleb = create(:person, first_name: "Caleb", last_name: "Gordon", sex: "M", birth_year: 1878)
+        albert = create(:person, first_name: "Albert", last_name: "Gordon", sex: "M", birth_year: 1882)
+        unknown = create(:person, first_name: "Abraham", last_name: "Gordon", sex: "M", birth_year: nil)
+        [caleb, albert, unknown].each do |person|
+          create(:person_name, person:, first_name: "Nathan", last_name: "Gordon")
+        end
+
+        expect(suggestions.map(&:person)).to eq([matching_person, albert, caleb, unknown])
+        expect(suggestions.map(&:reason).uniq).to eq(["Same given or middle name and surname"])
+      end
+    end
   end
 end
