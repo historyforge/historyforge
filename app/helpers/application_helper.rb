@@ -44,18 +44,20 @@ module ApplicationHelper
     can?(:manage, User)
   end
 
-  def google_tag_manager
-    return unless Rails.env.production? && ENV['GOOGLE_ANALYTICS']
+  # Loads the configured production analytics tag outside of sign-in.
+  # A valid GA4 measurement ID takes precedence over the legacy analytics setting.
+  # Turbo reloads when the tag is added or removed so scripts from the previous page
+  # cannot keep running on the sign-in form.
+  # @return [ActiveSupport::SafeBuffer, nil] tag bootstrap script, if enabled for this page
+  def google_analytics_tag
+    return unless Rails.env.production?
+    return if controller_path == 'users/sessions'
 
-    <<~HTML.html_safe
-      <!-- Google Tag Manager -->
-      <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-      new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-      j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-      'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-      })(window,document,'script','dataLayer','#{AppConfig[:google_analytics]}');</script>
-      <!-- End Google Tag Manager -->
-    HTML
+    measurement_id = ENV['GA4_MEASUREMENT_ID'].to_s[/\AG-[A-Z0-9]+\z/]
+    legacy_id = AppConfig[:google_analytics] if !measurement_id && ENV['GOOGLE_ANALYTICS']
+    return if measurement_id.nil? && legacy_id.blank?
+
+    render 'layouts/google_analytics', legacy_id:, measurement_id:
   end
 
   # Renders form using readonly, display-friendly view.
