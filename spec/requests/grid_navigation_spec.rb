@@ -163,6 +163,26 @@ RSpec.describe 'Search result navigation', type: :request do
     expect(navigation_links).to eq([row.fetch('href'), nil])
   end
 
+  it 'uses portable PostgreSQL syntax for Census sheet navigation' do
+    sheet = { reviewed_at: 1.day.ago, enum_dist: '171', page_number: 8, page_side: 'A' }
+    first, middle, last = create_list(:census1920_record, 3, **sheet)
+    create(:census1920_record, **sheet.merge(page_side: 'B'))
+    navigation = { results: '1', s: { enum_dist_eq: '171', page_number_eq: '8', page_side_eq: 'A' } }
+    queries = []
+    capture = ->(*args) do
+      payload = args.last
+      queries << payload[:sql] if payload[:name] == 'Search navigation'
+    end
+
+    ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
+      get census_record_path(year: 1920, id: middle.id, navigation:)
+    end
+
+    expect(response).to have_http_status(:ok)
+    expect(navigation_paths).to eq([census_record_path(year: 1920, id: first.id), census_record_path(year: 1920, id: last.id)])
+    expect(queries.sole).to match(/\bWITH candidates AS\s*\(/i)
+  end
+
   it 'preserves the Census grid context through editing and a failed save' do
     sign_in create(:administrator)
     youngest = create(:census1910_record, age: 20, last_name: 'Brown')
