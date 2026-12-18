@@ -12,8 +12,8 @@ if [ "${1:-}" = --publish ]; then
   exit
 fi
 if [ "$#" -eq 0 ]; then
-  echo 'Usage: bin/deploy IMAGE@sha256:DIGEST [INSTALLATION ...]' >&2
-  echo 'Or: bin/deploy --publish [INSTALLATION ...] to reuse or publish the current commit, then deploy.' >&2
+  echo 'Usage: bin/deploy IMAGE@sha256:DIGEST [--keep-demo-running] [INSTALLATION ...]' >&2
+  echo 'Or: bin/deploy --publish [--keep-demo-running] [INSTALLATION ...] to reuse or publish the current commit, then deploy.' >&2
   exit 1
 fi
 exec ruby script/deploy.rb "$@"
