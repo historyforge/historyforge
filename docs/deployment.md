@@ -85,6 +85,33 @@ The shared settings cache lives in its owner-only `restricted` subdirectory
 because settings can contain credentials. All instances of a site must use
 the same application UID to share those entries.
 
+## Detail-page rate limits on Dokku
+
+`bin/deploy` applies the checkout's Nginx policy to each selected installation
+after the app deploy and before the public health check. It sends two managed
+includes over the existing SSH connection and keeps Dokku's stock vhost.
+The remote step needs Python 3.8 or later and root privileges, either through
+the SSH account or noninteractive sudo. You can run `bin/deploy` with the
+current image digest to apply a policy change without publishing a new image.
+A direct `dokku git:from-image` deployment leaves the host's current policy in place.
+
+The policy allows 120 requests per minute per client IP, with a burst of 20
+shared between Census record and People detail pages. It applies to HTTPS GET
+and HEAD requests on the hostname from the deployment inventory. Apps on the
+same host have independent budgets. If a CDN proxies the site, configure
+Nginx to use the real client address from that trusted proxy.
+
+The remote step validates the complete Nginx configuration before reloading,
+restores the previous includes on failure, and skips the reload when those
+files already match. The rollout reports policy failures as verification
+failures. Existing search limits stay in place. On Tompkins the step replaces
+the original detail rule and retains its rejection log.
+
+Check rejections in `/var/log/nginx/historyforge-<app>-detail-limit.log` or
+`/var/log/nginx/hf-detail-limit.log` on Tompkins. Each record contains the time,
+client IP, route family, status, and user agent. Run `bin/detail-rate-limit-test`
+locally with Nginx and OpenSSL to exercise the policy.
+
 ## Publish a release
 
 Commit the release first. Authenticate to your chosen container registry.
