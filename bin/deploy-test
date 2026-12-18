@@ -4,12 +4,14 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = 'example/hf@sha256:' + 'a' * 64
+REVISION = 'c' * 40
 NEXT_RELEASE = 'example/hf@sha256:' + 'b' * 64
 
 
@@ -18,6 +20,7 @@ class RolloutTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.path = Path(self.temp.name)
+        self.checkout = ROOT
         executables = self.path / 'bin'
         executables.mkdir()
         (executables / 'ssh').write_text(
@@ -65,11 +68,120 @@ class RolloutTest(unittest.TestCase):
                         CALLS=str(self.path / 'calls'))
 
     def run_deploy(self, *args):
-        return subprocess.run(['bin/deploy', *args], cwd=ROOT,
+        return subprocess.run(['bin/deploy', *args], cwd=self.checkout,
                               env=self.env, capture_output=True, text=True)
 
     def state(self):
         return json.loads((self.path / 'state/releases.json').read_text())
+
+    def prepare_publish(self, registry="present"):
+        # Copy just the entrypoints and replace all expensive or remote commands.
+        self.checkout = self.path / 'checkout'
+        (self.checkout / 'bin').mkdir(parents=True)
+        (self.checkout / 'script').mkdir()
+        for name in ['bin/deploy', 'bin/image-publish', 'script/deploy.rb']:
+            shutil.copy2(ROOT / name, self.checkout / name)
+        for name in ['check', 'image-build', 'image-smoke']:
+            executable = self.checkout / 'bin' / name
+            executable.write_text(
+                '#!/bin/sh\nprintf "%s %s\\n" "$(basename "$0")" "$*" >> "$CALLS"\n'
+                '[ "${FAIL_STEP:-}" != "$(basename "$0")" ]\n')
+            executable.chmod(0o755)
+        executables = self.path / 'bin'
+        (executables / 'git').write_text(
+            '#!/bin/sh\ncase "$*" in\n'
+            '  "status --porcelain") printf "%s" "${DIRTY_CHECKOUT:-}";;\n'
+            f'  "rev-parse HEAD") echo {REVISION};;\n'
+            '  *) exit 1;;\nesac\n')
+        (executables / 'docker').write_text(
+            '#!/bin/sh\nprintf "docker %s\\n" "$*" >> "$CALLS"\n'
+            'if [ "$1" = push ]; then\n'
+            '  touch "$PUBLISHED"\n'
+            '  exit 0\n'
+            'fi\n'
+            'if [ "$*" = "buildx imagetools inspect $4" ]; then\n'
+            '  if [ "$REGISTRY" = present ] || [ -e "$PUBLISHED" ]; then\n'
+            f'    printf "Name: %s\\nDigest: {RELEASE.split("@")[1]}\\n" "$4"\n'
+            '  elif [ "$REGISTRY" = missing ]; then\n'
+            '    echo "ERROR: docker.io/$4: not found" >&2; exit 1\n'
+            '  elif [ "$REGISTRY" = denied ]; then\n'
+            '    echo "ERROR: unauthorized: authentication required" >&2; exit 1\n'
+            '  elif [ "$REGISTRY" = malformed ]; then\n'
+            '    echo "Digest: invalid"\n'
+            '  else\n'
+            '    echo "ERROR: connection timed out" >&2; exit 1\n'
+            '  fi\n'
+            'else\n'
+            '  exit 1\n'
+            'fi\n')
+        for name in ['git', 'docker']:
+            (executables / name).chmod(0o755)
+        self.env.update(REGISTRY=registry, PUBLISHED=str(self.path / 'published'),
+                        PLATFORM='linux/amd64')
+
+    def calls(self):
+        call_file = self.path / 'calls'
+        return call_file.read_text().splitlines() if call_file.exists() else []
+
+    def test_published_commit_skips_checks_build_smoke_and_push(self):
+        self.prepare_publish()
+        result = self.run_deploy('--publish', 'first')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn('Reusing published image:', result.stderr)
+        self.assertEqual(f'docker buildx imagetools inspect example/hf:{REVISION}-linux-amd64',
+                         self.calls()[0])
+        self.assertEqual(2, len(self.calls()))  # Registry lookup, then SSH deployment.
+        self.assertEqual(RELEASE, self.state()['goodhost/hf']['successful'])
+
+    def test_unpublished_commit_checks_builds_publishes_and_can_be_reused(self):
+        self.prepare_publish('missing')
+        result = self.run_deploy('--publish', 'first')
+        self.assertEqual(0, result.returncode, result.stderr)
+        tag = f'example/hf:{REVISION}-linux-amd64'
+        self.assertEqual([
+            f'docker buildx imagetools inspect {tag}', 'check ',
+            f'image-build {tag}', f'image-smoke {tag}', f'docker push {tag}',
+            f'docker buildx imagetools inspect {tag}'
+        ], self.calls()[:6])
+        self.assertEqual(RELEASE, self.state()['goodhost/hf']['successful'])
+        before_retry = len(self.calls())
+        result = self.run_deploy('--publish', 'first')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(2, len(self.calls()[before_retry:]))
+
+    def test_registry_failure_does_not_build_or_deploy(self):
+        self.prepare_publish('denied')
+        for registry in ['denied', 'timeout', 'malformed']:
+            self.env['REGISTRY'] = registry
+            result = self.run_deploy('--publish', 'first')
+            self.assertNotEqual(0, result.returncode)
+        self.assertEqual(3, len(self.calls()))
+        self.assertTrue(all(call.startswith('docker buildx imagetools inspect') for call in self.calls()))
+
+    def test_dirty_checkout_cannot_implicitly_deploy_committed_image(self):
+        self.prepare_publish()
+        self.env['DIRTY_CHECKOUT'] = ' M Gemfile'
+        result = self.run_deploy('--publish', 'first')
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('uncommitted changes', result.stderr)
+        self.assertEqual([], self.calls())
+
+    def test_platform_changes_lookup_tag(self):
+        self.prepare_publish()
+        self.env['PLATFORM'] = 'linux/arm64'
+        result = self.run_deploy('--publish', 'first')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(f'docker buildx imagetools inspect example/hf:{REVISION}-linux-arm64',
+                         self.calls()[0])
+
+    def test_failed_checks_or_smoke_do_not_publish_or_deploy(self):
+        self.prepare_publish('missing')
+        for step in ['check', 'image-build', 'image-smoke']:
+            self.env['FAIL_STEP'] = step
+            result = self.run_deploy('--publish', 'first')
+            self.assertNotEqual(0, result.returncode)
+        self.assertFalse(any(call.startswith('docker push') or 'goodhost' in call for call in self.calls()))
+        self.assertFalse((self.path / 'published').exists())
 
     def test_failed_canary_stops_rollout(self):
         result = self.run_deploy(RELEASE, 'second', 'third')
