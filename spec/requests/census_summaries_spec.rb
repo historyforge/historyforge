@@ -379,6 +379,22 @@ RSpec.describe 'Census summaries', type: :request do
     expect(response.body).to include('people age 10 or older who could speak English')
   end
 
+  it 'carries locality filters and omits sheet filters without building the target year form' do
+    allow(Setting).to receive(:can_view_public?).with(1920).and_return(true)
+    locality = create(:locality)
+    expect(CensusFiltersGenerator).not_to receive(:generate)
+
+    get census_summary_path(year: 1910, facet: 'race', summary_locality: locality.id,
+                            s: { page_number_eq: '2', page_side_eq: 'A' })
+
+    expect(response).to have_http_status(:ok)
+    nav = Nokogiri::HTML(response.body).at_css('nav[aria-label="Census summary years"]')
+    jump = nav.css('.dropdown-item[href]').find { |link| link.text == '1920' }
+    query = Rack::Utils.parse_nested_query(URI.parse(jump['href']).query)
+    expect(query['s']).to eq('locality_id_in' => [locality.id.to_s])
+    expect(query['omitted_filters']).to eq('2')
+  end
+
   it 'names the selected locality and carries it into year links without changing the site locality' do
     allow(Setting).to receive(:can_view_public?).with(1920).and_return(true)
     city = create(:locality, name: 'City of Ithaca')

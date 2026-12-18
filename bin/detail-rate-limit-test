@@ -111,17 +111,23 @@ def exercise(root):
         census = requests(first, "/census/1920/123", 10, method="HEAD")
         assert census[429] and sum(census.values()) == census[200] + census[429], census
         assert requests(first, "/census/search/1920", 2) == {200: 1, 429: 1}
-        for path in ("/census/1920", "/people/123/edit", "/census/1920/123.json", "/robots.txt"):
+        summary = requests(first, "/census/summary/1920.html/?facet=race", 24)
+        assert summary[200] >= 13 and summary[429] and sum(summary.values()) == summary[200] + summary[429], summary
+        summary_head = requests(first, "/census/summary/1950", 5, method="HEAD")
+        assert summary_head[429], summary_head
+        for path in ("/census/1920", "/people/123/edit", "/census/1920/123.json",
+                     "/census/1920/summary", "/census/summary/1920.csv", "/robots.txt"):
             assert requests(first, path, 3) == {200: 3}, path
         independent = requests(second, "/people/123", 32)
         assert independent[200] >= 21 and independent[429], independent
+        assert requests(second, "/census/summary/1920", 5) == {200: 5}
         assert requests(unmanaged, "/people/123", 22) == {200: 22}
     finally:
         nginx.terminate()
         nginx.wait(timeout=5)
 
     for log, expected in (
-        (log_a, {"people": people[429], "census": census[429]}),
+        (log_a, {"people": people[429], "census": census[429], "summary": summary[429] + summary_head[429]}),
         (log_b, {"people": independent[429]}),
     ):
         rows = [json.loads(line) for line in log.read_text().splitlines()]
@@ -132,4 +138,4 @@ def exercise(root):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="hf-detail-rate-limit-") as directory:
         exercise(Path(directory))
-    print("Detail policy, host isolation, and existing search limit passed.")
+    print("Detail and summary policies, host isolation, and existing search limit passed.")
