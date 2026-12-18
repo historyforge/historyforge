@@ -171,6 +171,25 @@ command output. Deploy that same release to explicitly selected community sites
 after review. The rollout script checks HTTP health but does not pause for your
 manual review; selecting the canary alone gives you that time.
 
+To keep a demo site stopped between deploys, add `"demo": true` to its
+installation entry in `config/deploy.json`. This setting expects the Dokku
+Let's Encrypt plugin. The deployment normally starts a new release. The
+script also runs `ps:start` so a retry of an identical release can bring a
+stopped demo back up. It runs `letsencrypt:auto-renew` for the demo app before
+checking the public HTTPS URL, then attempts to stop the app even if a
+deployment or verification step fails.
+
+Use `--keep-demo-running` after the digest or `--publish` to leave a demo running
+for a presentation or troubleshooting.
+
+```sh
+bin/deploy --publish --keep-demo-running demo
+```
+
+A failed shutdown makes the deploy command fail and blocks further rollout
+if the demo is the canary. If HTTPS verification passed, the coordinator still
+records the release as the last successful digest and reports `stop_failed`.
+
 If the test installation shares a server or database cluster with live sites,
 its resource use can affect them. Use separate infrastructure for load tests or
 disruptive recovery experiments.

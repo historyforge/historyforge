@@ -25,6 +25,9 @@ class RolloutTest(unittest.TestCase):
         executables.mkdir()
         (executables / 'ssh').write_text(
             '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n'
+            'if [ -n "${FAIL_DOKKU_COMMAND:-}" ]; then\n'
+            '  case " $* " in *" $FAIL_DOKKU_COMMAND "*) exit 1;; esac\n'
+            'fi\n'
             'if [ -n "${PARALLEL_CHECK:-}" ]; then\n'
             '  case "$*" in\n'
             '    *badhost*) touch "$PARALLEL_CHECK/badhost"; peer=otherhost;;\n'
@@ -46,6 +49,9 @@ class RolloutTest(unittest.TestCase):
             'esac\n')
         (executables / 'curl').write_text(
             '#!/usr/bin/env python3\nimport os, sys\nfrom pathlib import Path\n'
+            'if os.environ.get("LOG_HEALTH"):\n'
+            '    with open(os.environ["CALLS"], "a") as calls:\n'
+            '        print("curl " + sys.argv[-1], file=calls)\n'
             'if os.environ.get("FAIL_HEALTH_REQUEST"):\n'
             '    print("curl: (22) The requested URL returned error: 503", file=sys.stderr)\n'
             '    sys.exit(22)\n'
@@ -122,6 +128,82 @@ class RolloutTest(unittest.TestCase):
     def calls(self):
         call_file = self.path / 'calls'
         return call_file.read_text().splitlines() if call_file.exists() else []
+
+    def configure_demo(self):
+        config = json.loads(self.config.read_text())
+        config['installations'][0].update(name='demo', app='demo', demo=True)
+        self.config.write_text(json.dumps(config))
+        self.env['LOG_HEALTH'] = '1'
+
+    def demo_steps(self):
+        return [call.split(' dokku ', 1)[-1] for call in self.calls()]
+
+    def test_demo_is_started_and_renewed_before_https_check_then_stopped(self):
+        self.configure_demo()
+        result = self.run_deploy(RELEASE, 'demo', 'third')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([
+            f'git:from-image demo {RELEASE}', 'ps:start demo', 'letsencrypt:auto-renew demo',
+            'curl https://example.org/check.txt', 'ps:stop demo',
+            f'git:from-image hf {RELEASE}', 'curl https://example.org/check.txt'
+        ], self.demo_steps())
+        self.assertEqual('verified', self.state()['goodhost/demo']['status'])
+
+    def test_publish_can_leave_demo_running(self):
+        self.configure_demo()
+        self.prepare_publish()
+        result = self.run_deploy('--publish', '--keep-demo-running', 'demo')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([
+            f'git:from-image demo {RELEASE}', 'ps:start demo', 'letsencrypt:auto-renew demo',
+            'curl https://example.org/check.txt'
+        ], self.demo_steps()[1:])
+
+    def test_demo_is_stopped_on_deploy_startup_renewal_or_health_failure(self):
+        self.configure_demo()
+        for command, stage, status in [
+            ('git:from-image', 'SSH/Dokku deployment', 'deploy_failed'),
+            ('ps:start', 'Dokku demo startup', 'deploy_failed'),
+            ('letsencrypt:auto-renew', 'Dokku certificate renewal', 'verification_failed'),
+            ('', 'Health check request', 'verification_failed')
+        ]:
+            with self.subTest(stage=stage):
+                Path(self.env['CALLS']).unlink(missing_ok=True)
+                self.env.update(FAIL_DOKKU_COMMAND=command, FAIL_HEALTH_REQUEST='1' if not command else '')
+                result = self.run_deploy(RELEASE, 'demo', 'third')
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn(stage, result.stderr)
+                self.assertIn('canary demo failed', result.stderr)
+                self.assertEqual('ps:stop demo', self.demo_steps()[-1])
+                self.assertEqual(status, self.state()['goodhost/demo']['status'])
+                self.assertNotIn('otherhost', '\n'.join(self.calls()))
+                self.assertEqual(not command, any(call.startswith('curl ') for call in self.calls()))
+
+    def test_keep_demo_running_skips_shutdown_after_health_failure(self):
+        self.configure_demo()
+        self.env['FAIL_HEALTH_REQUEST'] = '1'
+        result = self.run_deploy(RELEASE, 'demo', '--keep-demo-running')
+        self.assertNotEqual(0, result.returncode)
+        self.assertNotIn('ps:stop demo', self.demo_steps())
+
+    def test_demo_shutdown_failure_preserves_verified_release_and_reports_failure(self):
+        self.configure_demo()
+        self.env['FAIL_DOKKU_COMMAND'] = 'ps:stop'
+        result = self.run_deploy(RELEASE, 'demo', 'third')
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('Dokku demo shutdown', result.stderr)
+        self.assertNotIn('otherhost', '\n'.join(self.calls()))
+        entry = self.state()['goodhost/demo']
+        self.assertEqual('stop_failed', entry['status'])
+        self.assertEqual(RELEASE, entry['successful'])
+
+        self.env['FAIL_HEALTH_REQUEST'] = '1'
+        result = self.run_deploy(NEXT_RELEASE, 'demo')
+        self.assertIn('Health check request', result.stderr)
+        self.assertIn('Dokku demo shutdown', result.stderr)
+        entry = self.state()['goodhost/demo']
+        self.assertEqual('verification_failed', entry['status'])
+        self.assertEqual(RELEASE, entry['successful'])
 
     def test_published_commit_skips_checks_build_smoke_and_push(self):
         self.prepare_publish()

@@ -7,6 +7,8 @@ require 'shellwords'
 require 'tempfile'
 require 'time'
 
+# Stream command output and include the last nonblank lines in failure reports.
+# @return [String, nil] failure details, or nil after a successful exit
 def command_failure(instance, stage, *command)
   recent_output = []
   status = Open3.popen2e(*command) do |stdin, output, process|
@@ -28,9 +30,31 @@ rescue Errno::ENOENT, Errno::EACCES => e
   "#{stage} could not start #{command.first} (#{e.message})"
 end
 
+# Run a Dokku command through the installation's shell account without prompting.
+# @return [String, nil] failure details, or nil after a successful exit
+def dokku_failure(instance, stage, host, *arguments)
+  # Override locale values forwarded by SSH (macOS may send LC_CTYPE=UTF-8).
+  command = ['env', 'LANG=C.UTF-8', 'LC_ALL=C.UTF-8', 'LC_CTYPE=C.UTF-8',
+             'dokku', *arguments].shelljoin
+  command_failure(instance, stage, 'ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', host, command)
+end
+
+# Verify the public HTTPS route and require the application's expected response.
+# @return [String, nil] failure details, or nil if the application responds
+def health_check_failure(instance, url, state_dir)
+  Tempfile.create('health', state_dir) do |response|
+    health_url = "#{url.sub(%r{/$}, '')}/check.txt"
+    request_failure = command_failure(instance, "Health check request to #{health_url}",
+                                      'curl', '--fail', '--silent', '--show-error', '--max-time', '20',
+                                      '--retry', '3', '--output', response.path, health_url)
+    request_failure || ("Health check at #{health_url} returned a response without simple_check" unless response.read.include?('simple_check'))
+  end
+end
+
 root = File.expand_path('..', __dir__)
 config = JSON.parse(File.read(ENV.fetch('DEPLOY_CONFIG', File.join(root, 'config/deploy.json'))))
 release = ARGV.shift
+keep_demo_running = ARGV.delete('--keep-demo-running')
 abort 'Supply an immutable IMAGE@sha256:DIGEST release.' unless release&.match?(%r{\A[a-zA-Z0-9][a-zA-Z0-9._:/-]*@sha256:[a-f0-9]{64}\z})
 abort 'Release repository does not match configured image.' unless release.split('@').first == config.fetch('image')
 installations = config.fetch('installations')
@@ -45,6 +69,7 @@ installations.each do |i|
   abort 'Invalid SSH host.' unless i['host'].match?(/\A[a-zA-Z0-9][a-zA-Z0-9@._-]*\z/)
   abort 'Invalid Dokku app.' unless i['app'].match?(/\A[a-z0-9][a-z0-9-]*\z/)
   abort 'Health URL must use HTTPS.' unless i['url'].start_with?('https://')
+  abort 'Inventory demo setting must be true or false.' unless [true, false].include?(i.fetch('demo', false))
 end
 state_dir = ENV.fetch('DEPLOY_STATE_DIR', File.join(root, 'tmp/deploy'))
 FileUtils.mkdir_p(state_dir)
@@ -73,33 +98,44 @@ File.open(File.join(state_dir, 'lock'), 'w') do |lock|
       puts "#{label}: #{instance} -> #{release}"
       record
     end
-    # Override locale values forwarded by SSH (macOS may send LC_CTYPE=UTF-8).
-    command = ['env', 'LANG=C.UTF-8', 'LC_ALL=C.UTF-8', 'LC_CTYPE=C.UTF-8',
-               'dokku', 'git:from-image', app, release].shelljoin
-    deploy_failure = command_failure(instance, 'SSH/Dokku deployment', 'ssh', '-o', 'BatchMode=yes',
-                                     '-o', 'ConnectTimeout=15', host, command)
-    failure = deploy_failure || Tempfile.create('health', state_dir) do |response|
-      health_url = "#{url.sub(%r{/$}, '')}/check.txt"
-      request_failure = command_failure(instance, "Health check request to #{health_url}",
-                                        'curl', '--fail', '--silent', '--show-error', '--max-time', '20',
-                                        '--retry', '3', '--output', response.path, health_url)
-      request_failure || ("Health check at #{health_url} returned a response without simple_check" unless response.read.include?('simple_check'))
+    demo = installation.fetch('demo', false)
+    begin
+      deploy_failure = dokku_failure(instance, 'SSH/Dokku deployment', host, 'git:from-image', app, release)
+      if demo && !deploy_failure
+        # A new image normally starts the app. An identical image can leave a stopped app down.
+        deploy_failure = dokku_failure(instance, 'Dokku demo startup', host, 'ps:start', app)
+        unless deploy_failure
+          verification_failure = dokku_failure(instance, 'Dokku certificate renewal', host, 'letsencrypt:auto-renew', app)
+        end
+      end
+      verification_failure ||= health_check_failure(instance, url, state_dir) unless deploy_failure
+    ensure
+      if demo && !keep_demo_running
+        stop_failure = dokku_failure(instance, 'Dokku demo shutdown', host, 'ps:stop', app)
+      end
     end
+    failures = [deploy_failure, verification_failure, stop_failure].compact
     state_lock.synchronize do
-      if failure
-        entry['status'] = deploy_failure ? 'deploy_failed' : 'verification_failed'
-      else
+      if !deploy_failure && !verification_failure
         if entry['successful'] != release
           entry['previous_successful'] = entry['successful']
           entry['successful'] = release
         end
-        entry['status'] = 'verified'
+      end
+      entry['status'] = if deploy_failure
+        'deploy_failed'
+      elsif verification_failure
+        'verification_failed'
+      elsif stop_failure
+        'stop_failed'
+      else
+        'verified'
       end
       entry['updated_at'] = Time.now.utc.iso8601
       save.call
-      puts "Verified: #{name} -> #{release}" unless failure
+      puts "Verified: #{name} -> #{release}" unless deploy_failure || verification_failure
     end
-    "FAILED: #{instance}: #{failure}" if failure
+    failures.map { |failure| "FAILED: #{instance}: #{failure}" }.join("\n") unless failures.empty?
   end
 
   canary, *remaining = installations
