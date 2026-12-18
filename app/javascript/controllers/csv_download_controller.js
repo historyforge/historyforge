@@ -63,7 +63,7 @@ export default class extends Controller {
       window.clearInterval(this.statusTimer)
       if (ready) {
         document.cookie = `${cookie}=; Max-Age=0; Path=/; SameSite=Strict`
-        this.statusTarget.textContent = 'Your download is ready.'
+        this.statusTarget.textContent = 'Your download has started.'
       } else {
         this.showError()
       }
