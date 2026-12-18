@@ -15,6 +15,9 @@ module CensusSummaries
     attr_reader :year, :search, :search_params, :field, :localities, :locality_selection,
                 :coverage_targets, :coverage_counts, :statistics, :order, :split_field, :split, :chart_mode
 
+    # @return [Array<Locality>] The site's locality choices before report filters.
+    attr_reader :site_localities
+
     def initialize(year:, params:, user:, creator_scope:)
       @year = year
       @user = user

@@ -97,7 +97,10 @@ A direct `dokku git:from-image` deployment leaves the host's current policy in p
 
 The policy allows 120 requests per minute per client IP, with a burst of 20
 shared between Census record and People detail pages. It applies to HTTPS GET
-and HEAD requests on the hostname from the deployment inventory. Apps on the
+and HEAD requests. Canonical Census summary GETs and HEADs have a separate
+per-IP budget of 30 requests per minute with a burst of 12. The summary limit
+applies to HTML requests, including query variants. Both limits use the
+hostname from the deployment inventory. Apps on the
 same host have independent budgets. If a CDN proxies the site, configure
 Nginx to use the real client address from that trusted proxy.
 
