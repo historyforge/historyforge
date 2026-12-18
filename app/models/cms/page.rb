@@ -88,6 +88,8 @@ module Cms
     # before_save :compile_css
     after_update :expire #, if: :template_changed?
     after_destroy :expire
+    after_save :schedule_application_lookup_refresh
+    after_destroy :schedule_application_lookup_refresh
 
     def display_type
       if controller.present? && action.present?
@@ -164,6 +166,22 @@ module Cms
         hash[item.name] = item
         hash
       }
+    end
+
+    private
+
+    # Capture each saved transition so multiple saves in a transaction also refresh the old keys.
+    def schedule_application_lookup_refresh
+      lookups = [[controller, action]]
+      if !destroyed? && (saved_change_to_controller? || saved_change_to_action?)
+        previous_controller = saved_change_to_controller? ? controller_before_last_save : controller
+        previous_action = saved_change_to_action? ? action_before_last_save : action
+        lookups |= [[previous_controller, previous_action]]
+      end
+
+      ActiveRecord.after_all_transactions_commit do
+        lookups.each { |pair| ApplicationPageLookup.refresh(*pair) }
+      end
     end
   end
 end

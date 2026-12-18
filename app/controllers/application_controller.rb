@@ -39,7 +39,7 @@ class ApplicationController < ActionController::Base
     a = params[:action]
     a = 'new' if a == 'create'
     a = 'edit' if a == 'update'
-    @page = Cms::Page.find_by(controller: self.class.name, action: a)
+    @page = Cms::ApplicationPageLookup.find(self.class.name, a)
   end
 
   def cms_choose_layout

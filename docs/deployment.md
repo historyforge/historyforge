@@ -75,6 +75,13 @@ For a new installation, follow the [schema bootstrap and initialization sequence
 before the first Dokku deployment. Do not use schema loading to upgrade an existing database. Never use the smoke test's
 dummy secret for a real installation.
 
+The locality picker and CMS action lookup caches use `/app/storage/site-lookups`
+in production. Give every instance of a site access to the same writable storage
+volume. If instances run on different hosts, mount a shared filesystem with file
+locking and atomic rename support, and set `HF_SITE_LOOKUP_CACHE_DIR` on each
+instance if that directory differs from the default. Keep the cache directory
+separate for each site. Its files are rebuilt from the database as needed.
+
 ## Publish a release
 
 Commit the release first. Authenticate to your chosen container registry.

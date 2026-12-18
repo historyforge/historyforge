@@ -27,6 +27,7 @@ class Locality < ApplicationRecord
   acts_as_list
   validates :name, :short_name, presence: true, uniqueness: true
   before_validation :set_slug
+  after_commit -> { LocalityPicker.refresh }, on: %i[create update destroy]
 
   has_and_belongs_to_many :people, dependent: :nullify
   has_and_belongs_to_many :documents, dependent: :nullify
