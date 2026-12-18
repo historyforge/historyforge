@@ -32,11 +32,26 @@ module CensusRecords
       redirect_back_or_to(root_path)
     end
 
-    # Serves the census landing page and the existing JSON index.
+    # Serves the landing page, JSON index, and verified CSV downloads.
     def index
       @page_title = page_title
-      load_census_records
-      render_census_records
+      authorize! :read, resource_class
+      respond_to do |format|
+        format.html do
+          load_census_grid
+          render action: :index
+        end
+        format.csv do
+          render_csv("census-records-#{year}", resource_class, path: census_search_path(year:, format: :csv)) do
+            @search = build_census_search
+          end
+        end
+        format.json do
+          load_census_grid
+          render_json
+        end
+        format.any { head :not_acceptable }
+      end
     end
 
     # Serves filtered searches under a route distinct from public record URLs.
@@ -333,21 +348,20 @@ module CensusRecords
 
     def load_census_records
       authorize! :read, resource_class
-      @search = CensusRecordSearch.generate(
+      @search = build_census_search
+    end
+
+    # Builds a search for a request that has already been authorized to read the census year.
+    # @return [CensusRecordSearch]
+    def build_census_search
+      CensusRecordSearch.generate(
         params: search_params, year:, user: current_user, creator_scope: creator_search_scope(resource_class)
       )
     end
 
-    def render_census_records
+    def load_census_grid
+      @search = build_census_search
       @translator = CensusGridTranslator.new(@search)
-      respond_to do |format|
-        format.html { render action: :index }
-        format.csv do
-          render_csv("census-records-#{year}", resource_class, path: census_search_path(year:, format: :csv))
-        end
-        format.json { render_json }
-        format.any { head :not_acceptable }
-      end
     end
 
     def render_json

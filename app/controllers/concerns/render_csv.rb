@@ -12,9 +12,11 @@ module RenderCsv
   # @param resource_class [Class] The model used to translate column labels.
   # @param path [String] The local route that accepts the download POST.
   # @param retry_path [String] The local GET route that starts a new download.
+  # @yield Set up @search after verification if the caller has deferred it.
   def render_csv(filename, resource_class, path:, retry_path: path)
     return unless verify_csv_download(path:, retry_path:)
 
+    yield if block_given?
     columns = @search.csv_columns
     # Loading the results first because Current.locality_id gets reset after headers are sent.
     # If the query hasn't run yet, then it never gets the locality scope.
