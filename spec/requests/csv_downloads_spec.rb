@@ -7,6 +7,39 @@ RSpec.describe 'CSV downloads', type: :request do
   include Devise::Test::IntegrationHelpers
   include_context 'CSV download verification'
 
+  it 'challenges both Census entry points and rejects unverified posts without building a search' do
+    allow(CensusRecordSearch).to receive(:generate).and_call_original
+    search_path = census_search_path(year: 1910, format: :csv)
+
+    [census_records_path(year: 1910, format: :csv), search_path].each do |path|
+      get path
+
+      expect(response).to have_http_status(:ok)
+      expect(response.media_type).to eq('text/html')
+      expect(response.headers['Content-Disposition']).to be_nil
+      form = Nokogiri::HTML(response.body).at_css('form[data-controller="csv-download"]')
+      expect(form['action']).to eq(search_path)
+    end
+
+    post search_path
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(CensusRecordSearch).not_to have_received(:generate)
+  end
+
+  it 'builds the filtered Census search for a verified CSV export' do
+    path = census_search_path(year: 1910, format: :csv)
+    allow(CensusRecordSearch).to receive(:generate).and_call_original
+
+    download_csv path, s: { enum_dist_eq: '171' }
+
+    expect(response.media_type).to eq('text/csv')
+    expect(response.headers['Content-Disposition']).to include('historyforge-census-records-1910.csv')
+    expect(CensusRecordSearch).to have_received(:generate).with(
+      hash_including(year: 1910, params: hash_including(s: hash_including(enum_dist_eq: '171')))
+    ).once
+  end
+
   it 'requires a verified POST for each public and administrative download' do
     sign_in create(:administrator)
     vocabulary = Vocabulary.create!(name: 'Test terms', machine_name: 'test_terms')
