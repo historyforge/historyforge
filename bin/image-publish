@@ -2,7 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repository="${1:?Usage: bin/image-publish REGISTRY/IMAGE}"
-if [ -n "$(git status --porcelain)" ]; then
+require_clean_checkout() {
+  local changes
+  changes=$(git status --porcelain)
+  if [ -z "$changes" ]; then return; fi
   cat >&2 <<'MESSAGE'
 Cannot publish: this checkout has uncommitted changes or untracked files.
 
@@ -11,15 +14,51 @@ it harder to identify or recover the code you deployed. Commit the changes you
 want to publish, then rerun this command. Use `git status` to see what remains;
 move aside or ignore local-only files rather than committing them accidentally.
 
-Nothing has been published. This command publishes a unique release tag; it
-does not overwrite :latest.
+Nothing has been published. This command uses a commit and platform-specific
+release tag; it does not overwrite :latest.
 MESSAGE
   exit 1
-fi
+}
+
+# A successful lookup provides the top-level registry digest, not a local image ID.
+print_release() {
+  local digest
+  digest=$(awk '/^Digest:[[:space:]]/ { print $2; exit }' <<< "$1")
+  if ! [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+    echo "Registry did not return a valid digest for $release." >&2
+    exit 1
+  fi
+  printf '%s@%s\n' "$repository" "$digest"
+}
+
+require_clean_checkout
 revision=$(git rev-parse HEAD)
-release="$repository:$revision-$(date -u +%Y%m%dT%H%M%SZ)"
+platform=${PLATFORM:-linux/amd64}
+release="$repository:$revision-${platform//\//-}"
+
+# Only reuse an image actually published for this exact commit and target.
+# Do not interpret registry or authentication failures as a missing image.
+if inspection=$(docker buildx imagetools inspect "$release" 2>&1); then
+  echo "Reusing published image: $release" >&2
+  print_release "$inspection"
+  exit
+elif [[ "$inspection" != *"$release: not found"* &&
+        "$inspection" != *"manifest unknown"* &&
+        "$inspection" != *"no such manifest"* ]]; then
+  printf 'Unable to check for published image %s:\n%s\n' "$release" "$inspection" >&2
+  exit 1
+fi
+
+echo "No published image for $release; testing and building." >&2
+bin/check
+require_clean_checkout
+if [ "$(git rev-parse HEAD)" != "$revision" ]; then
+  echo 'Source revision changed during checks; rerun publishing.' >&2
+  exit 1
+fi
 bin/image-build "$release"
 bin/image-smoke "$release"
 # Push exactly the locally tested artifact; do not rebuild it here.
 docker push "$release"
-docker inspect --format '{{index .RepoDigests 0}}' "$release"
+inspection=$(docker buildx imagetools inspect "$release")
+print_release "$inspection"

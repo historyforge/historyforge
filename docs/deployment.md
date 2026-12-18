@@ -77,8 +77,7 @@ dummy secret for a real installation.
 
 ## Publish a release
 
-Run the application tests (`bin/check`, or the development guide's test commands)
-and commit the release first. Authenticate to your chosen container registry.
+Commit the release first. Authenticate to your chosen container registry.
 
 ```sh
 bin/image-publish your-registry/historyforge
@@ -86,9 +85,15 @@ bin/image-publish your-registry/historyforge
 
 Publishing requires all intended changes to be committed, with no uncommitted
 changes or untracked files. This ties the published code to its source commit.
-It does not update the public `latest` tag. It builds a unique commit/timestamp tag,
-loads and smoke-tests the image, then pushes that exact image without rebuilding.
-The final output line is its immutable registry digest. Keep successful release
+It does not update the public `latest` tag. It looks up a tag consisting of the
+full source commit and target platform (for example, `COMMIT-linux-amd64`).
+If that image already exists in the registry, it returns its digest. Otherwise
+it runs `bin/check`, builds and smoke-tests the image, then pushes that exact
+image without rebuilding. Registry lookup failures other than a missing image
+stop publishing. The final output line is its immutable registry digest.
+Previously published commit/timestamp tags can still be deployed by their digest.
+Treat the commit/platform tag as immutable: use a new commit to deliberately
+build a new release. Keep successful release
 images in the registry; do not prune them merely because a newer release exists.
 No production credentials are needed to build or smoke-test an image.
 
@@ -107,9 +112,13 @@ bin/deploy your-registry/historyforge@sha256:REPLACE_WITH_64_HEX_DIGEST canary
 ```
 
 For the combined test → build → smoke-test → publish → deploy workflow, use
-`bin/deploy --publish [INSTALLATION ...]`. This runs `bin/check` first and requires
-a clean checkout before publishing. Explicit digest deployment does not rerun
-tests or rebuild the image, which also makes it suitable for recovery.
+`bin/deploy --publish [INSTALLATION ...]`. This requires a clean checkout. If
+the current commit and target platform are already published, it skips the
+application checks, asset compilation, image build, smoke test, and push, and
+deploys the existing registry digest. If the image is missing, it runs the full
+publishing workflow first. Both paths still perform the normal rollout and health
+checks. Explicit digest deployment also skips publishing and is suitable for
+recovery.
 
 The first selected installation is the canary. After its Dokku deployment and
 external health check pass, the remaining hosts deploy in parallel. Apps on the
