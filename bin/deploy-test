@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Exercise rollout behavior with fake transports; no Docker, Rails, or servers."""
+import base64
 import fcntl
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -24,7 +26,18 @@ class RolloutTest(unittest.TestCase):
         executables = self.path / 'bin'
         executables.mkdir()
         (executables / 'ssh').write_text(
-            '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n'
+            '#!/bin/sh\n'
+            'case "$*" in\n'
+            '  *historyforge-nginx-policy*)\n'
+            '    printf "policy %s\\n" "${*%% historyforge-nginx-policy *}" >> "$CALLS"\n'
+            '    printf "%s\\n" "$*" > "$CALLS.policy-command"\n'
+            '    cat > "$CALLS.policy-input"\n'
+            '    if [ "${FAIL_DOKKU_COMMAND:-}" = historyforge-nginx-policy ]; then\n'
+            '      echo "nginx configuration test failed" >&2; exit 1\n'
+            '    fi\n'
+            '    exit 0;;\n'
+            'esac\n'
+            'printf "%s\\n" "$*" >> "$CALLS"\n'
             'if [ -n "${FAIL_DOKKU_COMMAND:-}" ]; then\n'
             '  case " $* " in *" $FAIL_DOKKU_COMMAND "*) exit 1;; esac\n'
             'fi\n'
@@ -85,7 +98,10 @@ class RolloutTest(unittest.TestCase):
         self.checkout = self.path / 'checkout'
         (self.checkout / 'bin').mkdir(parents=True)
         (self.checkout / 'script').mkdir()
-        for name in ['bin/deploy', 'bin/image-publish', 'script/deploy.rb']:
+        for name in ['bin/deploy', 'bin/image-publish', 'script/deploy.rb',
+                     'script/apply_detail_rate_limit.py', 'config/nginx/detail-rate-limit-http.conf',
+                     'config/nginx/detail-rate-limit-app.conf']:
+            (self.checkout / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, self.checkout / name)
         for name in ['check', 'image-build', 'image-smoke']:
             executable = self.checkout / 'bin' / name
@@ -136,7 +152,8 @@ class RolloutTest(unittest.TestCase):
         self.env['LOG_HEALTH'] = '1'
 
     def demo_steps(self):
-        return [call.split(' dokku ', 1)[-1] for call in self.calls()]
+        return ['policy' if call.startswith('policy ') else call.split(' dokku ', 1)[-1]
+                for call in self.calls()]
 
     def test_demo_is_started_and_renewed_before_https_check_then_stopped(self):
         self.configure_demo()
@@ -144,8 +161,8 @@ class RolloutTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual([
             f'git:from-image demo {RELEASE}', 'ps:start demo', 'letsencrypt:auto-renew demo',
-            'curl https://example.org/check.txt', 'ps:stop demo',
-            f'git:from-image hf {RELEASE}', 'curl https://example.org/check.txt'
+            'policy', 'curl https://example.org/check.txt', 'ps:stop demo',
+            f'git:from-image hf {RELEASE}', 'policy', 'curl https://example.org/check.txt'
         ], self.demo_steps())
         self.assertEqual('verified', self.state()['goodhost/demo']['status'])
 
@@ -156,7 +173,7 @@ class RolloutTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual([
             f'git:from-image demo {RELEASE}', 'ps:start demo', 'letsencrypt:auto-renew demo',
-            'curl https://example.org/check.txt'
+            'policy', 'curl https://example.org/check.txt'
         ], self.demo_steps()[1:])
 
     def test_demo_is_stopped_on_deploy_startup_renewal_or_health_failure(self):
@@ -165,6 +182,7 @@ class RolloutTest(unittest.TestCase):
             ('git:from-image', 'SSH/Dokku deployment', 'deploy_failed'),
             ('ps:start', 'Dokku demo startup', 'deploy_failed'),
             ('letsencrypt:auto-renew', 'Dokku certificate renewal', 'verification_failed'),
+            ('historyforge-nginx-policy', 'Nginx detail policy', 'verification_failed'),
             ('', 'Health check request', 'verification_failed')
         ]:
             with self.subTest(stage=stage):
@@ -212,7 +230,7 @@ class RolloutTest(unittest.TestCase):
         self.assertIn('Reusing published image:', result.stderr)
         self.assertEqual(f'docker buildx imagetools inspect example/hf:{REVISION}-linux-amd64',
                          self.calls()[0])
-        self.assertEqual(2, len(self.calls()))  # Registry lookup, then SSH deployment.
+        self.assertEqual(3, len(self.calls()))  # Registry lookup, deployment, then policy.
         self.assertEqual(RELEASE, self.state()['goodhost/hf']['successful'])
 
     def test_unpublished_commit_checks_builds_publishes_and_can_be_reused(self):
@@ -229,7 +247,7 @@ class RolloutTest(unittest.TestCase):
         before_retry = len(self.calls())
         result = self.run_deploy('--publish', 'first')
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(2, len(self.calls()[before_retry:]))
+        self.assertEqual(3, len(self.calls()[before_retry:]))
 
     def test_registry_failure_does_not_build_or_deploy(self):
         self.prepare_publish('denied')
@@ -323,6 +341,28 @@ class RolloutTest(unittest.TestCase):
         self.assertEqual(RELEASE, entry['successful'])
         self.assertEqual(NEXT_RELEASE, entry['desired'])
         self.assertNotIn('badhost', (self.path / 'calls').read_text())
+
+    def test_policy_receives_host_and_source_and_failure_stops_rollout(self):
+        self.assertEqual(0, self.run_deploy(RELEASE, 'first').returncode)
+        command = (self.path / 'calls.policy-command').read_text()
+        app, hostname, encoded = shlex.split(command.partition('historyforge-nginx-policy ')[2])
+        self.assertEqual(('hf', 'example.org'), (app, hostname))
+        templates = json.loads(base64.b64decode(encoded))
+        self.assertEqual({(ROOT / f'config/nginx/detail-rate-limit-{scope}.conf').read_text()
+                          for scope in ('http', 'app')}, set(templates.values()))
+        self.assertEqual((ROOT / 'script/apply_detail_rate_limit.py').read_bytes(),
+                         (self.path / 'calls.policy-input').read_bytes())
+
+        self.env.update(FAIL_DOKKU_COMMAND='historyforge-nginx-policy', LOG_HEALTH='1')
+        result = self.run_deploy(NEXT_RELEASE)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('Nginx detail policy exited with status 1', result.stderr)
+        self.assertIn('nginx configuration test failed', result.stderr)
+        self.assertIn('canary first failed', result.stderr)
+        self.assertFalse(any(call.startswith('curl ') for call in self.calls()))
+        self.assertNotIn('badhost', '\n'.join(self.calls()))
+        self.assertEqual('verification_failed', self.state()['goodhost/hf']['status'])
+        self.assertEqual(RELEASE, self.state()['goodhost/hf']['successful'])
 
     def test_health_request_failure_reports_curl_error(self):
         self.env['FAIL_HEALTH_REQUEST'] = '1'

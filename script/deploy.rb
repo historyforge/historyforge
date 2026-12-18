@@ -1,18 +1,33 @@
 #!/usr/bin/env ruby
 # Deliberately independent of Rails and its database.
+require 'base64'
 require 'json'
 require 'fileutils'
 require 'open3'
 require 'shellwords'
 require 'tempfile'
 require 'time'
+require 'uri'
 
 # Stream command output and include the last nonblank lines in failure reports.
 # @return [String, nil] failure details, or nil after a successful exit
-def command_failure(instance, stage, *command)
+def command_failure(instance, stage, *command, input: nil)
   recent_output = []
   status = Open3.popen2e(*command) do |stdin, output, process|
-    stdin.close
+    writer = if input
+      Thread.new do
+        begin
+          stdin.write(input)
+        rescue Errno::EPIPE
+          # The remote command can exit before accepting the payload.
+        ensure
+          stdin.close
+        end
+      end
+    else
+      stdin.close
+      nil
+    end
     output.each_line do |line|
       puts "#{instance}: #{line.chomp}"
       next if line.strip.empty?
@@ -20,6 +35,7 @@ def command_failure(instance, stage, *command)
       recent_output << line.chomp
       recent_output.shift if recent_output.size > 3
     end
+    writer&.value
     process.value
   end
   return if status.success?
@@ -28,6 +44,15 @@ def command_failure(instance, stage, *command)
   (["#{stage} #{reason}"] + recent_output.map { |line| "    #{line}" }).join("\n")
 rescue Errno::ENOENT, Errno::EACCES => e
   "#{stage} could not start #{command.first} (#{e.message})"
+end
+
+# Apply the checkout's proxy policy through the installation's deploy SSH account.
+# @return [String, nil] Failure details, or nil after a successful policy check.
+def detail_policy_failure(instance, host, app, hostname, script, templates)
+  launcher = 'if [ "$(id -u)" -eq 0 ]; then exec python3 - "$@"; fi; exec sudo -n python3 - "$@"'
+  command = ['sh', '-c', launcher, 'historyforge-nginx-policy', app, hostname, templates].shelljoin
+  command_failure(instance, 'Nginx detail policy', 'ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15',
+                  host, command, input: script)
 end
 
 # Run a Dokku command through the installation's shell account without prompting.
@@ -68,9 +93,15 @@ installations.each do |i|
   %w[name host app url].each { |key| i.fetch(key) }
   abort 'Invalid SSH host.' unless i['host'].match?(/\A[a-zA-Z0-9][a-zA-Z0-9@._-]*\z/)
   abort 'Invalid Dokku app.' unless i['app'].match?(/\A[a-z0-9][a-z0-9-]*\z/)
-  abort 'Health URL must use HTTPS.' unless i['url'].start_with?('https://')
+  url = URI.parse(i['url'])
+  abort 'Health URL must use HTTPS and include a hostname.' unless url.is_a?(URI::HTTPS) && url.hostname
+  i['hostname'] = url.hostname.downcase
   abort 'Inventory demo setting must be true or false.' unless [true, false].include?(i.fetch('demo', false))
 end
+policy_script = File.binread(File.join(root, 'script/apply_detail_rate_limit.py'))
+policy_templates = Base64.strict_encode64(JSON.generate(%w[http app].to_h do |scope|
+  [scope, File.read(File.join(root, "config/nginx/detail-rate-limit-#{scope}.conf"))]
+end))
 state_dir = ENV.fetch('DEPLOY_STATE_DIR', File.join(root, 'tmp/deploy'))
 FileUtils.mkdir_p(state_dir)
 $stdout.sync = true
@@ -107,6 +138,10 @@ File.open(File.join(state_dir, 'lock'), 'w') do |lock|
         unless deploy_failure
           verification_failure = dokku_failure(instance, 'Dokku certificate renewal', host, 'letsencrypt:auto-renew', app)
         end
+      end
+      unless deploy_failure || verification_failure
+        verification_failure = detail_policy_failure(instance, host, app, installation.fetch('hostname'),
+                                                     policy_script, policy_templates)
       end
       verification_failure ||= health_check_failure(instance, url, state_dir) unless deploy_failure
     ensure

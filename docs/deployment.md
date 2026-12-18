@@ -87,24 +87,30 @@ the same application UID to share those entries.
 
 ## Detail-page rate limits on Dokku
 
-Dokku picks up the repo's `nginx.conf.sigil` from the image's `/app` working
-directory during a normal `git:from-image` deploy. The policy allows 120
-requests per minute per client IP, with a burst of 20 shared between Census
-record and People detail pages. It applies to HTTPS GET and HEAD requests.
-Apps on the same host have independent budgets. If a CDN proxies the site,
-configure Nginx to use the real client address from that trusted proxy.
+`bin/deploy` applies the checkout's Nginx policy to each selected installation
+after the app deploy and before the public health check. It sends two managed
+includes over the existing SSH connection and keeps Dokku's stock vhost.
+The remote step needs Python 3.8 or later and root privileges, either through
+the SSH account or noninteractive sudo. You can run `bin/deploy` with the
+current image digest to apply a policy change without publishing a new image.
+A direct `dokku git:from-image` deployment leaves the host's current policy in place.
 
-The template retains Dokku's app includes. Existing search limits stay in
-their original scope, and on Tompkins the new detail location takes
-precedence over the hand-installed detail rule. Rejections from the deployed
-template are logged in `/var/log/nginx/historyforge-<app>-detail-limit.log`.
-The old Tompkins file, `/var/log/nginx/hf-detail-limit.log`, holds the
-incident-era records. Each new log record contains the time, client IP,
-detail route family, status, and user agent.
+The policy allows 120 requests per minute per client IP, with a burst of 20
+shared between Census record and People detail pages. It applies to HTTPS GET
+and HEAD requests on the hostname from the deployment inventory. Apps on the
+same host have independent budgets. If a CDN proxies the site, configure
+Nginx to use the real client address from that trusted proxy.
 
-Run `bin/detail-rate-limit-test` locally with Sigil, Nginx, and OpenSSL.
-When upgrading Dokku, compare the repo template with the new stock template
-for changes to proxying or TLS.
+The remote step validates the complete Nginx configuration before reloading,
+restores the previous includes on failure, and skips the reload when those
+files already match. The rollout reports policy failures as verification
+failures. Existing search limits stay in place. On Tompkins the step replaces
+the original detail rule and retains its rejection log.
+
+Check rejections in `/var/log/nginx/historyforge-<app>-detail-limit.log` or
+`/var/log/nginx/hf-detail-limit.log` on Tompkins. Each record contains the time,
+client IP, route family, status, and user agent. Run `bin/detail-rate-limit-test`
+locally with Nginx and OpenSSL to exercise the policy.
 
 ## Publish a release
 
