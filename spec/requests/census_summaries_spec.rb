@@ -12,6 +12,8 @@ RSpec.describe 'Census summaries', type: :request do
 
   it 'compares sex within each race and drills into the same pair of values through List and Map' do
     locality = create(:locality)
+    locality.census_coverages.create!(census_year: 1910, expected_records: 10,
+                                      target_basis: 'Published population', source: 'Census Table 1')
     attributes = { locality:, page_number: 3, reviewed_at: Time.current }
     included = create(:building, :reviewed, locality:)
     excluded = create(:building, :reviewed, locality:)
@@ -27,6 +29,7 @@ RSpec.describe 'Census summaries', type: :request do
     expect(response).to have_http_status(:ok)
     expect(response.headers['X-Robots-Tag']).to eq('noindex')
     document = Nokogiri::HTML(response.body)
+    expect(document.text).to include('6 transcribed / 10 expected', '6 reviewed')
     expect(document.css('thead th').map { |cell| cell.text.strip }).to eq(['Race↑', 'Male', 'Female', 'Total↕'])
     expect(document.css('tbody tr').map { |row| row.css('th, td').map(&:text) }).to eq([
       ['White', '0 (0%)', '1 (100%)', '1'], ['Black', '1 (50%)', '1 (50%)', '2']
@@ -455,8 +458,14 @@ RSpec.describe 'Census summaries', type: :request do
     summary_url = html.css('a').find { |link| link.text == 'Summary' }['href']
     expect(Rack::Utils.parse_nested_query(URI.parse(summary_url).query)['s']).to eq('sex_in' => ['F'])
 
-    get summary_url, params: { from: 0, to: 1 }
+    queries = []
+    capture = ->(*args) { queries << args.last[:sql] if args.last[:sql].include?('FROM "census_1910_records"') }
+    ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
+      get summary_url, params: { from: 0, to: 1 }
+    end
     expect(response).to have_http_status(:ok)
+    expect(queries.size).to eq(1)
+    expect(queries.first).to include('GROUPING SETS')
     html = Nokogiri::HTML(response.body)
     expect(html.text).to include('5 transcribed / 5 expected', '4 reviewed', 'Census Table 1', 'Coverage unknown')
     totals = html.css('table tfoot tr').to_h { |row| [row.at_css('th').text, row.at_css('td').text] }

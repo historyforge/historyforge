@@ -36,13 +36,10 @@ module CensusSummaries
         raise InvalidSelection unless search.summary_fields.map(&:to_s).include?(@field)
 
         @split_field = params[:split_by] if split_fields.map(&:to_s).include?(params[:split_by])
-        if @split_field
-          @chart_mode = params[:chart_mode].presence_in(CHART_MODES.keys) || DEFAULT_CHART_MODE
-          @split = Split.new(search, @field, @split_field, page: params[:chart_page])
-        end
-        @statistics = @split ? @split.statistics : CensusFacet.new(search, @field).calculate
       end
       load_summary_coverage
+      build_statistics(params) if @field
+      @coverage_counts ||= count_coverage
     end
 
     def title
@@ -145,6 +142,29 @@ module CensusSummaries
       search_params.compact!
     end
 
+    def build_statistics(params)
+      if split_field
+        @chart_mode = params[:chart_mode].presence_in(CHART_MODES.keys) || DEFAULT_CHART_MODE
+        @split = Split.new(search, field, split_field, page: params[:chart_page]) do |columns|
+          combined_facet_counts(columns)
+        end
+        @statistics = split.statistics
+      else
+        facet = CensusFacet.new(search, field)
+        counts = combined_facet_counts(facet.columns)
+        @statistics = counts ? facet.calculate(counts) : facet.calculate
+      end
+    end
+
+    # A single-table query can count both the filtered facet and full locality coverage.
+    def combined_facet_counts(columns)
+      result = CoverageAggregation.new(search, coverage_targets.keys).call(columns)
+      return unless result
+
+      counts, @coverage_counts = result
+      counts
+    end
+
     def load_summary_coverage
       locality_ids = search.s[:locality_id_in]
       @localities = if locality_ids
@@ -161,9 +181,12 @@ module CensusSummaries
         'all'
       end
       @coverage_targets = CensusCoverage.where(census_year: year, locality: @localities).index_by(&:locality_id)
-      @coverage_counts = search.entity_class.where(locality_id: @coverage_targets.keys).group(:locality_id)
-                                      .pluck(:locality_id, Arel.sql('COUNT(*)'), Arel.sql('COUNT(reviewed_at)'))
-                                      .to_h { |id, total, reviewed| [id, [total, reviewed]] }
+    end
+
+    def count_coverage
+      search.entity_class.where(locality_id: coverage_targets.keys).group(:locality_id)
+            .pluck(:locality_id, Arel.sql('COUNT(*)'), Arel.sql('COUNT(reviewed_at)'))
+            .to_h { |id, total, reviewed| [id, [total, reviewed]] }
     end
   end
 end
