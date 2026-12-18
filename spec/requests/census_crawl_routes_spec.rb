@@ -23,6 +23,7 @@ RSpec.describe 'Census crawl routes', type: :request do
 
     expect(response).to have_http_status(:moved_permanently)
     expect(response.location).to eq("http://www.example.com/census/search/1910.csv?#{query}")
+    expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
   end
 
   [nil, :csv].each do |format|
@@ -35,6 +36,7 @@ RSpec.describe 'Census crawl routes', type: :request do
 
       expect(response).to have_http_status(:moved_permanently)
       expect(response.location).to eq("http://www.example.com/census/summary/1910#{suffix}?#{query}")
+      expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow') if format == :csv
     end
   end
 

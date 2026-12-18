@@ -1,24 +1,32 @@
 # frozen_string_literal: true
 
-# Provides the render_csv method which does what it suggests
+# Verifies grid downloads and streams only the supported columns.
 module RenderCsv
+  extend ActiveSupport::Concern
+
+  include VerifyCsvDownload
+
   private
 
-  def render_csv(filename, resource_class)
+  # @param filename [String] The filename stem without the HistoryForge prefix.
+  # @param resource_class [Class] The model used to translate column labels.
+  # @param path [String] The local route that accepts the download POST.
+  # @param retry_path [String] The local GET route that starts a new download.
+  def render_csv(filename, resource_class, path:, retry_path: path)
+    return unless verify_csv_download(path:, retry_path:)
+
+    columns = @search.csv_columns
     # Loading the results first because Current.locality_id gets reset after headers are sent.
     # If the query hasn't run yet, then it never gets the locality scope.
-    @search.results
+    results = @search.results
     headers['X-Accel-Buffering'] = 'no'
-    headers['Cache-Control'] = 'no-cache'
     headers['Content-Type'] = 'text/csv; charset=utf-8'
     headers['Content-Disposition'] = "attachment; filename=\"historyforge-#{filename}.csv\""
     headers['Last-Modified'] = Time.zone.now.ctime.to_s
     self.response_body = Enumerator.new do |csv|
-      headers = @search.columns.map { |field| Translator.label(resource_class, field) }
-      csv << CSV.generate_line(headers)
-      @search.results.each do |row|
-        row_results = @search.columns.map { |field| row.public_send(field) }
-        csv << CSV.generate_line(row_results)
+      csv << CSV.generate_line(columns.map { |field| Translator.label(resource_class, field) })
+      results.each do |row|
+        csv << CSV.generate_line(columns.map { |column| row.public_send(column) })
       end
     end
   end

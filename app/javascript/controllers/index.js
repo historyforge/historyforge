@@ -23,6 +23,7 @@ import CreationDateRangeController from "./creation_date_range_controller";
 import PhotoWizardController from "./photo_wizard_controller";
 import SaveSearchController from "./save_search_controller";
 import SavedSearchesController from "./saved_searches_controller";
+import CsvDownloadController from './csv_download_controller'
 
 const definitions = [
     { identifier: 'census-building-picker', controllerConstructor: CensusBuildingPickerController },
@@ -48,6 +49,7 @@ const definitions = [
     { identifier: 'photo-wizard', controllerConstructor: PhotoWizardController },
     { identifier: 'save-search', controllerConstructor: SaveSearchController },
     { identifier: 'saved-searches', controllerConstructor: SavedSearchesController },
+    { identifier: 'csv-download', controllerConstructor: CsvDownloadController },
 ]
 
 const application = Application.start()

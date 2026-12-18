@@ -35,9 +35,10 @@ Maps account. Converting addresses into map coordinates is a separate operation,
 called geocoding, which uses a configured Google geocoding key. Set up the
 integrations you intend to use and verify them with your own records.
 
-Contact-form reCAPTCHA is enabled when both `recaptcha_site_key` and
-`recaptcha_secret_key` are present. Configure credentials appropriate to the site
-and test the form. Facebook authentication is optional; configure its enabled
+CSV downloads require reCAPTCHA v3 credentials for the site's hostname. Set
+`recaptcha_site_key` and `recaptcha_secret_key` before offering downloads.
+These credentials also enable the contact form's reCAPTCHA check.
+Facebook authentication is optional; configure its enabled
 setting and startup credentials together if used. External service account setup
 and pricing belong in those providers' current documentation.
 

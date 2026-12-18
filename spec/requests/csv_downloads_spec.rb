@@ -1,0 +1,110 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+require 'csv'
+
+RSpec.describe 'CSV downloads', type: :request do
+  include Devise::Test::IntegrationHelpers
+  include_context 'CSV download verification'
+
+  it 'requires a verified POST for each public and administrative download' do
+    sign_in create(:administrator)
+    vocabulary = Vocabulary.create!(name: 'Test terms', machine_name: 'test_terms')
+    vocabulary.terms.create!(name: 'Mill worker')
+
+    census_list = census_search_path(year: 1910, format: :csv)
+    census_summary = census_summary_path(year: 1910, format: :csv, facet: 'race')
+    coverage_template = census_coverage_template_localities_path
+    paths = {
+      people_path(format: :csv) => download_people_csv_path,
+      buildings_path(format: :csv) => download_buildings_csv_path,
+      census_list => census_list,
+      census_summary => census_summary,
+      vocabulary_terms_path(vocabulary, format: :csv) => download_terms_csv_path(vocabulary),
+      coverage_template => coverage_template,
+    }
+    paths.each do |path, post_path|
+      get path, params: { csv_recaptcha_token: csv_token }
+      expect(response).to have_http_status(:ok)
+      expect(response.media_type).to eq('text/html')
+      expect(response.headers['Content-Disposition']).to be_nil
+      expect(response.headers['Cache-Control']).to eq('no-store')
+      expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
+
+      form = Nokogiri::HTML(response.body).at_css('form[data-controller="csv-download"]')
+      expect(form['action']).to eq(post_path)
+      expect(form['method']).to eq('post')
+
+      post post_path, params: { csv_recaptcha_token: ['unexpected token shape'] }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.headers['Content-Disposition']).to be_nil
+    end
+    expect(Recaptcha).not_to have_received(:api_verification_free)
+
+    download_csv vocabulary_terms_path(vocabulary, format: :csv)
+    expect(response.media_type).to eq('text/csv')
+    expect(CSV.parse(response.body)).to eq([['Mill worker']])
+  end
+
+  it 'does not accept a token carried only in the query string' do
+    post download_people_csv_path(csv_recaptcha_token: csv_token)
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(Recaptcha).not_to have_received(:api_verification_free)
+  end
+
+  it 'denies low scores and tokens issued for another action' do
+    [
+      { 'score' => 0.3 },
+      { 'action' => 'contact' },
+    ].each do |reply|
+      csv_recaptcha_reply.merge!('score' => 0.9, 'action' => 'csv_download')
+      csv_recaptcha_reply.merge!(reply)
+
+      status_cookie = "csv_download_#{'a' * 32}"
+      post download_people_csv_path, params: { csv_recaptcha_token: csv_token, csv_download_status_cookie: status_cookie }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.media_type).to eq('text/html')
+      expect(response.headers['Content-Disposition']).to be_nil
+      expect(response.cookies).not_to have_key(status_cookie)
+      document = Nokogiri::HTML(response.body)
+      expect(document.at_css('[role="alert"]').text).to include('Your download could not start.')
+      retry_link = document.css('a[rel="nofollow"]').find { |link| link.text == 'Try again' }
+      expect(retry_link['href']).to eq(people_path(format: :csv))
+      expect(document.at_css('form[data-controller="csv-download"]')).to be_nil
+    end
+  end
+
+  it 'fails closed when reCAPTCHA credentials are unavailable' do
+    allow(AppConfig).to receive(:[]).with(:recaptcha_secret_key).and_return(nil)
+
+    post download_people_csv_path, params: { csv_recaptcha_token: csv_token }
+    expect(response).to have_http_status(:service_unavailable)
+    expect(response.headers['Content-Disposition']).to be_nil
+    expect(Recaptcha).not_to have_received(:api_verification_free)
+  end
+
+  it 'exports only supported grid columns in selection order' do
+    person = create(:person, birth_year: 1880)
+
+    download_csv people_path(format: :csv), f: %w[birth_year unlisted_column notes name]
+
+    expect(response.media_type).to eq('text/csv')
+    rows = CSV.parse(response.body)
+    expect(rows.first).to eq(%w[birth_year name id].map { |field| Translator.label(Person, field) })
+    expect(rows.last).to eq(['1880', person.decorate.name, person.id.to_s])
+  end
+
+  it 'challenges CSV negotiated through the Accept header' do
+    get people_path, headers: { 'Accept' => 'text/plain, text/csv;q=0.9' }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq('text/html')
+    expect(response.headers['Content-Disposition']).to be_nil
+    document = Nokogiri::HTML(response.body)
+    expect(document.text).to include('We are preparing your download.')
+    expect(document.text).not_to include('Your download has started.')
+    form = document.at_css('form[data-controller="csv-download"]')
+    expect(form.at_css('button')).to be_nil
+    expect(form.at_css('input[data-target="csv-download.token"]')['name']).to eq('csv_recaptcha_token')
+  end
+end

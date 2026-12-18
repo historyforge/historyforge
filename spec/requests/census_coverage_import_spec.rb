@@ -4,6 +4,8 @@ require 'rails_helper'
 require 'tempfile'
 
 RSpec.describe 'Census coverage import', type: :request do
+  include_context 'CSV download verification'
+
   let!(:locality) { create(:locality) }
 
   def sign_in_administrator
@@ -39,7 +41,7 @@ RSpec.describe 'Census coverage import', type: :request do
     expect(prompt).to include('Published population', 'scope_note', CensusYears::YEARS.join(', '))
     expect(prompt).to include("#{locality.name} (`#{locality.slug}`)", 'Town of Caroline (`town-of-caroline`)')
 
-    get census_coverage_template_localities_path
+    download_csv census_coverage_template_localities_path
     expect(response.media_type).to eq('text/csv')
     rows = CSV.parse(response.body, headers: true)
     expect(rows.headers).to eq(['locality_name', *CensusCoverageImporter::HEADERS])

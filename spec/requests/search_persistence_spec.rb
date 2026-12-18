@@ -3,6 +3,8 @@
 require 'rails_helper'
 
 RSpec.describe 'Search persistence over HTTP', type: :request do
+  include_context 'CSV download verification'
+
   def query(url)
     Rack::Utils.parse_nested_query(URI.parse(url).query)
   end
@@ -62,7 +64,7 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
         get results, params: { from: 1, to: 2 }, headers: { 'Accept' => 'application/json' }
         expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([older.id])
 
-        get csv
+        download_csv csv
         expect(response).to have_http_status(:ok)
         expect(CSV.parse(response.body)).to match([
           [Translator.label(Person, 'name'), Translator.label(Person, 'birth_year'), Translator.label(Person, 'id')],

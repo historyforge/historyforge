@@ -108,9 +108,13 @@ Rails.application.routes.draw do
     end
     resources :merges, only: %i[new create], controller: 'buildings/merges'
   end
+  post 'buildings/download.csv', to: 'buildings/main#index', as: :download_buildings_csv,
+                                format: false, defaults: { format: 'csv' }
 
   get 'census/search/:year', to: 'census_records/main#search', as: :census_search
   get 'census/summary/:year', to: 'census_records/summaries#show', as: :census_summary
+  post 'census/search/:year.csv', to: 'census_records/main#search', format: false, defaults: { format: 'csv' }
+  post 'census/summary/:year.csv', to: 'census_records/summaries#show', format: false, defaults: { format: 'csv' }
   get 'census/:year/summary', to: 'census_records/summaries#legacy'
 
   resources :bulk, controller: 'census_records/bulk_updates', path: 'census/:year/bulk', as: 'census_bulk'
@@ -153,7 +157,7 @@ Rails.application.routes.draw do
     put :reset, on: :collection
     get :census_coverage_import, on: :collection
     post :import_census_coverage, on: :collection
-    get :census_coverage_template, on: :collection
+    match :census_coverage_template, on: :collection, via: %i[get post]
     get :census_coverage, on: :member
     patch :update_census_coverage, on: :member
     delete :remove_census_coverage, on: :member
@@ -182,6 +186,8 @@ Rails.application.routes.draw do
       resources :videos
     end
   end
+  post 'people/download.csv', to: 'people/main#index', as: :download_people_csv,
+                             format: false, defaults: { format: 'csv' }
 
   resource :traveling_link, only: %i[create update destroy]
 
@@ -221,6 +227,8 @@ Rails.application.routes.draw do
       post :import, on: :collection
     end
   end
+  post 'vocabularies/:vocabulary_id/terms/download.csv', to: 'terms#index', as: :download_terms_csv,
+                                                       format: false, defaults: { format: 'csv' }
 
   get 'uploads/pictures/:id/:style/:device' => 'cms/pictures#show', as: 'picture'
 

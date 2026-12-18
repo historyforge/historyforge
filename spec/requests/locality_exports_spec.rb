@@ -4,6 +4,8 @@ require 'rails_helper'
 require 'csv'
 
 RSpec.describe 'Locality-scoped search responses', type: :request do
+  include_context 'CSV download verification'
+
   let!(:first_locality) { create(:locality) }
   let!(:second_locality) { create(:locality) }
 
@@ -35,8 +37,7 @@ RSpec.describe 'Locality-scoped search responses', type: :request do
           unreviewed.update!(reviewed_at: nil)
           get "#{path}.json", params: { locality_slug: first_locality.slug, f: fields, from: 0, to: 100 }
           expect(response.parsed_body.map { |row| row.fetch(cell).fetch('id') }).to eq([first_record.id])
-          get "#{path}.csv", params: { f: fields }
-          follow_redirect! if directory == :census
+          download_csv "#{path}.csv", f: fields
           expect(response).to have_http_status(:ok)
           expect(CSV.parse(response.body).drop(1).map { |row| row.last.to_i }).to eq([first_record.id])
 
@@ -50,16 +51,19 @@ RSpec.describe 'Locality-scoped search responses', type: :request do
 
       it 'streams only the selected locality into CSV after the controller finishes' do
         notes = "Archive, \"canal warehouse\"\nCafé records"
-        first_record.update!(notes: notes)
-        get "#{path}.csv", params: { locality_slug: first_locality.slug, f: fields + ['notes'] }
-        follow_redirect! if directory == :census
+        first_record.update!(notes:)
+        download_csv "#{path}.csv", locality_slug: first_locality.slug, f: fields + ['notes']
         expect(response).to have_http_status(:ok)
         expect(response.media_type).to eq('text/csv')
         expect(response.headers['Content-Disposition']).to include('attachment;', '.csv')
         expect(Current.locality_id).to be_nil
         rows = CSV.parse(response.body)
         expect(rows.length).to eq(2)
-        expect(rows.last[1]).to eq(notes)
+        if directory == :people
+          expect(rows.last.size).to eq(2)
+        else
+          expect(rows.last[1]).to eq(notes)
+        end
         expect(rows.drop(1).map { |row| row.last.to_i }).to eq([first_record.id])
       end
 

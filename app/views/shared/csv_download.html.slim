@@ -1,0 +1,16 @@
+- content_for :head do
+  meta name="turbo-cache-control" content="no-cache"
+- if @csv_verification_message
+  .alert.alert-warning role="alert"
+    = @csv_verification_message
+    - if @csv_retry_path
+      =< link_to 'Try again', @csv_retry_path, rel: 'nofollow'
+- else
+  = form_with url: @csv_download_path, method: :post, data: { turbo: false, controller: 'csv-download', csv_download_site_key: @csv_site_key, csv_download_action: VerifyCsvDownload::ACTION } do
+    = hidden_field_tag 'csv_recaptcha_token', nil, data: { target: 'csv-download.token' }
+    = hidden_field_tag 'csv_download_status_cookie', @csv_download_status_cookie, data: { target: 'csv-download.statusCookie' }
+    p role="status" data-target="csv-download.status" We are preparing your download.
+    p.alert.alert-warning role="alert" hidden=true data-target="csv-download.error"
+      = VerifyCsvDownload::ERROR_MESSAGE
+      =< link_to 'Try again', @csv_retry_path, rel: 'nofollow'
+    noscript Enable JavaScript to start your download.

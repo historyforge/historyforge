@@ -50,6 +50,13 @@ class SearchQueryBuilder
 
   memoize :columns
 
+  # Resolves requested CSV columns against the grid's supported readers before
+  # an export uses their names for method dispatch.
+  # @return [Array<String>] Supported columns in request order, including ID.
+  def csv_columns
+    columns.intersection(all_fields + ['id'])
+  end
+
   def total_records
     count
   end
