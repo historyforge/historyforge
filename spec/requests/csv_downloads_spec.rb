@@ -94,6 +94,8 @@ RSpec.describe 'CSV downloads', type: :request do
     expect(response.headers['Content-Disposition']).to be_nil
     document = Nokogiri::HTML(response.body)
     expect(document.text).to include('We are preparing your download.')
-    expect(document.at_css('form[data-controller="csv-download"] button[disabled]').text).to eq('Start your download')
+    form = document.at_css('form[data-controller="csv-download"]')
+    expect(form.at_css('button[data-target="csv-download.button"][disabled]').text).to eq('Start your download')
+    expect(form.at_css('input[data-target="csv-download.token"]')['name']).to eq('csv_recaptcha_token')
   end
 end

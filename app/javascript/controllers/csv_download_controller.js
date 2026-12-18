@@ -2,7 +2,6 @@ import { Controller } from 'stimulus'
 
 export default class extends Controller {
   static targets = ['token', 'error', 'button']
-  static values = { siteKey: String, action: String }
 
   connect() {
     this.buttonTarget.disabled = true
@@ -24,7 +23,7 @@ export default class extends Controller {
     try {
       const captcha = window.grecaptcha
       await new Promise(resolve => captcha.ready(resolve))
-      const token = await captcha.execute(this.siteKeyValue, { action: this.actionValue })
+      const token = await captcha.execute(this.data.get('site-key'), { action: this.data.get('action') })
       this.tokenTarget.value = token
       this.element.submit()
     } catch {
