@@ -19,7 +19,7 @@ module People
           navigation = grid_navigation_context
           render json: @translator.row_data { |id| person_path(id, navigation:) }
         end
-        format.csv { render_csv('people', Person) }
+        format.csv { render_csv('people', Person, path: download_people_csv_path) }
         format.any { head :not_acceptable }
       end
     end

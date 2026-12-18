@@ -2,9 +2,10 @@
 
 class LocalitiesController < ApplicationController
   include Moveable
+  include VerifyCsvDownload
 
   before_action :check_administrator_role, except: %i[set reset]
-  before_action :load_coverage_localities, only: %i[census_coverage_import census_coverage_template import_census_coverage]
+  before_action :load_coverage_localities, only: %i[census_coverage_import import_census_coverage]
   before_action :load_census_coverage, only: %i[census_coverage update_census_coverage remove_census_coverage]
 
   def set
@@ -50,6 +51,9 @@ class LocalitiesController < ApplicationController
   def census_coverage_import; end
 
   def census_coverage_template
+    return unless verify_csv_download(path: census_coverage_template_localities_path)
+
+    load_coverage_localities
     send_data CensusCoverageImporter.template(@coverage_localities),
               filename: 'census-coverage-template.csv', type: 'text/csv; charset=utf-8'
   end

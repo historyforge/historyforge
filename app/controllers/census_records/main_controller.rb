@@ -341,7 +341,9 @@ module CensusRecords
       @translator = CensusGridTranslator.new(@search)
       respond_to do |format|
         format.html { render action: :index }
-        format.csv { render_csv("census-records-#{year}", resource_class) }
+        format.csv do
+          render_csv("census-records-#{year}", resource_class, path: census_search_path(year:, format: :csv))
+        end
         format.json { render_json }
         format.any { head :not_acceptable }
       end

@@ -2,6 +2,7 @@
 
 class TermsController < ApplicationController
   include RestoreSearch
+  include VerifyCsvDownload
   before_action :check_administrator_role
   before_action :load_vocabulary
 
@@ -12,6 +13,8 @@ class TermsController < ApplicationController
 
     respond_to do |format|
       format.csv do
+        return unless verify_csv_download(path: download_terms_csv_path(@vocabulary))
+
         @terms = @search.result
         require 'csv'
         headers['Content-Disposition'] = "attachment; filename=\"#{@vocabulary.name}.csv\""

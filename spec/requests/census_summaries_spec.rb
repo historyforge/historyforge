@@ -3,6 +3,8 @@
 require 'rails_helper'
 
 RSpec.describe 'Census summaries', type: :request do
+  include_context 'CSV download verification'
+
   before do
     allow(Setting).to receive(:can_view_public?).and_return(false)
     allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
@@ -50,7 +52,7 @@ RSpec.describe 'Census summaries', type: :request do
                                                  summary_rows: filters.fetch('summary_rows') }
     expect(response.parsed_body.fetch('buildings').pluck('id')).to eq([included.id])
 
-    get census_summary_path(query.merge(format: :csv))
+    download_csv census_summary_path(query.merge(format: :csv))
     rows = CSV.parse(response.body, headers: true)
     expect(rows.map { |row| row.values_at('split_value', 'recorded_value', 'percent_of_included') })
       .to contain_exactly(['Female', 'Black', '50.0'], ['Female', 'White', '50.0'], ['Male', 'Black', '100.0'])
@@ -123,7 +125,7 @@ RSpec.describe 'Census summaries', type: :request do
     expect(split_chart(response.body).last).to eq('Female' => { 'Sweden' => 1 })
     expect(page.css('tbody th').map(&:text)).to eq(sorted_places)
 
-    get census_summary_path(query.merge(format: :csv, chart_page: 2))
+    download_csv census_summary_path(query.merge(format: :csv, chart_page: 2))
     expect(CSV.parse(response.body, headers: true).map { |row| row['recorded_value'] }).to eq(places)
   end
 
@@ -458,12 +460,12 @@ RSpec.describe 'Census summaries', type: :request do
     csv_params = Rack::Utils.parse_nested_query(URI.parse(csv['href']).query)
     expect(csv_params['s']).to eq('sex_in' => ['F'])
     expect(csv_params['f']).to include('race')
-    get csv['href']
+    download_csv csv['href']
     expect(CSV.parse(response.body, headers: true).size).to eq(3)
 
     summary_csv = html.css('a').find { |link| link.text == 'Download CSV' }
     expect(summary_csv['rel']).to eq('nofollow')
-    get summary_csv['href']
+    download_csv summary_csv['href']
 
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('text/csv')

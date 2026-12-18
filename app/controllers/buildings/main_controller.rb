@@ -36,7 +36,10 @@ module Buildings
     def index
       respond_to do |format|
         format.html
-        format.csv { render_csv('buildings', Building) }
+        format.csv do
+          @search.expanded = true
+          render_csv('buildings', Building, path: download_buildings_csv_path)
+        end
         format.json do
           if params[:from]
             @search.expanded = true
@@ -268,7 +271,6 @@ module Buildings
     def load_buildings
       authorize! :read, Building
       @search = build_search(search_params)
-      @search.expanded = true if request.format.csv?
     end
 
     def build_search(filters)
