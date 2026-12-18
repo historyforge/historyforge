@@ -16,6 +16,7 @@ module CensusRecords
 
     prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? || request.format.csv? }
     prepend_before_action :check_access, except: :rebuild
+    prepend_around_action :load_settings
     before_action :load_census_records, only: :columns
     before_action :restore_search, only: %i[index search], if: -> { request.format.html? }
 
