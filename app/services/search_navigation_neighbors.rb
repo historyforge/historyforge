@@ -38,8 +38,10 @@ class SearchNavigationNeighbors
   def navigation_sql(record_id)
     anchor = candidates.where(id.eq(record_id))
     anchor = anchor.order(*orders).limit(1) if deduplicate
+    # Both neighbor lookups reference candidates. A plain CTE shares the work
+    # across them and uses syntax supported by PostgreSQL versions before 12.
     <<~SQL
-      WITH candidates AS MATERIALIZED (#{candidate_sql}), anchor AS (#{anchor.to_sql})
+      WITH candidates AS (#{candidate_sql}), anchor AS (#{anchor.to_sql})
       SELECT (#{neighbor_query(orders.map(&:reverse))}) AS previous_id,
              (#{neighbor_query(orders)}) AS next_id
       FROM anchor
