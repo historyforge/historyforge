@@ -38,7 +38,7 @@ module Buildings
         format.html
         format.csv do
           @search.expanded = true
-          render_csv('buildings', Building, path: download_buildings_csv_path)
+          render_csv('buildings', Building, path: download_buildings_csv_path, retry_path: buildings_path(format: :csv))
         end
         format.json do
           if params[:from]

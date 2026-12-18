@@ -29,6 +29,7 @@ RSpec.describe 'CSV downloads', type: :request do
       expect(response.media_type).to eq('text/html')
       expect(response.headers['Content-Disposition']).to be_nil
       expect(response.headers['Cache-Control']).to eq('no-store')
+      expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
 
       form = Nokogiri::HTML(response.body).at_css('form[data-controller="csv-download"]')
       expect(form['action']).to eq(post_path)
@@ -59,10 +60,17 @@ RSpec.describe 'CSV downloads', type: :request do
       csv_recaptcha_reply.merge!('score' => 0.9, 'action' => 'csv_download')
       csv_recaptcha_reply.merge!(reply)
 
-      post download_people_csv_path, params: { csv_recaptcha_token: csv_token }
+      status_cookie = "csv_download_#{'a' * 32}"
+      post download_people_csv_path, params: { csv_recaptcha_token: csv_token, csv_download_status_cookie: status_cookie }
       expect(response).to have_http_status(:unprocessable_content)
       expect(response.media_type).to eq('text/html')
       expect(response.headers['Content-Disposition']).to be_nil
+      expect(response.cookies).not_to have_key(status_cookie)
+      document = Nokogiri::HTML(response.body)
+      expect(document.at_css('[role="alert"]').text).to include('Your download could not start.')
+      retry_link = document.css('a[rel="nofollow"]').find { |link| link.text == 'Try again' }
+      expect(retry_link['href']).to eq(people_path(format: :csv))
+      expect(document.at_css('form[data-controller="csv-download"]')).to be_nil
     end
   end
 
@@ -94,8 +102,9 @@ RSpec.describe 'CSV downloads', type: :request do
     expect(response.headers['Content-Disposition']).to be_nil
     document = Nokogiri::HTML(response.body)
     expect(document.text).to include('We are preparing your download.')
+    expect(document.text).not_to include('Your download is ready.')
     form = document.at_css('form[data-controller="csv-download"]')
-    expect(form.at_css('button[data-target="csv-download.button"][disabled]').text).to eq('Start your download')
+    expect(form.at_css('button')).to be_nil
     expect(form.at_css('input[data-target="csv-download.token"]')['name']).to eq('csv_recaptcha_token')
   end
 end

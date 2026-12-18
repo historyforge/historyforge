@@ -469,7 +469,7 @@ RSpec.describe 'Census summaries', type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('text/csv')
-    expect(response.headers['X-Robots-Tag']).to eq('noindex')
+    expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
     export = CSV.parse(response.body, headers: true)
     expect(export.size).to eq(1)
     expect(export.first.to_h).to include(

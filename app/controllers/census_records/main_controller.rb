@@ -213,6 +213,7 @@ module CensusRecords
       filters = query['s']
       SearchQueryBuilder.parse_filters(filters) if query.key?('s') && !filters.is_a?(Hash)
       path = census_search_path(year:, format: request.path_parameters[:format])
+      response.headers['X-Robots-Tag'] = VerifyCsvDownload::ROBOTS_TAG if request.format.csv?
       redirect_to "#{path}?#{request.query_string}", allow_other_host: false, status: :moved_permanently
     end
 

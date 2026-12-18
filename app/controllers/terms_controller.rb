@@ -13,7 +13,8 @@ class TermsController < ApplicationController
 
     respond_to do |format|
       format.csv do
-        return unless verify_csv_download(path: download_terms_csv_path(@vocabulary))
+        return unless verify_csv_download(path: download_terms_csv_path(@vocabulary),
+                                          retry_path: vocabulary_terms_path(@vocabulary, format: :csv))
 
         @terms = @search.result
         require 'csv'

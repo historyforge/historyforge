@@ -2,6 +2,8 @@
 
 # Verifies grid downloads and streams only the supported columns.
 module RenderCsv
+  extend ActiveSupport::Concern
+
   include VerifyCsvDownload
 
   private
@@ -9,8 +11,9 @@ module RenderCsv
   # @param filename [String] The filename stem without the HistoryForge prefix.
   # @param resource_class [Class] The model used to translate column labels.
   # @param path [String] The local route that accepts the download POST.
-  def render_csv(filename, resource_class, path:)
-    return unless verify_csv_download(path:)
+  # @param retry_path [String] The local GET route that starts a new download.
+  def render_csv(filename, resource_class, path:, retry_path: path)
+    return unless verify_csv_download(path:, retry_path:)
 
     columns = @search.csv_columns
     # Loading the results first because Current.locality_id gets reset after headers are sent.

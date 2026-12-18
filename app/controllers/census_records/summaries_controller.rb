@@ -11,6 +11,7 @@ module CensusRecords
     def legacy
       path = census_summary_path(year:, format: request.path_parameters[:format])
       location = [path, request.query_string.presence].compact.join('?')
+      response.headers['X-Robots-Tag'] = VerifyCsvDownload::ROBOTS_TAG if request.format.csv?
       redirect_to location, allow_other_host: false, status: :moved_permanently
     end
 
