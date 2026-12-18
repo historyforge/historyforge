@@ -85,32 +85,26 @@ The shared settings cache lives in its owner-only `restricted` subdirectory
 because settings can contain credentials. All instances of a site must use
 the same application UID to share those entries.
 
-## Install the detail-page rate limit
+## Detail-page rate limits on Dokku
 
-From a HistoryForge checkout on the Dokku host, run the installer once for each
-app and its canonical HTTPS hostname.
+Dokku picks up the repo's `nginx.conf.sigil` from the image's `/app` working
+directory during a normal `git:from-image` deploy. The policy allows 120
+requests per minute per client IP, with a burst of 20 shared between Census
+record and People detail pages. It applies to HTTPS GET and HEAD requests.
+Apps on the same host have independent budgets. If a CDN proxies the site,
+configure Nginx to use the real client address from that trusted proxy.
 
-```sh
-sudo bin/install-detail-rate-limit community-hf history.example.org
-```
+The template retains Dokku's app includes. Existing search limits stay in
+their original scope, and on Tompkins the new detail location takes
+precedence over the hand-installed detail rule. Rejections from the deployed
+template are logged in `/var/log/nginx/historyforge-<app>-detail-limit.log`.
+The old Tompkins file, `/var/log/nginx/hf-detail-limit.log`, holds the
+incident-era records. Each new log record contains the time, client IP,
+detail route family, status, and user agent.
 
-The policy allows 120 requests per minute per client IP, with a burst of 20
-shared between Census record and People detail pages. It applies to HTTPS GET
-and HEAD requests. Apps on the same host have independent limits. If a CDN
-proxies the site, configure Nginx to use the real client address from that
-trusted proxy before enabling the policy.
-
-The installer uses Dokku’s stock vhost includes. It validates the full Nginx
-configuration before reloading and restores the old files on failure. It runs
-independently of Rails deploys. Existing server-level search limits that
-explicitly return 429 keep their settings. The installer flags conflicting
-rate-limit configurations for review before writing. On Tompkins it replaces
-the original detail rule and keeps the existing rejection log.
-
-Check rejections in `/var/log/nginx/historyforge-<app>-detail-limit.log`
-or `/var/log/nginx/hf-detail-limit.log` on Tompkins. Each record contains
-the time, client IP, detail route family, status, and user agent. Run
-`bin/detail-rate-limit-test` locally to exercise the policy with Nginx and OpenSSL.
+Run `bin/detail-rate-limit-test` locally with Sigil, Nginx, and OpenSSL.
+When upgrading Dokku, compare the repo template with the new stock template
+for changes to proxying or TLS.
 
 ## Publish a release
 
