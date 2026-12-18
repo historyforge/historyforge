@@ -4,6 +4,17 @@ export default class extends Controller {
   static targets = ['token', 'error', 'button']
   static values = { siteKey: String, action: String }
 
+  connect() {
+    this.buttonTarget.disabled = true
+    this.enableTimer = window.setTimeout(() => {
+      this.buttonTarget.disabled = false
+    }, 2000)
+  }
+
+  disconnect() {
+    window.clearTimeout(this.enableTimer)
+  }
+
   async verify(event) {
     event.preventDefault()
     if (this.buttonTarget.disabled) return

@@ -92,6 +92,8 @@ RSpec.describe 'CSV downloads', type: :request do
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('text/html')
     expect(response.headers['Content-Disposition']).to be_nil
-    expect(response.body).to include('Verify and download CSV')
+    document = Nokogiri::HTML(response.body)
+    expect(document.text).to include('We are preparing your download.')
+    expect(document.at_css('form[data-controller="csv-download"] button[disabled]').text).to eq('Start your download')
   end
 end

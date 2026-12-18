@@ -6,7 +6,7 @@
     meta name="turbo-cache-control" content="no-cache"
   = form_with url: @csv_download_path, method: :post, data: { turbo: false, controller: 'csv-download', action: 'submit->csv-download#verify', csv_download_site_key_value: @csv_site_key, csv_download_action_value: VerifyCsvDownload::ACTION } do
     = hidden_field_tag 'csv_recaptcha_token', nil, data: { csv_download_target: 'token' }
-    p This download requires reCAPTCHA verification.
+    p We are preparing your download.
     p.alert.alert-warning role="alert" hidden=true data-csv-download-target="error" Verification could not start. Please try again.
-    = button_tag 'Verify and download CSV', class: 'btn btn-primary', data: { csv_download_target: 'button' }
-    noscript Enable JavaScript to verify and download the CSV.
+    = button_tag 'Start your download', class: 'btn btn-primary', disabled: true, data: { csv_download_target: 'button' }
+    noscript Enable JavaScript to start your download.
