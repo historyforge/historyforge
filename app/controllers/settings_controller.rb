@@ -18,7 +18,6 @@ class SettingsController < ApplicationController
     params[:settings].each do |key, param|
       settings[key.to_i].update value: param[:value]
     end
-    Setting.expire_cache
     redirect_to settings_path(group_id: @group.id)
   end
 end

@@ -6,6 +6,7 @@ module CensusRecords
     include VerifyCsvDownload
 
     prepend_before_action :check_access
+    prepend_around_action :load_settings
 
     # Redirects old report links, including CSV exports, with the query string intact.
     def legacy

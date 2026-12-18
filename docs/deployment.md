@@ -81,6 +81,9 @@ volume. If instances run on different hosts, mount a shared filesystem with file
 locking and atomic rename support, and set `HF_SITE_LOOKUP_CACHE_DIR` on each
 instance if that directory differs from the default. Keep the cache directory
 separate for each site. Its files are rebuilt from the database as needed.
+The shared settings cache lives in its owner-only `restricted` subdirectory
+because settings can contain credentials. All instances of a site must use
+the same application UID to share those entries.
 
 ## Publish a release
 

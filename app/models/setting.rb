@@ -21,34 +21,48 @@
 # frozen_string_literal: true
 
 class Setting < ApplicationRecord
+  CACHE_KEY = 'settings'
+
   belongs_to :group, class_name: 'SettingsGroup', foreign_key: :settings_group_id, inverse_of: :settings
   delegate :name, to: :group, prefix: true
-  class_attribute :current
+  after_commit -> { self.class.expire_cache }, on: %i[create update destroy]
 
   class << self
+    # Clears the active snapshot and expires the cache once any open transaction
+    # commits. Bulk writes must call this because they bypass model callbacks.
     def expire_cache
-      Rails.cache.delete('settings')
+      unload
+      ActiveRecord.after_all_transactions_commit do
+        if SiteLookupCache.directory
+          SiteLookupCache.expire(CACHE_KEY, restricted: true)
+        else
+          Rails.cache.delete(CACHE_KEY)
+        end
+      end
     end
 
     def loaded?
-      current.present?
+      !Current.settings.nil?
     end
 
+    # Loads typed values once for this request or command.
     def load
-      self.current = Rails.cache.fetch('settings') do
-        all.index_by(&:key)
+      Current.settings = if SiteLookupCache.directory
+        SiteLookupCache.fetch(CACHE_KEY, restricted: true) { load_values }
+      else
+        Rails.cache.fetch(CACHE_KEY) { load_values }
       end
     end
 
     def unload
-      self.current = nil
+      Current.settings = nil
     end
 
     def value_of(key)
+      return Current.settings[key.to_s] if loaded?
       return unless table_exists?
 
-      setting = current ? current[key.to_s] : find_by(key: key)
-      setting&.cast_value
+      find_by(key: key)&.cast_value
     end
 
     def add(key, type: 'string', group: 'General', value:, name: nil, hint: nil)
@@ -61,7 +75,6 @@ class Setting < ApplicationRecord
       setting.group = SettingsGroup.find_or_create_by(name: group)
       setting.hint = hint
       setting.save
-      expire_cache
     end
 
     def can_add_buildings?(year)
@@ -90,6 +103,12 @@ class Setting < ApplicationRecord
 
     def can_people_private?
       value_of 'people_private'
+    end
+
+    private
+
+    def load_values
+      all.to_h { |setting| [setting.key, setting.cast_value] }
     end
   end
 
