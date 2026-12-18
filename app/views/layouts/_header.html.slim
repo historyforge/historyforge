@@ -51,23 +51,20 @@ header data-turbo-permanent="true" id="main-header"
                   span.badge.badge-danger id="editor-badge" style="#{flags_count > 0 ? '' : 'display: none;'}"
                     = flags_count
 
-          - localities = Locality.all
+          - localities = LocalityPicker.entries
           - summary_return_path = summary_locality_return_path if respond_to?(:summary_locality_return_path)
           - locality_return = { return_to: summary_return_path }.compact
           - active_locality = summary_return_path ? summary_locality_id : Current.locality_id
           - if localities.length > 1
             li.nav-item.dropdown
               a.dropdown-toggle.nav-link data-bs-toggle="dropdown" href="#"
-                - if active_locality
-                  = localities.detect { |item| item.id == active_locality }.short_name
-                - else
-                  | Localities
+                = localities.assoc(active_locality)&.last || 'Localities'
               .dropdown-menu
                 - if active_locality || summary_return_path
                   = button_to 'Show All', reset_localities_path, method: :put, params: locality_return, class: 'dropdown-item'
-                - localities.each do |row|
-                  - next if row.id == active_locality
-                  = button_to row.short_name, set_locality_path(row), method: :put, params: locality_return, class: 'dropdown-item'
+                - localities.each do |id, label|
+                  - next if id == active_locality
+                  = button_to label, set_locality_path(id), method: :put, params: locality_return, class: 'dropdown-item'
 
           li.nav-item= link_to 'The Forge', forge_path, class: 'nav-link'
           li.nav-item.dropdown

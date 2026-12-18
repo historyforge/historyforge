@@ -52,9 +52,13 @@ module Cms
     attr_accessor :page, :template, :optional_vars
 
     def compiled_template
-      compiled_templates[page.url_path] || begin
-        compiled_templates[page.url_path] = Liquid::Template.parse(page.template, environment: LIQUID_ENVIRONMENT)
-      end
+      source = page.template
+      cached_source, template = compiled_templates[page.url_path]
+      return template if template && cached_source == source
+
+      template = Liquid::Template.parse(source, environment: LIQUID_ENVIRONMENT)
+      compiled_templates[page.url_path] = [source, template]
+      template
     end
 
     def compiled_templates

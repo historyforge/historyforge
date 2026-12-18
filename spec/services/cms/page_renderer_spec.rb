@@ -20,4 +20,17 @@ RSpec.describe Cms::PageRenderer do
   ensure
     described_class.expire(page)
   end
+
+  it 'compiles updated content even when another process cached the previous template' do
+    page = Cms::Page.new(url_path: '/edited_page', template: '<article>Before</article>')
+    view = ActionController::Base.new.view_context
+    view.extend(CmsHelper)
+    expect(described_class.run(page, view)).to include('<article>Before</article>')
+
+    fresh_page = Cms::Page.new(url_path: page.url_path, template: '<article>After</article>')
+
+    expect(described_class.run(fresh_page, view)).to include('<article>After</article>')
+  ensure
+    described_class.expire(page)
+  end
 end
