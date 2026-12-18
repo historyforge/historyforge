@@ -8,6 +8,8 @@ module CensusSummaries
 
     # Counts the authorized search records once. Only records classified as usable for
     # both fields contribute to primary totals and within-category percentages.
+    # @yieldparam columns [Array<Symbol>] The stored columns for both facets.
+    # @yieldreturn [Hash, nil] Precomputed counts, or nil to count the search normally.
     def initialize(search, field, split_field, page:)
       primary = CensusFacet.new(search, field)
       secondary = CensusFacet.new(search, split_field)
@@ -18,8 +20,10 @@ module CensusSummaries
       combinations = Hash.new { |hash, key| hash[key] = Hash.new(0) }
       @excluded = Hash.new(0)
 
-      search.scoped.except(:order, :limit, :offset, :includes)
-            .group(*primary_columns, *secondary_columns).count.each do |values, count|
+      columns = primary_columns + secondary_columns
+      counts = yield columns if block_given?
+      counts ||= search.scoped.except(:order, :limit, :offset, :includes).group(*columns).count
+      counts.each do |values, count|
         primary_values = values.first(primary_columns.size)
         secondary_values = values.drop(primary_columns.size)
         primary_value = primary_columns.one? ? primary_values.first : primary_values
