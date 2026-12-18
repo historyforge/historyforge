@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Exercise the detail-page policy with a disposable local Nginx server."""
+
+from collections import Counter
+import http.client
+import json
+from pathlib import Path
+import socket
+import ssl
+import subprocess
+import tempfile
+import time
+
+
+TEMPLATES = Path(__file__).resolve().parents[1] / "config/nginx"
+
+
+def render(template, key, host, log, status):
+    text = (TEMPLATES / f"detail-rate-limit-{template}.conf").read_text()
+    for token, value in (
+        ("APP_KEY", key), ("HOST", host), ("LOG", str(log)), ("STATUS", status)
+    ):
+        text = text.replace(f"__HF_{token}__", value)
+    return text
+
+
+def exercise(root):
+    log_a, log_b = root / "a.log", root / "b.log"
+    (root / "ok").write_text("ok\n")
+    subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+         "-days", "1", "-subj", "/CN=localhost", "-keyout", str(root / "key.pem"),
+         "-out", str(root / "cert.pem")],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+
+    def vhost(host, include, existing=""):
+        return f"""
+        server {{
+            listen 127.0.0.1:{port} ssl;
+            server_name {host};
+            root {root};
+            {existing}
+            {include}
+            location / {{ try_files /ok =404; }}
+        }}
+        """
+
+    first = "one.example.test"
+    second = "two.example.test"
+    unmanaged = "three.example.test"
+    http_a = render("http", "one", first, log_a, "")
+    http_b = render("http", "two", second, log_b, "")
+    app_a = render("app", "one", first, log_a, "")
+    app_b = render("app", "two", second, log_b, "limit_req_status 429;")
+    existing_search = "limit_req zone=search; limit_req_status 429;"
+    (root / "nginx.conf").write_text(f"""
+    pid {root}/nginx.pid;
+    error_log {root}/error.log;
+    events {{}}
+    http {{
+        access_log off;
+        ssl_certificate {root}/cert.pem;
+        ssl_certificate_key {root}/key.pem;
+        map $uri $search_key {{
+            default "";
+            /census/search/1920 $binary_remote_addr;
+        }}
+        limit_req_zone $search_key zone=search:1m rate=1r/m;
+        {http_a}
+        {http_b}
+        {vhost(first, app_a, existing_search)}
+        {vhost(second, app_b)}
+        {vhost(unmanaged, app_a, existing_search)}
+    }}
+    """)
+    command = ["nginx", "-p", str(root), "-c", str(root / "nginx.conf")]
+    subprocess.run([*command, "-t"], check=True)
+    nginx = subprocess.Popen([*command, "-g", "daemon off;"])
+    context = ssl._create_unverified_context()  # Disposable self-signed certificate.
+    try:
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=1):
+                    break
+            except OSError:
+                if nginx.poll() is not None or time.monotonic() >= deadline:
+                    raise
+
+        def requests(host, path, count, method="GET"):
+            statuses = Counter()
+            client = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=2)
+            try:
+                for _ in range(count):
+                    client.request(method, path, headers={"Host": host})
+                    response = client.getresponse()
+                    statuses[response.status] += 1
+                    response.read()
+            finally:
+                client.close()
+            return statuses
+
+        # People and Census detail routes share the same budget. Search inherits
+        # the pre-existing limit and the rejected search stays out of the detail log.
+        people = requests(first, "/people/123.html/?navigation=next", 32)
+        assert people[200] >= 21 and people[429] and sum(people.values()) == people[200] + people[429], people
+        census = requests(first, "/census/1920/123", 10, method="HEAD")
+        assert census[429] and sum(census.values()) == census[200] + census[429], census
+        assert requests(first, "/census/search/1920", 2) == {200: 1, 429: 1}
+        for path in ("/census/1920", "/people/123/edit", "/census/1920/123.json", "/robots.txt"):
+            assert requests(first, path, 3) == {200: 3}, path
+        independent = requests(second, "/people/123", 32)
+        assert independent[200] >= 21 and independent[429], independent
+        assert requests(unmanaged, "/people/123", 22) == {200: 22}
+    finally:
+        nginx.terminate()
+        nginx.wait(timeout=5)
+
+    for log, expected in (
+        (log_a, {"people": people[429], "census": census[429]}),
+        (log_b, {"people": independent[429]}),
+    ):
+        rows = [json.loads(line) for line in log.read_text().splitlines()]
+        assert Counter(row["route"] for row in rows) == expected, rows
+        assert all(str(row["status"]) == "429" for row in rows), rows
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="hf-detail-rate-limit-") as directory:
+        exercise(Path(directory))
+    print("Detail policy, host isolation, and existing search limit passed.")
