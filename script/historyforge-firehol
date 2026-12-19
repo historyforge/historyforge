@@ -1,0 +1,156 @@
+#!/usr/bin/python3
+"""Validate FireHOL's staged feed and manage the host's web-only IPv4 IP set."""
+
+import fcntl
+import ipaddress
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+CONFIG = Path("/etc/historyforge-firehol")
+STATE = Path("/var/lib/historyforge-firehol")
+SNAPSHOT = STATE / "last-good.json"
+ACTIVE = "historyforge_web"
+STAGING = "historyforge_web_next"
+CHAIN = "HF_FIREHOL_WEB"
+JUMP = [
+    "!", "-i", "lo", "-p", "tcp", "-m", "multiport", "--dports", "80,443",
+    "-m", "conntrack", "--ctdir", "ORIGINAL", "-j", CHAIN,
+]
+MAX_NETWORKS = 65536
+MAX_FEED_SIZE = 2 * 1024 * 1024
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, text=True, **kwargs)
+
+
+def download(work):
+    # A fresh, private FireHOL workspace makes a failed fetch distinguishable
+    # from a cached success even when update-ipsets exits with status zero.
+    env = dict(os.environ, BASE_DIR=str(work / "sets"), CACHE_DIR=str(work / "cache"),
+               LIB_DIR=str(work / "lib"), RUN_PARENT_DIR=str(work), TMP_DIR=str(work))
+    command = ("/usr/sbin/update-ipsets", "--config", str(CONFIG / "update-ipsets.conf"))
+    run(*command, "enable", "historyforge_webserver", env=env)
+    run(*command, "--silent", env=env)
+    return validate_feed(work / "sets/historyforge_webserver.source")
+
+
+def networks(text):
+    entries = (line.partition("#")[0].strip() for line in text.splitlines())
+    return [ipaddress.IPv4Network(entry) for entry in entries if entry]
+
+
+def validate_feed(path):
+    with path.open("rb") as feed:
+        payload = feed.read(MAX_FEED_SIZE + 1)
+    if len(payload) > MAX_FEED_SIZE:
+        raise ValueError("FireHOL feed exceeds the download size limit")
+    text = payload.decode("ascii")
+    if "# firehol_webserver" not in text.splitlines()[:5]:
+        raise ValueError("Missing FireHOL webserver feed header")
+    header = re.search(r"^# Entries\s*:\s*.+,\s*(\d+) unique IPs\s*$", text, re.MULTILINE)
+    entries = list(ipaddress.collapse_addresses(networks(text)))
+    if not entries or len(entries) > MAX_NETWORKS or any(net.prefixlen < 16 for net in entries):
+        raise ValueError("Empty, oversized or unexpectedly broad FireHOL feed")
+    if not header or int(header[1]) != sum(net.num_addresses for net in entries):
+        raise ValueError("FireHOL feed does not match its declared IPv4 address count")
+    return entries
+
+
+def with_exceptions(entries, allowlist):
+    # Subtract the allowlist so one kernel swap publishes both policies together.
+    for allowed in ipaddress.collapse_addresses(allowlist):
+        remaining = []
+        for blocked in entries:
+            if not blocked.overlaps(allowed):
+                remaining.append(blocked)
+            elif allowed.subnet_of(blocked):
+                remaining.extend(blocked.address_exclude(allowed))
+        entries = remaining
+    return entries
+
+
+def stage(entries):
+    create_options = f"hash:net family inet maxelem {MAX_NETWORKS}"
+    commands = [f"create {ACTIVE} {create_options}", f"create {STAGING} {create_options}",
+                f"flush {STAGING}"]
+    commands.extend(f"add {STAGING} {entry}" for entry in entries)
+    run("/usr/sbin/ipset", "-exist", "restore", input="\n".join(commands) + "\n")
+
+
+def swap():
+    run("/usr/sbin/ipset", "swap", STAGING, ACTIVE)
+
+
+def publish(source, refreshed_at, work):
+    effective = with_exceptions(source, networks((CONFIG / "allowlist").read_text()))
+    snapshot = {
+        "refreshed_at": refreshed_at,
+        "source": [str(entry) for entry in source],
+        "effective": [str(entry) for entry in effective],
+    }
+    candidate = work / "last-good.json"
+    with candidate.open("w") as output:
+        json.dump(snapshot, output)
+        output.flush()
+        os.fsync(output.fileno())
+    stage(effective)
+    swap()
+    try:
+        candidate.replace(SNAPSHOT)
+    except OSError:
+        swap()
+        raise
+    print(f"FireHOL last refreshed {refreshed_at}; {len(source)} source networks, "
+          f"{len(effective)} effective networks")
+
+
+def attach():
+    input_rules = run("/usr/sbin/iptables", "-w", "10", "-S", "INPUT",
+                      stdout=subprocess.PIPE).stdout.splitlines()
+    match = f"-A {CHAIN} -m set --match-set {ACTIVE} src"
+    rules = ["*filter", f":{CHAIN} - [0:0]", f"-F {CHAIN}"]
+    if os.environ.get("HF_FIREHOL_LOG") == "1":
+        rules.append(f'{match} -m limit --limit 6/minute --limit-burst 10 '
+                     '-j LOG --log-prefix "hf-firehol: "')
+    rules.append(f"{match} -j DROP")
+    if "-A INPUT " + " ".join(JUMP) not in input_rules:
+        rules.append("-I INPUT 1 " + " ".join(JUMP))
+    run("/usr/sbin/iptables-restore", "--wait", "10", "--noflush",
+        input="\n".join([*rules, "COMMIT", ""]))
+
+
+def main(action):
+    with (STATE / "lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if action == "restore":
+            snapshot = json.loads(SNAPSHOT.read_text())
+            stage([ipaddress.IPv4Network(item) for item in snapshot["effective"]])
+            swap()
+            attach()
+            return
+        with tempfile.TemporaryDirectory(dir=STATE) as directory:
+            work = Path(directory)
+            if action == "refresh":
+                source = download(work)
+                timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            else:
+                snapshot = json.loads(SNAPSHOT.read_text())
+                source = [ipaddress.IPv4Network(item) for item in snapshot["source"]]
+                timestamp = snapshot["refreshed_at"]
+            publish(source, timestamp, work)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or sys.argv[1] not in {"apply", "refresh", "restore"}:
+        sys.exit("Usage: historyforge-firehol {apply|refresh|restore}")
+    try:
+        main(sys.argv[1])
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"HistoryForge FireHOL update failed: {error}")
