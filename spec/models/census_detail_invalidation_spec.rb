@@ -154,16 +154,55 @@ RSpec.describe 'Census detail page invalidation', type: :model do
     expect(record.reload.person_id).to be_nil
   end
 
-  it 'expires detail pages across years when a public year is disabled' do
+  it 'expires only the affected year when public access to it changes' do
     setting = Setting.find_by!(key: 'enabled_public_1910')
     original_value = setting.value
     record = create_record
     other_year = create_record(:census1940_record)
 
-    expect { setting.update!(value: '0') }
+    other_version = version(other_year)
+    expect { setting.update!(value: '0') }.to(change { version(record) })
+    expect(version(other_year)).to eq(other_version)
+  ensure
+    setting&.update!(value: original_value)
+  end
+
+  it 'expires bodies across years when public People access changes' do
+    setting = Setting.find_by!(key: 'people_public')
+    original_value = setting.value
+    record = create_record
+    other_year = create_record(:census1940_record)
+
+    expect { setting.update!(value: original_value == '1' ? '0' : '1') }
       .to change { version(record) }.and(change { version(other_year) })
   ensure
     setting&.update!(value: original_value)
+  end
+
+  %w[document_page_title google_analytics].each do |key|
+    it "keeps the cached body when the live layout setting #{key} changes" do
+      setting = Setting.find_or_initialize_by(key:)
+      existed = setting.persisted?
+      original_value = setting.value
+      setting.group ||= Setting.find_by!(key: 'people_public').group
+      record = create_record
+
+      expect { setting.update!(value: 'Updated layout setting') }.not_to(change { version(record) })
+    ensure
+      if existed
+        setting.update!(value: original_value)
+      elsif setting&.persisted?
+        setting.destroy!
+      end
+    end
+  end
+
+  it 'keeps the cached body when a locality is added to the live picker' do
+    record = create_record
+    new_locality = nil
+    expect { new_locality = create(:locality) }.not_to(change { version(record) })
+  ensure
+    new_locality&.destroy!
   end
 
   it 'expires pages that display a changed locality' do

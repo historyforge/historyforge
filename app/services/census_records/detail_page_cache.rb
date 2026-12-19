@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module CensusRecords
-  # Cache identities and expiration for canonical anonymous Census HTML.
+  # Cache identities and expiration for canonical anonymous Census detail bodies.
   class DetailPageCache
     class << self
       # @param year [Integer, String] A supported Census year.

@@ -1,15 +1,14 @@
 # frozen_string_literal: true
 
 module CensusRecords
-  # Resolves the reverse dependencies of the anonymous Census detail document.
+  # Resolves the reverse dependencies of the anonymous Census detail body.
   module DetailPageDependencies
     HOUSEHOLD_FIELDS = %w[locality_id family_id enum_dist building_id dwelling_number].freeze
     PEER_FIELDS = (HOUSEHOLD_FIELDS + %w[
       reviewed_at ward page_number page_side line_number
       first_name middle_name last_name name_prefix name_suffix sex age age_months relation_to_head occupation
     ]).freeze
-    HEADER_SETTINGS = (CensusYears::YEARS.map { |year| "enabled_public_#{year}" } +
-      %w[people_public document_page_title google_analytics]).freeze
+    PUBLIC_YEAR_SETTINGS = CensusYears::YEARS.index_by { |year| "enabled_public_#{year}" }.freeze
 
     class << self
       # Registers an after-commit callback for each successful save, touch or destroy.
@@ -44,14 +43,20 @@ module CensusRecords
         end
       end
 
-      # Each enabled public year appears in every public document's Data menu.
+      # People access controls a link in the body. A year visibility change
+      # also retires previously cached bodies for that year.
       # @param setting [Setting] A saved or destroyed settings row.
       def setting_changed(setting)
         return unless setting.destroyed? || setting.saved_changes.keys.intersect?(%w[key value input_type])
         keys = setting.destroyed? ? [setting.key_in_database] : [setting.key_before_last_save, setting.key]
-        return unless HEADER_SETTINGS.intersect?(keys)
+        return expire_all_after_commit if keys.include?('people_public')
 
-        expire_all_after_commit
+        years = PUBLIC_YEAR_SETTINGS.values_at(*keys).compact.uniq
+        return if years.empty?
+
+        ActiveRecord.after_all_transactions_commit do
+          years.each { |year| DetailPageCache.expire_year(year:) }
+        end
       end
 
       # Used when a shared part of the document changes.
