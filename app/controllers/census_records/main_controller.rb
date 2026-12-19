@@ -76,6 +76,7 @@ module CensusRecords
           else
             @record = @model.decorate
             @public_census_document = public_census_document?
+            @page = nil if @public_census_document && @page && !@page.published?
             # Even an existing session can expire normally while viewing public documents.
             request.session_options[:skip] = true if @public_census_document
             load_household_and_matches

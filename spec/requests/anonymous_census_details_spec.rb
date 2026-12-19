@@ -157,6 +157,30 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     end
   end
 
+  it 'hides the linked building after its review is withdrawn' do
+    building = create(:building, locality: record.locality, name: 'Brown House', reviewed_at: Time.current)
+    record.update!(building:, street_name: 'Census Street')
+    get path
+    expect(document.at_css("a[href='#{building_path(building)}']").text).to eq('Brown House')
+
+    building.update!(reviewed_at: nil)
+    get path
+    expect(response.body).to include('Census Street')
+    expect(response.body).not_to include('Brown House')
+  end
+
+  it 'drops an unpublished CMS wrapper from the public document' do
+    page = Cms::Page.create!(controller: 'CensusRecords::MainController', action: 'show',
+                             title: 'Census wrapper', template: '<aside>Census introduction</aside>{{content}}')
+    get path
+    expect(document.at_css('aside').text).to eq('Census introduction')
+
+    page.update!(published: false)
+    get path
+    expect(response).to have_http_status(:ok)
+    expect(response.body).not_to include('Census introduction')
+  end
+
   it 'keeps Forge details embedded and preserves signed-in rendering' do
     get path, params: { forge_view: '1' }
     expect(response).to have_http_status(:ok)

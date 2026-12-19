@@ -85,21 +85,24 @@
         .card.mb-3
           .card-header Location
           ul.list-group.list-group-flush
-            - show_census_address = @record.building.blank? || @record.building.street_address.include?("\n")
+            - building = @record.building
+            - private_building = @public_census_document && building && !can?(:read, building)
+            - show_census_address = private_building || building.blank? || building.street_address.include?("\n")
             - if show_census_address
               li.list-group-item
                 .form-group.row
                   .col-6.col-form-label Address
                   .col-6= @record.street_address
-              li.list-group-item
-                .form-group.row
-                  .col-6.col-form-label Building Record
-                  .col-6= link_to_building @record.building
+              - unless private_building
+                li.list-group-item
+                  .form-group.row
+                    .col-6.col-form-label Building Record
+                    .col-6= link_to_building building
             - else
               li.list-group-item
                 .form-group.row
                   .col-6.col-form-label Address
-                  .col-6= link_to_building @record.building
+                  .col-6= link_to_building building
             li.list-group-item
               .form-group.row
                 .col-6.col-form-label Locality
