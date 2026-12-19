@@ -74,12 +74,7 @@ module CensusRecords
           if record_fragment
             render_record_fragment
           else
-            @record = @model.decorate
-            @public_census_document = public_census_document?
-            # Even an existing session can expire normally while viewing public documents.
-            request.session_options[:skip] = true if @public_census_document
-            load_household_and_matches
-            load_navigation unless @public_census_document
+            render_detail_document
           end
         end
         format.json { render json: CensusRecordSerializer.new(@model.decorate).serializable_hash }
@@ -258,6 +253,36 @@ module CensusRecords
       !public_census_document?
     end
 
+    # Allows ordinary record URLs and search-result links to share the same document.
+    def cacheable_detail_request?
+      DetailPageCache.enabled? && request.get? && !request.headers['Turbo-Frame'] &&
+        public_census_document? && (request.query_parameters.keys - ['navigation']).empty?
+    end
+
+    def render_detail_document
+      @public_census_document = public_census_document?
+      # Even an existing session can expire normally while viewing public documents.
+      request.session_options[:skip] = true if @public_census_document
+      return prepare_detail_document unless @detail_page_cache && !@page
+
+      no_store
+      context = [request.base_url, request.script_name, I18n.locale]
+      @public_census_localities = LocalityPicker.entries
+      html, hit = @detail_page_cache.fetch(record: @model, context:, locality_choices: @public_census_localities) do |household|
+        @record = @model.decorate
+        @readable_fellows = household
+        render_to_string(action: :show, layout: 'application')
+      end
+      response.set_header('X-HistoryForge-Census-Cache', hit ? 'HIT' : 'MISS')
+      render html: html.html_safe, layout: false
+    end
+
+    def prepare_detail_document
+      @record = @model.decorate
+      load_household_and_matches
+      load_navigation unless @public_census_document
+    end
+
     def render_record_fragment
       case record_fragment
       when 'navigation'
@@ -353,6 +378,10 @@ module CensusRecords
 
     # This is a blanket access check for whether this census year is activated for this HF instance
     def check_access
+      if cacheable_detail_request?
+        @detail_page_cache = DetailPageCache.new
+        @detail_page_cache.load_public_access
+      end
       permission_denied unless can_census?(year)
     end
 

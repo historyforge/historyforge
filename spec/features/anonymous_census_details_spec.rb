@@ -17,12 +17,14 @@ RSpec.describe 'Anonymous census record details' do
     expect(page).to have_css('turbo-frame#census-record-localities:not([src])', visible: :all)
     expect(page).to have_no_button(other_locality.short_name, visible: :all)
 
+    page.execute_script("document.querySelector('h1').setAttribute('data-before-locality-change', '')")
     click_link 'Localities', exact: true
     within('turbo-frame#census-record-localities[src*="record_fragment=localities"]') do
       click_button other_locality.short_name, exact: true
     end
 
     expect(page).to have_current_path(record_path)
+    expect(page).to have_no_css('h1[data-before-locality-change]')
     expect(page).to have_css("h1", text: record.first_name)
     click_link 'Localities', exact: true
     within('turbo-frame#census-record-localities') do

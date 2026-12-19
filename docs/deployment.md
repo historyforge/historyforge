@@ -85,6 +85,31 @@ The shared settings cache lives in its owner-only `restricted` subdirectory
 because settings can contain credentials. All instances of a site must use
 the same application UID to share those entries.
 
+## Anonymous Census action cache pilot
+
+Set `HF_CENSUS_ACTION_CACHE=1` on a pilot installation. Rails FileStore writes
+compressed cache entries under `/app/storage/cache/census-details` by default.
+Workers can share the same site volume. Keep this directory separate for each
+installation and use `HF_CENSUS_ACTION_CACHE_DIR` to override its location.
+The cache version includes the revision built into the image. Standalone
+deployments can set `HF_RELEASE_REVISION` to a unique value for each release
+to share entries across processes. Remove the flag and restart the app to
+turn off the pilot.
+
+Rails checks public access and the current record and household on every
+request before reusing a document. Edits, household moves, review changes, and
+changes to public access take effect on the next request after commit, including
+bulk database updates. A hit skips the full Rails view rendering. Pilot
+responses show `X-HistoryForge-Census-Cache: HIT` or `MISS` and have
+`Cache-Control: no-store` so browsers and proxies go back to Rails for updates.
+There is one file per cached record, with a ten-minute expiry. Run
+`bin/rails runner 'CensusRecords::DetailPageCache.store.cleanup'` periodically if
+you want expired files removed from disk before those records are visited again.
+
+Signed-in requests, JSON, Forge embeds, CMS overrides, and Turbo Frames remain
+dynamic. Requests with query parameters other than `navigation` also bypass the
+cache. Keep the existing Nginx routing and rate limits for the pilot.
+
 ## Detail-page rate limits on Dokku
 
 `bin/deploy` applies the checkout's Nginx policy to each selected installation

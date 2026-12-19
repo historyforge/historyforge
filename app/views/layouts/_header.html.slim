@@ -51,7 +51,7 @@ header data-turbo-permanent="true" id="main-header"
                   span.badge.badge-danger id="editor-badge" style="#{flags_count > 0 ? '' : 'display: none;'}"
                     = flags_count
 
-          - localities = LocalityPicker.entries
+          - localities = @public_census_localities || LocalityPicker.entries
           - summary_return_path = summary_locality_return_path if respond_to?(:summary_locality_return_path)
           - locality_return = { return_to: summary_return_path }.compact
           - active_locality = summary_return_path ? summary_locality_id : Current.locality_id
