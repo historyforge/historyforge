@@ -85,6 +85,16 @@ The shared settings cache lives in its owner-only `restricted` subdirectory
 because settings can contain credentials. All instances of a site must use
 the same application UID to share those entries.
 
+## Anonymous Census detail cache
+
+Production Rails uses FileStore at `/app/storage/rails-cache`. All web processes
+and maintenance commands for an installation must use the same directory on
+the mounted storage volume. Set `HF_RAILS_CACHE_DIR` to override the location.
+Enable the opt-in cache with `HF_CENSUS_ACTION_CACHE=1`. Images built by
+`bin/image-build` expose their Git revision as `HF_RELEASE_REVISION`; other
+production deployments supply an immutable release ID. See [Census detail cache
+operation](census-detail-action-cache.md) for rollouts, cleanup and recovery.
+
 ## Detail-page rate limits on Dokku
 
 `bin/deploy` applies the checkout's Nginx policy to each selected installation

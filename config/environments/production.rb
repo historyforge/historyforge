@@ -39,8 +39,8 @@ Rails.application.configure do
   # Don't log any deprecations.
   config.active_support.report_deprecations = false
 
-  # Replace the default in-process memory cache store with a durable alternative.
-  # config.cache_store = :mem_cache_store
+  # Web and maintenance processes share the installation's mounted cache directory.
+  config.cache_store = :file_store, ENV['HF_RAILS_CACHE_DIR'].presence || Rails.root.join('storage/rails-cache')
 
   # Replace the default in-process and non-durable queuing backend for Active Job.
   # config.active_job.queue_adapter = :resque
