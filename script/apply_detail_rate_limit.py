@@ -177,7 +177,8 @@ def main():
         desired, originals, log_path = policy(args.app, args.hostname, templates)
         changed = install_files(desired, originals)
     print("Reloaded Nginx." if changed else "Policy already installed.")
-    print(f"{args.hostname}: detail 120/min per IP (burst 20), summaries 30/min per IP (burst 12). "
+    print(f"{args.hostname}: detail 120/min per IP (burst 20), summaries 30/min per IP (burst 12), "
+          "sign-in POSTs 10/min per IP (burst 5). "
           f"Rejections: {log_path}")
 
 
