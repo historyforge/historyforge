@@ -1,11 +1,18 @@
 - set_page_title @record.name
+- content_for :head do
+  link rel="canonical" href=census_record_url(year: @record.year, id: @record.id, **People::PublicUrlOptions.call)
+- content_for :meta_description do
+  meta name="description" content="#{@record.name} in the #{@record.year} US Census, #{@record.locality}."
 - content_for :breadcrumb do
   nav aria-label="breadcrumb"
     ol.breadcrumb
       li.breadcrumb-item= link_to @record.year, census_grid_path(resource_class, @navigation_context)
       li.breadcrumb-item= link_to @record.census_scope, path_to_census_sheet(@record), class: 'float-right'
 
-- if !forge_view? && @navigation
+- if @public_census_document
+  - content_for :pills do
+    turbo-frame#census-record-navigation target="_top" data-record-fragment="navigation" data-search-hint-cookie=navigation_hint_cookie
+- elsif !forge_view? && @navigation
   - if @navigation[:previous_id]
     = previous_nav_link(census_record_path(year: @record.year, id: @navigation[:previous_id], navigation: @navigation_context))
   - if @navigation[:next_id]

@@ -30,7 +30,7 @@ html
       = stylesheet_link_tag 'cms'
       link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.min.css" crossorigin="anonymous"
       link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/theme/darcula.min.css" crossorigin="anonymous"
-    = csrf_meta_tags
+    = csrf_meta_tags unless @public_census_document
 
     script type="text/javascript"
       - if ENV['AIRBRAKE_KEY']
@@ -60,7 +60,7 @@ html
       = render 'traveling_links/status', person: traveling_person, record: traveling_census_record
     - if forge_view?
       main.forge-embedded-record
-        #alerts= flash_messages
+        #alerts= flash_messages unless @public_census_document
         h1= page_title if page_title
         = render 'layouts/forge_open_record'
         - if content_for?(:content)
@@ -71,7 +71,7 @@ html
       = yield
     -else
       .container class=('pb-5' unless content_for?(:record_list))
-        #alerts= flash_messages
+        #alerts= flash_messages unless @public_census_document
         = yield :breadcrumb
         div.content-header
           h1= page_title if page_title

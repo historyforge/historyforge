@@ -113,7 +113,22 @@ class ApplicationController < ActionController::Base
     users_path
   end
 
+  # @return [Boolean] Whether this request uses the visitor's locality selection.
+  def use_locality_context?
+    true
+  end
+
   def set_current_attributes
+    if use_locality_context?
+      load_current_locality
+    end
+    yield
+  ensure
+    Current.reset
+  end
+
+  # A locality specified in the URL also becomes the visitor's selection.
+  def load_current_locality
     if params[:locality_slug]
       Current.locality = Locality.find_by(slug: params[:locality_slug])
       Current.locality_id = Current.locality&.id
@@ -122,7 +137,5 @@ class ApplicationController < ActionController::Base
       Current.locality_id = session[:locality]
       Current.locality = Locality.find Current.locality_id
     end
-    yield
-    Current.reset
   end
 end

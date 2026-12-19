@@ -1,0 +1,78 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe 'Anonymous census record details' do
+  scenario 'loads the locality picker on demand and returns to the full record', :js do
+    locality = create(:locality)
+    other_locality = create(:locality)
+    record = create(:census1910_record, locality:, reviewed_at: Time.current)
+    record_path = census_record_path(year: 1910, id: record.id)
+
+    visit record_path
+
+    expect(page).to have_css("h1", text: record.first_name)
+    expect(page).to have_content('Census Scope')
+    expect(page).to have_css('turbo-frame#census-record-navigation:not([src])', visible: :all)
+    expect(page).to have_css('turbo-frame#census-record-localities:not([src])', visible: :all)
+    expect(page).to have_no_button(other_locality.short_name, visible: :all)
+
+    click_link 'Localities', exact: true
+    within('turbo-frame#census-record-localities[src*="record_fragment=localities"]') do
+      click_button other_locality.short_name, exact: true
+    end
+
+    expect(page).to have_current_path(record_path)
+    expect(page).to have_css("h1", text: record.first_name)
+    click_link 'Localities', exact: true
+    within('turbo-frame#census-record-localities') do
+      expect(page).to have_text("#{other_locality.short_name} (current)")
+    end
+  end
+
+  scenario 'keeps explicit grid criteria through record navigation and browser history', :js do
+    locality = create(:locality)
+    first = create(:census1910_record, locality:, last_name: 'Smith', line_number: 1, reviewed_at: Time.current)
+    second = create(:census1910_record, locality:, last_name: 'Smith', line_number: 2, reviewed_at: Time.current)
+    fallback = create(:census1910_record, locality:, last_name: 'Jones', line_number: 3, reviewed_at: Time.current)
+    first_path = census_record_path(year: 1910, id: first.id)
+    second_path = census_record_path(year: 1910, id: second.id)
+    navigation_frame = 'turbo-frame#census-record-navigation[src*="record_fragment=navigation"][target="_top"]'
+    search = census_search_path(year: 1910, results: '1', s: { last_name_eq: 'Smith' })
+
+    visit census_search_path(year: 1910, s: { last_name_eq: 'Jones' })
+    expect(page).to have_css(%(#grid a[href^="#{census_record_path(year: 1910, id: fallback.id)}?"]))
+
+    visit search
+    record_link = find(%(#grid a[href^="#{first_path}?"]))
+    criteria = Rack::Utils.parse_nested_query(URI.parse(record_link[:href]).query).fetch('navigation')
+    expect(criteria).to include('results' => '1', 's' => { 'last_name_eq' => 'Smith' })
+    record_link.click
+
+    expect(page).to have_current_path(first_path, ignore_query: true)
+    within(navigation_frame) { click_link 'Next' }
+    expect(page).to have_current_path(second_path, ignore_query: true)
+    expect(page).to have_css("h1", text: second.first_name)
+    expect(page).to have_no_current_path(/record_fragment/)
+    within(navigation_frame) do
+      expect(page).to have_link(href: /#{Regexp.escape(first_path)}\?/)
+    end
+
+    page.go_back
+    expect(page).to have_current_path(first_path, ignore_query: true)
+    expect(page).to have_css(navigation_frame)
+
+    page.go_forward
+    expect(page).to have_current_path(second_path, ignore_query: true)
+    within(navigation_frame) { click_link 'Return to search' }
+    expect(page).to have_css(%(#grid a[href^="#{first_path}?"]))
+    expect(page).to have_no_css(%(#grid a[href^="#{census_record_path(year: 1910, id: fallback.id)}?"]))
+
+    visit census_record_path(year: 1910, id: fallback.id)
+    within(navigation_frame) do
+      link = find_link('Return to search')
+      criteria = Rack::Utils.parse_nested_query(URI.parse(link[:href]).query)
+      expect(criteria.fetch('s')).to eq('last_name_eq' => 'Jones')
+    end
+  end
+end

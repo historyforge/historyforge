@@ -60,11 +60,10 @@ header data-turbo-permanent="true" id="main-header"
               a.dropdown-toggle.nav-link data-bs-toggle="dropdown" href="#"
                 = localities.assoc(active_locality)&.last || 'Localities'
               .dropdown-menu
-                - if active_locality || summary_return_path
-                  = button_to 'Show All', reset_localities_path, method: :put, params: locality_return, class: 'dropdown-item'
-                - localities.each do |id, label|
-                  - next if id == active_locality
-                  = button_to label, set_locality_path(id), method: :put, params: locality_return, class: 'dropdown-item'
+                - if @public_census_document
+                  turbo-frame#census-record-localities target="_top" data-record-fragment="localities"
+                - else
+                  = render 'layouts/locality_options', localities:, active_locality:, locality_return:, show_selected: false, summary_return_path:
 
           li.nav-item= link_to 'The Forge', forge_path, class: 'nav-link'
           li.nav-item.dropdown

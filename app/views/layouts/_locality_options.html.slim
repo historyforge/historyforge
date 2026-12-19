@@ -1,0 +1,8 @@
+- if active_locality || summary_return_path
+  = button_to 'Show All', reset_localities_path, method: :put, params: locality_return, class: 'dropdown-item'
+- localities.each do |id, label|
+  - if id == active_locality
+    - if show_selected
+      span.dropdown-item-text aria-current="true" = "#{label} (current)"
+  - else
+    = button_to label, set_locality_path(id), method: :put, params: locality_return, class: 'dropdown-item'

@@ -242,15 +242,17 @@ RSpec.describe 'Census summaries', type: :request do
     get grid['data-results-url'], params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
     rows = response.parsed_body
     expect(rows.map { |record| record.dig('name', 'id') }).to contain_exactly(blank.id, whitespace.id)
-    get rows.first.dig('name', 'href')
+    get rows.first.dig('name', 'href'), params: { record_fragment: 'navigation' },
+                                      headers: { 'Turbo-Frame' => 'census-record-navigation' }
+    expect(response).to have_http_status(:ok)
     neighbor = Nokogiri::HTML(response.body).css('a').find { |candidate| candidate.text.strip == 'Next' }
     expect(Rack::Utils.parse_nested_query(URI.parse(neighbor['href']).query).dig('navigation', 'summary_rows')).to eq(
       'sex' => 'blank'
     )
 
-    breadcrumb = Nokogiri::HTML(response.body).at_css('nav[aria-label="breadcrumb"] a')['href']
-    expect(Rack::Utils.parse_nested_query(URI.parse(breadcrumb).query)).to include('results' => '1')
-    get breadcrumb
+    return_link = Nokogiri::HTML(response.body).css('a').find { |candidate| candidate.text.strip == 'Return to search' }
+    expect(Rack::Utils.parse_nested_query(URI.parse(return_link['href']).query)).to include('results' => '1')
+    get return_link['href']
     expect(response).to have_http_status(:ok)
     expect(response.body).to include('2 matching records')
 

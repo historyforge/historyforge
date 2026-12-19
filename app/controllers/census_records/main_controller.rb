@@ -13,12 +13,15 @@ module CensusRecords
 
     NAVIGATION_FILTERS = %i[summary_rows facet split_by chart_mode order locality_slug].freeze
     SEARCH_QUERY_KEYS = (%i[s scope from to f g sort results] + NAVIGATION_FILTERS).map(&:to_s).freeze
+    RECORD_FRAGMENTS = %w[navigation localities].freeze
 
     prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? || request.format.csv? }
     prepend_before_action :check_access, except: :rebuild
+    prepend_before_action :no_store, if: :record_fragment
     prepend_around_action :load_settings
     before_action :load_census_records, only: :columns
     before_action :restore_search, only: %i[index search], if: -> { request.format.html? }
+    skip_before_action :check_cms_for_page, if: :record_fragment
 
     respond_to :json, only: %i[index search show]
     respond_to :csv, only: %i[index search]
@@ -62,14 +65,22 @@ module CensusRecords
 
     def advanced_search_filters; end
 
+    # Serves the historical document, JSON, or a private fragment for the same readable record.
     def show
       @model = resource_class.find params[:id]
       authorize! :read, @model
       respond_to do |format|
         format.html do
-          @record = @model.decorate
-          load_household_and_matches
-          load_navigation
+          if record_fragment
+            render_record_fragment
+          else
+            @record = @model.decorate
+            @public_census_document = public_census_document?
+            # Even an existing session can expire normally while viewing public documents.
+            request.session_options[:skip] = true if @public_census_document
+            load_household_and_matches
+            load_navigation unless @public_census_document
+          end
         end
         format.json { render json: CensusRecordSerializer.new(@model.decorate).serializable_hash }
         format.any { head :not_acceptable }
@@ -221,6 +232,61 @@ module CensusRecords
 
     private
 
+    # Match the show responder's HTML-first negotiation, including Accept: */*.
+    # @return [Boolean] Whether this detail request will receive HTML.
+    def html_record_request?
+      action_name == 'show' && request.negotiate_mime([Mime[:html], Mime[:json]]) == Mime[:html]
+    end
+
+    # These requests share the detail path so the existing Nginx detail limit covers them.
+    # @return [String, nil] The requested fragment for an HTML detail request.
+    def record_fragment
+      return unless html_record_request?
+
+      fragment = request.query_parameters['record_fragment']
+      fragment if RECORD_FRAGMENTS.include?(fragment)
+    end
+
+    # Identifies the full anonymous document. Forge and explicit locality URLs keep their behavior.
+    # @return [Boolean]
+    def public_census_document?
+      html_record_request? && !record_fragment &&
+        !user_signed_in? && params[:forge_view] != '1' && !params.key?(:locality_slug)
+    end
+
+    def use_locality_context?
+      !public_census_document?
+    end
+
+    def render_record_fragment
+      case record_fragment
+      when 'navigation'
+        load_navigation(retain_saved_context: true)
+        render partial: 'navigation_frame'
+      when 'localities'
+        @record_return_path = census_record_path(year:, id: @model.id, navigation: explicit_grid_navigation(*NAVIGATION_FILTERS))
+        render partial: 'localities_frame'
+      end
+    end
+
+    # Publishes only a year-specific hint. The criteria stay in the Rails session.
+    def restore_search
+      super
+      return if user_signed_in?
+
+      if saved_grid_navigation
+        cookies[navigation_hint_cookie] = { value: '1', expires: 2.weeks.from_now, same_site: :lax }
+      elsif cookies[navigation_hint_cookie]
+        cookies.delete(navigation_hint_cookie)
+      end
+    end
+
+    # @return [String] A browser-readable cookie name shared by the search and its record pages.
+    def navigation_hint_cookie
+      "hf_census_navigation_#{year}"
+    end
+    helper_method :navigation_hint_cookie
+
     # Preserves the original query encoding and rejects malformed filters before redirecting.
     def redirect_filtered_landing
       query = request.query_parameters
@@ -257,15 +323,26 @@ module CensusRecords
     end
 
     # Resolves neighbors for browser navigation through filtered search results.
-    def load_navigation
+    # @param retain_saved_context [Boolean] Whether to include session criteria in the frame's links.
+    def load_navigation(retain_saved_context: false)
       return if bot?
 
       navigation_params = grid_navigation_params(*NAVIGATION_FILTERS)
       return unless navigation_params
 
+      scope = navigation_params[:scope]
+      return if retain_saved_context && scope && !scope.is_a?(String)
+
       @navigation = CensusRecordSearch.generate(
         params: navigation_params, year:, user: current_user, creator_scope: creator_search_scope(resource_class)
       ).adjacent_record_ids(@model.id)
+      if retain_saved_context
+        @navigation_context = @navigation && navigation_params.merge(results: '1')
+      end
+    rescue SearchQueryBuilder::InvalidFilters
+      raise unless retain_saved_context
+
+      @navigation_context = nil
     end
 
     def search_key
