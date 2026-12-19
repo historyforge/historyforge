@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'cgi'
+
 module CensusRecords
   # Cache identities and expiration for canonical anonymous Census detail pages.
   class DetailPageCache
@@ -26,6 +28,30 @@ module CensusRecords
         return revision if revision && revision != 'unknown'
 
         DEVELOPMENT_RELEASE if Rails.env.development?
+      end
+
+      # HTML is stored apart from the shared invalidation markers.
+      # @param revision [String, nil] The release captured by the request.
+      # @return [ActiveSupport::Cache::Store]
+      def html_store(revision:)
+        directory = html_directory(revision)
+        directory ? ActiveSupport::Cache::FileStore.new(directory) : store
+      end
+
+      # Removes obsolete Census HTML directories after the new revision starts.
+      # @return [Integer] The number of revision directories removed.
+      def prune_releases
+        current = html_directory(release)
+        return 0 unless current&.parent&.directory?
+
+        current.parent.glob('release-*').count do |directory|
+          next false if directory == current || directory.symlink? || !directory.directory?
+
+          FileUtils.rm_r(directory, secure: true)
+          true
+        rescue Errno::ENOENT
+          false
+        end
       end
 
       # Refreshes public layout and access settings from the primary database.
@@ -106,6 +132,12 @@ module CensusRecords
 
       private
 
+      def html_directory(revision)
+        return unless revision && store.is_a?(ActiveSupport::Cache::FileStore)
+
+        Pathname.new(store.cache_path).join('census-html', "release-#{CGI.escape(revision)}")
+      end
+
       def expire_markers(keys)
         if store.is_a?(ActiveSupport::Cache::FileStore)
           # A verified write detects permission and mount errors for which
@@ -135,7 +167,9 @@ module CensusRecords
 
     # @param context [Array] Mount path, URL origin, and locale for generated markup.
     def initialize(year:, id:, context:)
-      @key = [*self.class.key(year:, id:), 'html', self.class.release, context]
+      revision = self.class.release
+      @html_store = self.class.html_store(revision:)
+      @key = [*self.class.key(year:, id:), 'html', revision, context]
       @generations = self.class.version(year:, id:)
     rescue SystemCallError, IOError => error
       Rails.logger.warn("Census detail cache generation read failed: #{error.class}")
@@ -148,7 +182,7 @@ module CensusRecords
 
     # @return [String, nil] Cached public HTML, or a cache miss.
     def read
-      Rails.cache.read(@key, version: html_version)
+      @html_store.read(@key, version: html_version)
     rescue SystemCallError, IOError => error
       Rails.logger.warn("Census detail cache HTML read failed: #{error.class}")
       @generations = nil
@@ -157,7 +191,7 @@ module CensusRecords
     # @param html [String] The complete, successfully rendered public page.
     # @return [Boolean] Whether the HTML was stored.
     def write(html)
-      return true if Rails.cache.write(@key, html, version: html_version, expires_in: HTML_RETENTION)
+      return true if @html_store.write(@key, html, version: html_version, expires_in: HTML_RETENTION)
 
       raise CacheWriteFailed
     rescue SystemCallError, IOError, CacheWriteFailed => error

@@ -238,6 +238,47 @@ RSpec.describe 'Census detail page invalidation', type: :model do
     allow(Rails).to receive(:cache).and_return(cache_store)
   end
 
+  it 'prunes only old HTML directories and shares invalidation across releases' do
+    Dir.mktmpdir('census-release-prune') do |directory|
+      store = ActiveSupport::Cache::FileStore.new(directory)
+      allow(Rails).to receive(:cache).and_return(store)
+      allow(detail_cache).to receive(:release).and_return('old')
+      record = create_record
+      attributes = { year: record.year, id: record.id, context: ['http://example.test', '', :en] }
+      old_request = detail_cache.new(**attributes)
+      expect(old_request.write('old HTML')).to be(true)
+
+      allow(detail_cache).to receive(:release).and_return('current')
+      current_request = detail_cache.new(**attributes)
+      expect(current_request.write('current HTML')).to be(true)
+      expect(store.write('unrelated', 'keep')).to be(true)
+      generations = version(record)
+
+      allow(detail_cache).to receive(:release).and_return(nil)
+      expect(detail_cache.prune_releases).to eq(0)
+      expect(old_request.read).to eq('old HTML')
+
+      allow(detail_cache).to receive(:release).and_return('current')
+      expect(detail_cache.prune_releases).to eq(1)
+      old_directory = Pathname.new(directory).join('census-html', 'release-old')
+      expect(old_directory).not_to exist
+      expect(current_request.read).to eq('current HTML')
+      expect(store.read('unrelated')).to eq('keep')
+      expect(version(record)).to eq(generations)
+
+      expect(old_request.write('late HTML')).to be(true)
+      expect(old_directory).to be_directory
+      expect(current_request.read).to eq('current HTML')
+
+      record.expire_public_detail_page
+      expect(detail_cache.new(**attributes).read).to be_nil
+      allow(detail_cache).to receive(:release).and_return('old')
+      expect(detail_cache.new(**attributes).read).to be_nil
+    end
+  ensure
+    allow(Rails).to receive(:cache).and_return(cache_store)
+  end
+
   it 'suspends cached delivery for all workers after a FileStore invalidation failure' do
     Dir.mktmpdir('census-failed-invalidation') do |directory|
       store = ActiveSupport::Cache::FileStore.new(directory)
