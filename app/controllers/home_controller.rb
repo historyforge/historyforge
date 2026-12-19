@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class HomeController < ApplicationController
+  include CmsHandling
 
   before_action :load_announcement, only: :index
 

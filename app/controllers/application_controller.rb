@@ -2,7 +2,7 @@
 
 class ApplicationController < ActionController::Base
   # Controllers with fixed layouts can opt out of CMS application pages.
-  class_attribute :cms_application_pages, instance_accessor: false, default: true
+  class_attribute :cms_application_pages, instance_accessor: false, default: false
 
   include FormErrors
   include CensusAccess
@@ -21,8 +21,6 @@ class ApplicationController < ActionController::Base
                 ActionController::RoutingError,
                 ActionController::MethodNotAllowed, with: :page_not_found
   end
-  before_action :check_cms_for_page, if: -> { self.class.cms_application_pages }
-  layout :cms_choose_layout
 
   rescue_from CanCan::AccessDenied, with: :permission_denied
   rescue_from ActionDispatch::Http::Parameters::ParseError, SearchQueryBuilder::InvalidFilters, with: :invalid_request_parameters
@@ -35,18 +33,6 @@ class ApplicationController < ActionController::Base
 
   def check_administrator_role
     check_role('administrator')
-  end
-
-  def check_cms_for_page
-    Rails.logger.info "Looking for #{params[:controller]}##{params[:action]} template."
-    a = params[:action]
-    a = 'new' if a == 'create'
-    a = 'edit' if a == 'update'
-    @page = Cms::ApplicationPageLookup.find(self.class.name, a)
-  end
-
-  def cms_choose_layout
-    @page.present? ? 'cms' : 'application'
   end
 
   def page_not_found
