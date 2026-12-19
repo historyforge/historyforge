@@ -47,6 +47,19 @@ RSpec.describe 'Census crawl routes', type: :request do
     expect(response.media_type).to eq('text/html')
   end
 
+  it 'accepts the explicit results flag and census route year without unpermitted parameter warnings' do
+    warnings = []
+    allow(ActionController::Parameters).to receive(:action_on_unpermitted_parameters).and_return(:log)
+    capture = ->(event) { warnings.concat(event.payload[:keys]) }
+
+    ActiveSupport::Notifications.subscribed(capture, 'unpermitted_parameters.action_controller') do
+      get '/census/search/1910', params: { results: '1' }
+    end
+
+    expect(response).to have_http_status(:ok)
+    expect(warnings).to be_empty
+  end
+
   it 'serves the filtered legacy machine-readable index at the existing year URL' do
     get '/census/1910.json?s%5Blast_name_cont%5D=Brown'
 
