@@ -24,6 +24,16 @@ Cache timing depends on callback completion. A visitor request already in flight
 
 An Nginx-served HTML cache would need independently enforced public access checks and a coordinated way to retire files before it can bypass Rails. It would also need a routing policy for signed-in users, queries and Turbo Frames. Rails FileStore serializes cache entries and does not expose them as static HTML files.
 
+## Local development
+
+Run `bin/rails dev:cache` if `tmp/caching-dev.txt` is absent, set
+`HF_CENSUS_ACTION_CACHE=1` in the Rails server environment, and restart the
+server. Development uses FileStore while that marker exists. If no release ID
+is set, the cache uses a local namespace that changes when Rails boots or
+reloads the service. Open a canonical Census record in a signed-out browser
+to check for `MISS` followed by `HIT` in the response header. Use a GET request
+when testing with curl.
+
 ## Local measurements
 
 The benchmark used a local PostgreSQL test database, a real FileStore, and 24 timed Rack requests per scenario. The 1940 fixture had ten reviewed household members, a linked person, a reviewed building and address, and two localities. All anonymous scenarios returned identical 40,009-byte HTML. View timings are inclusive and overlap. CPU is per-thread time, measured serially. A separate in-process load run used four concurrent Rails clients and 100 requests per run. Uncached delivery sustained 94–95 requests per second, and warm FileStore delivery sustained 710–763. Both measurements use local PostgreSQL and storage. They do not model production network latency or Puma saturation.

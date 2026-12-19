@@ -8,15 +8,24 @@ module CensusRecords
     PUBLIC_SETTINGS = (CensusYears::YEARS.map { |year| "enabled_public_#{year}" } +
       %w[people_public document_page_title google_analytics]).freeze
     CacheWriteFailed = Class.new(StandardError)
+    DEVELOPMENT_RELEASE = SecureRandom.uuid if Rails.env.development?
+    private_constant :DEVELOPMENT_RELEASE if Rails.env.development?
 
     class << self
       def enabled?
-        ENV['HF_CENSUS_ACTION_CACHE'] == '1'
+        return false unless ENV['HF_CENSUS_ACTION_CACHE'] == '1'
+
+        !Rails.env.development? || Rails.application.config.action_controller.perform_caching
       end
 
+      # Development uses the reloadable service's lifetime when a release ID
+      # has not been supplied by a deploy.
+      # @return [String, nil] The release namespace for cached HTML.
       def release
         revision = ENV['HF_RELEASE_REVISION'].presence
-        revision unless revision == 'unknown'
+        return revision if revision && revision != 'unknown'
+
+        DEVELOPMENT_RELEASE if Rails.env.development?
       end
 
       # Refreshes public layout and access settings from the primary database.
