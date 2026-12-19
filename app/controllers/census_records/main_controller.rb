@@ -15,13 +15,14 @@ module CensusRecords
     SEARCH_QUERY_KEYS = (%i[s scope from to f g sort results] + NAVIGATION_FILTERS).map(&:to_s).freeze
     RECORD_FRAGMENTS = %w[navigation localities].freeze
 
+    self.cms_application_pages = false
+
     prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? || request.format.csv? }
     prepend_before_action :check_access, except: :rebuild
     prepend_before_action :no_store, if: :record_fragment
     prepend_around_action :load_settings
     before_action :load_census_records, only: :columns
     before_action :restore_search, only: %i[index search], if: -> { request.format.html? }
-    skip_before_action :check_cms_for_page, if: :record_fragment
 
     respond_to :json, only: %i[index search show]
     respond_to :csv, only: %i[index search]
@@ -76,7 +77,6 @@ module CensusRecords
           else
             @record = @model.decorate
             @public_census_document = public_census_document?
-            @page = nil if @public_census_document && @page && !@page.published?
             # Even an existing session can expire normally while viewing public documents.
             request.session_options[:skip] = true if @public_census_document
             load_household_and_matches

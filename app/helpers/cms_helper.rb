@@ -31,7 +31,9 @@ module CmsHelper
     content_for(:body_end) { content_tag(:script, fields, type: 'text/html', id: 'new_testimonial_fields') }
   end
 
+  # @return [String, nil] The current action's CMS management link, when available.
   def cms_link
+    return unless controller.class.cms_application_pages
     return if cannot?(:manage, Cms::Page)
     ctrl = controller.class.name
     act = params[:action]

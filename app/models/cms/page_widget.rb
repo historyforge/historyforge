@@ -25,12 +25,6 @@ class Cms::PageWidget < ApplicationRecord
   belongs_to :page, class_name: 'Cms::Page', foreign_key: 'cms_page_id'
   validates :name, :human_name, presence: true
 
-  after_save do
-    CensusRecords::DetailPageDependencies.cms_widgets_changed([cms_page_id_before_last_save, cms_page_id])
-  end
-  after_destroy -> { CensusRecords::DetailPageDependencies.cms_widgets_changed([cms_page_id_in_database]) }
-  after_touch -> { CensusRecords::DetailPageDependencies.cms_widgets_changed([cms_page_id]) }
-
   json_attribute :name, as: :string
   json_attribute :human_name, as: :string
   json_attribute :access_callback, as: :string
@@ -45,7 +39,7 @@ class Cms::PageWidget < ApplicationRecord
   end
 
   def render
-      "<p>Override #{self.class}#render</p>"
+      "<p>Override #{self.class.to_s}#render</p>"
   end
 
   def cache_html

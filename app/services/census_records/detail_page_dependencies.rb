@@ -8,7 +8,6 @@ module CensusRecords
       reviewed_at ward page_number page_side line_number
       first_name middle_name last_name name_prefix name_suffix sex age age_months relation_to_head occupation
     ]).freeze
-    CMS_LAYOUT = { controller: 'CensusRecords::MainController', action: 'show' }.freeze
     HEADER_SETTINGS = (CensusYears::YEARS.map { |year| "enabled_public_#{year}" } +
       %w[people_public document_page_title google_analytics]).freeze
 
@@ -53,19 +52,6 @@ module CensusRecords
         return unless HEADER_SETTINGS.intersect?(keys)
 
         expire_all_after_commit
-      end
-
-      # @param lookups [Array<Array(String, String)>] Previous and current CMS controller/action pairs.
-      def cms_layout_changed(lookups)
-        expire_all_after_commit if lookups.include?(CMS_LAYOUT.values)
-      end
-
-      # @param page_ids [Array<Integer, nil>] Previous and current parent pages of a widget.
-      def cms_widgets_changed(page_ids)
-        ids = page_ids.compact.uniq
-        ActiveRecord.after_all_transactions_commit do
-          DetailPageCache.expire_all if Cms::Page.where(id: ids, **CMS_LAYOUT).exists?
-        end
       end
 
       # Used when a shared part of the document changes.

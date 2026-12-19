@@ -95,7 +95,7 @@ module Cms
       if controller.present? && action.present?
         'App Page'
       else
-        type.sub('Cms::', '')
+        type.sub /Cms\:\:/, ''
       end
     end
 
@@ -172,11 +172,7 @@ module Cms
 
     # Capture each saved transition so multiple saves in a transaction also refresh the old keys.
     def schedule_application_lookup_refresh
-      lookups = if destroyed?
-        [[controller_in_database, action_in_database]]
-      else
-        [[controller, action]]
-      end
+      lookups = [[controller, action]]
       if !destroyed? && (saved_change_to_controller? || saved_change_to_action?)
         previous_controller = saved_change_to_controller? ? controller_before_last_save : controller
         previous_action = saved_change_to_action? ? action_before_last_save : action
@@ -185,7 +181,6 @@ module Cms
 
       ActiveRecord.after_all_transactions_commit do
         lookups.each { |pair| ApplicationPageLookup.refresh(*pair) }
-        CensusRecords::DetailPageDependencies.cms_layout_changed(lookups)
       end
     end
   end

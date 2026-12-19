@@ -55,18 +55,6 @@ RSpec.describe 'Census detail page invalidation', type: :model do
     expect(cache_store.read('unrelated')).to eq('keep')
   end
 
-  it 'expires details when an attached CMS layout or its widgets change' do
-    record = create_record
-    page = Cms::Page.create!(controller: 'CensusRecords::MainController', action: 'show', title: 'Census wrapper')
-    widget = page.widgets.create!(name: 'header', human_name: 'Header')
-
-    expect { widget.update!(human_name: 'Updated header') }.to(change { version(record) })
-    expect { page.update!(action: 'edit') }.to(change { version(record) })
-    expect { widget.destroy! }.not_to(change { version(record) })
-  ensure
-    page&.destroy!
-  end
-
   it 'expires the record and its household only after a change commits' do
     record = create_record
     peer = create_record
