@@ -92,8 +92,10 @@ and maintenance commands for an installation must use the same directory on
 the mounted storage volume. Set `HF_RAILS_CACHE_DIR` to override the location.
 Enable the opt-in cache with `HF_CENSUS_ACTION_CACHE=1`. Images built by
 `bin/image-build` expose their Git revision as `HF_RELEASE_REVISION`; other
-production deployments supply an immutable release ID. See [Census detail cache
-operation](census-detail-action-cache.md) for rollouts, cleanup and recovery.
+production deployments supply an immutable release ID. Dokku's postdeploy
+hook prunes old Census HTML directories under `rails-cache/census-html`.
+See [Census detail cache operation](census-detail-action-cache.md) for rollouts,
+cleanup and recovery.
 
 ## Detail-page rate limits on Dokku
 

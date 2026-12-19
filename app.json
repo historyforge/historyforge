@@ -15,7 +15,8 @@
   },
   "scripts": {
     "dokku": {
-      "predeploy": "bundle exec rails db:migrate db:seed"
+      "predeploy": "bundle exec rails db:migrate db:seed",
+      "postdeploy": "bundle exec rails census_detail_cache:prune_releases"
     }
   }
 }
