@@ -2,6 +2,7 @@
 
 class VolunteerApplicationsController < ApplicationController
   include RecaptchaHandlers
+  include CmsHandling
 
   before_action :check_administrator_role, only: %i[index show update]
   before_action :load_choices, only: %i[new create]

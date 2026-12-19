@@ -15,8 +15,6 @@ module CensusRecords
     SEARCH_QUERY_KEYS = (%i[s scope from to f g sort results] + NAVIGATION_FILTERS).map(&:to_s).freeze
     RECORD_FRAGMENTS = %w[navigation localities].freeze
 
-    self.cms_application_pages = false
-
     prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? || request.format.csv? }
     prepend_before_action :check_access, except: :rebuild
     prepend_before_action :no_store, if: :record_fragment
