@@ -29,6 +29,18 @@ module CensusRecords
       end
     end
 
+    # Inverts #options. A reader with no building or dwelling constraint can
+    # display a peer that has one, so the forward lookup is not symmetric.
+    # @param model [Class<CensusRecord>] The Census year being searched.
+    # @param attributes [Hash<String, Object>] A peer's saved household fields.
+    # @return [ActiveRecord::Relation] Reviewed rows that can display that peer.
+    def self.readers_of(model:, attributes:)
+      required = attributes.slice('locality_id', 'family_id', 'enum_dist')
+      model.reviewed.where(required)
+        .where(building_id: [nil, attributes['building_id']].uniq)
+        .where(dwelling_number: [nil, attributes['dwelling_number']].uniq)
+    end
+
     def initialize(record:)
       @record = record
     end

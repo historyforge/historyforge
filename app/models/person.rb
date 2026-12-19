@@ -53,6 +53,9 @@ class Person < ApplicationRecord
   define_enumeration :race, RACES
   enable_race_write_in_filter
 
+  # The dependent associations clear Census links with bulk SQL.
+  after_destroy -> { CensusRecords::DetailPageDependencies.expire_all_after_commit }
+
   has_many :census1850_records, dependent: :nullify, class_name: 'Census1850Record', inverse_of: :person
   has_many :census1860_records, dependent: :nullify, class_name: 'Census1860Record', inverse_of: :person
   has_many :census1870_records, dependent: :nullify, class_name: 'Census1870Record', inverse_of: :person

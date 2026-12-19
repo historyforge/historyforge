@@ -157,6 +157,36 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     end
   end
 
+  it 'hides the linked building after its review is withdrawn' do
+    building = create(:building, locality: record.locality, name: 'Brown House', reviewed_at: Time.current)
+    record.update!(building:, street_name: 'Census Street')
+    get path
+    expect(document.at_css("a[href='#{building_path(building)}']").text).to eq('Brown House')
+
+    building.update!(reviewed_at: nil)
+    get path
+    expect(response.body).to include('Census Street')
+    expect(response.body).not_to include('Brown House')
+  end
+
+  it 'uses the fixed Census layout and omits the CMS action link' do
+    Cms::Page.create!(controller: 'CensusRecords::MainController', action: 'show',
+                      title: 'Census wrapper', template: '<aside>Census introduction</aside>{{content}}')
+    expect(Cms::ApplicationPageLookup).not_to receive(:find)
+    get path
+
+    expect(response).to have_http_status(:ok)
+    expect(response.body).not_to include('Census introduction')
+
+    sign_in create(:administrator)
+    [path, census_records_path(year: 1910)].each do |census_path|
+      get census_path
+      expect(response).to have_http_status(:ok)
+      admin_links = document.css('#main-header a').map(&:text)
+      expect(admin_links & ['Edit this Page', 'CMS this Page']).to be_empty
+    end
+  end
+
   it 'keeps Forge details embedded and preserves signed-in rendering' do
     get path, params: { forge_view: '1' }
     expect(response).to have_http_status(:ok)

@@ -71,6 +71,14 @@ class Building < ApplicationRecord
   has_many :annotations, dependent: :destroy
   accepts_nested_attributes_for :annotations, allow_destroy: true, reject_if: proc { |p| p["annotation_text"].blank? }
 
+  # The dependent associations clear Census links with bulk SQL.
+  after_destroy -> { CensusRecords::DetailPageDependencies.expire_all_after_commit }
+  after_update do
+    if saved_change_to_name? || saved_change_to_reviewed_at?
+      CensusRecords::DetailPageDependencies.expire_linked(:building_id, [id])
+    end
+  end
+
   has_many :census1850_records, dependent: :nullify, class_name: "Census1850Record", inverse_of: :building
   has_many :census1860_records, dependent: :nullify, class_name: "Census1860Record", inverse_of: :building
   has_many :census1870_records, dependent: :nullify, class_name: "Census1870Record", inverse_of: :building

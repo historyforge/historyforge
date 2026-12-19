@@ -10,7 +10,9 @@ class MatchCensusToPersonRecordJob < ApplicationJob
     Person.transaction do
       @person_record = probable_match || generate_person_record
       if @person_record.persisted?
-        @census_record.update_column :person_id, @person_record.id
+        if @census_record.update_column(:person_id, @person_record.id)
+          ActiveRecord.after_all_transactions_commit { @census_record.expire_public_detail_page }
+        end
         @person_record.reload.save || throw(:abort)
       end
     end

@@ -26,6 +26,8 @@ class Setting < ApplicationRecord
   belongs_to :group, class_name: 'SettingsGroup', foreign_key: :settings_group_id, inverse_of: :settings
   delegate :name, to: :group, prefix: true
   after_commit -> { self.class.expire_cache }, on: %i[create update destroy]
+  after_save -> { CensusRecords::DetailPageDependencies.setting_changed(self) }
+  after_destroy -> { CensusRecords::DetailPageDependencies.setting_changed(self) }
 
   class << self
     # Clears the active snapshot and expires the cache once any open transaction

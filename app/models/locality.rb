@@ -28,6 +28,10 @@ class Locality < ApplicationRecord
   validates :name, :short_name, presence: true, uniqueness: true
   before_validation :set_slug
   after_commit -> { LocalityPicker.refresh }, on: %i[create update destroy]
+  after_destroy -> { CensusRecords::DetailPageDependencies.expire_all_after_commit }
+  after_update do
+    CensusRecords::DetailPageDependencies.expire_linked(:locality_id, [id]) if saved_change_to_short_name?
+  end
 
   has_and_belongs_to_many :people, dependent: :nullify
   has_and_belongs_to_many :documents, dependent: :nullify

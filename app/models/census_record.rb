@@ -30,6 +30,10 @@ class CensusRecord < ApplicationRecord
 
   after_initialize :set_defaults
   before_save :ensure_housing
+  after_save -> { CensusRecords::DetailPageDependencies.census_changed(self) }
+  after_destroy -> { CensusRecords::DetailPageDependencies.census_changed(self) }
+  after_touch -> { CensusRecords::DetailPageDependencies.census_changed(self) }
+
   after_commit :add_name_to_person_record, if: :saved_change_to_person_id?
   after_commit :add_locality_to_person_record, if: :saved_change_to_person_id?
   after_commit on: %i[create update], if: :saved_change_to_person_id? do
@@ -169,6 +173,13 @@ class CensusRecord < ApplicationRecord
       .exists?
   end
 
+  # Expires the public detail document. For callback-free writes, call after commit.
+  # @return [void]
+  def expire_public_detail_page
+    CensusRecords::DetailPageCache.expire_record(year:, id:)
+  end
+
+  # @return [ActiveRecord::Relation] Household candidates before visibility checks.
   def fellows
     CensusRecords::FindFamilyMembers.call(record: self)
   end

@@ -25,6 +25,14 @@
 class Address < ApplicationRecord
   belongs_to :building
 
+  after_create -> { CensusRecords::DetailPageDependencies.expire_linked(:building_id, [building_id]) }
+  after_destroy -> { CensusRecords::DetailPageDependencies.expire_linked(:building_id, [building_id_in_database]) }
+  after_update do
+    if saved_changes.keys.intersect?(%w[building_id house_number prefix name suffix city])
+      CensusRecords::DetailPageDependencies.expire_linked(:building_id, [building_id_before_last_save, building_id])
+    end
+  end
+
   alias_attribute :street_name, :name
   alias_attribute :street_prefix, :prefix
   alias_attribute :street_suffix, :suffix

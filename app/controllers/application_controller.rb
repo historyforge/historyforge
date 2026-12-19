@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 class ApplicationController < ActionController::Base
+  # Controllers with fixed layouts can opt out of CMS application pages.
+  class_attribute :cms_application_pages, instance_accessor: false, default: true
+
   include FormErrors
   include CensusAccess
   include TravelingLink
@@ -18,7 +21,7 @@ class ApplicationController < ActionController::Base
                 ActionController::RoutingError,
                 ActionController::MethodNotAllowed, with: :page_not_found
   end
-  before_action :check_cms_for_page
+  before_action :check_cms_for_page, if: -> { self.class.cms_application_pages }
   layout :cms_choose_layout
 
   rescue_from CanCan::AccessDenied, with: :permission_denied
