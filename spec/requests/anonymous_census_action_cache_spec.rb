@@ -1,0 +1,247 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe 'Anonymous Census detail action cache', type: :request do
+  include Devise::Test::IntegrationHelpers
+
+  let(:store) { ActiveSupport::Cache::MemoryStore.new }
+  let(:record) do
+    create(:census1910_record, reviewed_at: Time.current, first_name: 'Mabel', middle_name: nil, last_name: 'Brown')
+  end
+  let(:path) { census_record_path(year: 1910, id: record.id) }
+
+  around do |example|
+    original = ENV.to_h.slice('HF_CENSUS_ACTION_CACHE', 'HF_RELEASE_REVISION')
+    ENV.update('HF_CENSUS_ACTION_CACHE' => '1', 'HF_RELEASE_REVISION' => 'test-release')
+    example.run
+  ensure
+    %w[HF_CENSUS_ACTION_CACHE HF_RELEASE_REVISION].each { |key| ENV[key] = original[key] }
+  end
+
+  before do
+    allow(Rails).to receive(:cache).and_return(store)
+  end
+
+  def cache_status
+    response.headers['X-HistoryForge-Census-Cache']
+  end
+
+  def document
+    Nokogiri::HTML(response.body)
+  end
+
+  def historical_work
+    events = Hash.new { |results, name| results[name] = [] }
+    subscriber = ->(event) { events[event.name] << event.payload }
+    names = /\A(?:sql\.active_record|render_(?:template|layout)\.action_view|instantiation\.active_record)\z/
+    ActiveSupport::Notifications.subscribed(subscriber, names) { yield }
+    events
+  end
+
+  it 'renders the public page with the cache disabled' do
+    ENV.delete('HF_CENSUS_ACTION_CACHE')
+
+    get path
+
+    expect(response).to have_http_status(:ok)
+    expect(document.at_css('h1').text).to eq('Brown, Mabel')
+    expect(cache_status).not_to be_in(%w[HIT MISS])
+  end
+
+  it 'reuses the full canonical HTML across navigation queries without historical work or session writes' do
+    other_locality = create(:locality)
+    allow_any_instance_of(CensusRecords::MainController).to receive(:allow_forgery_protection).and_return(true)
+
+    miss_events = historical_work { get path }
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('MISS')
+    expect(miss_events['render_layout.action_view']).not_to be_empty
+    expect(document.at_css('h1').text).to eq('Brown, Mabel')
+    expect(URI.parse(document.at_css('link[rel="canonical"]')['href']).request_uri).to eq(path)
+    expect(document.at_css('meta[name^="csrf-"], input[name="authenticity_token"]')).to be_nil
+    expect(response.headers['Set-Cookie']).to be_nil
+    fresh = response.body
+
+    put set_locality_path(other_locality)
+    navigation = { results: '1', s: { last_name_eq: 'Brown' } }
+    events = historical_work do
+      get path, params: { navigation: }, headers: { 'Accept' => '*/*' }
+    end
+
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(fresh)
+    expect(response.headers['Set-Cookie']).to be_nil
+    record_loads = events['instantiation.active_record'].pluck(:class_name)
+    templates = events['render_template.action_view'].pluck(:identifier)
+    layouts = events['render_layout.action_view']
+    sql = events['sql.active_record'].pluck(:sql)
+    expect(record_loads).not_to include(a_string_matching(/\ACensus\d+Record\z/))
+    expect(layouts).to be_empty
+    expect(templates).not_to include(a_string_matching(%r{/census_records/main/show\.html\.slim\z}))
+    census_queries = sql.grep(/\bFROM "census_1910_records"/i)
+    expect(census_queries.size).to eq(1)
+    expect(census_queries.first).not_to match(/\b(?:family_id|dwelling_number|enum_dist)\b|"census_1910_records"\.\*/i)
+
+    open_session do |other_visitor|
+      other_visitor.get path
+      expect(other_visitor.response.headers['X-HistoryForge-Census-Cache']).to eq('HIT')
+      expect(other_visitor.response.body).to eq(fresh)
+    end
+  end
+
+  it 'refreshes the menu after a shared layout setting invalidates the cached page' do
+    visibility = Setting.find_by!(key: 'enabled_public_1920')
+    visibility.update!(value: '1')
+
+    get path
+    expect(cache_status).to eq('MISS')
+    expect(document.at_css("#main-header a[href='#{census_records_path(year: 1920)}']")).to be_present
+
+    visibility.update!(value: '0')
+    # The settings and page invalidation callbacks run after the outer transaction commits.
+    store.delete(Setting::CACHE_KEY)
+    CensusRecords::DetailPageCache.expire_all
+    get path
+
+    expect(cache_status).to eq('MISS')
+    expect(document.at_css('h1').text).to eq('Brown, Mabel')
+    expect(document.at_css("#main-header a[href='#{census_records_path(year: 1920)}']")).to be_nil
+  end
+
+  it 'bypasses the cached page for an authenticated visitor' do
+    get path
+    expect(cache_status).to eq('MISS')
+
+    sign_in create(:administrator)
+    get path
+
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('BYPASS')
+    expect(document.at_css('.census-record-actions a:has(.fa-pencil)')).to be_present
+    expect(document.at_css('turbo-frame#census-record-navigation')).to be_nil
+  end
+
+  it 'bypasses fragments, Turbo frames, JSON, embeds, unknown queries and noncanonical paths' do
+    get path
+    expect(cache_status).to eq('MISS')
+
+    [
+      [path, { params: { record_fragment: 'navigation' } }],
+      [path, { headers: { 'Turbo-Frame' => 'census-record-navigation' } }],
+      ["#{path}.json", {}],
+      [path, { headers: { 'Accept' => 'application/json' } }],
+      [path, { params: { forge_view: '1' } }],
+      [path, { params: { unknown: '1' } }],
+      ["#{path}.html", {}],
+      [census_record_path(year: 1910, id: "0#{record.id}"), {}]
+    ].each do |url, options|
+      get url, **options
+      expect(response).to have_http_status(:ok)
+      expect(cache_status).to eq('BYPASS'), "expected #{url} with #{options.inspect} to bypass"
+    end
+  end
+
+  it 'rechecks record review before using a cached page' do
+    get path
+    expect(cache_status).to eq('MISS')
+
+    # Bypass the invalidation callback to exercise authorization on an existing entry.
+    record.update_columns(reviewed_at: nil)
+    get path
+
+    expect(response).to redirect_to(root_path)
+    expect(response.body).not_to include('Brown, Mabel')
+  end
+
+  it 'does not serve a previously cached page for a deleted record' do
+    get path
+    expect(cache_status).to eq('MISS')
+    record.destroy!
+
+    expect { get path }.to raise_error(ActiveRecord::RecordNotFound)
+  end
+
+  it 'rechecks public year access before using a cached page' do
+    get path
+    expect(cache_status).to eq('MISS')
+
+    # Bypass the page invalidation callback while refreshing the settings snapshot.
+    Setting.find_by!(key: 'enabled_public_1910').update_columns(value: '0')
+    store.delete(Setting::CACHE_KEY)
+    get path
+
+    expect(response).to redirect_to(root_path)
+    expect(response.body).not_to include('Brown, Mabel')
+  end
+
+  it 'uses a separate entry after a release changes' do
+    get path
+    expect(cache_status).to eq('MISS')
+
+    ENV['HF_RELEASE_REVISION'] = 'next-test-release'
+    get path
+    expect(cache_status).to eq('MISS')
+
+    get path
+    expect(cache_status).to eq('HIT')
+  end
+
+  it 'rebuilds the page after manual record, year, or installation expiration' do
+    cache = CensusRecords::DetailPageCache
+    get path
+    expect(cache_status).to eq('MISS')
+
+    [
+      -> { cache.expire_record(year: 1910, id: record.id) },
+      -> { cache.expire_year(year: 1910) },
+      -> { cache.expire_all }
+    ].each do |expire|
+      get path
+      expect(cache_status).to eq('HIT')
+
+      expire.call
+      get path
+      expect(cache_status).to eq('MISS')
+    end
+  end
+
+  it 'serves the historical document when reading generation markers fails' do
+    key_arguments = CensusRecords::DetailPageCache.generation_keys(year: 1910, id: record.id)
+    allow(store).to receive(:read_multi).and_call_original
+    allow(store).to receive(:read_multi).with(*key_arguments).and_raise(IOError, 'Cache unavailable')
+
+    get path
+
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('ERROR')
+    expect(document.at_css('h1').text).to eq('Brown, Mabel')
+  end
+
+  it 'bypasses a warm page when a durable invalidation failure is recorded' do
+    get path
+    expect(cache_status).to eq('MISS')
+    record.update_columns(notes: 'A freshly corrected transcription')
+    Setting.insert_all!([{ key: CensusRecords::DetailPageCache::FAILURE_KEY, value: '1' }])
+
+    get path
+
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('BYPASS')
+    expect(response.body).to include('A freshly corrected transcription')
+  end
+
+  it 'returns rendered HTML if storing the response raises an error' do
+    allow(store).to receive(:write).and_wrap_original do |write, key, *args, **options|
+      raise Errno::ENOSPC if Array(key).include?('html')
+
+      write.call(key, *args, **options)
+    end
+
+    get path
+
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('ERROR')
+    expect(document.at_css('h1').text).to eq('Brown, Mabel')
+  end
+end

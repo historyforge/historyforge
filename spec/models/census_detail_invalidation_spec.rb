@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require 'tmpdir'
 
 RSpec.describe 'Census detail page invalidation', type: :model do
   # The cache generations must reflect real commits, including the absence of a commit on rollback.
@@ -154,15 +155,14 @@ RSpec.describe 'Census detail page invalidation', type: :model do
     expect(record.reload.person_id).to be_nil
   end
 
-  it 'expires only the affected year when public access to it changes' do
+  it 'expires pages across years when the public Data menu changes' do
     setting = Setting.find_by!(key: 'enabled_public_1910')
     original_value = setting.value
     record = create_record
     other_year = create_record(:census1940_record)
 
-    other_version = version(other_year)
-    expect { setting.update!(value: '0') }.to(change { version(record) })
-    expect(version(other_year)).to eq(other_version)
+    expect { setting.update!(value: '0') }
+      .to change { version(record) }.and(change { version(other_year) })
   ensure
     setting&.update!(value: original_value)
   end
@@ -180,14 +180,14 @@ RSpec.describe 'Census detail page invalidation', type: :model do
   end
 
   %w[document_page_title google_analytics].each do |key|
-    it "keeps the cached body when the live layout setting #{key} changes" do
+    it "expires the cached page when the layout setting #{key} changes" do
       setting = Setting.find_or_initialize_by(key:)
       existed = setting.persisted?
       original_value = setting.value
       setting.group ||= Setting.find_by!(key: 'people_public').group
       record = create_record
 
-      expect { setting.update!(value: 'Updated layout setting') }.not_to(change { version(record) })
+      expect { setting.update!(value: 'Updated layout setting') }.to(change { version(record) })
     ensure
       if existed
         setting.update!(value: original_value)
@@ -197,12 +197,68 @@ RSpec.describe 'Census detail page invalidation', type: :model do
     end
   end
 
-  it 'keeps the cached body when a locality is added to the live picker' do
+  it 'expires the cached page when a locality changes the picker' do
     record = create_record
     new_locality = nil
-    expect { new_locality = create(:locality) }.not_to(change { version(record) })
+    expect { new_locality = create(:locality) }.to(change { version(record) })
   ensure
     new_locality&.destroy!
+  end
+
+  it 'cannot serve an old render that finishes writing after a different thread commits an edit' do
+    Dir.mktmpdir('census-in-flight') do |directory|
+      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::FileStore.new(directory))
+      record = create_record(notes: 'old transcription')
+      attributes = { year: record.year, id: record.id, context: ['http://example.test', '', :en] }
+      rendered = Queue.new
+      resume = Queue.new
+      late_writer = Thread.new do
+        original_request = detail_cache.new(**attributes)
+        old_html = record.class.find(record.id).notes
+        rendered << true
+        resume.pop
+        original_request.write(old_html)
+      end
+
+      begin
+        expect(rendered.pop(timeout: 5)).to be(true)
+        record.update!(notes: 'corrected transcription')
+        later_request = detail_cache.new(**attributes)
+        expect(later_request.read).to be_nil
+        expect(later_request.write(record.reload.notes)).to be(true)
+      ensure
+        resume << true
+        late_writer.value
+      end
+
+      request_after_late_write = detail_cache.new(**attributes)
+      expect(request_after_late_write.read).not_to eq('old transcription')
+    end
+  ensure
+    allow(Rails).to receive(:cache).and_return(cache_store)
+  end
+
+  it 'suspends cached delivery for all workers after a FileStore invalidation failure' do
+    Dir.mktmpdir('census-failed-invalidation') do |directory|
+      store = ActiveSupport::Cache::FileStore.new(directory)
+      allow(Rails).to receive(:cache).and_return(store)
+      record = create_record
+      key = detail_cache.generation_keys(year: record.year, id: record.id).last
+      allow(store).to receive(:write).and_call_original
+      allow(store).to receive(:write).with(key, anything, expires_in: 2 * detail_cache::HTML_RETENTION)
+        .and_raise(Errno::EACCES)
+
+      record.update!(notes: 'historical correction')
+      Setting.load
+      expect(detail_cache.refresh_public_settings).to be(true)
+      expect(detail_cache.expire_year(year: record.year)).to be(true)
+      expect(detail_cache.refresh_public_settings).to be(true)
+      expect(detail_cache.expire_all(recover: true)).to be(true)
+      expect(detail_cache.refresh_public_settings).to be(false)
+    end
+  ensure
+    allow(Rails).to receive(:cache).and_return(cache_store)
+    Setting.where(key: detail_cache::FAILURE_KEY).delete_all
   end
 
   it 'expires pages that display a changed locality' do

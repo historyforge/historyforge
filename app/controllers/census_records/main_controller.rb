@@ -68,6 +68,14 @@ module CensusRecords
 
     # Serves the historical document, JSON, or a private fragment for the same readable record.
     def show
+      if @detail_cache&.ready? && (html = @detail_cache.read)
+        authorize_cached_detail!
+        request.session_options[:skip] = true
+        report_detail_cache('HIT')
+        return render html: html.html_safe, layout: false
+      end
+
+      report_detail_cache('ERROR') if @detail_cache && !@detail_cache.ready?
       @model = resource_class.find params[:id]
       authorize! :read, @model
       respond_to do |format|
@@ -81,6 +89,7 @@ module CensusRecords
             request.session_options[:skip] = true if @public_census_document
             load_household_and_matches
             load_navigation unless @public_census_document
+            render_detail_cache_miss if @detail_cache&.ready?
           end
         end
         format.json { render json: CensusRecordSerializer.new(@model.decorate).serializable_hash }
@@ -255,6 +264,54 @@ module CensusRecords
         !user_signed_in? && params[:forge_view] != '1' && !params.key?(:locality_slug)
     end
 
+    # The normal route and navigation-only links share a public document.
+    # @return [Boolean] Whether request state is safe to omit from the cache key.
+    def cacheable_detail_request?
+      public_census_document? && request.get? && !request.headers['Turbo-Frame'] &&
+        params[:format].nil? && params[:id].to_s.match?(/\A[1-9][0-9]*\z/) &&
+        CensusYears.class_for(year) && request.path_info == census_record_path(year:, id: params[:id]) &&
+        (request.query_parameters.keys - ['navigation']).empty?
+    end
+
+    def prepare_detail_cache
+      return unless action_name == 'show' && DetailPageCache.enabled?
+
+      unless cacheable_detail_request? && DetailPageCache.release
+        report_detail_cache('BYPASS')
+        return
+      end
+
+      no_store
+      context = [request.base_url, request.script_name, I18n.locale]
+      cache = DetailPageCache.new(year:, id: params[:id], context:)
+      suspended = DetailPageCache.refresh_public_settings
+      if cache.ready? && !suspended
+        @detail_cache = cache
+      else
+        report_detail_cache(suspended ? 'BYPASS' : 'ERROR')
+      end
+    end
+
+    # The primary key probe enforces record availability and review without
+    # instantiating a Census row or allowing access after its review is withdrawn.
+    def authorize_cached_detail!
+      access = resource_class.uncached { resource_class.where(id: params[:id]).pick(:id, :reviewed_at) }
+      raise ActiveRecord::RecordNotFound unless access
+      raise CanCan::AccessDenied unless access.last
+    end
+
+    def render_detail_cache_miss
+      html = render_to_string(action: :show, layout: 'application')
+      status = response.status == 200 && @detail_cache.write(html) ? 'MISS' : 'ERROR'
+      report_detail_cache(status)
+      render html: html.html_safe, layout: false
+    end
+
+    def report_detail_cache(status)
+      response.set_header('X-HistoryForge-Census-Cache', status)
+      Rails.logger.info("Census detail cache status=#{status} year=#{year}")
+    end
+
     def use_locality_context?
       !public_census_document?
     end
@@ -354,6 +411,7 @@ module CensusRecords
 
     # This is a blanket access check for whether this census year is activated for this HF instance
     def check_access
+      prepare_detail_cache
       permission_denied unless can_census?(year)
     end
 

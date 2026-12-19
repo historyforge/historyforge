@@ -1,8 +1,27 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require 'tmpdir'
 
 RSpec.describe 'Anonymous census record details' do
+  around do |example|
+    cache_flag = ENV['HF_CENSUS_ACTION_CACHE']
+    release = ENV['HF_RELEASE_REVISION']
+    ENV.update('HF_CENSUS_ACTION_CACHE' => '1', 'HF_RELEASE_REVISION' => 'browser-test')
+    Dir.mktmpdir('census-browser-cache') do |directory|
+      @detail_cache_directory = directory
+      example.run
+    end
+  ensure
+    ENV['HF_CENSUS_ACTION_CACHE'] = cache_flag
+    ENV['HF_RELEASE_REVISION'] = release
+  end
+
+  before do
+    store = ActiveSupport::Cache::FileStore.new(@detail_cache_directory)
+    allow(Rails).to receive(:cache).and_return(store)
+  end
+
   scenario 'loads the locality picker on demand and returns to the full record', :js do
     locality = create(:locality)
     other_locality = create(:locality)
@@ -16,18 +35,24 @@ RSpec.describe 'Anonymous census record details' do
     expect(page).to have_css('turbo-frame#census-record-navigation:not([src])', visible: :all)
     expect(page).to have_css('turbo-frame#census-record-localities:not([src])', visible: :all)
     expect(page).to have_no_button(other_locality.short_name, visible: :all)
+    status = page.evaluate_async_script(<<~JS)
+      const done = arguments[0]
+      fetch(window.location.pathname).then(response => done(response.headers.get('X-HistoryForge-Census-Cache')))
+    JS
+    expect(status).to eq('HIT')
 
+    page.execute_script("document.querySelector('h1').setAttribute('data-before-locality-submit', '')")
     click_link 'Localities', exact: true
     within('turbo-frame#census-record-localities[src*="record_fragment=localities"]') do
       click_button other_locality.short_name, exact: true
     end
 
+    expect(page).to have_no_css('h1[data-before-locality-submit]')
     expect(page).to have_current_path(record_path)
     expect(page).to have_css("h1", text: record.first_name)
     click_link 'Localities', exact: true
-    within('turbo-frame#census-record-localities') do
-      expect(page).to have_text("#{other_locality.short_name} (current)")
-    end
+    expect(page).to have_css('turbo-frame#census-record-localities [aria-current="true"]',
+                            text: "#{other_locality.short_name} (current)")
   end
 
   scenario 'keeps explicit grid criteria through record navigation and browser history', :js do

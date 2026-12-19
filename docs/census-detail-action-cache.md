@@ -1,0 +1,46 @@
+# Anonymous Census detail action cache
+
+The cache stores the complete public HTML document in Rails FileStore. A hit skips the show template and application layout. The navigation and locality Turbo Frames stay empty in the cached HTML and load independently when needed. A direct visitor receives the full historical record without JavaScript.
+
+The [Rails action-caching gem](https://github.com/rails/actionpack-action_caching) supports full HTML caching and an uncached layout option. HistoryForge uses a controller-level equivalent to bind both reads and writes to the same write-time generations, independently check record access and suspend cache delivery after invalidation failures.
+
+## Request paths
+
+- **Hit.** Rails routes the request, checks the session and captures the cache generations. A primary settings query checks year access and the suspension marker. A primary-key query selects only the Census ID and review timestamp. The action returns the cached HTML after both access checks pass. It skips loading Census models, peers, linked people or buildings, addresses and localities. The response uses `Cache-Control: no-store` so browser and proxy copies cannot bypass Rails' access checks.
+- **Miss.** The show action loads and authorizes the Census row and uses the existing template and layout. It writes the completed HTML after successful rendering. The captured generations are used for the write even if a concurrent edit advances them, so later requests reject the old version. Concurrent cold renders may duplicate work. A late write can cause another miss for a freshly rendered page.
+- **Bypass.** Authenticated requests, noncanonical or non-HTML requests, Turbo Frame requests, embeds and query parameters other than explicit navigation use the existing dynamic path. Authorization failures, redirects, missing records and unsuccessful renders produce no cache entry.
+
+The key includes the installation, canonical route, release, URL origin, mount path and locale. The shared generation markers are independent of the release. Committed changes to the record, household peers, linked data and global layout dependencies expire the affected generations. Settings that change the shared Data menu, analytics or person visibility expire all years. See the [dependency graph and write audit](census-detail-invalidation.md).
+
+## Rollout, purging and recovery
+
+- Enable with `HF_CENSUS_ACTION_CACHE=1` and disable by unsetting it or setting it to `0`. Docker images built by `bin/image-build` carry the Git revision as `HF_RELEASE_REVISION`. Other production deployments must supply a nonempty immutable release identifier. The cache stays off if the release is missing or `unknown`.
+- Production Rails explicitly uses FileStore. Its default directory is `/app/storage/rails-cache` in the Docker image, or `storage/rails-cache` under the application root. `HF_RAILS_CACHE_DIR` overrides the path. All Puma workers, application instances and maintenance processes for an installation must see the same directory. On Dokku, use the persistent `/app/storage` mount with application UID/GID 32767. Multiple hosts need the same storage and atomic file rename support.
+- Monitor `X-HistoryForge-Census-Cache` and the corresponding `Census detail cache status=` log events for `HIT`, `MISS`, `BYPASS` and `ERROR`. Storage errors fall back to dynamic rendering. An invalidation error logs separately and records a suspension in PostgreSQL. Requests consult that marker before delivering any cached HTML even if stale files are still readable.
+- Run `bin/rails census_detail_cache:expire` to expire all Census pages or `YEAR=1910 bin/rails census_detail_cache:expire` for one year. After restoring FileStore access, a successful installation-wide purge clears the suspension and resumes cache delivery. Both purge scopes leave unrelated entries intact. The year scope leaves the suspension in place.
+- Public HTML has a three-day retention limit for disk management. Generation markers expire after six days and missing markers receive fresh values. Run `bin/rails census_detail_cache:cleanup` nightly in the same production environment to reclaim expired FileStore entries, including those left behind by releases that are no longer deployed. FileStore does not schedule that scan. Configure the schedule through the installation's existing maintenance scheduler when enabling the feature. A manual purge changes generations immediately. Physical file reclamation takes place during cleanup.
+
+Cache timing depends on callback completion. A visitor request already in flight can complete on the state it observed before a concurrent edit, and there is a short interval between commit and after-commit invalidation. The direct access checks close that interval for year visibility and the requested record's review status. Callback-free changes to dependent records still require an explicit purge. All production writers must share the same cache directory. If PostgreSQL cannot record a cache suspension, the invalidating operation reports the failure to Rails and needs operator attention.
+
+An Nginx-served HTML cache would need independently enforced public access checks and a coordinated way to retire files before it can bypass Rails. It would also need a routing policy for signed-in users, queries and Turbo Frames. Rails FileStore serializes cache entries and does not expose them as static HTML files.
+
+## Local measurements
+
+The benchmark used a local PostgreSQL test database, a real FileStore, and 24 timed Rack requests per scenario. The 1940 fixture had ten reviewed household members, a linked person, a reviewed building and address, and two localities. All anonymous scenarios returned identical 40,009-byte HTML. View timings are inclusive and overlap. CPU is per-thread time, measured serially. A separate in-process load run used four concurrent Rails clients and 100 requests per run. Uncached delivery sustained 94–95 requests per second, and warm FileStore delivery sustained 710–763. Both measurements use local PostgreSQL and storage. They do not model production network latency or Puma saturation.
+
+| Scenario | Request ms | SQL queries | SQL ms | Show template ms | Layout ms | Ruby allocations | CPU ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Uncached anonymous | 11.27 | 7 | 1.20 | 7.38 | 8.67 | 23,256 | 10.25 |
+| Cold cache miss | 14.22 | 8 | 1.50 | 7.19 | 8.46 | 24,765 | 13.00 |
+| Warm cache hit | 2.05 | 2 | 0.49 | 0 | 0 | 1,979 | 1.60 |
+| Authenticated bypass | 18.52 | 18 | 2.79 | 11.62 | 14.62 | 33,843 | 15.92 |
+| Warm cache hit in #759 | 5.21 | 9 | 1.55 | 0 | 0 | 5,195 | 3.82 |
+
+The warm path still reads the settings and failure marker, checks the requested record's ID and review timestamp, resolves the anonymous session and route, reads three generation keys and the HTML from FileStore, and writes the HTTP response. In this fixture it used about 82% less wall time and 91% fewer Ruby allocations than rendering uncached. FileStore held 6,825 bytes across four files for the cached page and its three generation markers. #759 used 6,591 bytes for one HTML file in the same fixture. Filesystem block allocation varies by filesystem.
+
+To reproduce the four current scenarios against a disposable schema-loaded PostgreSQL test database with compiled assets, run the following command.
+
+```sh
+RAILS_ENV=test DATABASE_URL=postgresql:///historyforge_benchmark_test \
+  bin/rails runner --skip-executor script/benchmark_census_detail_cache.rb
+```

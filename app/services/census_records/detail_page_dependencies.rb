@@ -1,14 +1,13 @@
 # frozen_string_literal: true
 
 module CensusRecords
-  # Resolves the reverse dependencies of the anonymous Census detail body.
+  # Resolves the reverse dependencies of the anonymous Census detail page.
   module DetailPageDependencies
     HOUSEHOLD_FIELDS = %w[locality_id family_id enum_dist building_id dwelling_number].freeze
     PEER_FIELDS = (HOUSEHOLD_FIELDS + %w[
       reviewed_at ward page_number page_side line_number
       first_name middle_name last_name name_prefix name_suffix sex age age_months relation_to_head occupation
     ]).freeze
-    PUBLIC_YEAR_SETTINGS = CensusYears::YEARS.index_by { |year| "enabled_public_#{year}" }.freeze
 
     class << self
       # Registers an after-commit callback for each successful save, touch or destroy.
@@ -20,9 +19,11 @@ module CensusRecords
         id = record.id
         household_states = peer_states(record)
         ActiveRecord.after_all_transactions_commit do
-          model = CensusYears.class_for(year)
-          ids = household_states.flat_map { |state| FindFamilyMembers.readers_of(model:, attributes: state).ids }
-          DetailPageCache.expire_records(year:, ids: (ids << id).uniq)
+          DetailPageCache.invalidate do
+            model = CensusYears.class_for(year)
+            ids = household_states.flat_map { |state| FindFamilyMembers.readers_of(model:, attributes: state).ids }
+            DetailPageCache.expire_records(year:, ids: (ids << id).uniq)
+          end
         end
       end
 
@@ -35,28 +36,23 @@ module CensusRecords
         return if ids.empty?
 
         ActiveRecord.after_all_transactions_commit do
-          CensusYears.each do |year|
-            CensusYears.class_for(year).reviewed.where(foreign_key => ids).in_batches do |batch|
-              DetailPageCache.expire_records(year:, ids: batch.ids)
+          DetailPageCache.invalidate do
+            CensusYears.each do |year|
+              CensusYears.class_for(year).reviewed.where(foreign_key => ids).in_batches do |batch|
+                DetailPageCache.expire_records(year:, ids: batch.ids)
+              end
             end
           end
         end
       end
 
-      # People access controls a link in the body. A year visibility change
-      # also retires previously cached bodies for that year.
+      # The full public document displays the Data menu and analytics settings.
       # @param setting [Setting] A saved or destroyed settings row.
       def setting_changed(setting)
         return unless setting.destroyed? || setting.saved_changes.keys.intersect?(%w[key value input_type])
+
         keys = setting.destroyed? ? [setting.key_in_database] : [setting.key_before_last_save, setting.key]
-        return expire_all_after_commit if keys.include?('people_public')
-
-        years = PUBLIC_YEAR_SETTINGS.values_at(*keys).compact.uniq
-        return if years.empty?
-
-        ActiveRecord.after_all_transactions_commit do
-          years.each { |year| DetailPageCache.expire_year(year:) }
-        end
+        expire_all_after_commit if DetailPageCache::PUBLIC_SETTINGS.intersect?(keys)
       end
 
       # Used when a shared part of the document changes.
