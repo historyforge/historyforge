@@ -232,10 +232,16 @@ module CensusRecords
 
     private
 
+    # Match the show responder's HTML-first negotiation, including Accept: */*.
+    # @return [Boolean] Whether this detail request will receive HTML.
+    def html_record_request?
+      action_name == 'show' && request.negotiate_mime([Mime[:html], Mime[:json]]) == Mime[:html]
+    end
+
     # These requests share the detail path so the existing Nginx detail limit covers them.
     # @return [String, nil] The requested fragment for an HTML detail request.
     def record_fragment
-      return unless action_name == 'show' && request.format.html?
+      return unless html_record_request?
 
       fragment = request.query_parameters['record_fragment']
       fragment if RECORD_FRAGMENTS.include?(fragment)
@@ -244,7 +250,7 @@ module CensusRecords
     # Identifies the full anonymous document. Forge and explicit locality URLs keep their behavior.
     # @return [Boolean]
     def public_census_document?
-      action_name == 'show' && request.format.html? && !record_fragment &&
+      html_record_request? && !record_fragment &&
         !user_signed_in? && params[:forge_view] != '1' && !params.key?(:locality_slug)
     end
 

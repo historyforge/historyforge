@@ -72,6 +72,19 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     expect(response.headers['Set-Cookie']).to be_nil
   end
 
+  it 'uses the same public document and private fragment for wildcard Accept headers' do
+    get path
+    public_html = response.body
+
+    get path, headers: { 'Accept' => '*/*' }
+    expect(response.body).to eq(public_html)
+
+    get path, params: { record_fragment: 'navigation', navigation: { results: '1' } }, headers: { 'Accept' => '*/*' }
+    expect(response.headers['Cache-Control']).to include('no-store')
+    expect(document.at_css('turbo-frame#census-record-navigation a')).to be_present
+    expect(document.at_css('h1')).to be_nil
+  end
+
   it 'returns an empty private navigation frame until a search supplies usable criteria' do
     get_fragment 'navigation'
 
