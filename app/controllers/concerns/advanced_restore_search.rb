@@ -44,7 +44,12 @@ module AdvancedRestoreSearch
 
   def grid_navigation_params(*additional_keys)
     @navigation_context = explicit_grid_navigation(*additional_keys)
-    @navigation_context || ExtractNavigationParams.call(user: current_user, session:, search_key:)
+    @navigation_context || saved_grid_navigation
+  end
+
+  # @return [Hash, nil] Saved criteria usable for grid navigation for this visitor and grid.
+  def saved_grid_navigation
+    ExtractNavigationParams.call(user: current_user, session:, search_key:)
   end
 
   def restore_search

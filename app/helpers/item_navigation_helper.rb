@@ -2,20 +2,26 @@
 
 module ItemNavigationHelper
   def previous_nav_link(path, text: 'Prev')
-    content_for :pills do
-      link_to path, class: 'btn btn-light' do
-        content_tag(:i, '', class: 'fa fa-chevron-left') +
-          content_tag(:span, " #{text}", class: 'd-none d-lg-inline')
-      end
-    end
+    content_for(:pills) { previous_nav_button(path, text:) }
   end
 
   def next_nav_link(path, text: 'Next')
-    content_for :pills do
-      link_to path, class: 'btn btn-light' do
-        content_tag(:span, "#{text} ", class: 'd-none d-lg-inline') +
-          content_tag(:i, '', class: 'fa fa-chevron-right')
-      end
+    content_for(:pills) { next_nav_button(path, text:) }
+  end
+
+  # @return [ActiveSupport::SafeBuffer] A previous-record link for a page or frame.
+  def previous_nav_button(path, text: 'Prev')
+    link_to path, class: 'btn btn-light', rel: 'prev', aria: { label: text } do
+      content_tag(:i, '', class: 'fa fa-chevron-left') +
+        content_tag(:span, " #{text}", class: 'd-none d-lg-inline')
+    end
+  end
+
+  # @return [ActiveSupport::SafeBuffer] A next-record link for a page or frame.
+  def next_nav_button(path, text: 'Next')
+    link_to path, class: 'btn btn-light', rel: 'next', aria: { label: text } do
+      content_tag(:span, "#{text} ", class: 'd-none d-lg-inline') +
+        content_tag(:i, '', class: 'fa fa-chevron-right')
     end
   end
 end

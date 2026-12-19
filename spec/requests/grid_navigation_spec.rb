@@ -137,6 +137,11 @@ RSpec.describe 'Search result navigation', type: :request do
     end
   end
 
+  def get_census_navigation(path, headers: {}, **params)
+    get path, params: params.merge(record_fragment: 'navigation'),
+              headers: headers.merge('Turbo-Frame' => 'census-record-navigation')
+  end
+
   it 'keeps Census filters, scope, and sorting when moving between records' do
     reviewed_at = 1.day.ago
     youngest = create(:census1910_record, reviewed_at:, age: 20, last_name: 'Brown')
@@ -152,13 +157,13 @@ RSpec.describe 'Search result navigation', type: :request do
     row = response.parsed_body.sole.fetch('name')
     expect(row.fetch('id')).to eq(middle.id)
 
-    get row.fetch('href')
+    get_census_navigation row.fetch('href')
     expect(response).to have_http_status(:ok)
     previous, following = navigation_links
     expect(URI.parse(previous).path).to eq(census_record_path(year: 1910, id: oldest.id))
     expect(URI.parse(following).path).to eq(census_record_path(year: 1910, id: youngest.id))
 
-    get following
+    get_census_navigation following
     expect(response).to have_http_status(:ok)
     expect(navigation_links).to eq([row.fetch('href'), nil])
   end
@@ -175,7 +180,7 @@ RSpec.describe 'Search result navigation', type: :request do
     end
 
     ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
-      get census_record_path(year: 1920, id: middle.id, navigation:)
+      get_census_navigation census_record_path(year: 1920, id: middle.id, navigation:)
     end
 
     expect(response).to have_http_status(:ok)
@@ -242,7 +247,7 @@ RSpec.describe 'Search result navigation', type: :request do
     expect(rows.pluck('id')).to eq([missing_age, older, *tied, same_age].map(&:id))
 
     rows.each_with_index do |row, index|
-      get row.fetch('href')
+      get_census_navigation row.fetch('href')
       expect(response).to have_http_status(:ok)
       expected_previous = rows[index - 1].fetch('href') if index.positive?
       expect(navigation_links).to eq([expected_previous, rows[index + 1]&.fetch('href')])
@@ -255,12 +260,12 @@ RSpec.describe 'Search result navigation', type: :request do
     navigation = { results: '1', s: { last_name_eq: 'Brown' }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
     path = census_record_path(year: 1910, id: first.id, navigation:)
 
-    get path
+    get_census_navigation path
     expect(navigation_links.first).to be_nil
     expect(URI.parse(navigation_links.last).path).to eq(census_record_path(year: 1910, id: second.id))
 
     expect(SearchNavigationNeighbors).not_to receive(:new)
-    get path, headers: { 'User-Agent' => 'Googlebot' }
+    get_census_navigation path, headers: { 'User-Agent' => 'Googlebot' }
     expect(response).to have_http_status(:ok)
     expect(navigation_links).to eq([nil, nil])
   end

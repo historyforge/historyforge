@@ -6,6 +6,7 @@ import './js/census_form'
 import './passkeys'
 
 import '@hotwired/turbo-rails'
+import './js/census_record_fragments'
 
 import './controllers'
 import { loadMaps } from './loadMaps'
