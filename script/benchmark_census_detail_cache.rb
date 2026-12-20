@@ -99,7 +99,7 @@ class CensusDetailCacheBenchmark
   end
 
   def request(scenario)
-    ENV['HF_CENSUS_ACTION_CACHE'] = scenario == :uncached ? '0' : '1'
+    ENV['HF_ACTION_CACHE'] = scenario == :uncached ? '0' : '1'
     clear_detail_cache if scenario == :cold_miss
     session = scenario == :authenticated_bypass ? @authenticated : @anonymous
     measurements = EVENTS.values.to_h { |metric| [metric, 0.0] }.merge(sql_count: 0, layout_count: 0)
@@ -189,7 +189,6 @@ end
 samples = Integer(ENV.fetch('HF_BENCHMARK_REQUESTS', '24'))
 abort 'HF_BENCHMARK_REQUESTS must be positive.' unless samples.positive?
 
-ENV['HF_RELEASE_REVISION'] ||= 'local-census-cache-benchmark'
 ENV.delete('HF_SITE_LOOKUP_CACHE_DIR')
 Rails.logger.level = Logger::WARN
 

@@ -59,7 +59,6 @@ COPY --from=source --chown=32767:32767 /app /app
 COPY --from=compiled-assets --chown=32767:32767 / /app/public/assets/
 RUN mkdir -p tmp/pids log storage && chown 32767:32767 /app && chown -R 32767:32767 tmp log storage
 ARG REVISION=unknown
-ENV HF_RELEASE_REVISION=$REVISION
 LABEL org.opencontainers.image.revision=$REVISION
 USER herokuishuser
 EXPOSE 5000

@@ -5,16 +5,14 @@ require 'tmpdir'
 
 RSpec.describe 'Anonymous census record details' do
   around do |example|
-    cache_flag = ENV['HF_CENSUS_ACTION_CACHE']
-    release = ENV['HF_RELEASE_REVISION']
-    ENV.update('HF_CENSUS_ACTION_CACHE' => '1', 'HF_RELEASE_REVISION' => 'browser-test')
+    cache_flag = ENV['HF_ACTION_CACHE']
+    ENV['HF_ACTION_CACHE'] = '1'
     Dir.mktmpdir('census-browser-cache') do |directory|
       @detail_cache_directory = directory
       example.run
     end
   ensure
-    ENV['HF_CENSUS_ACTION_CACHE'] = cache_flag
-    ENV['HF_RELEASE_REVISION'] = release
+    ENV['HF_ACTION_CACHE'] = cache_flag
   end
 
   before do

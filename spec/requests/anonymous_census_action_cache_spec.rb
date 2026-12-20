@@ -4,6 +4,7 @@ require 'rails_helper'
 
 RSpec.describe 'Anonymous Census detail action cache', type: :request do
   include Devise::Test::IntegrationHelpers
+  include ActiveSupport::Testing::TimeHelpers
 
   let(:store) { ActiveSupport::Cache::MemoryStore.new }
   let(:record) do
@@ -12,11 +13,11 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
   let(:path) { census_record_path(year: 1910, id: record.id) }
 
   around do |example|
-    original = ENV.to_h.slice('HF_CENSUS_ACTION_CACHE', 'HF_RELEASE_REVISION')
-    ENV.update('HF_CENSUS_ACTION_CACHE' => '1', 'HF_RELEASE_REVISION' => 'test-release')
+    cache_flag = ENV['HF_ACTION_CACHE']
+    ENV['HF_ACTION_CACHE'] = '1'
     example.run
   ensure
-    %w[HF_CENSUS_ACTION_CACHE HF_RELEASE_REVISION].each { |key| ENV[key] = original[key] }
+    ENV['HF_ACTION_CACHE'] = cache_flag
   end
 
   before do
@@ -40,7 +41,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
   end
 
   it 'renders the public page with the cache disabled' do
-    ENV.delete('HF_CENSUS_ACTION_CACHE')
+    ENV.delete('HF_ACTION_CACHE')
 
     get path
 
@@ -175,16 +176,36 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(response.body).not_to include('Brown, Mabel')
   end
 
-  it 'uses a separate entry after a release changes' do
+  it 'uses a separate entry after the Census HTML cache version changes' do
     get path
     expect(cache_status).to eq('MISS')
 
-    ENV['HF_RELEASE_REVISION'] = 'next-test-release'
+    cache = CensusRecords::DetailPageCache
+    stub_const("#{cache}::HTML_CACHE_VERSION", cache::HTML_CACHE_VERSION + 1)
     get path
     expect(cache_status).to eq('MISS')
 
     get path
     expect(cache_status).to eq('HIT')
+  end
+
+  it 'reuses cached HTML for a week' do
+    cached_at = Time.current.change(usec: 0)
+
+    travel_to cached_at do
+      get path
+      expect(cache_status).to eq('MISS')
+    end
+
+    travel_to cached_at + 6.days do
+      get path
+      expect(cache_status).to eq('HIT')
+    end
+
+    travel_to cached_at + 1.week do
+      get path
+      expect(cache_status).to eq('MISS')
+    end
   end
 
   it 'rebuilds the page after manual record, year, or installation expiration' do
