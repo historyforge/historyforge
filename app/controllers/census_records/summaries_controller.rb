@@ -26,8 +26,8 @@ module CensusRecords
                          filename: "historyforge-#{year}-#{@report.field}-summary.csv", type: 'text/csv; charset=utf-8'
       end
 
-      available_years = CensusRegistry.all.filter_map do |candidate|
-        candidate.year if candidate.jurisdiction == census_definition.jurisdiction && can_census?(candidate.year)
+      available_years = CensusRegistry.years_for_jurisdiction(census_definition.jurisdiction).select do |candidate|
+        can_census?(candidate)
       end
       @year_navigation = CensusSummaries::YearNavigation.new(@report, available_years, &method(:creator_search_scope))
     rescue CensusSummaries::Report::InvalidSelection

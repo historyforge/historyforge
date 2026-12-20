@@ -20,6 +20,7 @@ RSpec.describe CensusRegistry do
 
   it 'lists the ten federal censuses in chronological order with their reference dates' do
     expect(described_class.all.map(&:year)).to eq(federal_censuses.map(&:first))
+    expect(described_class.years_for_jurisdiction(:us)).to eq(federal_censuses.map(&:first))
     expect(CensusYears::YEARS).to eq(federal_censuses.map(&:first))
     expect(CensusYears::YEARS_IN_WORDS).to eq(federal_censuses.map(&:last))
 
@@ -72,6 +73,7 @@ RSpec.describe CensusRegistry do
   it 'returns missing results for an unregistered census' do
     expect(described_class.find('us_federal_1890')).to be_nil
     expect(described_class.for_jurisdiction('us', 1890)).to be_nil
+    expect(described_class.years_for_jurisdiction('unregistered')).to be_empty
     expect(described_class.for_year(1890)).to be_empty
     expect(described_class.legacy_federal(1890)).to be_nil
     expect(described_class.for_model(Person)).to be_nil
@@ -86,13 +88,16 @@ RSpec.describe CensusRegistry do
       model_name: 'ExampleCensusRecord', association_name: :example_census_records,
       form_fields_name: 'ExampleCensusFormFields', route_key: 'example_census_records', year_in_words: nil
     )
-    registry = described_class.new([local, federal])
+    earlier_federal = described_class.find('us_federal_1930')
+    registry = described_class.new([local, federal, earlier_federal])
 
     expect(registry.for_year(1940)).to eq([federal, local])
     expect(registry.find('us_example_1940')).to eq(local)
     expect(registry.find('us_federal_1940')).to eq(federal)
     expect(registry.for_jurisdiction('us_example', 1940)).to eq(local)
     expect(registry.for_jurisdiction('us', 1940)).to eq(federal)
+    expect(registry.years_for_jurisdiction('us')).to eq([1930, 1940])
+    expect(registry.years_for_jurisdiction('us_example')).to eq([1940])
     expect(registry.legacy_federal(1940)).to eq(federal)
   end
 

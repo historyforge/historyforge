@@ -8,7 +8,7 @@ class CensusRegistry
   FEDERAL_JURISDICTION = 'us'
 
   class << self
-    delegate :all, :find, :for_jurisdiction, :for_year, :for_model, :for_form_fields,
+    delegate :all, :find, :for_jurisdiction, :years_for_jurisdiction, :for_year, :for_model, :for_form_fields,
              :legacy_federal, to: :default
 
     private
@@ -27,7 +27,9 @@ class CensusRegistry
   def initialize(definitions)
     @all = definitions.sort_by { |definition| [definition.reference_date, definition.id] }.freeze
     @by_id = unique_index(@all, &:id)
-    @by_jurisdiction_and_year = unique_index(@all) { |definition| [definition.jurisdiction, definition.year.to_s] }
+    @by_jurisdiction = @all.group_by(&:jurisdiction).transform_values do |definitions|
+      unique_index(definitions) { |definition| definition.year.to_s }
+    end.freeze
     @by_year = @all.group_by { |definition| definition.year.to_s }.transform_values(&:freeze).freeze
     @by_model_name = unique_index(@all, &:model_name)
     @by_form_fields_name = unique_index(@all, &:form_fields_name)
@@ -44,7 +46,14 @@ class CensusRegistry
   # @param year [Integer, String] The census year.
   # @return [CensusDefinition, nil]
   def for_jurisdiction(jurisdiction, year)
-    @by_jurisdiction_and_year[[jurisdiction.to_s, year.to_s]]
+    @by_jurisdiction.dig(jurisdiction.to_s, year.to_s)
+  end
+
+  # @param jurisdiction [String, Symbol] The identifier of the census jurisdiction.
+  # @return [Array<Integer>] Registered years in reference-date order, regardless of site visibility.
+  def years_for_jurisdiction(jurisdiction)
+    definitions = @by_jurisdiction[jurisdiction.to_s]&.values || EMPTY
+    definitions.map(&:year)
   end
 
   # @param year [Integer, String] The census year.
