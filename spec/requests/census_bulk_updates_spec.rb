@@ -18,6 +18,37 @@ RSpec.describe 'Census bulk updates', type: :request do
     expect(response).to redirect_to(edit_census_bulk_path(year: 1920, id: bulk_update.id, ref: 'bulk'))
   end
 
+  it 'preserves the candidate pool and accepts forms opened on legacy bulk update URLs' do
+    matching = create(:census1920_record, last_name: 'Smith')
+    other = create(:census1920_record, last_name: 'Jones')
+    criteria = { 's' => { 'last_name_eq' => 'Smith' }, 'locality_id' => nil }
+    search = BulkUpdate.search_verifier.generate([user.id, 1920, criteria])
+    query = { search: }.to_query
+
+    get "/census/1920/bulk/new?#{query}"
+    expect(response).to have_http_status(:moved_permanently)
+    expect(response.location).to end_with("/census/us/1920/bulk/new?#{query}")
+
+    post "/census/1920/bulk?#{query}", params: { bulk_update: { field: 'family_id' } }
+    update = BulkUpdate.find_by!(user:, year: 1920, field: 'family_id')
+    expect(update.search_criteria).to eq(criteria)
+    expect(response).to redirect_to(edit_census_bulk_path(year: 1920, id: update.id))
+
+    legacy_path = "/census/1920/bulk/#{update.id}"
+    canonical_path = census_bulk_path(year: 1920, id: update.id)
+    patch legacy_path, params: { bulk_update: changes }
+    expect(response).to have_http_status(:unprocessable_content)
+    form = Nokogiri::HTML(response.body).at_css('form#edit_census_record')
+    expect(form['action']).to eq(canonical_path)
+    expect(matching.reload.family_id).to eq('1')
+
+    patch legacy_path, params: { bulk_update: changes.merge(confirm: '1', preview_token: preview_token) }
+    expect(response).to redirect_to(canonical_path)
+    expect(matching.reload.family_id).to eq('2')
+    expect(other.reload.family_id).to eq('1')
+    expect(update.records.reload.map(&:record)).to eq([matching])
+  end
+
   it 'shows nested OR filters together in the candidate pool' do
     bulk_update.update!(search_criteria: {
       s: { g: { '0' => { m: 'or', last_name_eq: 'Smith', first_name_eq: 'John' } } }
