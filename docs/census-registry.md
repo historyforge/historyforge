@@ -5,10 +5,9 @@ population schedules (1850–1880 and 1900–1950). The internal
 `CensusRegistry` holds immutable `CensusDefinition` entries, including the
 record model, transcription field configuration, census reference date,
 existing association name, and Rails route key. Federal callers can continue
-using the year-based `CensusYears` and `CensusRecord.for_year` facades while
-model and form configuration lookup moves behind the registry. This first
-step preserves the federal URLs, settings, and database schema. An API for
-external census packs is future work.
+using the year-based `CensusYears` and `CensusRecord.for_year` facades. The registry resolves model and form
+configuration without changing the federal settings or database schema. An API
+for external census packs is future work.
 
 ## Chronology, identity, and capabilities
 
@@ -35,7 +34,7 @@ external census packs is future work.
 | Area | Current use and migration boundary |
 | --- | --- |
 | Associations | `Person`, `Building`, `Locality`, and `User` declare federal `census1850_records`-style associations. Preserve the inverses, nullification, and creator foreign key. Person membership scopes, building resident SQL, locality transcription counts, and creator activity additionally depend on federal association, column, or table names. Use definition metadata to obtain association and model names before generalizing these queries. |
-| Routes and URLs | `config/routes.rb` declares generic `/census/:year` routes and per-year named federal routes at the same paths, plus search, summary, CSV, bulk update, and legacy summary routes. Rails polymorphic paths depend on the record model route key. Keep old named helpers and public URLs resolvable and audit link builders, redirects, and canonical cache checks before introducing schedule-specific URLs. |
+| Routes and URLs | Census requests resolve `/census/:jurisdiction/:year` through `CensusRegistry.for_jurisdiction`. Rails polymorphic helpers use the model’s existing route key. Old year-only routes resolve the legacy federal definition. |
 | Access | `CensusAccess`, `Setting`, `Ability`, and `CensusYears.visible_to_user` participate in access decisions. Public and private availability use `enabled_public_<year>` and `enabled_private_<year>`; `add_buildings_<year>` controls a transcription action. Record permissions and review scopes still apply after a schedule passes visibility checks. Navigation, buildings, people, Forge, and public detail caching also consume visibility. |
 | Coverage | `CensusCoverage` validates and uniquely stores locality plus `census_year`. `LocalitiesController` uses the year for defaults, counts, and editing. `CensusCoverageImporter` uses it in validation and CSV templates. `CensusSummaries::CoverageAggregation` uses the coverage in summary reports. Carry schedule identity through the storage and CSV format together when expanding coverage. |
 | Bulk updates and traveling links | `BulkUpdate` persists `year` and search criteria, with polymorphic row targets in `BulkUpdatedRecord`. The bulk controller and filter summary resolve the schedule to find editable fields and rebuild the authorized search. `TravelingLink` resolves a session selection from `census_year` and `census_id` and then checks visibility and linking permissions. Resolve existing references as federal while adding any new format. |
@@ -53,6 +52,21 @@ targets, and search documents. Preserve locality coverage rows, bulk update
 years and criteria, and setting names. Treat sessions, queued job
 arguments, and bookmarked search and detail URLs as references that may
 outlive a deployment too.
+
+## Record URLs
+
+Census detail URLs use `/census/:jurisdiction/:year/:id`, and Census search and
+summary URLs use `/search` and `/summary` after the jurisdiction and year.
+Existing federal detail and browse links redirect to the new paths with their
+original query string. Legacy JSON URLs, form actions, and verified CSV POSTs
+remain routable for existing clients. Existing federal settings and stored
+search years continue to use the legacy federal definition.
+
+Census, person, and building detail pages accept a descriptive suffix after the
+numeric ID. The suffix comes from the displayed record name or building address,
+and changes to that text leave previously generated links usable. Use the
+unsuffixed URL in canonical tags, published evidence, and other machine-readable
+metadata.
 
 ## Migration sequence
 

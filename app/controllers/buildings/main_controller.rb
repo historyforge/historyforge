@@ -95,7 +95,7 @@ module Buildings
           @navigation_context = search_navigation_context
         end
         format.json do
-          decorate_with_evidence(**detail_filters)
+          decorate_with_evidence(**detail_filters, include_census_links: params[:include_census_links] == '1')
           render json: BuildingSerializer.new(@building)
         end
         format.any { head :not_acceptable }
@@ -186,11 +186,12 @@ module Buildings
     end
 
     def detail_filters
-      filters = params.permit(*CENSUS_FILTERS).to_h
+      filters = params.except(:include_census_links).permit(*CENSUS_FILTERS).to_h
       { year: filters[:people], census_search: mapped_census_search(filters) }
     end
 
-    def decorate_with_evidence(year: nil, census_search: nil)
+    # @param include_census_links [Boolean] Add resident URLs for the interactive Forge payload.
+    def decorate_with_evidence(year: nil, census_search: nil, include_census_links: false)
       @building_evidence = LoadEvidence.new(
         building: @building,
         year:,
@@ -198,7 +199,7 @@ module Buildings
         user: current_user,
         ability: current_ability,
       )
-      @building = BuildingDecorator.decorate(@building, evidence: @building_evidence)
+      @building = BuildingDecorator.decorate(@building, evidence: @building_evidence, include_census_links:, script_name: request.script_name)
     end
 
     def building_representation(evidence)
@@ -210,8 +211,13 @@ module Buildings
       )
     end
 
+    # Public detail URLs allow an optional descriptive slug. Other actions keep
+    # their established numeric parameters for forms and related resources.
     def load_building
-      @building = Building.find params[:id]
+      id = action_name == 'show' ? DescriptiveRecordUrl.record_id(params[:id]) : params[:id]
+      raise ActiveRecord::RecordNotFound unless id
+
+      @building = Building.find(id)
     end
 
     def authorize_action

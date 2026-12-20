@@ -93,7 +93,7 @@ class PublicBuildingSerializer < BuildingIndexSerializer
       {
         year: observation.year,
         record_id: observation.record_id,
-        source_url: routes.polymorphic_url(observation.record, canonical_url_options),
+        source_url: CensusRecordUrl.canonical(observation.record, **canonical_url_options),
         origin_building_id: observation.origin_building_id,
         recorded_address: observation.recorded_address,
         person_url: person_url(observation.record.person_id),

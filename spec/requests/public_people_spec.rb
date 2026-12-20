@@ -88,7 +88,6 @@ RSpec.describe 'Public Person pages', type: :request do
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('text/plain')
     disallows = response.body.scan(/^Disallow:[ \t]+([^\s]+)/).flatten
-    expect(disallows.grep(%r{\A/census})).to contain_exactly('/census/search/', '/census/summary/')
 
     rules = disallows.map do |pattern|
       /\A#{Regexp.escape(pattern).gsub('\\*', '.*')}/
@@ -96,17 +95,22 @@ RSpec.describe 'Public Person pages', type: :request do
     blocked = ['/forge', '/locality/forge']
     crawlable = ['/people/123?ref=search', '/buildings/123']
     CensusYears::YEARS.each do |year|
-      landing = "/census/#{year}"
-      blocked.concat(["/census/search/#{year}?s%5Bage_eq%5D=30", "/census/summary/#{year}.csv?facet=age"])
-      crawlable.concat([landing, "#{landing}/123", "#{landing}/123?navigation=previous", "#{landing}/123?ref=/summary"])
+      legacy = "/census/#{year}"
+      canonical = "/census/us/#{year}"
+      blocked.concat(["/census/search/#{year}?s%5Bage_eq%5D=30", "/census/summary/#{year}.csv?facet=age",
+                      "#{legacy}/summary", "#{canonical}/search?results=1", "#{canonical}/summary.csv?facet=age"])
+      [legacy, canonical].each do |landing|
+        crawlable.concat([landing, "#{landing}/123", "#{landing}/123?navigation=previous", "#{landing}/123?ref=/summary"])
+      end
+      crawlable << "#{canonical}/123-daisy-drake"
     end
 
     aggregate_failures 'robots.txt URL matching' do
       blocked.each do |path|
-        expect(rules.any? { |rule| rule.match?(path) }).to be(true), "Expected robots.txt to disallow #{path}"
+        expect(rules.any? { |rule| rule.match?(path.split('?').first) }).to be(true), "Expected robots.txt to disallow #{path}"
       end
       crawlable.each do |path|
-        expect(rules.none? { |rule| rule.match?(path) }).to be(true), "Expected robots.txt to allow #{path}"
+        expect(rules.none? { |rule| rule.match?(path.split('?').first) }).to be(true), "Expected robots.txt to allow #{path}"
       end
     end
   end

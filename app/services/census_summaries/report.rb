@@ -12,14 +12,15 @@ module CensusSummaries
     DEFAULT_CHART_MODE = 'percent'
     MAX_UNPAGED_CROSSTAB_CELLS = 5_000
 
-    attr_reader :year, :search, :search_params, :field, :localities, :locality_selection,
+    attr_reader :definition, :year, :search, :search_params, :field, :localities, :locality_selection,
                 :coverage_targets, :coverage_counts, :statistics, :order, :split_field, :split, :chart_mode
 
     # @return [Array<Locality>] The site's locality choices before report filters.
     attr_reader :site_localities
 
-    def initialize(year:, params:, user:, creator_scope:)
-      @year = year
+    def initialize(year: nil, definition: CensusRegistry.legacy_federal(year), params:, user:, creator_scope:)
+      @definition = definition
+      @year = definition.year
       @user = user
       @creator_scope = creator_scope
       @locality_param = params[:summary_locality]
@@ -72,7 +73,7 @@ module CensusSummaries
     end
 
     def link_params
-      path_params = search_params.merge(year:, facet: field)
+      path_params = search_params.merge(jurisdiction: @definition.jurisdiction, year:, facet: field)
       path_params[:split_by] = split_field if split_field
       path_params[:chart_mode] = chart_mode if chart_mode && chart_mode != DEFAULT_CHART_MODE
       path_params[:order] = order unless order == 'value'
@@ -104,7 +105,7 @@ module CensusSummaries
 
     def locality_return_params
       search_params.except(:locality_slug).merge(
-        year:, facet: field, split_by: split_field, chart_mode: link_params[:chart_mode], order: link_params[:order],
+        jurisdiction: @definition.jurisdiction, year:, facet: field, split_by: split_field, chart_mode: link_params[:chart_mode], order: link_params[:order],
         s: search_params.fetch(:s, {}).except('locality_id_in').presence
       )
     end
@@ -119,7 +120,7 @@ module CensusSummaries
     private
 
     def build_search
-      CensusRecordSearch.generate(params: search_params, year:, user: @user, creator_scope: @creator_scope)
+      CensusRecordSearch.generate(params: search_params, definition: @definition, user: @user, creator_scope: @creator_scope)
     end
 
     def age_months_available?

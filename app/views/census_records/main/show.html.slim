@@ -1,6 +1,6 @@
 - set_page_title @record.name
 - content_for :head do
-  link rel="canonical" href=census_record_url(year: @record.year, id: @record.id, **People::PublicUrlOptions.call)
+  link rel="canonical" href=census_record_url(**CensusRecordUrl.route_options(@record), **People::PublicUrlOptions.call)
 - content_for :meta_description do
   meta name="description" content="#{@record.name} in the #{@record.year} US Census, #{@record.locality}."
 - content_for :breadcrumb do
@@ -13,8 +13,8 @@
   - content_for :pills do
     turbo-frame#census-record-navigation target="_top" data-record-fragment="navigation" data-search-hint-cookie=navigation_hint_cookie
 - elsif @search_navigation_context
-  = previous_nav_link(previous_census_record_path(year:, id: @record.id, navigation: @search_navigation_context))
-  = next_nav_link(next_census_record_path(year:, id: @record.id, navigation: @search_navigation_context))
+  = previous_nav_link(previous_census_record_path(**census_route_options, id: @record.id, navigation: @search_navigation_context))
+  = next_nav_link(next_census_record_path(**census_route_options, id: @record.id, navigation: @search_navigation_context))
 
 
 - unless forge_view?
@@ -120,7 +120,7 @@
                   .col-6.col-form-label Institution Type
                   .col-6= @record.institution_type || 'blank'
 
-        = CensusFormGenerator.generate form, census_form_renderer
+        = CensusFormGenerator.generate form, census_form_renderer, autocomplete_path: autocomplete_census_records_path(**census_route_options)
 
   .col-md-12.col-lg-6
     - if @readable_fellows.present?

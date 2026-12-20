@@ -2,7 +2,10 @@
 
 module CensusRecords
   class BulkUpdatesController < ApplicationController
+    include CensusRoute
+
     before_action :authorize_bulk_update
+    before_action :require_federal_bulk_storage
     before_action :load_search_criteria, only: %i[index new create]
 
     def index
@@ -20,7 +23,7 @@ module CensusRecords
 
     def edit
       @bulk_update = BulkUpdate.where(year:).find(params[:id])
-      return redirect_to(census_bulk_path(year:, id: @bulk_update.id)) if @bulk_update.records.exists?
+      return redirect_to(census_bulk_path(**census_route_options, id: @bulk_update.id)) if @bulk_update.records.exists?
 
       load_preview
     end
@@ -29,7 +32,7 @@ module CensusRecords
       @bulk_update = BulkUpdate.new(user: current_user, year:, search_criteria: @search_criteria)
       @bulk_update.attributes = params.require(:bulk_update).permit(:field)
       if @bulk_update.save
-        redirect_to(edit_census_bulk_path(year:, id: @bulk_update.id))
+        redirect_to(edit_census_bulk_path(**census_route_options, id: @bulk_update.id))
       else
         render_form_with_errors(:new)
       end
@@ -44,7 +47,7 @@ module CensusRecords
       end
 
       if completed
-        redirect_to(census_bulk_path(year:, id: @bulk_update.id))
+        redirect_to(census_bulk_path(**census_route_options, id: @bulk_update.id))
       else
         render_form_with_errors(:edit)
       end
@@ -54,20 +57,22 @@ module CensusRecords
       @bulk_update = BulkUpdate.where(year:).find(params[:id])
       search_token = search_token_for(@bulk_update)
       @bulk_update.destroy
-      redirect_to(census_bulk_index_path(year:, search: search_token))
-    end
-
-    def year
-      @year ||= request.path.split('/')[2].to_i
+      redirect_to(census_bulk_index_path(**census_route_options, search: search_token))
     end
 
     def resource_class
-      @resource_class ||= CensusYears.class_for(year)
+      census_definition.model
     end
 
-    helper_method(:year, :resource_class)
+    helper_method :resource_class
 
     private
+
+    # Existing bulk updates store the federal year as their schedule identity.
+    # Other schedules need distinct storage before they can use these endpoints.
+    def require_federal_bulk_storage
+      raise ActiveRecord::RecordNotFound unless census_definition == CensusRegistry.legacy_federal(year)
+    end
 
     def authorize_bulk_update
       authorize!(:bulk_update, BulkUpdate)

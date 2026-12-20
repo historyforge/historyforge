@@ -1,9 +1,9 @@
 = simple_form_for @record, url: polymorphic_path(@record, navigation: @navigation_context), as: :census_record, html: { autocomplete: :off, class: 'pb-5', data: { controller: 'census-building-picker',
     action: 'change->census-building-picker#change turbo:before-cache@document->census-building-picker#disconnect',
-    building_options_url: "/census/#{controller.year}/building_autocomplete" } } do |form|
+    building_options_url: building_autocomplete_census_records_path(**census_route_options) } } do |form|
   = error_messages_for @record
   = form.hidden_field :building_id
-  = CensusFormGenerator.generate form, census_form_renderer
+  = CensusFormGenerator.generate form, census_form_renderer, autocomplete_path: autocomplete_census_records_path(**census_route_options)
 
   .form-actions
     .text-center.pb-3

@@ -31,22 +31,23 @@ module CensusRecords
 
       # @param year [Integer, String] A supported Census year.
       # @param id [Integer, String] The persisted record ID.
+      # @param jurisdiction [String] The schedule jurisdiction in the canonical URL.
       # @return [Array] Installation namespace followed by the canonical route path.
-      def key(year:, id:)
-        [*namespace, Rails.application.routes.url_helpers.census_record_path(year: Integer(year), id: Integer(id))]
+      def key(year:, id:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
+        [*namespace, Rails.application.routes.url_helpers.census_record_path(jurisdiction:, year: Integer(year), id: Integer(id))]
       end
 
       # @return [Array<Array>] Installation, year, and record generation keys.
-      def generation_keys(year:, id:)
-        [generation_key, generation_key(Integer(year)), generation_key(key(year:, id:).last)]
+      def generation_keys(year:, id:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
+        [generation_key, generation_key(Integer(year)), generation_key(key(year:, id:, jurisdiction:).last)]
       end
 
       # Capture before loading the document or its authorization state. An in-flight
       # render can only publish under the generations it captured. Evicted markers
       # receive fresh values so surviving HTML cannot be made current again.
       # @return [Array<String>] The version to use for both cache reads and writes.
-      def version(year:, id:)
-        keys = generation_keys(year:, id:)
+      def version(year:, id:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
+        keys = generation_keys(year:, id:, jurisdiction:)
         generations = store.read_multi(*keys)
         keys.map do |marker|
           generations.fetch(marker) { store.fetch(marker, expires_in: 2 * HTML_RETENTION) { SecureRandom.uuid } }
@@ -126,9 +127,9 @@ module CensusRecords
 
     # Captures the HTML key and data generations for this request's reads and writes.
     # @param context [Array] URL origin, mount path, and locale for generated markup.
-    def initialize(year:, id:, context:)
-      @key = [*self.class.key(year:, id:), 'html', HTML_CACHE_VERSION, context]
-      @generations = self.class.version(year:, id:)
+    def initialize(year:, id:, context:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
+      @key = [*self.class.key(year:, id:, jurisdiction:), 'html', HTML_CACHE_VERSION, context]
+      @generations = self.class.version(year:, id:, jurisdiction:)
     rescue SystemCallError, IOError => error
       Rails.logger.warn("Census detail cache generation read failed: #{error.class}")
     end

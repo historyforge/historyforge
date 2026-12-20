@@ -10,7 +10,7 @@ module BulkUpdatesHelper
     if options[:as].blank?
       options[:input_html] ||= {}
       options[:input_html].merge!(autocomplete: :off, 'data-controller': 'autocomplete',
-                                  'data-autocomplete-url': "/census/#{year}/autocomplete?attribute=#{field}")
+                                  'data-autocomplete-url': autocomplete_census_records_path(**census_route_options, attribute: field))
     end
     options
   end

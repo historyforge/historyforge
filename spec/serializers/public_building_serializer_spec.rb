@@ -138,11 +138,11 @@ RSpec.describe PublicBuildingSerializer do
     end
     expect(result[:predecessors]).to eq(predecessors)
     observations = [
-      { year: 1910, record_id: 1, source_url: "#{origin}/census/1910/1", origin_building_id: 50,
+      { year: 1910, record_id: 1, source_url: "#{origin}/census/us/1910/1", origin_building_id: 50,
         recorded_address: '4 Oak St', person_url: nil },
-      { year: 1910, record_id: 2, source_url: "#{origin}/census/1910/2", origin_building_id: 51,
+      { year: 1910, record_id: 2, source_url: "#{origin}/census/us/1910/2", origin_building_id: 51,
         recorded_address: '6 Oak St', person_url: nil },
-      { year: 1920, record_id: 1, source_url: "#{origin}/census/1920/1", origin_building_id: 42,
+      { year: 1920, record_id: 1, source_url: "#{origin}/census/us/1920/1", origin_building_id: 42,
         recorded_address: nil, person_url: nil },
     ]
     expect(result[:census_observations]).to eq(observations)
@@ -210,7 +210,7 @@ RSpec.describe PublicBuildingSerializer do
     expect(result[:canonical_url]).to eq("#{configured_origin}/buildings/42")
     expect(result[:census_observations].sole).to include(
       person_url: person_representation.canonical_url,
-      source_url: "#{configured_origin}/census/1910/1",
+      source_url: "#{configured_origin}/census/us/1910/1",
     )
   end
 

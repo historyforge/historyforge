@@ -18,7 +18,8 @@ export const setYear = (proposedYear) => (dispatch, getState) => {
   if (year) {
     year = parseInt(year)
     dispatch({ type: 'FORGE_SET_YEAR', year })
-    dispatch(loadFilters(year))
+    const filtersURL = getState().search.urls?.[year]?.filters
+    if (filtersURL) dispatch(loadFilters(year, filtersURL))
     dispatch(load())
   } else {
     dispatch(load())
@@ -85,7 +86,7 @@ export const resetMap = () => async (dispatch) => {
 
 export const select = id => async (dispatch, getState) => {
   const url = `/buildings/${id}.json`
-  const json = await axios.get(url, { params: buildParams(getState().search) })
+  const json = await axios.get(url, { params: { ...buildParams(getState().search), include_census_links: 1 } })
   dispatch({ type: 'BUILDING_SELECTED', building: json.data })
 }
 
@@ -106,8 +107,7 @@ export const moveBuilding = point => async dispatch => {
   dispatch({ type: 'BUILDING_MOVED', point })
 }
 
-const loadFilters = year => async dispatch => {
-  const url = `/census/${year}/advanced_search_filters.json`
+const loadFilters = (year, url) => async dispatch => {
   const json = await axios.get(url)
   dispatch({ type: 'FORGE_FILTERS_LOADED', ...json.data, year })
 }

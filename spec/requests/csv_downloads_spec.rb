@@ -36,8 +36,18 @@ RSpec.describe 'CSV downloads', type: :request do
     expect(response.media_type).to eq('text/csv')
     expect(response.headers['Content-Disposition']).to include('historyforge-census-records-1910.csv')
     expect(CensusRecordSearch).to have_received(:generate).with(
-      hash_including(year: 1910, params: hash_including(s: hash_including(enum_dist_eq: '171')))
+      hash_including(definition: CensusRegistry.legacy_federal(1910), params: hash_including(s: hash_including(enum_dist_eq: '171')))
     ).once
+  end
+
+  it 'accepts verified POSTs from forms opened on legacy Census search and summary URLs' do
+    post '/census/search/1910.csv?s%5Benum_dist_eq%5D=171', params: { csv_recaptcha_token: csv_token }
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq('text/csv')
+
+    post '/census/summary/1910.csv?facet=race', params: { csv_recaptcha_token: csv_token }
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq('text/csv')
   end
 
   it 'requires a verified POST for each public and administrative download' do

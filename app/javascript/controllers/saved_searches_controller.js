@@ -35,8 +35,9 @@ export default class extends Controller {
 
       const label = document.createElement(url ? 'a' : 'span')
       if (url) label.href = url.href
-      const year = this.kind === 'census' && url && SavedSearches.censusYear(url)
-      label.textContent = year ? `${search.name} (${year} US Census)` : search.name
+      const census = this.kind === 'census' && url && SavedSearches.censusIdentity(url)
+      const jurisdiction = census?.jurisdiction.replaceAll('-', ' ').toUpperCase()
+      label.textContent = census ? `${search.name} (${census.year} ${jurisdiction} Census)` : search.name
       row.append(remove, label)
       menu.append(row)
     })

@@ -6,7 +6,7 @@ import FilterEditor from './FilterEditor'
 
 import { load, setYear, reset } from '../actions'
 
-const CensusSearch = ({ kiosk, years, year, setYear, filters, message, params, returnLink, applyFilters, reset }) => (
+const CensusSearch = ({ kiosk, years, urls, year, setYear, filters, message, params, returnLink, applyFilters, reset }) => (
     <div className="pt-3 pb-1">
         <h3>Search HistoryForge</h3>
         {returnLink && <p className="small"><a href={returnLink.href}>{returnLink.label}</a></p>}
@@ -19,7 +19,7 @@ const CensusSearch = ({ kiosk, years, year, setYear, filters, message, params, r
             </div>
         ))}
         {message && <div className="mt-2 alert alert-info">{message}</div>}
-        {!kiosk && years.includes(year) && <CensusViewLinks year={year} params={params} />}
+        {!kiosk && urls?.[year] && <CensusViewLinks urls={urls[year]} params={params} />}
         {year && <button className="btn btn-sm btn-info w-100" type="button" onClick={reset}>RESET</button>}
     </div>
 )

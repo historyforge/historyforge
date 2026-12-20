@@ -7,7 +7,7 @@ RSpec.describe 'Census record JSON search', type: :request do
     { 1900 => 'A', 1950 => '74' }.each do |year, value|
       get "/census/#{year}?s=#{value}", headers: { 'User-Agent' => 'Mozilla 5.0 (ExaSearchBot/1.0)' }
       expect(response).to have_http_status(:bad_request)
-      get "/census/#{year}"
+      get "/census/us/#{year}"
       expect(response).to have_http_status(:ok)
     end
     get '/census/1900.json', params: { s: '["A"]' }

@@ -58,11 +58,18 @@ class BuildingDecorator < ApplicationDecorator
     (object.stories % 1).zero? ? object.stories.to_i : object.stories
   end
 
+  # @return [Hash, nil] Serialized household records by year. Forge requests can opt into record links.
   def census_records
     households_by_year = evidence&.census_households || object.resident_households_by_year
     households_by_year.presence&.transform_values do |households|
       households.map do |household|
-        household.map { |row| CensusRecordSerializer.new(row.decorate).as_json }
+        household.map do |row|
+          record = CensusRecordSerializer.new(row.decorate).as_json
+          if @options&.fetch(:include_census_links, false)
+            record = record.merge(href: CensusRecordUrl.path(row, script_name: @options[:script_name]))
+          end
+          record
+        end
       end
     end
   end

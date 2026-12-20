@@ -31,23 +31,32 @@ class ForgeController < ApplicationController
     @layers = MapOverlay.visible_on_map(Current.locality_id)
     @search_params = grid_search_params(:people, :buildings, :facet, :split_by, :chart_mode, :order, summary_rows: {})
     @search_params[:s] = SearchQueryBuilder.parse_filters(@search_params[:s]).compact_blank if @search_params[:s]
+    @census_urls = CensusYears.visible_to_user(user_signed_in?).index_with do |year|
+      {
+        search: census_search_path(year:),
+        summary: census_summary_path(year:),
+        filters: advanced_search_filters_census_records_path(year:, format: :json)
+      }
+    end
     @census_return = census_return_link
   end
 
   private
 
+  # Only accept list and summary links for the visible federal census mapped in this Forge.
+  # @return [Hash, nil] A checked relative URL and its label.
   def census_return_link
     year = @search_params[:people].to_s.to_i
     return if @kiosk || !CensusYears::YEARS.include?(year) || !can_census?(year)
 
     href = params[:census_return]
-    return unless href.is_a?(String)
+    return unless href.is_a?(String) && href.start_with?('/')
 
     path = href.split('?', 2).first
     case path
-    when census_records_path(year:), census_search_path(year:)
+    when census_records_path(year:), @census_urls.dig(year, :search), legacy_census_records_path(year:), legacy_census_search_path(year:)
       { href:, label: "Back to #{year} List" }
-    when census_summary_path(year:), "#{census_records_path(year:)}/summary"
+    when @census_urls.dig(year, :summary), legacy_year_census_summary_path(year:), legacy_census_summary_path(year:)
       { href:, label: "Back to #{year} Summary" }
     end
   end

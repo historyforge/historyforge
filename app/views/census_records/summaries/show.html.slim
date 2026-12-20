@@ -67,8 +67,8 @@
 - if @report.search.summary_rows.any?
   - content_for :summary_row_filters do
     = render 'census_records/shared/summary_row_filters', search: @report.search, query: @report.link_params.except(:summary_rows).merge(action: :show)
-div data-controller="summary-filters" data-action="turbo:before-cache@document->summary-filters#disconnect" data-filters=@report.search_params.fetch(:s, {}).to_json data-filters-url=advanced_search_filters_census_records_path(year: controller.year, format: :json)
-  = render 'shared/search_filters', search: @report.search, search_url: census_summary_path(year: controller.year), columns_url: nil, resource_class: resource_class
+div data-controller="summary-filters" data-action="turbo:before-cache@document->summary-filters#disconnect" data-filters=@report.search_params.fetch(:s, {}).to_json data-filters-url=advanced_search_filters_census_records_path(**census_route_options, format: :json)
+  = render 'shared/search_filters', search: @report.search, search_url: census_summary_path(**census_route_options), columns_url: nil, resource_class: resource_class
 
 - if params[:field_unavailable] == '1'
   p.small.text-muted.mb-2 That field is unavailable for this census. Choose a field to summarize.

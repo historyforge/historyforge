@@ -6,12 +6,12 @@ RSpec.describe 'Census crawl routes', type: :request do
   let(:query) { 's%5Blast_name_cont%5D=Van+Dyke&facet=race&facet=sex&ref=https%3a%2f%2fexample.test%2fsearch%20results' }
 
   it 'permanently redirects filtered HTML indexes without rewriting the query string' do
-    expect(census_search_path(year: 1910)).to eq('/census/search/1910')
+    expect(census_search_path(year: 1910)).to eq('/census/us/1910/search')
 
     get "/census/1910?#{query}"
 
     expect(response).to have_http_status(:moved_permanently)
-    expect(response.location).to eq("http://www.example.com/census/search/1910?#{query}")
+    expect(response.location).to eq("http://www.example.com/census/us/1910/search?#{query}")
 
     follow_redirect!
     expect(response).to have_http_status(:ok)
@@ -22,7 +22,7 @@ RSpec.describe 'Census crawl routes', type: :request do
     get "/census/1910.csv?#{query}"
 
     expect(response).to have_http_status(:moved_permanently)
-    expect(response.location).to eq("http://www.example.com/census/search/1910.csv?#{query}")
+    expect(response.location).to eq("http://www.example.com/census/us/1910/search.csv?#{query}")
     expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
   end
 
@@ -30,12 +30,12 @@ RSpec.describe 'Census crawl routes', type: :request do
     suffix = format ? ".#{format}" : ''
 
     it "permanently redirects legacy #{format || 'HTML'} summaries with their query string" do
-      expect(census_summary_path(year: 1910, format:)).to eq("/census/summary/1910#{suffix}")
+      expect(census_summary_path(year: 1910, format:)).to eq("/census/us/1910/summary#{suffix}")
 
       get "/census/1910/summary#{suffix}?#{query}"
 
       expect(response).to have_http_status(:moved_permanently)
-      expect(response.location).to eq("http://www.example.com/census/summary/1910#{suffix}?#{query}")
+      expect(response.location).to eq("http://www.example.com/census/us/1910/summary#{suffix}?#{query}")
       expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow') if format == :csv
     end
   end
@@ -43,6 +43,9 @@ RSpec.describe 'Census crawl routes', type: :request do
   it 'serves the unfiltered landing page at the existing year URL' do
     get '/census/1910'
 
+    expect(response).to have_http_status(:moved_permanently)
+    expect(response).to redirect_to('/census/us/1910')
+    follow_redirect!
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('text/html')
   end
@@ -53,7 +56,7 @@ RSpec.describe 'Census crawl routes', type: :request do
     capture = ->(event) { warnings.concat(event.payload[:keys]) }
 
     ActiveSupport::Notifications.subscribed(capture, 'unpermitted_parameters.action_controller') do
-      get '/census/search/1910', params: { results: '1' }
+      get '/census/us/1910/search', params: { results: '1' }
     end
 
     expect(response).to have_http_status(:ok)
@@ -69,11 +72,12 @@ RSpec.describe 'Census crawl routes', type: :request do
 
   it 'serves individual records with and without query parameters' do
     record = create(:census1910_record, reviewed_at: Time.current)
-    path = "/census/1910/#{record.id}"
+    ["", "?ref=%2fsummary&s%5Blast_name_cont%5D=Brown"].each do |suffix|
+      get "/census/1910/#{record.id}#{suffix}"
 
-    [path, "#{path}?ref=%2fsummary&s%5Blast_name_cont%5D=Brown"].each do |url|
-      get url
-
+      expect(response).to have_http_status(:moved_permanently)
+      expect(response.location).to eq("http://www.example.com/census/us/1910/#{record.id}#{suffix}")
+      follow_redirect!
       expect(response).to have_http_status(:ok)
       expect(response.media_type).to eq('text/html')
       expect(response.headers['X-Robots-Tag']).to be_nil

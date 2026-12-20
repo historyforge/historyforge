@@ -158,7 +158,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
       [path, { params: { forge_view: '1' } }],
       [path, { params: { unknown: '1' } }],
       ["#{path}.html", {}],
-      [census_record_path(year: 1910, id: "0#{record.id}"), {}]
+      [census_record_path(year: 1910, id: "#{record.id}-old-name"), {}]
     ].each do |url, options|
       get url, **options
       expect(response).to have_http_status(:ok)

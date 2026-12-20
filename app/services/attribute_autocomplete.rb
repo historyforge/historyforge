@@ -3,11 +3,11 @@
 # When filling in the census form, the text fields that accept a proper string - such as names and relation to head -
 # have an autocomplete feature that offers choices based on what has been entered that year for that attribute.
 class AttributeAutocomplete
-  def initialize(attribute:, term:, year:)
+  def initialize(attribute:, term:, year:, resource_class: CensusRegistry.legacy_federal(year)&.model)
     @attribute = attribute
     @term = term
     @year = year
-    @resource_class = CensusRegistry.legacy_federal(year)&.model
+    @resource_class = resource_class
   end
 
   attr_reader :attribute, :term, :year, :resource_class

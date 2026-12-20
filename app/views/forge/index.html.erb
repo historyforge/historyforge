@@ -9,7 +9,7 @@
   } },
   search: { params: @search_params.slice(:f, :s, :people, :buildings, :scope, :summary_rows, :facet, :split_by, :chart_mode, :order),
             returnLink: @census_return,
-            years: CensusYears.visible_to_user(user_signed_in?) }
+            years: @census_urls.keys, urls: @census_urls }
 } %>
 <%= tag.div id: 'forge', data: { initial_state: initial_state, kiosk: @kiosk } %>
 <template id="forge-census-filter-form">

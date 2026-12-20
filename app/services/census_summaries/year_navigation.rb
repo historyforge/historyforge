@@ -23,10 +23,10 @@ module CensusSummaries
       @destinations = available_years.filter_map do |year|
         next [year, nil] if year == report.year
 
-        config = CensusYears.form_fields_for(year)
-        next if report.field && !config.summary_fields.include?(report.field.to_sym)
+        definition = CensusRegistry.for_jurisdiction(report.definition.jurisdiction, year)
+        next if report.field && !definition.form_fields.summary_fields.include?(report.field.to_sym)
 
-        [year, summary_year_params(year, config)]
+        [year, summary_year_params(definition)]
       end.to_h
     end
 
@@ -36,14 +36,13 @@ module CensusSummaries
 
     private
 
-    def summary_year_params(candidate, config)
-      record_class = CensusYears.class_for(candidate)
-      filters = @locality_filters.merge(transferable_summary_filters(config))
-      if @creator_search_scope.call(record_class)
+    def summary_year_params(definition)
+      filters = @locality_filters.merge(transferable_summary_filters(definition.form_fields))
+      if @creator_search_scope.call(definition.model)
         filters.merge!(@current_filters.slice(*CreatorFilter::PARAM_KEYS))
       end
       @report.search_params.except(:s, :summary_rows).merge(
-        year: candidate, s: filters.presence, facet: @report.field, order: @link_params[:order],
+        jurisdiction: definition.jurisdiction, year: definition.year, s: filters.presence, facet: @report.field, order: @link_params[:order],
         split_by: @report.split_field, chart_mode: @link_params[:chart_mode],
         omitted_filters: (@current_filters.size - filters.size + @report.search.summary_rows.size).nonzero?
       ).compact

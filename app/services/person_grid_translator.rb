@@ -33,7 +33,9 @@ class PersonGridTranslator
         value = column == 'race' ? record.race_label : record.public_send(column)
         if /census\d{4}/.match?(column)
           value = value.compact
-          value = value.present? ? { year: column[-4...].to_i, id: value } : nil
+          year = column[-4...].to_i
+          routes = Rails.application.routes.url_helpers
+          value = value.present? ? { year:, id: value, hrefs: value.map { |id| routes.census_record_path(year:, id:) } } : nil
         end
         hash[column] = value
       rescue NoMethodError

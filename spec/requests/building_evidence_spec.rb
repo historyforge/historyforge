@@ -198,7 +198,7 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     get building_path(building), params: params
     expect(response).to have_http_status(:ok)
     page = Nokogiri::HTML(response.body)
-    census_links = page.css('a[href]').select { |link| link['href'].match?(%r{\A/census/\d+/\d+\z}) }
+    census_links = page.css('a[href]').select { |link| link['href'].match?(%r{\A/census/us/\d+/\d+\z}) }
     expect(census_links.map { |link| link['href'] }).to match_array(visible.map { |row| polymorphic_path(row) })
     expect(page.text).not_to include(*hidden.map(&:name)) if hidden.any?
 
@@ -210,6 +210,15 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
           census_records latitude longitude],
     )
     expect_forge_households(payload.fetch('census_records'), visible)
+
+    get building_path(building, format: :json), params: params.merge(include_census_links: '1')
+    expect(response).to have_http_status(:ok)
+    with_links = response.parsed_body.fetch('census_records')
+    if visible.any?
+      expect(with_links.values.flatten.pluck('href')).to match_array(visible.map { |row| CensusRecordUrl.path(row) })
+    else
+      expect(with_links).to be_nil
+    end
     [page, payload]
   end
 

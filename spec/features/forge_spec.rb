@@ -59,8 +59,8 @@ RSpec.describe "The Forge" do
     expect(page).to have_content("Found 1 person in 1 building.")
 
     within("#forge-right-col") do
-      expect(page).to have_link("View matching records")
-      expect(page).to have_link("Summarize these records")
+      expect(page).to have_link("View matching records", href: %r{/census/us/1940/search\?})
+      expect(page).to have_link("Summarize these records", href: %r{/census/us/1940/summary\?})
       expect(page).to have_no_css('a', text: /Back to .* (List|Summary)/)
     end
 
