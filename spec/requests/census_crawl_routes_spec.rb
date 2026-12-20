@@ -26,21 +26,28 @@ RSpec.describe 'Census crawl routes', type: :request do
     expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
   end
 
-  [nil, :csv].each do |format|
-    suffix = format ? ".#{format}" : ''
+  it 'permanently redirects both legacy HTML summary paths with their query string' do
+    expect(census_summary_path(year: 1910)).to eq('/census/us/1910/summary')
 
-    it "permanently redirects legacy #{format || 'HTML'} summaries with their query string" do
-      expect(census_summary_path(year: 1910, format:)).to eq("/census/us/1910/summary#{suffix}")
-
-      get "/census/1910/summary#{suffix}?#{query}"
+    %w[/census/1910/summary /census/summary/1910].each do |legacy_path|
+      get "#{legacy_path}?#{query}"
 
       expect(response).to have_http_status(:moved_permanently)
-      expect(response.location).to eq("http://www.example.com/census/us/1910/summary#{suffix}?#{query}")
-      expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow') if format == :csv
+      expect(response.location).to eq("http://www.example.com/census/us/1910/summary?#{query}")
     end
   end
 
-  it 'serves the unfiltered landing page at the existing year URL' do
+  it 'redirects a legacy HEAD request before looking up the record' do
+    expect(Census1910Record).not_to receive(:find)
+
+    head "/census/1910/123?#{query}"
+
+    expect(response).to have_http_status(:moved_permanently)
+    expect(response.location).to eq("http://www.example.com/census/us/1910/123?#{query}")
+    expect(response.body).to be_empty
+  end
+
+  it 'redirects an unfiltered landing page to the canonical landing page' do
     get '/census/1910'
 
     expect(response).to have_http_status(:moved_permanently)

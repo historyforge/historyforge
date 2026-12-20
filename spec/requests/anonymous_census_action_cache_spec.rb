@@ -166,6 +166,20 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     end
   end
 
+  it 'only accesses the cache after a legacy browser request reaches the canonical path' do
+    get "/census/1910/#{record.id}"
+    expect(response).to have_http_status(:moved_permanently)
+    expect(response).to redirect_to(path)
+    expect(cache_status).to be_nil
+
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('MISS')
+
+    get path
+    expect(cache_status).to eq('HIT')
+  end
+
   it 'rechecks record review before using a cached page' do
     get path
     expect(cache_status).to eq('MISS')

@@ -11,11 +11,6 @@ module CensusRecords
 
     def show
       authorize! :read, resource_class
-      if legacy_census_url? && (request.get? || request.head?)
-        response.headers['X-Robots-Tag'] = VerifyCsvDownload::ROBOTS_TAG if request.format.csv?
-        return redirect_census_url(census_summary_path(**census_route_options, format: request.path_parameters[:format]))
-      end
-
       response.headers['X-Robots-Tag'] = 'noindex'
       return if request.format.csv? && !verify_csv_download(path: census_summary_path(**census_route_options, format: :csv))
 

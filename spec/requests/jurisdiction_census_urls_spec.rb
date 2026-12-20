@@ -72,18 +72,25 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     end
   end
 
-  it 'does not redirect an unreadable legacy record or expose it at a descriptive URL' do
+  it 'applies read authorization at the canonical destination of a legacy redirect' do
     record.update!(reviewed_at: nil)
     canonical = CensusRecordUrl.path(record)
-    [canonical, "#{canonical}-old-name", "/census/1910/#{record.id}"].each do |path|
+    [canonical, "#{canonical}-old-name"].each do |path|
       get path
       expect(response).to redirect_to(root_path)
     end
 
-    sign_in create(:administrator)
     get "/census/1910/#{record.id}"
     expect(response).to have_http_status(:moved_permanently)
     expect(response).to redirect_to(canonical)
+    follow_redirect!
+    expect(response).to redirect_to(root_path)
+
+    get "/census/1910/#{record.id}.json"
+    expect(response).to redirect_to(root_path)
+
+    sign_in create(:administrator)
+    get "/census/1910/#{record.id}"
     follow_redirect!
     expect(response).to have_http_status(:ok)
   end
@@ -98,6 +105,10 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
   it 'continues to serve the legacy JSON detail URL and accept a legacy transcription update' do
     record_path = "/census/1910/#{record.id}"
     get "#{record_path}.json"
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body).to include('name' => record.decorate.name, 'id' => record.id)
+
+    get record_path, headers: { 'Accept' => 'application/json' }
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body).to include('name' => record.decorate.name, 'id' => record.id)
 

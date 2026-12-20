@@ -4,6 +4,15 @@
 module CensusRoute
   extend ActiveSupport::Concern
 
+  NAVIGATION_FILTERS = %i[summary_rows facet split_by chart_mode order locality_slug].freeze
+  SEARCH_QUERY_KEYS = (%i[s scope from to f g sort results] + NAVIGATION_FILTERS).map(&:to_s).freeze
+
+  # @param query [Hash] The incoming query parameters on a census landing page.
+  # @return [Boolean] Whether the request belongs on the filtered search URL.
+  def self.filtered_landing?(query)
+    !query['reset'] && (query.keys & SEARCH_QUERY_KEYS).any?
+  end
+
   included do
     helper_method :census_definition, :census_route_options, :year
   end
@@ -26,15 +35,5 @@ module CensusRoute
 
   def census_route_options
     { jurisdiction: census_definition.jurisdiction, year: }
-  end
-
-  def legacy_census_url?
-    request.path_parameters[:legacy_census_url] == true
-  end
-
-  # Preserve encoding and repeated query keys on old saved links.
-  def redirect_census_url(path)
-    location = [path, request.query_string.presence].compact.join('?')
-    redirect_to location, allow_other_host: false, status: :moved_permanently
   end
 end

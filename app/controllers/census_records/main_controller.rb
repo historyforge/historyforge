@@ -11,13 +11,12 @@ module CensusRecords
     include RenderCsv
     include SqlInjectionProtection
 
-    NAVIGATION_FILTERS = %i[summary_rows facet split_by chart_mode order locality_slug].freeze
-    SEARCH_QUERY_KEYS = (%i[s scope from to f g sort results] + NAVIGATION_FILTERS).map(&:to_s).freeze
+    NAVIGATION_FILTERS = CensusRoute::NAVIGATION_FILTERS
     RECORD_FRAGMENTS = %w[navigation localities].freeze
 
     self.cms_application_pages = false
 
-    prepend_before_action :redirect_census_landing, only: %i[index search]
+    prepend_before_action :redirect_filtered_landing, only: :index
     prepend_before_action :validate_record_identifier, only: %i[show edit update destroy save_as reviewed make_person previous next]
     prepend_before_action :check_access, except: :rebuild
     prepend_before_action :no_store, if: :record_fragment
@@ -79,9 +78,6 @@ module CensusRecords
       report_detail_cache('ERROR') if @detail_cache && !@detail_cache.ready?
       @model = resource_class.find(params[:id])
       authorize! :read, @model
-      if legacy_census_url? && html_record_request?
-        return redirect_census_url(census_record_path(**census_route_options, id: @model.id))
-      end
 
       respond_to do |format|
         format.html do
@@ -104,8 +100,6 @@ module CensusRecords
 
     def new
       authorize! :create, resource_class
-      return redirect_census_url(new_census_record_path(**census_route_options)) if legacy_census_url?
-
       @record = resource_class.new
       @record.set_defaults
       @record.attributes = prefill_params if params[:attributes]
@@ -139,7 +133,6 @@ module CensusRecords
       @navigation_context = explicit_grid_navigation(*NAVIGATION_FILTERS)
       @record = resource_class.find params[:id]
       authorize! :update, @record
-      redirect_census_url(edit_census_record_path(**census_route_options, id: @record.id)) if legacy_census_url?
     end
 
     def create
@@ -174,7 +167,7 @@ module CensusRecords
         redirect_to census_records_path(**census_route_options)
       else
         flash[:error] = 'Unable to delete census record.'
-        redirect_back_to_census
+        redirect_back_from_census_record
       end
     end
 
@@ -189,7 +182,7 @@ module CensusRecords
       authorize! :review, @record
       @record.review! current_user
       flash[:notice] = 'The census record is marked as reviewed and available for public view.'
-      redirect_back_to_census(legacy_path: navigation_detail_path(@record.id))
+      redirect_back_from_census_record
     end
 
     def bulk_review
@@ -205,7 +198,7 @@ module CensusRecords
       end
 
       flash[:notice] = 'The census records are marked as reviewed and available for public view.'
-      redirect_back_to_census(legacy_path: grid_results_path(**grid_results_query.slice(*SEARCH_QUERY_KEYS).symbolize_keys))
+      redirect_back_from_census_search
     end
 
     def bulk_person_match
@@ -223,7 +216,7 @@ module CensusRecords
       end
 
       flash[:notice] = "Person records have been generated for #{count} census records."
-      redirect_back_to_census(legacy_path: grid_results_path(**grid_results_query.slice(*SEARCH_QUERY_KEYS).symbolize_keys))
+      redirect_back_from_census_search
     end
 
     def make_person
@@ -237,7 +230,7 @@ module CensusRecords
         error_message += person.errors.full_messages.to_sentence if person.errors.any?
         flash[:error] = error_message
       end
-      redirect_back_to_census(legacy_path: navigation_detail_path(@record.id))
+      redirect_back_from_census_record
     end
 
     helper_method :bulk_update_search_token
@@ -350,34 +343,42 @@ module CensusRecords
     end
     helper_method :navigation_hint_cookie
 
-    # An old form can send its obsolete page as the referrer. After handling the
-    # write, return directly to the corresponding current page.
-    def redirect_back_to_census(legacy_path: nil)
-      index_path = census_records_path(**census_route_options)
-      return redirect_to(legacy_path || index_path) if legacy_census_url?
-
-      redirect_back fallback_location: index_path
+    def redirect_back_from_census_record
+      old_path = legacy_census_record_path(year:, id: @record.id)
+      redirect_back_to_census(navigation_detail_path(@record.id), legacy_paths: [old_path])
     end
 
-    # Redirect old HTML links and CSV challenges directly to their canonical action.
-    # JSON clients and submitted forms continue to reach the original action directly.
-    def redirect_census_landing
+    def redirect_back_from_census_search
+      old_paths = [legacy_census_records_path(year:), legacy_census_search_path(year:)]
+      redirect_back_to_census(grid_results_path, legacy_paths: old_paths)
+    end
+
+    # Return from forms opened before deploy to the current page, preserving
+    # the old page's search or navigation query.
+    def redirect_back_to_census(path, legacy_paths:)
+      referrer = URI.parse(request.referer.to_s)
+      if legacy_paths.include?(referrer.path)
+        return redirect_to([path, referrer.query].compact.join('?'), allow_other_host: false)
+      end
+
+      redirect_back fallback_location: path
+    rescue URI::InvalidURIError
+      redirect_to path
+    end
+
+    # Keep filtered landing requests on the search route, including CSV challenges.
+    def redirect_filtered_landing
       return unless (request.get? || request.head?) && (request.format.html? || request.format.csv?)
 
       query = request.query_parameters
-      filtered = action_name == 'index' && !query['reset'] && (query.keys & SEARCH_QUERY_KEYS).any?
-      return unless legacy_census_url? || filtered
+      return unless CensusRoute.filtered_landing?(query)
 
       filters = query['s']
       SearchQueryBuilder.parse_filters(filters) if query.key?('s') && !filters.is_a?(Hash)
       authorize! :read, resource_class
-      format = request.path_parameters[:format]
-      if filtered || action_name == 'search' || request.format.csv?
-        response.headers['X-Robots-Tag'] = VerifyCsvDownload::ROBOTS_TAG if request.format.csv?
-        redirect_census_url(census_search_path(**census_route_options, format:))
-      else
-        redirect_census_url(census_records_path(**census_route_options, format:))
-      end
+      response.headers['X-Robots-Tag'] = VerifyCsvDownload::ROBOTS_TAG if request.format.csv?
+      path = census_search_path(**census_route_options, format: request.path_parameters[:format])
+      redirect_to "#{path}?#{request.query_string}", allow_other_host: false, status: :moved_permanently
     end
 
     # Only display routes accept a descriptive suffix. Keep every action's

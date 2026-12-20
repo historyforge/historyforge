@@ -57,8 +57,9 @@ outlive a deployment too.
 
 Census detail URLs use `/census/:jurisdiction/:year/:id`, and Census search and
 summary URLs use `/search` and `/summary` after the jurisdiction and year.
-Existing federal detail and browse links redirect to the new paths with their
-original query string. Legacy JSON reads and transcription submissions remain
+The router redirects legacy HTML GET and HEAD requests to the new paths with
+their original query string. The destination checks census visibility and
+record permissions. Legacy JSON reads and transcription submissions remain
 routable. CSV download links open the challenge at the current URL. Existing
 federal settings and stored search years continue to use the legacy federal
 definition.
