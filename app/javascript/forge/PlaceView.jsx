@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react'
-import { useDispatch } from 'react-redux'
+import { useDispatch, useSelector } from 'react-redux'
 import axios from 'axios'
 import { Residents } from './Building/Residents'
 import LinkedText from './LinkedText'
 
 export default function PlaceView({ id, selectedBuilding, onNavigate, onTitle, onRecord }) {
   const dispatch = useDispatch()
+  const census = useSelector(state => state.search.params?.census)
   const [tab, setTab] = useState('History')
   useEffect(() => { setTab('History') }, [id])
   const [place, setPlace] = useState(null)
@@ -16,12 +17,12 @@ export default function PlaceView({ id, selectedBuilding, onNavigate, onTitle, o
     setPlace(null); setError(false)
     const building = selectedBuilding
       ? Promise.resolve(selectedBuilding)
-      : axios.get(`/buildings/${id}.json`, { params: { include_census_links: 1 } }).then(response => response.data)
+      : axios.get(`/buildings/${id}.json`, { params: { census } }).then(response => response.data)
     Promise.all([axios.get(`/forge/buildings/${id}/photographs`), building])
       .then(([photos, record]) => { if (active) setPlace({ ...record, ...photos.data }) })
       .catch(() => { if (active) setError(true) })
     return () => { active = false }
-  }, [id, selectedBuilding, attempt])
+  }, [id, selectedBuilding, census, attempt])
   useEffect(() => {
     if (place) dispatch({ type: 'PLACE_FOCUSED', place })
     return () => { dispatch({ type: 'PLACE_FOCUSED', place: null }) }

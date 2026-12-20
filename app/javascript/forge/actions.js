@@ -9,21 +9,20 @@ export const forgeInit = () => async (dispatch, getState) => {
   if (getState().search.params.buildings) {
     dispatch(load());
   } else {
-    dispatch(setYear());
+    dispatch(setCensus());
   }
 }
 
-export const setYear = (proposedYear) => (dispatch, getState) => {
-  let year = proposedYear || (getState().search.params.people)
-  if (year) {
-    year = parseInt(year)
-    dispatch({ type: 'FORGE_SET_YEAR', year })
-    const filtersURL = getState().search.urls?.[year]?.filters
-    if (filtersURL) dispatch(loadFilters(year, filtersURL))
-    dispatch(load())
-  } else {
-    dispatch(load())
-  }
+export const setCensus = (censusId) => (dispatch, getState) => {
+  const { censuses = [], params } = getState().search
+  const selectedId = censusId ?? params?.census
+  const census = selectedId !== undefined && selectedId !== null
+    ? censuses.find(candidate => candidate.id === selectedId)
+    : censuses.find(candidate => candidate.jurisdiction === 'us' && candidate.year === Number(params?.people))
+
+  dispatch({ type: 'FORGE_SET_CENSUS', census })
+  if (census) dispatch(loadFilters(census))
+  dispatch(load())
 }
 
 let searchTimeout
@@ -86,7 +85,7 @@ export const resetMap = () => async (dispatch) => {
 
 export const select = id => async (dispatch, getState) => {
   const url = `/buildings/${id}.json`
-  const json = await axios.get(url, { params: { ...buildParams(getState().search), include_census_links: 1 } })
+  const json = await axios.get(url, { params: buildParams(getState().search) })
   dispatch({ type: 'BUILDING_SELECTED', building: json.data })
 }
 
@@ -107,9 +106,10 @@ export const moveBuilding = point => async dispatch => {
   dispatch({ type: 'BUILDING_MOVED', point })
 }
 
-const loadFilters = (year, url) => async dispatch => {
-  const json = await axios.get(url)
-  dispatch({ type: 'FORGE_FILTERS_LOADED', ...json.data, year })
+const loadFilters = (census) => async dispatch => {
+  const { id, jurisdiction, year } = census
+  const json = await axios.get(`/census/${jurisdiction}/${year}/advanced_search_filters.json`)
+  dispatch({ type: 'FORGE_FILTERS_LOADED', ...json.data, censusId: id })
 }
 
 const buildParams = function (search) {
@@ -117,6 +117,7 @@ const buildParams = function (search) {
   const year = search?.year || search?.params?.people
   if (year) {
     params.people = year
+    params.census = search.census?.id || search.params?.census
     params.peopleParams = search.params?.s
     params.peopleScope = search.params?.scope
     params.summary_rows = search.params?.summary_rows

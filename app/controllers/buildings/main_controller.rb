@@ -17,8 +17,8 @@ module Buildings
       review: :review,
       bulk_review: :review,
     }.freeze
-    CENSUS_FILTERS = [:people, :peopleScope, { peopleParams: {}, summary_rows: {} }, :peopleParams].freeze
-    NAVIGATION_FILTERS = %i[people peopleParams peopleScope summary_rows near].freeze
+    CENSUS_FILTERS = [:people, :census, :peopleScope, { peopleParams: {}, summary_rows: {} }, :peopleParams].freeze
+    NAVIGATION_FILTERS = %i[people census peopleParams peopleScope summary_rows near].freeze
 
     wrap_parameters format: []
     respond_to :json, only: %i[index show update]
@@ -95,7 +95,7 @@ module Buildings
           @navigation_context = search_navigation_context
         end
         format.json do
-          decorate_with_evidence(**detail_filters, include_census_links: params[:include_census_links] == '1')
+          decorate_with_evidence(**detail_filters)
           render json: BuildingSerializer.new(@building)
         end
         format.any { head :not_acceptable }
@@ -186,20 +186,21 @@ module Buildings
     end
 
     def detail_filters
-      filters = params.except(:include_census_links).permit(*CENSUS_FILTERS).to_h
-      { year: filters[:people], census_search: mapped_census_search(filters) }
+      filters = params.permit(*CENSUS_FILTERS).to_h
+      definition = selected_census(filters)
+      { year: filters[:people], census_definition: definition, census_search: mapped_census_search(filters, definition) }
     end
 
-    # @param include_census_links [Boolean] Add resident URLs for the interactive Forge payload.
-    def decorate_with_evidence(year: nil, census_search: nil, include_census_links: false)
+    def decorate_with_evidence(year: nil, census_definition: nil, census_search: nil)
       @building_evidence = LoadEvidence.new(
         building: @building,
         year:,
+        census_definition:,
         census_search:,
         user: current_user,
         ability: current_ability,
       )
-      @building = BuildingDecorator.decorate(@building, evidence: @building_evidence, include_census_links:, script_name: request.script_name)
+      @building = BuildingDecorator.decorate(@building, evidence: @building_evidence)
     end
 
     def building_representation(evidence)
@@ -275,19 +276,34 @@ module Buildings
     end
 
     def build_search(filters)
+      definition = selected_census(filters)
       BuildingSearch.generate(
-        params: filters, user: current_user, creator_scope: creator_search_scope(Building),
-        census_search: mapped_census_search(filters)
+        params: definition ? filters.merge(people: definition.year) : filters,
+        user: current_user, creator_scope: creator_search_scope(Building),
+        census_search: mapped_census_search(filters, definition)
       )
     end
 
-    def mapped_census_search(filters)
+    # Year-only map links identify federal censuses. An explicit ID takes precedence.
+    # @return [CensusDefinition, nil] The visible schedule selected for the map.
+    def selected_census(filters)
+      if filters[:census].present?
+        definition = CensusRegistry.find(filters[:census])
+        raise ActiveRecord::RecordNotFound unless definition && can_census?(definition.year)
+
+        return definition
+      end
+
       year = filters[:people].to_s.to_i
-      return unless CensusYears::YEARS.include?(year) && can_census?(year)
+      CensusRegistry.for_jurisdiction(CensusRegistry::FEDERAL_JURISDICTION, year) if can_census?(year)
+    end
+
+    def mapped_census_search(filters, definition)
+      return unless definition
 
       scope = filters[:peopleScope] if %w[unhoused unreviewed unmatched].include?(filters[:peopleScope])
       CensusRecordSearch.generate(
-        year:, user: current_user, creator_scope: creator_search_scope(CensusYears.class_for(year)),
+        definition:, user: current_user, creator_scope: creator_search_scope(definition.model),
         params: { s: BuildingSearch.parse_params(filters[:peopleParams]), scope:, summary_rows: filters[:summary_rows] }
       )
     end

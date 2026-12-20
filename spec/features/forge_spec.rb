@@ -178,9 +178,47 @@ RSpec.describe "The Forge" do
       find('[role="tab"]', text: "Residents", exact_text: true).click
       expect(page).to have_css("h5", text: "1880 census", exact_text: true)
       expect(page).to have_no_css("summary", text: "1880 census")
-      expect(page).to have_content("Foundry, Beatrice")
+      resident = find_link("Foundry, Beatrice", href: %r{/census/us/1880/\d+\z})
       expect(page).to have_no_content("Miller, Eleanor")
       expect(page).to have_no_content("Foundry, Eleanor")
+      resident.click
+    end
+    expect(page).to have_css('.forge-record-overlay iframe[src^="/census/us/1880/"][src*="forge_view=1"]')
+  end
+
+  scenario "selects one jurisdiction when two censuses share a year", :js do
+    federal = CensusRegistry.for_jurisdiction('us', 1910)
+    state = CensusRegistry.for_jurisdiction('us', 1940).with(
+      id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910, name: '1910 New York State Census'
+    )
+    allow(CensusRegistry).to receive(:all).and_return([federal, state])
+    allow(CensusRegistry).to receive(:find).and_call_original
+    allow(CensusRegistry).to receive(:find).with(state.id).and_return(state)
+    allow(CensusRegistry).to receive(:for_jurisdiction).and_call_original
+    allow(CensusRegistry).to receive(:for_jurisdiction).with('us-ny', '1910').and_return(state)
+    allow(CensusRegistry).to receive(:for_model).and_call_original
+    allow(CensusRegistry).to receive(:for_model).with(Census1940Record).and_return(state)
+
+    building = create(:building, :reviewed)
+    record = create(:census1940_record, building:, locality: building.locality,
+                                       first_name: 'Alice', middle_name: nil, last_name: 'State', reviewed_at: Time.current)
+    create(:census1910_record, building:, locality: building.locality, reviewed_at: Time.current)
+
+    visit forge_path(people: 1910)
+    find("#forge-sidebar-right-toggle", wait: 10).click
+    select = find("select", text: "Select a year to search")
+    expect(select.value).to eq(federal.id)
+    select.find("option", text: state.name, exact_text: true).select_option
+    expect(page).to have_link("View matching records", href: %r{/census/us-ny/1910/search\?})
+    click_button "Add/edit filters"
+    expect(page).to have_css('#newAttributeFilter select.attribute option[value=wages_or_salary_amount]', visible: :all)
+    within("#newAttributeFilter") { click_button "Cancel" }
+
+    expect(page).to have_content("Found 1 person in 1 building.")
+    find("#map .leaflet-overlay-pane path.leaflet-interactive").click
+    within(".forge-record-overlay[open]") do
+      find('[role="tab"]', text: "Residents", exact_text: true).click
+      expect(page).to have_link("State, Alice", href: %r{/census/us-ny/1910/#{record.id}\z})
     end
   end
 

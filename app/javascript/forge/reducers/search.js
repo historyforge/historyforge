@@ -22,14 +22,6 @@ class SearchStorage {
     this.params = null;
     window.localStorage.removeItem(this.CACHE_KEY);
   }
-
-  setYear(year) {
-    if (this.params?.year === year) {
-      return;
-    }
-
-    this.save({ people: year, s: null });
-  }
 }
 
 const searchStorage = new SearchStorage();
@@ -43,19 +35,19 @@ export const search = function (state = {}, action) {
     return forgeReset(state);
   }
 
-  if (action.type === 'FORGE_SET_YEAR') {
-    return forgeSetYear(state, action)
+  if (action.type === 'FORGE_SET_CENSUS') {
+    return forgeSetCensus(state, action)
   }
 
   if (action.type === 'FORGE_FILTERS_LOADED') {
-    if (state.year !== action.year) return state
+    if (state.census?.id !== action.censusId) return state
 
     return forgeFiltersLoaded(state, action)
   }
 
   if (action.type === 'FORGE_APPLY_FILTERS') {
     const params = { ...state.params, s: action.conditions }
-    searchStorage.save({ people: state.year, s: params.s })
+    searchStorage.save({ people: state.year, census: state.census?.id, s: params.s })
     return { ...state, params }
   }
 
@@ -63,36 +55,41 @@ export const search = function (state = {}, action) {
 }
 
 function forgeInit(state) {
-  if (state.params?.people || state.params?.buildings) {
+  if (state.params?.people || state.params?.census || state.params?.buildings) {
     return state; // forgeFiltersLoaded will set the filters once they've loaded
   }
 
   const { params } = searchStorage;
-  if (params?.people && !params?.buildings) {
-    return { ...state, year: params.people, params };
+  if ((params?.census || params?.people) && !params?.buildings) {
+    return { ...state, params };
   }
   return state;
 }
 
 function forgeReset(state) {
   searchStorage.reset();
-  return { years: state.years, urls: state.urls, returnLink: state.returnLink, params: { f: [], s: [], people: null, year: null } }
+  return { censuses: state.censuses, returnLink: state.returnLink, params: { f: [], s: [], people: null, year: null } }
 }
 
-function forgeSetYear(state, action) {
-  searchStorage.setYear(action.year);
-  const switchedYear = !!state.params?.people && Number(state.params.people) !== action.year
-  const params = switchedYear ? { s: state.params.s } : state.params
-  return { ...state, filters: switchedYear ? null : state.filters, year: action.year, switchedYear, params: { ...params, people: action.year } }
+function forgeSetCensus(state, { census }) {
+  const previousId = state.census?.id || state.params?.census
+  const previousYear = Number(state.params?.people)
+  const switchedCensus = previousId
+    ? previousId !== census?.id
+    : !!previousYear && (previousYear !== census?.year || census?.jurisdiction !== 'us')
+  const params = switchedCensus ? { s: census ? state.params?.s : null } : state.params
+  searchStorage.save({ people: census?.year, census: census?.id, s: params?.s })
+  return { ...state, census, filters: switchedCensus ? null : state.filters, year: census?.year, switchedCensus,
+    params: { ...params, people: census?.year, census: census?.id } }
 }
 
 function forgeFiltersLoaded(state, action) {
-  const { switchedYear, ...nextState } = state
+  const { switchedCensus, ...nextState } = state
   const params = { ...state.params }
-  if (switchedYear) {
+  if (switchedCensus) {
     const scopes = new Set(Object.values(action.filters).flatMap(config => Object.keys(config.scopes || {})))
     params.s = Object.fromEntries(Object.entries(params.s || {}).filter(([predicate]) => scopes.has(predicate)))
   }
-  searchStorage.save({ people: state.year, s: params.s })
+  searchStorage.save({ people: state.year, census: state.census?.id, s: params.s })
   return { ...nextState, params, filters: action.filters }
 }

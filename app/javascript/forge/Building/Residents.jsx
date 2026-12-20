@@ -30,7 +30,7 @@ const Resident = ({ person }) => {
     return (
         <div className="row">
             <div className="col-7 col-sm-6">
-                {person.href ? <RecordLink href={person.href}>{person.name}</RecordLink> : person.name}
+                <RecordLink href={`/census/${person.jurisdiction}/${person.year}/${person.id}`}>{person.name}</RecordLink>
             </div>
             <div className="col-5 col-sm-6">
                 {person.relation_to_head}

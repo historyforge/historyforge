@@ -148,4 +148,23 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     initial_state = Nokogiri::HTML(response.body).at_css('#forge')['data-initial-state']
     expect(JSON.parse(initial_state).dig('search', 'returnLink', 'href')).to eq("/census/us/1910/search?#{query}")
   end
+  it 'offers registered censuses from different jurisdictions and keeps the return link on the selected census' do
+    federal = CensusRegistry.for_jurisdiction('us', 1910)
+    state = federal.with(id: 'us_ny_test_1910', jurisdiction: 'us-ny', name: '1910 New York State Census')
+    disabled = state.with(id: 'us_ny_test_1890', year: 1890)
+    allow(CensusRegistry).to receive(:all).and_return([federal, state, disabled])
+
+    query = 's%5Blast_name_eq%5D=Van+Dyke&results=1'
+    path = "/census/us-ny/1910/search?#{query}"
+    get forge_path, params: { census: state.id, people: 1910, census_return: path }
+
+    initial_state = Nokogiri::HTML(response.body).at_css('#forge')['data-initial-state']
+    search = JSON.parse(initial_state).fetch('search')
+    expect(search.fetch('censuses').pluck('id', 'jurisdiction', 'year')).to eq(
+      [[federal.id, 'us', 1910], [state.id, 'us-ny', 1910]],
+    )
+    expect(search.dig('params', 'census')).to eq(state.id)
+    expect(search.dig('returnLink', 'href')).to eq(path)
+  end
+
 end
