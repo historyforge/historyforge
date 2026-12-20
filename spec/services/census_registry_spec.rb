@@ -60,7 +60,6 @@ RSpec.describe CensusRegistry do
     federal_censuses.each do |year,|
       definition = described_class.find("us_federal_#{year}")
 
-      expect(described_class.legacy_federal(year)).to eq(definition)
       expect(CensusYears.class_for(year.to_s)).to eq(definition.model)
       expect(CensusRecord.for_year(year.to_s)).to eq(definition.model)
       expect(CensusYears.form_fields_for(year.to_s)).to eq(definition.form_fields)
@@ -75,12 +74,11 @@ RSpec.describe CensusRegistry do
     expect(described_class.for_jurisdiction('us', 1890)).to be_nil
     expect(described_class.years_for_jurisdiction('unregistered')).to be_empty
     expect(described_class.for_year(1890)).to be_empty
-    expect(described_class.legacy_federal(1890)).to be_nil
     expect(described_class.for_model(Person)).to be_nil
     expect(described_class.for_form_fields(CensusFormFieldConfig)).to be_nil
   end
 
-  it 'distinguishes same-year censuses by ID, jurisdiction, and legacy federal lookup' do
+  it 'distinguishes same-year censuses by ID and jurisdiction' do
     federal = described_class.find('us_federal_1940')
     local = CensusDefinition.new(
       id: 'us_example_1940', jurisdiction: 'us_example', year: 1940,
@@ -98,7 +96,6 @@ RSpec.describe CensusRegistry do
     expect(registry.for_jurisdiction('us', 1940)).to eq(federal)
     expect(registry.years_for_jurisdiction('us')).to eq([1930, 1940])
     expect(registry.years_for_jurisdiction('us_example')).to eq([1940])
-    expect(registry.legacy_federal(1940)).to eq(federal)
   end
 
   it 'rejects duplicate permanent identifiers' do

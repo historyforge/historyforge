@@ -15,7 +15,9 @@ module CensusRecords
 
       user_id, census_id, criteria = BulkUpdate.search_verifier.verified(token)
       # Open forms may carry an integer year from the federal-only implementation.
-      census_id = CensusRegistry.legacy_federal(census_id)&.id if census_id.is_a?(Integer)
+      if census_id.is_a?(Integer)
+        census_id = CensusRegistry.for_jurisdiction(CensusRegistry::FEDERAL_JURISDICTION, census_id)&.id
+      end
       raise SearchQueryBuilder::InvalidFilters unless user_id == user.id && census_id == definition.id
 
       criteria

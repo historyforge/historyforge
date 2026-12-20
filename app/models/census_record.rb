@@ -103,7 +103,7 @@ class CensusRecord < ApplicationRecord
   # @return [Class<CensusRecord>] The original federal model for the year.
   # @raise [NameError] If the legacy year has no registered census.
   def self.for_year(year)
-    definition = CensusRegistry.legacy_federal(year)
+    definition = CensusRegistry.for_jurisdiction(CensusRegistry::FEDERAL_JURISDICTION, year)
     raise NameError, "Unknown federal census year: #{year}" unless definition
 
     definition.model

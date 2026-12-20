@@ -36,7 +36,7 @@ RSpec.describe 'CSV downloads', type: :request do
     expect(response.media_type).to eq('text/csv')
     expect(response.headers['Content-Disposition']).to include('historyforge-census-records-1910.csv')
     expect(CensusRecordSearch).to have_received(:generate).with(
-      hash_including(definition: CensusRegistry.legacy_federal(1910), params: hash_including(s: hash_including(enum_dist_eq: '171')))
+      hash_including(definition: CensusRegistry.for_jurisdiction('us', 1910), params: hash_including(s: hash_including(enum_dist_eq: '171')))
     ).once
   end
 

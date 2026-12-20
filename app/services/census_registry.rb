@@ -8,8 +8,7 @@ class CensusRegistry
   FEDERAL_JURISDICTION = 'us'
 
   class << self
-    delegate :all, :find, :for_jurisdiction, :years_for_jurisdiction, :for_year, :for_model, :for_form_fields,
-             :legacy_federal, to: :default
+    delegate :all, :find, :for_jurisdiction, :years_for_jurisdiction, :for_year, :for_model, :for_form_fields, to: :default
 
     private
 
@@ -33,7 +32,6 @@ class CensusRegistry
     @by_year = @all.group_by { |definition| definition.year.to_s }.transform_values(&:freeze).freeze
     @by_model_name = unique_index(@all, &:model_name)
     @by_form_fields_name = unique_index(@all, &:form_fields_name)
-    @legacy_federal = unique_index(@all.select(&:year_in_words)) { |definition| definition.year.to_s }
   end
 
   # @param id [String, Symbol] The permanent identifier.
@@ -75,12 +73,6 @@ class CensusRegistry
     @by_form_fields_name[config.name]
   end
 
-  # @param year [Integer, String] A year from a legacy route, setting, or other year-only interface.
-  # @return [CensusDefinition, nil] The original US federal definition for the year.
-  def legacy_federal(year)
-    @legacy_federal[year.to_s]
-  end
-
   private
 
   def unique_index(definitions)
@@ -94,7 +86,7 @@ class CensusRegistry
 
   EMPTY = [].freeze
 
-  # A spelled-out year marks the original federal definitions used by CensusYears.
+  # The spelled-out years preserve existing federal search keys.
   # Keep model and form names as strings for Rails autoloading and reloading.
   DEFAULT = new([
     CensusDefinition.new(id: 'us_federal_1850', jurisdiction: FEDERAL_JURISDICTION, year: 1850, reference_date: Date.new(1850, 6, 1).freeze,

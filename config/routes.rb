@@ -176,8 +176,10 @@ Rails.application.routes.draw do
   CensusRegistry.all.each do |definition|
     census_path = "census/#{definition.jurisdiction}/#{definition.year}"
     defaults = { jurisdiction: definition.jurisdiction, year: definition.year }
-    resources :bulk, controller: 'census_records/bulk_updates', path: "#{census_path}/bulk",
-                     as: "census_#{definition.year}_bulk", defaults: defaults, constraints: { id: census_record_id } if definition.year_in_words
+    if definition.jurisdiction == CensusRegistry::FEDERAL_JURISDICTION
+      resources :bulk, controller: 'census_records/bulk_updates', path: "#{census_path}/bulk",
+                       as: "census_#{definition.year}_bulk", defaults: defaults, constraints: { id: census_record_id }
+    end
     resources :census_records, controller: 'census_records/main', path: census_path,
                                as: definition.route_key, defaults: defaults, constraints: { id: census_record_id },
                                concerns: :census_directory

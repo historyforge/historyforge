@@ -25,8 +25,8 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
   end
 
   it 'keeps schedules with the same year and row ID distinct' do
-    federal = CensusRegistry.legacy_federal(1910)
-    state = CensusRegistry.legacy_federal(1940).with(
+    federal = CensusRegistry.for_jurisdiction('us', 1910)
+    state = CensusRegistry.for_jurisdiction('us', 1940).with(
       id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910, year_in_words: nil
     )
     registry = CensusRegistry.new([federal, state])

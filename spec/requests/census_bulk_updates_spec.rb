@@ -158,9 +158,9 @@ RSpec.describe 'Census bulk updates', type: :request do
   end
 
   context 'when two jurisdictions have a census in the same year' do
-    let(:federal) { CensusRegistry.legacy_federal(1920) }
+    let(:federal) { CensusRegistry.for_jurisdiction('us', 1920) }
     let(:state) do
-      CensusRegistry.legacy_federal(1940).with(
+      CensusRegistry.for_jurisdiction('us', 1940).with(
         id: 'us_ny_test_1920', jurisdiction: 'us-ny', year: 1920, year_in_words: nil
       )
     end

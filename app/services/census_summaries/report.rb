@@ -18,7 +18,8 @@ module CensusSummaries
     # @return [Array<Locality>] The site's locality choices before report filters.
     attr_reader :site_localities
 
-    def initialize(year: nil, definition: CensusRegistry.legacy_federal(year), params:, user:, creator_scope:)
+    def initialize(year: nil, params:, user:, creator_scope:,
+                   definition: CensusRegistry.for_jurisdiction(CensusRegistry::FEDERAL_JURISDICTION, year))
       @definition = definition
       @year = definition.year
       @user = user
