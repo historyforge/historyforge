@@ -91,6 +91,29 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     end
   end
 
+  it 'shows a boundary notice once without storing it in the shared document' do
+    get path
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+
+    navigation = { results: '1' }
+    get next_census_record_path(year: 1910, id: record.id, navigation:)
+    expect(response).to redirect_to(census_record_path(year: 1910, id: record.id, navigation:))
+    follow_redirect!
+    expect(cache_status).to eq('BYPASS')
+    expect(response.headers['Cache-Control']).to include('no-store')
+    expect(document.at_css('#alerts').text).to include('reached the end of your search results')
+
+    get path
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(public_html)
+
+    open_session do |other_visitor|
+      other_visitor.get path
+      expect(other_visitor.response.body).to eq(public_html)
+    end
+  end
+
   it 'refreshes the menu after a shared layout setting invalidates the cached page' do
     visibility = Setting.find_by!(key: 'enabled_public_1920')
     visibility.update!(value: '1')

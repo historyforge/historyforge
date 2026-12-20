@@ -20,6 +20,13 @@ Rails.application.routes.draw do
     end
   end
 
+  concern :search_result_navigation do
+    member do
+      get :previous, format: false
+      get :next, format: false
+    end
+  end
+
   concern :reviewable do
     put :review, on: :member
   end
@@ -88,7 +95,7 @@ Rails.application.routes.draw do
     resources :pages
   end
 
-  resources :buildings, controller: 'buildings/main' do
+  resources :buildings, controller: 'buildings/main', concerns: :search_result_navigation do
     collection do
       post :columns
       get :autocomplete
@@ -121,7 +128,7 @@ Rails.application.routes.draw do
   resources :census_records,
             controller: 'census_records/main',
             path: 'census/:year',
-            concerns: :census_directory
+            concerns: %i[census_directory search_result_navigation]
 
   CensusYears.each do |year|
     resources :bulk, controller: 'census_records/bulk_updates', path: "census/#{year}/bulk", as: "census_#{year}_bulk"
@@ -172,7 +179,7 @@ Rails.application.routes.draw do
     end
   end
 
-  resources :people, controller: 'people/main' do
+  resources :people, controller: 'people/main', concerns: :search_result_navigation do
     collection do
       post :columns
       get :advanced_search_filters
