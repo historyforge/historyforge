@@ -90,9 +90,9 @@ the same application UID to share those entries.
 Production Rails uses FileStore at `/app/storage/rails-cache`. All web processes
 and maintenance commands for an installation must use the same directory on
 the mounted storage volume. Set `HF_RAILS_CACHE_DIR` to override the location.
-Enable the opt-in cache with `HF_CENSUS_ACTION_CACHE=1`. See [Census detail
-cache operation](census-detail-action-cache.md) for when to bump its HTML
-version and how to purge or clean up entries.
+Enable anonymous detail-page action caching with `HF_ACTION_CACHE=1`.
+See [Census detail cache operation](census-detail-action-cache.md) for when to
+bump the Census HTML version and how to purge or clean up entries.
 
 ## Detail-page rate limits on Dokku
 

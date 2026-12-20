@@ -16,11 +16,11 @@ Bump `HTML_CACHE_VERSION` in `CensusRecords::DetailPageCache` in the same PR as 
 
 ## Rollout, purging and recovery
 
-- Enable with `HF_CENSUS_ACTION_CACHE=1` and disable by unsetting it or setting it to `0`.
+- Enable anonymous detail-page action caching with `HF_ACTION_CACHE=1` and disable it by unsetting the flag or setting it to `0`. If an installation used `HF_CENSUS_ACTION_CACHE`, rename it to `HF_ACTION_CACHE` when deploying this change.
 - Production Rails explicitly uses FileStore. Its default directory is `/app/storage/rails-cache` in the Docker image, or `storage/rails-cache` under the application root. `HF_RAILS_CACHE_DIR` overrides the path. All Puma workers, application instances and maintenance processes for an installation must see the same directory. On Dokku, use the persistent `/app/storage` mount with application UID/GID 32767. Multiple hosts need the same storage and atomic file rename support.
 - Monitor `X-HistoryForge-Census-Cache` and the corresponding `Census detail cache status=` log events for `HIT`, `MISS`, `BYPASS` and `ERROR`. Storage errors fall back to dynamic rendering. An invalidation error logs separately and records a suspension in PostgreSQL. Requests consult that marker before delivering any cached HTML even if stale files are still readable.
 - Run `bin/rails census_detail_cache:expire` to expire all Census pages or `YEAR=1910 bin/rails census_detail_cache:expire` for one year. After restoring FileStore access, a successful installation-wide purge clears the suspension and resumes cache delivery. Both purge scopes leave unrelated entries intact. The year scope leaves the suspension in place.
-- Public HTML has a three-day retention limit for disk management. Generation markers expire after six days and missing markers receive fresh values. Run `bin/rails census_detail_cache:cleanup` nightly in the same production environment to reclaim expired FileStore entries, including entries from older HTML versions. FileStore does not schedule that scan. Configure the schedule through the installation's existing maintenance scheduler when enabling the feature. A manual purge changes generations immediately. Physical file reclamation takes place during cleanup.
+- Public HTML has a one-week retention limit for disk management. Generation markers expire after two weeks and missing markers receive fresh values. Run `bin/rails census_detail_cache:cleanup` nightly in the same production environment to reclaim expired FileStore entries, including entries from older HTML versions. FileStore does not schedule that scan. Configure the schedule through the installation's existing maintenance scheduler when enabling the feature. A manual purge changes generations immediately. Physical file reclamation takes place during cleanup.
 
 Cache timing depends on callback completion. A visitor request already in flight can complete on the state it observed before a concurrent edit, and there is a short interval between commit and after-commit invalidation. The direct access checks close that interval for year visibility and the requested record's review status. Callback-free changes to dependent records still require an explicit purge. All production writers must share the same cache directory. If PostgreSQL cannot record a cache suspension, the invalidating operation reports the failure to Rails and needs operator attention.
 
@@ -29,10 +29,10 @@ An Nginx-served HTML cache would need independently enforced public access check
 ## Local development
 
 Run `bin/rails dev:cache` if `tmp/caching-dev.txt` is absent, set
-`HF_CENSUS_ACTION_CACHE=1` in the Rails server environment, and restart the
-server. Development uses FileStore while that marker exists. If no release ID
-is set, the cache uses a local namespace that changes when Rails boots or
-reloads the service. Open a canonical Census record in a signed-out browser
+`HF_ACTION_CACHE=1` in the Rails server environment, and restart the
+server. Development uses FileStore while that marker exists. Run
+`bin/rails census_detail_cache:expire` to refresh cached HTML after local template
+changes. Open a canonical Census record in a signed-out browser
 to check for `MISS` followed by `HIT` in the response header. Use a GET request
 when testing with curl.
 

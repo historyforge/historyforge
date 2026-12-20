@@ -6,7 +6,7 @@ module CensusRecords
     # Bump when a code change makes cached anonymous Census detail HTML stale,
     # including changes to the shared layout or fingerprinted assets it references.
     HTML_CACHE_VERSION = 1
-    HTML_RETENTION = 3.days
+    HTML_RETENTION = 1.week
     FAILURE_KEY = '__census_detail_cache_invalidation_failed'
     PUBLIC_SETTINGS = (CensusYears::YEARS.map { |year| "enabled_public_#{year}" } +
       %w[people_public document_page_title google_analytics]).freeze
@@ -14,7 +14,7 @@ module CensusRecords
 
     class << self
       def enabled?
-        return false unless ENV['HF_CENSUS_ACTION_CACHE'] == '1'
+        return false unless ENV['HF_ACTION_CACHE'] == '1'
 
         !Rails.env.development? || Rails.application.config.action_controller.perform_caching
       end

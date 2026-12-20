@@ -4,6 +4,7 @@ require 'rails_helper'
 
 RSpec.describe 'Anonymous Census detail action cache', type: :request do
   include Devise::Test::IntegrationHelpers
+  include ActiveSupport::Testing::TimeHelpers
 
   let(:store) { ActiveSupport::Cache::MemoryStore.new }
   let(:record) do
@@ -12,11 +13,11 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
   let(:path) { census_record_path(year: 1910, id: record.id) }
 
   around do |example|
-    cache_flag = ENV['HF_CENSUS_ACTION_CACHE']
-    ENV['HF_CENSUS_ACTION_CACHE'] = '1'
+    cache_flag = ENV['HF_ACTION_CACHE']
+    ENV['HF_ACTION_CACHE'] = '1'
     example.run
   ensure
-    ENV['HF_CENSUS_ACTION_CACHE'] = cache_flag
+    ENV['HF_ACTION_CACHE'] = cache_flag
   end
 
   before do
@@ -40,7 +41,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
   end
 
   it 'renders the public page with the cache disabled' do
-    ENV.delete('HF_CENSUS_ACTION_CACHE')
+    ENV.delete('HF_ACTION_CACHE')
 
     get path
 
@@ -186,6 +187,25 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
 
     get path
     expect(cache_status).to eq('HIT')
+  end
+
+  it 'reuses cached HTML for a week' do
+    cached_at = Time.current.change(usec: 0)
+
+    travel_to cached_at do
+      get path
+      expect(cache_status).to eq('MISS')
+    end
+
+    travel_to cached_at + 6.days do
+      get path
+      expect(cache_status).to eq('HIT')
+    end
+
+    travel_to cached_at + 1.week do
+      get path
+      expect(cache_status).to eq('MISS')
+    end
   end
 
   it 'rebuilds the page after manual record, year, or installation expiration' do
