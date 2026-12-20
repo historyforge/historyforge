@@ -281,9 +281,7 @@ RSpec.describe 'Search result navigation', type: :request do
     get edit_link['href']
     expect(response).to have_http_status(:ok)
     edit_page = Nokogiri::HTML(response.body)
-    view_path = edit_page.css('a').find { |link| link.text == 'View' }['href']
-    expect(view_path).to eq(CensusRecordUrl.path(middle.decorate, descriptive: true,
-                                                navigation: Rack::Utils.parse_nested_query(URI.parse(show_path).query).fetch('navigation')))
+    expect(edit_page.css('a').find { |link| link.text == 'View' }['href']).to eq(show_path)
     view_all = edit_page.css('a').find { |link| link.text == 'View All' }['href']
     expect(Rack::Utils.parse_nested_query(URI.parse(view_all).query)).to include(search)
 

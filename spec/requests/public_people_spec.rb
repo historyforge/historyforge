@@ -102,7 +102,6 @@ RSpec.describe 'Public Person pages', type: :request do
       [legacy, canonical].each do |landing|
         crawlable.concat([landing, "#{landing}/123", "#{landing}/123?navigation=previous", "#{landing}/123?ref=/summary"])
       end
-      crawlable << "#{canonical}/123-daisy-drake"
     end
 
     aggregate_failures 'robots.txt URL matching' do

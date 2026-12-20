@@ -5,31 +5,30 @@ module CensusRecords
     include CensusRoute
 
     before_action :authorize_bulk_update
-    before_action :require_federal_bulk_storage
     before_action :load_search_criteria, only: %i[index new create]
 
     def index
-      @bulk_updates = BulkUpdate.where(year:).page(params[:page] || 1).order('updated_at desc')
+      @bulk_updates = census_bulk_updates.page(params[:page] || 1).order('updated_at desc')
     end
 
     def show
-      @bulk_update = BulkUpdate.where(year:).find(params[:id])
+      @bulk_update = census_bulk_updates.find(params[:id])
       @search_token = search_token_for(@bulk_update)
     end
 
     def new
-      @bulk_update = BulkUpdate.new(user: current_user, year:, search_criteria: @search_criteria)
+      @bulk_update = census_bulk_updates.new(user: current_user, search_criteria: @search_criteria)
     end
 
     def edit
-      @bulk_update = BulkUpdate.where(year:).find(params[:id])
+      @bulk_update = census_bulk_updates.find(params[:id])
       return redirect_to(census_bulk_path(**census_route_options, id: @bulk_update.id)) if @bulk_update.records.exists?
 
       load_preview
     end
 
     def create
-      @bulk_update = BulkUpdate.new(user: current_user, year:, search_criteria: @search_criteria)
+      @bulk_update = census_bulk_updates.new(user: current_user, search_criteria: @search_criteria)
       @bulk_update.attributes = params.require(:bulk_update).permit(:field)
       if @bulk_update.save
         redirect_to(edit_census_bulk_path(**census_route_options, id: @bulk_update.id))
@@ -39,7 +38,7 @@ module CensusRecords
     end
 
     def update
-      @bulk_update = BulkUpdate.where(year:).find(params[:id])
+      @bulk_update = census_bulk_updates.find(params[:id])
       changes = params.require(:bulk_update).permit(:field, :value_from, :value_to, :confirm, :preview_token)
 
       completed = @bulk_update.with_lock do
@@ -54,7 +53,7 @@ module CensusRecords
     end
 
     def destroy
-      @bulk_update = BulkUpdate.where(year:).find(params[:id])
+      @bulk_update = census_bulk_updates.find(params[:id])
       search_token = search_token_for(@bulk_update)
       @bulk_update.destroy
       redirect_to(census_bulk_index_path(**census_route_options, search: search_token))
@@ -68,10 +67,9 @@ module CensusRecords
 
     private
 
-    # Existing bulk updates store the federal year as their schedule identity.
-    # Other schedules need distinct storage before they can use these endpoints.
-    def require_federal_bulk_storage
-      raise ActiveRecord::RecordNotFound unless census_definition == CensusRegistry.legacy_federal(year)
+    # Scope both record lookup and new updates to the schedule selected in the route.
+    def census_bulk_updates
+      BulkUpdate.for_census(census_definition)
     end
 
     def authorize_bulk_update
@@ -82,17 +80,12 @@ module CensusRecords
       @search_token = params[:search]
       return if @search_token.nil?
 
-      raise SearchQueryBuilder::InvalidFilters unless @search_token.is_a?(String)
-
-      user_id, search_year, criteria = BulkUpdate.search_verifier.verified(@search_token)
-      raise SearchQueryBuilder::InvalidFilters unless user_id == current_user.id && search_year == year
-
-      @search_criteria = criteria
+      @search_criteria = BulkUpdateSearch.criteria_for(@search_token, user: current_user, definition: census_definition)
     end
 
     def search_token_for(bulk_update)
       if bulk_update.search_criteria
-        BulkUpdate.search_verifier.generate([current_user.id, year, bulk_update.search_criteria])
+        BulkUpdateSearch.token(user: current_user, definition: census_definition, criteria: bulk_update.search_criteria)
       end
     end
 

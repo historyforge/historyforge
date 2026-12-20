@@ -11,10 +11,12 @@
 #  created_at      :datetime         not null
 #  updated_at      :datetime         not null
 #  search_criteria :jsonb
+#  jurisdiction    :string           default("us"), not null
 #
 # Indexes
 #
-#  index_bulk_updates_on_user_id  (user_id)
+#  index_bulk_updates_on_jurisdiction_and_year  (jurisdiction,year)
+#  index_bulk_updates_on_user_id               (user_id)
 #
 
 # frozen_string_literal: true
@@ -25,6 +27,9 @@ class BulkUpdate < ApplicationRecord
   has_many :census_records, through: :records, source: :record, inverse_of: :bulk_updates
 
   validates :field, presence: true
+
+  # @param definition [CensusDefinition] The exact census whose bulk updates may be read or created.
+  scope :for_census, ->(definition) { where(jurisdiction: definition.jurisdiction, year: definition.year) }
 
   def self.search_verifier
     Rails.application.message_verifier('census-bulk-update-search')
@@ -55,8 +60,13 @@ class BulkUpdate < ApplicationRecord
     @comment ||= "Bulk Update of #{field} from \"#{value_from}\" to \"#{value_to}\"."
   end
 
+  # @return [CensusDefinition, nil] The registered schedule identified by the stored jurisdiction and year.
+  def census_definition
+    CensusRegistry.for_jurisdiction(jurisdiction, year)
+  end
+
   def resource_class
-    CensusRegistry.legacy_federal(year)&.model
+    census_definition&.model
   end
 
   private
@@ -68,7 +78,7 @@ class BulkUpdate < ApplicationRecord
     end
 
     Current.set(locality_id: criteria[:locality_id]) do
-      search = CensusRecordSearch.generate(year:, params: criteria, user:, creator_scope:)
+      search = CensusRecordSearch.generate(definition: census_definition, params: criteria, user:, creator_scope:)
       search.scoped.except(:order, :includes).select(:id)
     end
   end

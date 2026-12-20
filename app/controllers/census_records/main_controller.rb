@@ -17,7 +17,6 @@ module CensusRecords
     self.cms_application_pages = false
 
     prepend_before_action :redirect_filtered_landing, only: :index
-    prepend_before_action :validate_record_identifier, only: %i[show edit update destroy save_as reviewed make_person previous next]
     prepend_before_action :check_access, except: :rebuild
     prepend_before_action :no_store, if: :record_fragment
     prepend_around_action :load_settings
@@ -381,20 +380,6 @@ module CensusRecords
       redirect_to "#{path}?#{request.query_string}", allow_other_host: false, status: :moved_permanently
     end
 
-    # Only display routes accept a descriptive suffix. Keep every action's
-    # database lookup independent of ActiveRecord's numeric-prefix coercion.
-    def validate_record_identifier
-      parameter = request.path_parameters[:id]
-      id = if action_name == 'show'
-             DescriptiveRecordUrl.record_id(parameter)
-           elsif parameter.to_s.match?(/\A[1-9][0-9]*\z/)
-             parameter.to_i
-           end
-      raise ActiveRecord::RecordNotFound, 'Invalid census record ID' unless id
-
-      params[:id] = id.to_s
-    end
-
     def grid_results_path(**query)
       census_search_path(**query, **census_route_options)
     end
@@ -522,7 +507,7 @@ module CensusRecords
 
       criteria = { 's' => filters, 'scope' => @search.scope&.to_s,
                    'summary_rows' => @search.summary_rows, 'locality_id' => locality_id }
-      BulkUpdate.search_verifier.generate([current_user.id, year, criteria])
+      BulkUpdateSearch.token(user: current_user, definition: census_definition, criteria:)
     end
 
     def load_census_records

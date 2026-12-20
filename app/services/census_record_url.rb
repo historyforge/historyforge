@@ -4,9 +4,9 @@
 module CensusRecordUrl
   module_function
 
-  # @return [String] An unslugged record path, or a descriptive path for a human-facing link.
-  def path(record, descriptive: false, **options)
-    routes.census_record_path(**options, **route_options(record, descriptive:))
+  # @return [String] The canonical numeric record path.
+  def path(record, **options)
+    routes.census_record_path(**options, **route_options(record))
   end
 
   # @return [String] The absolute canonical record URL used by evidence and metadata.
@@ -15,10 +15,9 @@ module CensusRecordUrl
   end
 
   # @return [Hash] Named route parameters, suitable for request-bound helpers.
-  def route_options(record, descriptive: false)
+  def route_options(record)
     definition = record.census_definition
-    id = descriptive ? DescriptiveRecordUrl.parameter(record.id, record.name) : record.id
-    { jurisdiction: definition.jurisdiction, year: definition.year, id: }
+    { jurisdiction: definition.jurisdiction, year: definition.year, id: record.id }
   end
 
   def routes

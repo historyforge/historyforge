@@ -133,7 +133,9 @@ Rails.application.routes.draw do
     end
   end
 
-  scope defaults: { jurisdiction: CensusRegistry::FEDERAL_JURISDICTION }, constraints: { year: /\d{4}/ } do
+  census_record_id = /[1-9][0-9]*/
+  scope defaults: { jurisdiction: CensusRegistry::FEDERAL_JURISDICTION },
+        constraints: { year: /\d{4}/, id: census_record_id } do
     constraints legacy_html do
       get 'census/search/:year', to: legacy_census_redirect.call(:census_search_path)
       get 'census/summary/:year', to: legacy_census_redirect.call(:census_summary_path)
@@ -142,15 +144,12 @@ Rails.application.routes.draw do
       get 'census/:year/new', to: legacy_census_redirect.call(:new_census_record_path)
       get 'census/:year/bulk', to: legacy_census_redirect.call(:census_bulk_index_path)
       get 'census/:year/bulk/new', to: legacy_census_redirect.call(:new_census_bulk_path)
-      constraints id: /[1-9][0-9]*/ do
-        get 'census/:year/bulk/:id', to: legacy_census_redirect.call(:census_bulk_path)
-        get 'census/:year/bulk/:id/edit', to: legacy_census_redirect.call(:edit_census_bulk_path)
-        get 'census/:year/:id/edit', to: legacy_census_redirect.call(:edit_census_record_path)
-        get 'census/:year/:id/previous', to: legacy_census_redirect.call(:previous_census_record_path), format: false
-        get 'census/:year/:id/next', to: legacy_census_redirect.call(:next_census_record_path), format: false
-      end
-      get 'census/:year/:id', to: legacy_census_redirect.call(:census_record_path),
-                             constraints: { id: /[1-9][0-9]*(?:-[^\/.]+)?/ }
+      get 'census/:year/bulk/:id', to: legacy_census_redirect.call(:census_bulk_path)
+      get 'census/:year/bulk/:id/edit', to: legacy_census_redirect.call(:edit_census_bulk_path)
+      get 'census/:year/:id/edit', to: legacy_census_redirect.call(:edit_census_record_path)
+      get 'census/:year/:id/previous', to: legacy_census_redirect.call(:previous_census_record_path), format: false
+      get 'census/:year/:id/next', to: legacy_census_redirect.call(:next_census_record_path), format: false
+      get 'census/:year/:id', to: legacy_census_redirect.call(:census_record_path)
     end
 
     get 'census/search/:year', to: 'census_records/main#search', as: :legacy_census_search
@@ -163,7 +162,7 @@ Rails.application.routes.draw do
   end
 
   scope 'census/:jurisdiction/:year', defaults: { jurisdiction: CensusRegistry::FEDERAL_JURISDICTION },
-                                    constraints: { jurisdiction: /[a-z0-9]+(?:-[a-z0-9]+)*/, year: /\d{4}/ } do
+                                    constraints: { jurisdiction: /[a-z0-9]+(?:-[a-z0-9]+)*/, year: /\d{4}/, id: census_record_id } do
     get 'search', to: 'census_records/main#search', as: :census_search
     get 'summary', to: 'census_records/summaries#show', as: :census_summary
     post 'search.csv', to: 'census_records/main#search', format: false, defaults: { format: 'csv' }
@@ -178,9 +177,10 @@ Rails.application.routes.draw do
     census_path = "census/#{definition.jurisdiction}/#{definition.year}"
     defaults = { jurisdiction: definition.jurisdiction, year: definition.year }
     resources :bulk, controller: 'census_records/bulk_updates', path: "#{census_path}/bulk",
-                     as: "census_#{definition.year}_bulk", defaults: defaults if definition.year_in_words
+                     as: "census_#{definition.year}_bulk", defaults: defaults, constraints: { id: census_record_id } if definition.year_in_words
     resources :census_records, controller: 'census_records/main', path: census_path,
-                               as: definition.route_key, defaults: defaults, concerns: :census_directory
+                               as: definition.route_key, defaults: defaults, constraints: { id: census_record_id },
+                               concerns: :census_directory
   end
 
   resources :volunteer_applications, only: %i[new create index show update] do

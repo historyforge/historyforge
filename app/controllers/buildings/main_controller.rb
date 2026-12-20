@@ -211,13 +211,8 @@ module Buildings
       )
     end
 
-    # Public detail URLs allow an optional descriptive slug. Other actions keep
-    # their established numeric parameters for forms and related resources.
     def load_building
-      id = action_name == 'show' ? DescriptiveRecordUrl.record_id(params[:id]) : params[:id]
-      raise ActiveRecord::RecordNotFound unless id
-
-      @building = Building.find(id)
+      @building = Building.find params[:id]
     end
 
     def authorize_action

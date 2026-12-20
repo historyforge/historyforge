@@ -52,33 +52,23 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     expect(response).to redirect_to(federal_path)
   end
 
-  it 'keeps the canonical identity when a transcribed name and its descriptive URL change' do
-    person = create(:person, first_name: 'Different', last_name: 'Name')
-    record.update!(person:)
+  it 'keeps the numeric canonical URL when a transcribed name changes' do
     canonical_path = CensusRecordUrl.path(record)
-    outdated = CensusRecordUrl.path(record.decorate, descriptive: true)
-    expect(outdated).to eq("#{canonical_path}-drake-daisy")
     record.update!(last_name: 'Zielińska')
-    current = CensusRecordUrl.path(record.decorate, descriptive: true)
-    expect(URI::DEFAULT_PARSER.unescape(current)).to eq("#{canonical_path}-zielińska-daisy")
 
-    [canonical_path, outdated, current].each do |path|
-      get path
+    get canonical_path
 
-      expect(response).to have_http_status(:ok)
-      canonical = Nokogiri::HTML(response.body).at_css('link[rel="canonical"]')['href']
-      canonical_options = { host: 'www.example.com', protocol: 'http' }.merge(People::PublicUrlOptions.call)
-      expect(canonical).to eq(CensusRecordUrl.canonical(record, **canonical_options))
-    end
+    expect(response).to have_http_status(:ok)
+    canonical = Nokogiri::HTML(response.body).at_css('link[rel="canonical"]')['href']
+    canonical_options = { host: 'www.example.com', protocol: 'http' }.merge(People::PublicUrlOptions.call)
+    expect(canonical).to eq(CensusRecordUrl.canonical(record, **canonical_options))
   end
 
   it 'applies read authorization at the canonical destination of a legacy redirect' do
     record.update!(reviewed_at: nil)
     canonical = CensusRecordUrl.path(record)
-    [canonical, "#{canonical}-old-name"].each do |path|
-      get path
-      expect(response).to redirect_to(root_path)
-    end
+    get canonical
+    expect(response).to redirect_to(root_path)
 
     get "/census/1910/#{record.id}"
     expect(response).to have_http_status(:moved_permanently)
@@ -95,10 +85,17 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     expect(response).to have_http_status(:ok)
   end
 
-  it 'rejects unknown jurisdiction/year pairs and malformed or missing record IDs' do
-    ["/census/us-ny/1910/#{record.id}", "/census/us/1890/#{record.id}", "/census/us/1910/#{record.id}foo",
-     "/census/us/1910/0#{record.id}-old-name", "/census/us/1910/#{record.id + 1_000_000}"].each do |path|
+  it 'rejects unknown jurisdiction/year pairs and missing records' do
+    ["/census/us-ny/1910/#{record.id}", "/census/us/1890/#{record.id}", "/census/us/1910/#{record.id + 1_000_000}"].each do |path|
       expect { get path }.to raise_error(ActiveRecord::RecordNotFound)
+    end
+  end
+
+  it 'rejects nonnumeric Census record IDs on legacy and canonical routes' do
+    ["/census/1910/#{record.id}-extra", "/census/us/1910/#{record.id}extra",
+     "/census/us/1910/0#{record.id}"].each do |path|
+      get path
+      expect(response).to have_http_status(:not_found)
     end
   end
 

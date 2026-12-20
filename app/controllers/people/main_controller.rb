@@ -45,13 +45,9 @@ module People
       render json: data
     end
 
-    # Renders the readable Person identified by the numeric portion of the URL.
-    # The optional slug can outlive corrections to the person’s name.
+    # Renders the HTML detail page for a readable Person. The versioned API serves JSON.
     def show
-      id = DescriptiveRecordUrl.record_id(params[:id])
-      raise ActiveRecord::RecordNotFound unless id
-
-      @person = Person.find(id)
+      @person = Person.find params[:id]
       authorize! :read, @person
       respond_to do |format|
         format.html do
