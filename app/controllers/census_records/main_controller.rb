@@ -104,6 +104,8 @@ module CensusRecords
 
     def new
       authorize! :create, resource_class
+      return redirect_census_url(new_census_record_path(**census_route_options)) if legacy_census_url?
+
       @record = resource_class.new
       @record.set_defaults
       @record.attributes = prefill_params if params[:attributes]
@@ -137,6 +139,7 @@ module CensusRecords
       @navigation_context = explicit_grid_navigation(*NAVIGATION_FILTERS)
       @record = resource_class.find params[:id]
       authorize! :update, @record
+      redirect_census_url(edit_census_record_path(**census_route_options, id: @record.id)) if legacy_census_url?
     end
 
     def create
@@ -168,10 +171,10 @@ module CensusRecords
       authorize! :destroy, @record
       if @record.destroy
         flash[:notice] = 'Census Record deleted.'
-        redirect_to action: :index
+        redirect_to census_records_path(**census_route_options)
       else
         flash[:error] = 'Unable to delete census record.'
-        redirect_back fallback_location: { action: :index }
+        redirect_back_to_census
       end
     end
 
@@ -186,7 +189,7 @@ module CensusRecords
       authorize! :review, @record
       @record.review! current_user
       flash[:notice] = 'The census record is marked as reviewed and available for public view.'
-      redirect_back fallback_location: { action: :index }
+      redirect_back_to_census(legacy_path: navigation_detail_path(@record.id))
     end
 
     def bulk_review
@@ -202,7 +205,7 @@ module CensusRecords
       end
 
       flash[:notice] = 'The census records are marked as reviewed and available for public view.'
-      redirect_back fallback_location: { action: :index }
+      redirect_back_to_census(legacy_path: grid_results_path(**grid_results_query.slice(*SEARCH_QUERY_KEYS).symbolize_keys))
     end
 
     def bulk_person_match
@@ -220,7 +223,7 @@ module CensusRecords
       end
 
       flash[:notice] = "Person records have been generated for #{count} census records."
-      redirect_back fallback_location: { action: :index }
+      redirect_back_to_census(legacy_path: grid_results_path(**grid_results_query.slice(*SEARCH_QUERY_KEYS).symbolize_keys))
     end
 
     def make_person
@@ -234,7 +237,7 @@ module CensusRecords
         error_message += person.errors.full_messages.to_sentence if person.errors.any?
         flash[:error] = error_message
       end
-      redirect_back fallback_location: { action: :index }
+      redirect_back_to_census(legacy_path: navigation_detail_path(@record.id))
     end
 
     helper_method :bulk_update_search_token
@@ -346,6 +349,15 @@ module CensusRecords
       "hf_census_navigation_#{year}"
     end
     helper_method :navigation_hint_cookie
+
+    # An old form can send its obsolete page as the referrer. After handling the
+    # write, return directly to the corresponding current page.
+    def redirect_back_to_census(legacy_path: nil)
+      index_path = census_records_path(**census_route_options)
+      return redirect_to(legacy_path || index_path) if legacy_census_url?
+
+      redirect_back fallback_location: index_path
+    end
 
     # Redirect old HTML links and CSV challenges directly to their canonical action.
     # JSON clients and submitted forms continue to reach the original action directly.

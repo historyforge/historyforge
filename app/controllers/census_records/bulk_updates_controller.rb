@@ -9,21 +9,28 @@ module CensusRecords
     before_action :load_search_criteria, only: %i[index new create]
 
     def index
+      return redirect_census_url(census_bulk_index_path(**census_route_options)) if legacy_census_url?
+
       @bulk_updates = BulkUpdate.where(year:).page(params[:page] || 1).order('updated_at desc')
     end
 
     def show
       @bulk_update = BulkUpdate.where(year:).find(params[:id])
+      return redirect_census_url(census_bulk_path(**census_route_options, id: @bulk_update.id)) if legacy_census_url?
+
       @search_token = search_token_for(@bulk_update)
     end
 
     def new
+      return redirect_census_url(new_census_bulk_path(**census_route_options)) if legacy_census_url?
+
       @bulk_update = BulkUpdate.new(user: current_user, year:, search_criteria: @search_criteria)
     end
 
     def edit
       @bulk_update = BulkUpdate.where(year:).find(params[:id])
       return redirect_to(census_bulk_path(**census_route_options, id: @bulk_update.id)) if @bulk_update.records.exists?
+      return redirect_census_url(edit_census_bulk_path(**census_route_options, id: @bulk_update.id)) if legacy_census_url?
 
       load_preview
     end

@@ -107,4 +107,37 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     expect(response).to redirect_to(CensusRecordUrl.path(record))
     expect(record.reload.last_name).to eq('Updated')
   end
+
+  it 'opens a legacy edit link on the canonical form and redirects a legacy delete to the canonical list' do
+    sign_in create(:administrator)
+    path = "/census/1910/#{record.id}"
+    get "#{path}/edit?ref=transcription"
+    expect(response).to have_http_status(:moved_permanently)
+    expect(response).to redirect_to("/census/us/1910/#{record.id}/edit?ref=transcription")
+
+    expect { delete path, headers: { 'Referer' => path } }.to change(Census1910Record, :count).by(-1)
+    expect(response).to redirect_to('/census/us/1910')
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+  end
+
+  it 'returns to the canonical record after review from an open legacy form' do
+    sign_in create(:administrator)
+    record.update!(reviewed_at: nil)
+    path = "/census/1910/#{record.id}"
+
+    put "#{path}/reviewed", headers: { 'Referer' => path }
+
+    expect(record.reload.reviewed_at).to be_present
+    expect(response).to redirect_to(CensusRecordUrl.path(record))
+  end
+
+  it 'gives Forge a canonical return URL with the old search criteria intact' do
+    query = 's%5Blast_name_eq%5D=Van+Dyke&results=1'
+    get forge_path, params: { people: 1910, census_return: "/census/1910?#{query}" }
+
+    expect(response).to have_http_status(:ok)
+    initial_state = Nokogiri::HTML(response.body).at_css('#forge')['data-initial-state']
+    expect(JSON.parse(initial_state).dig('search', 'returnLink', 'href')).to eq("/census/us/1910/search?#{query}")
+  end
 end

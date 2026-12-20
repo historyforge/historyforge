@@ -119,11 +119,10 @@ Rails.application.routes.draw do
                                 format: false, defaults: { format: 'csv' }
 
   # Recognize bookmarked routes and outstanding form submissions from older releases.
-  scope defaults: { legacy_census_url: true }, constraints: { year: /\d{4}/ } do
+  scope defaults: { jurisdiction: CensusRegistry::FEDERAL_JURISDICTION, legacy_census_url: true },
+        constraints: { year: /\d{4}/ } do
     get 'census/search/:year', to: 'census_records/main#search', as: :legacy_census_search
     get 'census/summary/:year', to: 'census_records/summaries#show', as: :legacy_census_summary
-    post 'census/search/:year.csv', to: 'census_records/main#search', format: false, defaults: { format: 'csv' }
-    post 'census/summary/:year.csv', to: 'census_records/summaries#show', format: false, defaults: { format: 'csv' }
     get 'census/:year/summary', to: 'census_records/summaries#show', as: :legacy_year_census_summary
 
     resources :bulk, controller: 'census_records/bulk_updates', path: 'census/:year/bulk', as: :legacy_census_bulk

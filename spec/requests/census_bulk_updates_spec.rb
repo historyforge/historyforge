@@ -11,6 +11,13 @@ RSpec.describe 'Census bulk updates', type: :request do
     post user_session_path, params: { user: { email: user.email, password: 'b1g_sekrit' } }
   end
 
+  it 'opens an old bulk update link on the canonical edit page' do
+    get "/census/1920/bulk/#{bulk_update.id}/edit?ref=bulk"
+
+    expect(response).to have_http_status(:moved_permanently)
+    expect(response).to redirect_to(edit_census_bulk_path(year: 1920, id: bulk_update.id, ref: 'bulk'))
+  end
+
   it 'shows nested OR filters together in the candidate pool' do
     bulk_update.update!(search_criteria: {
       s: { g: { '0' => { m: 'or', last_name_eq: 'Smith', first_name_eq: 'John' } } }

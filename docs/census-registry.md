@@ -34,7 +34,7 @@ for external census packs is future work.
 | Area | Current use and migration boundary |
 | --- | --- |
 | Associations | `Person`, `Building`, `Locality`, and `User` declare federal `census1850_records`-style associations. Preserve the inverses, nullification, and creator foreign key. Person membership scopes, building resident SQL, locality transcription counts, and creator activity additionally depend on federal association, column, or table names. Use definition metadata to obtain association and model names before generalizing these queries. |
-| Routes and URLs | Census requests resolve `/census/:jurisdiction/:year` through `CensusRegistry.for_jurisdiction`. Rails polymorphic helpers use the model’s existing route key. Old year-only routes resolve the legacy federal definition. |
+| Routes and URLs | Census requests resolve `/census/:jurisdiction/:year` through `CensusRegistry.for_jurisdiction`. Rails polymorphic helpers use the model’s existing route key. Old year-only routes supply the federal jurisdiction to the same lookup. |
 | Access | `CensusAccess`, `Setting`, `Ability`, and `CensusYears.visible_to_user` participate in access decisions. Public and private availability use `enabled_public_<year>` and `enabled_private_<year>`; `add_buildings_<year>` controls a transcription action. Record permissions and review scopes still apply after a schedule passes visibility checks. Navigation, buildings, people, Forge, and public detail caching also consume visibility. |
 | Coverage | `CensusCoverage` validates and uniquely stores locality plus `census_year`. `LocalitiesController` uses the year for defaults, counts, and editing. `CensusCoverageImporter` uses it in validation and CSV templates. `CensusSummaries::CoverageAggregation` uses the coverage in summary reports. Carry schedule identity through the storage and CSV format together when expanding coverage. |
 | Bulk updates and traveling links | `BulkUpdate` persists `year` and search criteria, with polymorphic row targets in `BulkUpdatedRecord`. The bulk controller and filter summary resolve the schedule to find editable fields and rebuild the authorized search. `TravelingLink` resolves a session selection from `census_year` and `census_id` and then checks visibility and linking permissions. Resolve existing references as federal while adding any new format. |
@@ -58,9 +58,10 @@ outlive a deployment too.
 Census detail URLs use `/census/:jurisdiction/:year/:id`, and Census search and
 summary URLs use `/search` and `/summary` after the jurisdiction and year.
 Existing federal detail and browse links redirect to the new paths with their
-original query string. Legacy JSON URLs, form actions, and verified CSV POSTs
-remain routable for existing clients. Existing federal settings and stored
-search years continue to use the legacy federal definition.
+original query string. Legacy JSON reads and transcription submissions remain
+routable. CSV download links open the challenge at the current URL. Existing
+federal settings and stored search years continue to use the legacy federal
+definition.
 
 Census, person, and building detail pages accept a descriptive suffix after the
 numeric ID. The suffix comes from the displayed record name or building address,

@@ -12,13 +12,8 @@ module CensusRoute
   # @raise [ActiveRecord::RecordNotFound] For an unknown jurisdiction or year.
   def census_definition
     @census_definition ||= begin
-      path = request.path_parameters
-      definition = if legacy_census_url?
-                     CensusRegistry.legacy_federal(path[:year])
-                   else
-                     CensusRegistry.for_jurisdiction(path[:jurisdiction], path[:year])
-                   end
-      definition || raise(ActiveRecord::RecordNotFound, 'Unknown census')
+      jurisdiction, year = request.path_parameters.values_at(:jurisdiction, :year)
+      CensusRegistry.for_jurisdiction(jurisdiction, year) || raise(ActiveRecord::RecordNotFound, 'Unknown census')
     end
   end
 

@@ -52,12 +52,15 @@ class ForgeController < ApplicationController
     href = params[:census_return]
     return unless href.is_a?(String) && href.start_with?('/')
 
-    path = href.split('?', 2).first
+    path, query = href.split('?', 2)
+    search, summary = @census_urls.fetch(year).values_at(:search, :summary)
+    index = census_records_path(year:)
     case path
-    when census_records_path(year:), @census_urls.dig(year, :search), legacy_census_records_path(year:), legacy_census_search_path(year:)
-      { href:, label: "Back to #{year} List" }
-    when @census_urls.dig(year, :summary), legacy_year_census_summary_path(year:), legacy_census_summary_path(year:)
-      { href:, label: "Back to #{year} Summary" }
+    when index, search, legacy_census_records_path(year:), legacy_census_search_path(year:)
+      destination = path == index ? index : search
+      { href: [destination, query].compact.join('?'), label: "Back to #{year} List" }
+    when summary, legacy_year_census_summary_path(year:), legacy_census_summary_path(year:)
+      { href: [summary, query].compact.join('?'), label: "Back to #{year} Summary" }
     end
   end
 end

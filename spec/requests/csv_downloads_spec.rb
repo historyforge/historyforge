@@ -40,14 +40,22 @@ RSpec.describe 'CSV downloads', type: :request do
     ).once
   end
 
-  it 'accepts verified POSTs from forms opened on legacy Census search and summary URLs' do
-    post '/census/search/1910.csv?s%5Benum_dist_eq%5D=171', params: { csv_recaptcha_token: csv_token }
-    expect(response).to have_http_status(:ok)
-    expect(response.media_type).to eq('text/csv')
+  it 'sends bookmarked legacy CSV links to the current download form' do
+    search = 's%5Benum_dist_eq%5D=171'
+    {
+      "/census/search/1910.csv?#{search}" => "/census/us/1910/search.csv?#{search}",
+      '/census/summary/1910.csv?facet=race' => '/census/us/1910/summary.csv?facet=race'
+    }.each do |legacy, current|
+      get legacy
+      expect(response).to have_http_status(:moved_permanently)
+      expect(response).to redirect_to(current)
 
-    post '/census/summary/1910.csv?facet=race', params: { csv_recaptcha_token: csv_token }
-    expect(response).to have_http_status(:ok)
-    expect(response.media_type).to eq('text/csv')
+      follow_redirect!
+      expect(response).to have_http_status(:ok)
+      form = Nokogiri::HTML(response.body).at_css('form[data-controller="csv-download"]')
+      expect(form['action']).to eq(current)
+      expect(form['method']).to eq('post')
+    end
   end
 
   it 'requires a verified POST for each public and administrative download' do
