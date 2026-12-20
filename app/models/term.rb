@@ -58,7 +58,7 @@ class Term < ApplicationRecord
   end
 
   def model_class_for_year(year)
-    "Census#{year}Record".constantize
+    CensusRecord.for_year(year)
   end
 
   def relevant_fields_for_year(year)

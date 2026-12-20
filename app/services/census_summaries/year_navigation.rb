@@ -23,7 +23,7 @@ module CensusSummaries
       @destinations = available_years.filter_map do |year|
         next [year, nil] if year == report.year
 
-        config = "Census#{year}FormFields".constantize
+        config = CensusYears.form_fields_for(year)
         next if report.field && !config.summary_fields.include?(report.field.to_sym)
 
         [year, summary_year_params(year, config)]

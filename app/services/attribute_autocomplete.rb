@@ -7,7 +7,7 @@ class AttributeAutocomplete
     @attribute = attribute
     @term = term
     @year = year
-    @resource_class = "Census#{year}Record".safe_constantize
+    @resource_class = CensusRegistry.legacy_federal(year)&.model
   end
 
   attr_reader :attribute, :term, :year, :resource_class

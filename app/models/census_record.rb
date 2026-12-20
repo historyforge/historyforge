@@ -99,9 +99,22 @@ class CensusRecord < ApplicationRecord
 
   class_attribute :year
 
+  # @param year [Integer, String] The legacy census year.
+  # @return [Class<CensusRecord>] The original federal model for the year.
+  # @raise [NameError] If the legacy year has no registered census.
   def self.for_year(year)
-    "Census#{year}Record".constantize
+    definition = CensusRegistry.legacy_federal(year)
+    raise NameError, "Unknown federal census year: #{year}" unless definition
+
+    definition.model
   end
+
+  # @return [CensusDefinition, nil] The definition for this concrete census model.
+  def self.census_definition
+    CensusRegistry.for_model(self)
+  end
+
+  delegate :census_definition, to: :class
 
   def self.human_name
     "#{year} Census Record"
