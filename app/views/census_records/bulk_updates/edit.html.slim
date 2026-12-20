@@ -13,16 +13,15 @@
   - options = bulk_update_field_for @bulk_update.field, form
   .row
     .col-6
-      - options[:label] = 'From'
-      = form.input :value_from, **options.dup
+      - from_hint = 'Leave From blank to match records with no value.' unless options[:as] == :boolean
+      = form.input :value_from, **options.merge(label: 'From', required: false, hint: from_hint)
     .col-6
-      -  options[:label] = 'To'
-      = form.input :value_to, **options.dup
+      = form.input :value_to, **options.merge(label: 'To')
 
   - if records.any?
     = hidden_field_tag 'bulk_update[preview_token]', @preview_token
     = form.input :confirm, as: :boolean, label: "Confirm that you want to update #{pluralize records.size, 'record'}.", inline_label: "I hereby solemnly swear that I, #{current_user.name}, understand the consequences of changing these #{pluralize records.size, 'record'}."
-  - elsif @bulk_update.value_from && @bulk_update.value_to
+  - elsif @bulk_update.value_from.present? || @bulk_update.value_to.present?
     p You won't be able to run the update until your criteria finds matching records.
   .card-footer
     = form.submit 'Submit', class: 'btn btn-lg btn-primary'

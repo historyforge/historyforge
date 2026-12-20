@@ -1,16 +1,19 @@
 # frozen_string_literal: true
 
+# Builds the field selector and inputs for census bulk edits.
 module BulkUpdatesHelper
-  # This exists so that bulk update can render the input of a census field outside of the context of its own form.
-  # The bulk update form isn't a form_for a specific census record, but an operation that will change all matching
-  # values to a new value.
+  # Adapts a census field for the From and To inputs in the bulk update form.
+  # @param field [String, Symbol] census form field
+  # @param form [SimpleForm::FormBuilder] bulk update form
+  # @return [Hash] input options without the census form's fixed input ID
   def bulk_update_field_for(field, form)
     options = CensusYears.form_fields_for(year).options_for(field.to_sym).deep_dup
     options[:collection] = options[:collection].call(form) if options[:collection].respond_to?(:call)
+    input_html = options[:input_html] ||= {}
+    input_html.delete(:id)
     if options[:as].blank?
-      options[:input_html] ||= {}
-      options[:input_html].merge!(autocomplete: :off, 'data-controller': 'autocomplete',
-                                  'data-autocomplete-url': "/census/#{year}/autocomplete?attribute=#{field}")
+      input_html.merge!(autocomplete: :off, 'data-controller': 'autocomplete',
+                        'data-autocomplete-url': "/census/#{year}/autocomplete?attribute=#{field}")
     end
     options
   end
