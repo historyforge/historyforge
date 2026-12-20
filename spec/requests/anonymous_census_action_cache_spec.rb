@@ -12,11 +12,11 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
   let(:path) { census_record_path(year: 1910, id: record.id) }
 
   around do |example|
-    original = ENV.to_h.slice('HF_CENSUS_ACTION_CACHE', 'HF_RELEASE_REVISION')
-    ENV.update('HF_CENSUS_ACTION_CACHE' => '1', 'HF_RELEASE_REVISION' => 'test-release')
+    cache_flag = ENV['HF_CENSUS_ACTION_CACHE']
+    ENV['HF_CENSUS_ACTION_CACHE'] = '1'
     example.run
   ensure
-    %w[HF_CENSUS_ACTION_CACHE HF_RELEASE_REVISION].each { |key| ENV[key] = original[key] }
+    ENV['HF_CENSUS_ACTION_CACHE'] = cache_flag
   end
 
   before do
@@ -175,11 +175,12 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(response.body).not_to include('Brown, Mabel')
   end
 
-  it 'uses a separate entry after a release changes' do
+  it 'uses a separate entry after the Census HTML cache version changes' do
     get path
     expect(cache_status).to eq('MISS')
 
-    ENV['HF_RELEASE_REVISION'] = 'next-test-release'
+    cache = CensusRecords::DetailPageCache
+    stub_const("#{cache}::HTML_CACHE_VERSION", cache::HTML_CACHE_VERSION + 1)
     get path
     expect(cache_status).to eq('MISS')
 

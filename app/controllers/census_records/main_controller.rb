@@ -273,10 +273,12 @@ module CensusRecords
         (request.query_parameters.keys - ['navigation']).empty?
     end
 
+    # Sets up the anonymous detail cache before loading the record. A suspended
+    # cache or unreadable generation snapshot falls back to dynamic rendering.
     def prepare_detail_cache
       return unless action_name == 'show' && DetailPageCache.enabled?
 
-      unless cacheable_detail_request? && DetailPageCache.release
+      unless cacheable_detail_request?
         report_detail_cache('BYPASS')
         return
       end

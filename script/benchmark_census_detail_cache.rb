@@ -189,7 +189,6 @@ end
 samples = Integer(ENV.fetch('HF_BENCHMARK_REQUESTS', '24'))
 abort 'HF_BENCHMARK_REQUESTS must be positive.' unless samples.positive?
 
-ENV['HF_RELEASE_REVISION'] ||= 'local-census-cache-benchmark'
 ENV.delete('HF_SITE_LOOKUP_CACHE_DIR')
 Rails.logger.level = Logger::WARN
 
