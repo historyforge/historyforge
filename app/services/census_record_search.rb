@@ -91,10 +91,13 @@ class CensusRecordSearch < SearchQueryBuilder
     builder.order(*orders, entity_class.arel_table[:id].asc.nulls_last)
   end
 
+  # @param year [Integer, String] The legacy federal year used by saved searches and routes.
+  # @return [CensusRecordSearch] Search configured with the registered model and fields.
   def self.generate(year:, params: {}, user:, creator_scope: nil)
+    definition = CensusRecord.for_year(year).census_definition
     scope = params[:scope]
-    new entity_class: "Census#{year}Record".constantize,
-        form_fields_config: "Census#{year}FormFields".constantize,
+    new entity_class: definition.model,
+        form_fields_config: definition.form_fields,
         user: user,
         creator_scope:,
         s: params[:s],

@@ -5,7 +5,7 @@ module BulkUpdatesHelper
   # The bulk update form isn't a form_for a specific census record, but an operation that will change all matching
   # values to a new value.
   def bulk_update_field_for(field, form)
-    options = "Census#{year}FormFields".safe_constantize.options_for(field.to_sym).deep_dup
+    options = CensusYears.form_fields_for(year).options_for(field.to_sym).deep_dup
     options[:collection] = options[:collection].call(form) if options[:collection].respond_to?(:call)
     if options[:as].blank?
       options[:input_html] ||= {}
@@ -17,10 +17,8 @@ module BulkUpdatesHelper
 
   # Populates the dropdown of available fields for bulk update.
   def census_fields_select
-    year = controller.year
-    fields = "Census#{year}FormFields".safe_constantize.fields.dup
-    inputs = "Census#{year}FormFields".safe_constantize.inputs.dup
-    fields.reject { |field| inputs[field].kind_of?(Hash) && inputs[field][:as] == :divider }
+    config = CensusYears.form_fields_for(controller.year)
+    config.fields.reject { |field| config.inputs[field].kind_of?(Hash) && config.inputs[field][:as] == :divider }
           .map { |field| [translated_label(resource_class, field), field] }
   end
 end

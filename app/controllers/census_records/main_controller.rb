@@ -30,7 +30,7 @@ module CensusRecords
     def rebuild
       authorize! :manage, :all
       CensusYears.each do |year|
-        "Census#{year}Record".constantize.rebuild_pg_search_documents
+        CensusRecord.for_year(year).rebuild_pg_search_documents
       end
       flash[:notice] = 'Person index rebuilt.'
       redirect_back_or_to(root_path)
@@ -421,7 +421,7 @@ module CensusRecords
     end
 
     def resource_class
-      "Census#{year}Record".safe_constantize
+      CensusYears.class_for(year)
     end
 
     memoize :resource_class
@@ -445,7 +445,7 @@ module CensusRecords
     end
 
     def census_form_fields
-      "Census#{year}FormFields".constantize.editable_fields - [:person_id]
+      resource_class.census_definition.form_fields.editable_fields - [:person_id]
     end
 
     def permitted_census_params(key, fields)

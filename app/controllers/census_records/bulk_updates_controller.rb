@@ -62,7 +62,7 @@ module CensusRecords
     end
 
     def resource_class
-      @resource_class ||= "Census#{year}Record".safe_constantize
+      @resource_class ||= CensusYears.class_for(year)
     end
 
     helper_method(:year, :resource_class)

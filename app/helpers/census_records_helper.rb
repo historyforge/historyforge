@@ -56,7 +56,7 @@ module CensusRecordsHelper
   end
 
   def census_form_renderer
-    "Census#{controller.year}FormFields".constantize
+    resource_class.census_definition.form_fields
   end
 
   def translated_label(klass, key)

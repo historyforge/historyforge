@@ -56,7 +56,7 @@ class BulkUpdate < ApplicationRecord
   end
 
   def resource_class
-    "Census#{year}Record".safe_constantize
+    CensusRegistry.legacy_federal(year)&.model
   end
 
   private

@@ -1,29 +1,25 @@
 # frozen_string_literal: true
 
-# Centralizes the means to iterate all census years
+# Compatibility interface for the original US federal censuses. Use
+# CensusRegistry for census identity across jurisdictions.
 module CensusYears
-  YEARS = [1850, 1860, 1870, 1880, 1900, 1910, 1920, 1930, 1940, 1950].freeze
+  FEDERAL_DEFINITIONS = CensusRegistry.all.select(&:year_in_words).freeze
+  private_constant :FEDERAL_DEFINITIONS
 
-  YEARS_IN_WORDS = %w[
-    eighteen_fifty eighteen_sixty eighteen_seventy eighteen_eighty nineteen_aught nineteen_ten
-    nineteen_twenty nineteen_thirty nineteen_forty nineteen_fifty
-  ].freeze
+  YEARS = FEDERAL_DEFINITIONS.map(&:year).freeze
+  YEARS_IN_WORDS = FEDERAL_DEFINITIONS.map(&:year_in_words).freeze
+  YEAR_CLASSES = FEDERAL_DEFINITIONS.to_h { |definition| [definition.year, definition.model] }.freeze
 
-  YEAR_CLASSES = {
-    1850 => Census1850Record,
-    1860 => Census1860Record,
-    1870 => Census1870Record,
-    1880 => Census1880Record,
-    1900 => Census1900Record,
-    1910 => Census1910Record,
-    1920 => Census1920Record,
-    1930 => Census1930Record,
-    1940 => Census1940Record,
-    1950 => Census1950Record
-  }.freeze
-
+  # @param year [Integer, String] The legacy year, coerced with to_i.
+  # @return [Class<CensusRecord>, nil] The original federal model for the year.
   def self.class_for(year)
     YEAR_CLASSES[year.to_i]
+  end
+
+  # @param year [Integer, String] The legacy census year.
+  # @return [Class<CensusFormFieldConfig>, nil] The original federal form configuration.
+  def self.form_fields_for(year)
+    CensusRegistry.legacy_federal(year)&.form_fields
   end
 
   def self.each
@@ -51,6 +47,8 @@ module CensusYears
     YEARS_IN_WORDS[YEARS.index(year)]
   end
 
+  # @param user [User, nil] A signed-in user, or nil for public visibility.
+  # @return [Array<Integer>] Enabled federal years. Record-level permissions are checked separately.
   def self.visible_to_user(user)
     YEARS.select { |year| Setting.can_view_public?(year) || (user && Setting.can_view_private?(year)) }
   end
