@@ -95,20 +95,24 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     expect(frame.element_children).to be_empty
 
     record
-    following = create(:census1910_record, reviewed_at: Time.current, last_name: 'Brown')
     get census_search_path(year: 1910), params: { s: filter, sort: }
     expect(response).to have_http_status(:ok)
     expect(cookies['hf_census_navigation_1910']).to eq('1')
     expect(cookies['hf_census_navigation_1920']).to be_nil
 
+    expect(SearchNavigationNeighbors).not_to receive(:new)
     get_fragment 'navigation', navigation: { s: { last_name_eq: 'Other' } }
     frame = document.at_css('turbo-frame#census-record-navigation')
-    expect(URI.parse(frame.at_css('a[rel="next"]')['href']).path).to eq(census_record_path(year: 1910, id: following.id))
+    expect(URI.parse(frame.at_css('a[rel~="next"]')['href']).path).to eq(next_census_record_path(year: 1910, id: record.id))
     return_link = frame.css('a').find { |link| link.text.strip == 'Return to search' }
     expect(Rack::Utils.parse_nested_query(URI.parse(return_link['href']).query)).to include('s' => filter.stringify_keys)
 
     get_fragment 'navigation', navigation: { results: '1', s: { last_name_eq: 'Other' } }
-    expect(document.at_css('turbo-frame#census-record-navigation').element_children).to be_empty
+    frame = document.at_css('turbo-frame#census-record-navigation')
+    link = frame.at_css('a[rel~="next"]')
+    expect(Rack::Utils.parse_nested_query(URI.parse(link['href']).query).dig('navigation', 's')).to eq(
+      'last_name_eq' => 'Other'
+    )
 
     get_fragment 'navigation', navigation: { results: '1', scope: { invalid: '1' } }
     expect(document.at_css('turbo-frame#census-record-navigation').element_children).to be_empty

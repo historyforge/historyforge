@@ -6,8 +6,7 @@ require 'csv'
 module CensusRecords
   class MainController < ApplicationController
     include FastMemoize
-    include AdvancedRestoreSearch
-    include BotDetection
+    include SearchResultNavigation
     include RenderCsv
     include SqlInjectionProtection
 
@@ -88,7 +87,7 @@ module CensusRecords
             # Even an existing session can expire normally while viewing public documents.
             request.session_options[:skip] = true if @public_census_document
             load_household_and_matches
-            load_navigation unless @public_census_document
+            prepare_private_detail_navigation unless @public_census_document
             render_detail_cache_miss if @detail_cache&.ready?
           end
         end
@@ -261,7 +260,8 @@ module CensusRecords
     # @return [Boolean]
     def public_census_document?
       html_record_request? && !record_fragment &&
-        !user_signed_in? && params[:forge_view] != '1' && !params.key?(:locality_slug)
+        !user_signed_in? && params[:forge_view] != '1' && !params.key?(:locality_slug) &&
+        !flash.key?(:census_navigation_notice)
     end
 
     # The normal route and navigation-only links share a public document.
@@ -319,7 +319,7 @@ module CensusRecords
     def render_record_fragment
       case record_fragment
       when 'navigation'
-        load_navigation(retain_saved_context: true)
+        @search_navigation_context = search_navigation_context
         render partial: 'navigation_frame'
       when 'localities'
         @record_return_path = census_record_path(year:, id: @model.id, navigation: explicit_grid_navigation(*NAVIGATION_FILTERS))
@@ -357,8 +357,8 @@ module CensusRecords
       redirect_to "#{path}?#{request.query_string}", allow_other_host: false, status: :moved_permanently
     end
 
-    def grid_results_path
-      census_search_path(year:)
+    def grid_results_path(**query)
+      census_search_path(year:, **query)
     end
 
     def restored_search_location(options)
@@ -380,27 +380,30 @@ module CensusRecords
       ActiveRecord::Associations::Preloader.new(records: other_appearances, associations: :locality).call
     end
 
-    # Resolves neighbors for browser navigation through filtered search results.
-    # @param retain_saved_context [Boolean] Whether to include session criteria in the frame's links.
-    def load_navigation(retain_saved_context: false)
-      return if bot?
+    # Loads criteria for detail and edit links and consumes a private navigation notice.
+    def prepare_private_detail_navigation
+      @navigation_context = explicit_grid_navigation(*NAVIGATION_FILTERS)
+      @search_navigation_context = search_navigation_context unless params[:forge_view] == '1'
+      return unless (notice = flash[:census_navigation_notice])
 
-      navigation_params = grid_navigation_params(*NAVIGATION_FILTERS)
-      return unless navigation_params
+      no_store
+      flash.delete(:census_navigation_notice)
+      flash.now[:notice] = notice
+    end
 
-      scope = navigation_params[:scope]
-      return if retain_saved_context && scope && !scope.is_a?(String)
+    def navigation_search(navigation)
+      CensusRecordSearch.generate(
+        params: navigation, year:, user: current_user, creator_scope: creator_search_scope(resource_class)
+      )
+    end
 
-      @navigation = CensusRecordSearch.generate(
-        params: navigation_params, year:, user: current_user, creator_scope: creator_search_scope(resource_class)
-      ).adjacent_record_ids(@model.id)
-      if retain_saved_context
-        @navigation_context = @navigation && navigation_params.merge(results: '1')
-      end
-    rescue SearchQueryBuilder::InvalidFilters
-      raise unless retain_saved_context
+    def navigation_detail_path(id, navigation: nil)
+      census_record_path(year:, id:, navigation:)
+    end
 
-      @navigation_context = nil
+    # A navigation notice makes the following Census detail response private.
+    def set_navigation_notice(message)
+      flash[:census_navigation_notice] = message
     end
 
     def search_key

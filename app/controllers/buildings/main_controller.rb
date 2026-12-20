@@ -2,9 +2,8 @@
 
 module Buildings
   class MainController < ApplicationController
-    include BotDetection
     include FastMemoize
-    include AdvancedRestoreSearch
+    include SearchResultNavigation
     include RenderCsv
     include SqlInjectionProtection
 
@@ -28,7 +27,7 @@ module Buildings
 
     skip_before_action :verify_authenticity_token, only: :autocomplete
     before_action :load_building, only: %i[address show edit update destroy review]
-    before_action :authorize_action
+    before_action :authorize_action, except: %i[previous next]
     before_action :load_buildings, only: %i[index columns bulk_review]
     before_action :review_building, only: %i[update review]
 
@@ -93,7 +92,7 @@ module Buildings
                                                 @building_representation
                                               end
           end
-          load_navigation
+          @navigation_context = search_navigation_context
         end
         format.json do
           decorate_with_evidence(**detail_filters)
@@ -174,15 +173,16 @@ module Buildings
 
     private
 
-    def load_navigation
-      return if bot?
+    def resource_class
+      Building
+    end
 
-      navigation_params = grid_navigation_params(*NAVIGATION_FILTERS)
-      return unless navigation_params
+    def navigation_search(navigation)
+      build_search(navigation).tap { |search| search.expanded = true }
+    end
 
-      search = build_search(navigation_params)
-      search.expanded = true
-      @navigation_neighbors = search.adjacent_record_ids(@building.id)
+    def navigation_detail_path(id, navigation: nil)
+      building_path(id, navigation:)
     end
 
     def detail_filters

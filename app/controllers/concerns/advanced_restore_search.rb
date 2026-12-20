@@ -19,8 +19,8 @@ module AdvancedRestoreSearch
   private
 
   # @return [String] The grid path to revisit after updating column preferences.
-  def grid_results_path
-    url_for(action: :index, only_path: true)
+  def grid_results_path(**query)
+    url_for(action: :index, only_path: true, **query)
   end
 
   def grid_results_query
@@ -35,6 +35,7 @@ module AdvancedRestoreSearch
     search_params.slice(:s, :scope, :sort, *additional_keys).merge(results: '1')
   end
 
+  # @return [Hash, nil] Explicit grid criteria carried by a result link.
   def explicit_grid_navigation(*additional_keys)
     context = params[:navigation]
     if context.is_a?(ActionController::Parameters) && context[:results] == '1'
@@ -43,8 +44,7 @@ module AdvancedRestoreSearch
   end
 
   def grid_navigation_params(*additional_keys)
-    @navigation_context = explicit_grid_navigation(*additional_keys)
-    @navigation_context || saved_grid_navigation
+    explicit_grid_navigation(*additional_keys) || saved_grid_navigation
   end
 
   # @return [Hash, nil] Saved criteria usable for grid navigation for this visitor and grid.

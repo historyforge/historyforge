@@ -51,7 +51,11 @@ class CensusRecordSearch < SearchQueryBuilder
     builder.includes(:locality) if f.include?('locality_id') && !navigation
     builder.where(locality_id: Current.locality_id) if Current.locality_id && !s.key?('locality_id_in')
 
-    builder.reviewed unless user
+    if navigation
+      builder.merge(entity_class.accessible_by(Ability.new(user)))
+    elsif !user
+      builder.reviewed
+    end
 
     builder.offset(from) if from&.positive?
     builder.limit(to - from) if from && to

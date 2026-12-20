@@ -80,7 +80,8 @@ RSpec.describe 'Anonymous census record details' do
     expect(page).to have_css("h1", text: second.first_name)
     expect(page).to have_no_current_path(/record_fragment/)
     within(navigation_frame) do
-      expect(page).to have_link(href: /#{Regexp.escape(first_path)}\?/)
+      previous_path = previous_census_record_path(year: 1910, id: second.id)
+      expect(page).to have_link('Prev', href: /#{Regexp.escape(previous_path)}\?/)
     end
 
     page.go_back

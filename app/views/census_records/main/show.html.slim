@@ -12,11 +12,9 @@
 - if @public_census_document
   - content_for :pills do
     turbo-frame#census-record-navigation target="_top" data-record-fragment="navigation" data-search-hint-cookie=navigation_hint_cookie
-- elsif !forge_view? && @navigation
-  - if @navigation[:previous_id]
-    = previous_nav_link(census_record_path(year: @record.year, id: @navigation[:previous_id], navigation: @navigation_context))
-  - if @navigation[:next_id]
-    = next_nav_link(census_record_path(year: @record.year, id: @navigation[:next_id], navigation: @navigation_context))
+- elsif @search_navigation_context
+  = previous_nav_link(previous_census_record_path(year:, id: @record.id, navigation: @search_navigation_context))
+  = next_nav_link(next_census_record_path(year:, id: @record.id, navigation: @search_navigation_context))
 
 
 - unless forge_view?

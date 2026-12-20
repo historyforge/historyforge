@@ -25,14 +25,18 @@ RSpec.describe 'People search', type: :request do
     page = Nokogiri::HTML(response.body)
     previous = page.at_css('a:has(.fa-chevron-left)')['href']
     following = page.at_css('a:has(.fa-chevron-right)')['href']
-    expect(URI.parse(previous).path).to eq(person_path(youngest))
-    expect(URI.parse(following).path).to eq(person_path(oldest))
+    navigation = Rack::Utils.parse_nested_query(URI.parse(row.fetch('href')).query).fetch('navigation')
+    expect(URI.parse(previous).path).to eq(previous_person_path(middle))
+    expect(URI.parse(following).path).to eq(next_person_path(middle))
 
+    get previous
+    expect(response).to redirect_to(person_path(youngest, navigation:))
     get following
-    expect(response).to have_http_status(:ok)
+    expect(response).to redirect_to(person_path(oldest, navigation:))
+    follow_redirect!
     page = Nokogiri::HTML(response.body)
-    expect(page.at_css('a:has(.fa-chevron-left)')['href']).to eq(row.fetch('href'))
-    expect(page.at_css('a:has(.fa-chevron-right)')).to be_nil
+    get page.at_css('a:has(.fa-chevron-left)')['href']
+    expect(response).to redirect_to(row.fetch('href'))
   end
 
   it 'matches first and last names regardless of capitalization, including alternate names' do
@@ -127,15 +131,20 @@ RSpec.describe 'People search', type: :request do
     get rows.second.fetch('href')
     expect(response).to have_http_status(:ok)
     page = Nokogiri::HTML(response.body)
-    expect(page.at_css('a:has(.fa-chevron-left)')['href']).to eq(rows.first.fetch('href'))
-    expect(page.at_css('a:has(.fa-chevron-right)')['href']).to eq(rows.last.fetch('href'))
+    get page.at_css('a:has(.fa-chevron-left)')['href']
+    expect(response).to redirect_to(rows.first.fetch('href'))
+    get page.at_css('a:has(.fa-chevron-right)')['href']
+    expect(response).to redirect_to(rows.last.fetch('href'))
 
     get people_path, params: descending
     expect(response).to have_http_status(:ok)
     get person_path(later)
     expect(response).to have_http_status(:ok)
     page = Nokogiri::HTML(response.body)
-    expect(page.at_css('a:has(.fa-chevron-left)')['href']).to eq(person_path(longer))
-    expect(page.at_css('a:has(.fa-chevron-right)')['href']).to eq(person_path(earlier))
+    navigation = descending.merge(results: '1')
+    get page.at_css('a:has(.fa-chevron-left)')['href']
+    expect(response).to redirect_to(person_path(longer, navigation:))
+    get page.at_css('a:has(.fa-chevron-right)')['href']
+    expect(response).to redirect_to(person_path(earlier, navigation:))
   end
 end
