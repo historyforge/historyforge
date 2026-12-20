@@ -42,6 +42,7 @@ RSpec.describe 'Public Person sitemaps', type: :request do
   end
 
   it 'uses the newest timestamp from the Person and its public reviewed census records' do
+    allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
     person = create(:person, updated_at: Time.utc(2020))
     record = create(:census1910_record)
     record.update_columns(person_id: person.id, updated_at: Time.utc(2021), reviewed_at: Time.utc(2022))
@@ -56,6 +57,12 @@ RSpec.describe 'Public Person sitemaps', type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(xml_values('/s:urlset/s:url/s:lastmod')).to eq(['2022-01-01T00:00:00Z'])
+
+    etag = response.headers['ETag']
+    allow(Setting).to receive(:can_view_public?).with(1910).and_return(false)
+    get people_sitemap_path(shard: (person.id - 1) / People::Sitemap::SHARD_SIZE), headers: { 'If-None-Match' => etag }
+    expect(response).to have_http_status(:ok)
+    expect(xml_values('/s:urlset/s:url/s:lastmod')).to eq(['2020-01-01T00:00:00Z'])
   end
 
   it 'uses the same canonical URL in the sitemap, HTML, JSON-LD, and API' do
@@ -77,19 +84,33 @@ RSpec.describe 'Public Person sitemaps', type: :request do
   end
 
   it 'refreshes cached shards after the TTL and gates cached sitemaps on public access' do
+    stub_const('People::Sitemap::SHARD_SIZE', 2)
     allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
-    person = create(:person)
-    shard = people_sitemap_path(shard: (person.id - 1) / People::Sitemap::SHARD_SIZE)
+    person = create(:person, id: 1)
+    shard = people_sitemap_path(shard: 0)
     get sitemap_path
+    index_etag = response.headers['ETag']
     get shard
-    original = response.body
+    shard_etag = response.headers['ETag']
 
     person.update!(updated_at: person.updated_at + 1.day)
-    get shard
-    expect(response.body).to eq(original)
-    travel People::Sitemap::CACHE_TTL + 1.second do
-      get shard
+    create(:person, id: 3)
+    travel 23.hours do
+      get sitemap_path, headers: { 'If-None-Match' => index_etag }
+      expect(response).to have_http_status(:not_modified)
+      get shard, headers: { 'If-None-Match' => shard_etag }
+      expect(response).to have_http_status(:not_modified)
+    end
+    travel 24.hours + 1.second do
+      get sitemap_path, headers: { 'If-None-Match' => index_etag }
+      expect(response).to have_http_status(:ok)
+      expect(xml_values('/s:sitemapindex/s:sitemap/s:loc')).to eq(
+        [0, 1].map { |number| "https://history.example#{people_sitemap_path(shard: number)}" }
+      )
+      get shard, headers: { 'If-None-Match' => shard_etag }
+      expect(response).to have_http_status(:ok)
       expect(xml_values('/s:urlset/s:url/s:lastmod')).to eq([person.updated_at.utc.iso8601])
+      expect(response.headers['ETag']).not_to eq(shard_etag)
     end
 
     allow(Setting).to receive(:can_people_public?).and_return(false)
