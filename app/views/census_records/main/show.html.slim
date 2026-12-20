@@ -1,6 +1,6 @@
 - set_page_title @record.name
 - content_for :head do
-  link rel="canonical" href=census_record_url(**CensusRecordUrl.route_options(@record), **People::PublicUrlOptions.call)
+  link rel="canonical" href=polymorphic_url(@record, **People::PublicUrlOptions.call)
 - content_for :meta_description do
   meta name="description" content="#{@record.name} in the #{@record.year} US Census, #{@record.locality}."
 - content_for :breadcrumb do

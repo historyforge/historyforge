@@ -16,10 +16,11 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
       scope = "/census/us/#{year}"
 
       expect(census_records_path(year:)).to eq(scope)
-      expect(CensusRecordUrl.path(record)).to eq("#{scope}/123")
       expect(census_search_path(year:)).to eq("#{scope}/search")
       expect(census_summary_path(year:)).to eq("#{scope}/summary")
       expect(polymorphic_path(record)).to eq(scope)
+      allow(record).to receive(:persisted?).and_return(true)
+      expect(polymorphic_path(record)).to eq("#{scope}/123")
       expect(Rails.application.routes.recognize_path("#{scope}/123")).to include(jurisdiction: 'us', year: year.to_s)
     end
   end
@@ -35,9 +36,8 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     end
     same_id = record.id
     state_record = create(:census1940_record, id: same_id, reviewed_at: Time.current)
-    state_reference = Struct.new(:census_definition, :id).new(state, same_id)
-    state_path = CensusRecordUrl.path(state_reference)
-    federal_path = CensusRecordUrl.path(record)
+    state_path = census_record_path(jurisdiction: state.jurisdiction, year: state.year, id: same_id)
+    federal_path = polymorphic_path(record)
 
     expect(state_path).to eq("/census/us-ny/1910/#{same_id}")
     expect(federal_path).to eq("/census/us/1910/#{same_id}")
@@ -53,7 +53,7 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
   end
 
   it 'keeps the numeric canonical URL when a transcribed name changes' do
-    canonical_path = CensusRecordUrl.path(record)
+    canonical_path = polymorphic_path(record)
     record.update!(last_name: 'Zielińska')
 
     get canonical_path
@@ -61,12 +61,12 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     expect(response).to have_http_status(:ok)
     canonical = Nokogiri::HTML(response.body).at_css('link[rel="canonical"]')['href']
     canonical_options = { host: 'www.example.com', protocol: 'http' }.merge(People::PublicUrlOptions.call)
-    expect(canonical).to eq(CensusRecordUrl.canonical(record, **canonical_options))
+    expect(canonical).to eq(census_record_url(jurisdiction: 'us', year: 1910, id: record.id, **canonical_options))
   end
 
   it 'applies read authorization at the canonical destination of a legacy redirect' do
     record.update!(reviewed_at: nil)
-    canonical = CensusRecordUrl.path(record)
+    canonical = polymorphic_path(record)
     get canonical
     expect(response).to redirect_to(root_path)
 
@@ -112,7 +112,7 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     sign_in create(:administrator)
     patch record_path, params: { census_record: { last_name: 'Updated' } }
 
-    expect(response).to redirect_to(CensusRecordUrl.path(record))
+    expect(response).to redirect_to(polymorphic_path(record))
     expect(record.reload.last_name).to eq('Updated')
   end
 
@@ -137,7 +137,7 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     put "#{path}/reviewed", headers: { 'Referer' => path }
 
     expect(record.reload.reviewed_at).to be_present
-    expect(response).to redirect_to(CensusRecordUrl.path(record))
+    expect(response).to redirect_to(polymorphic_path(record))
   end
 
   it 'gives Forge a canonical return URL with the old search criteria intact' do

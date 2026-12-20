@@ -66,7 +66,8 @@ class BuildingDecorator < ApplicationDecorator
         household.map do |row|
           record = CensusRecordSerializer.new(row.decorate).as_json
           if @options&.fetch(:include_census_links, false)
-            record = record.merge(href: CensusRecordUrl.path(row, script_name: @options[:script_name]))
+            href = Rails.application.routes.url_helpers.polymorphic_path(row, script_name: @options[:script_name])
+            record[:href] = href
           end
           record
         end

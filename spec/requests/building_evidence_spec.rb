@@ -215,7 +215,7 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     expect(response).to have_http_status(:ok)
     with_links = response.parsed_body.fetch('census_records')
     if visible.any?
-      expect(with_links.values.flatten.pluck('href')).to match_array(visible.map { |row| CensusRecordUrl.path(row) })
+      expect(with_links.values.flatten.pluck('href')).to match_array(visible.map { |row| census_record_path(year: row.year, id: row.id) })
     else
       expect(with_links).to be_nil
     end
