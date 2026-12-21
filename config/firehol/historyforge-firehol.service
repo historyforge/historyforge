@@ -1,0 +1,18 @@
+[Unit]
+Description=Restore the HistoryForge web firewall from its last successful update
+Before=nginx.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/libexec/historyforge-firehol restore
+ExecReload=/usr/local/libexec/historyforge-firehol apply
+EnvironmentFile=-/etc/default/historyforge-firehol
+StateDirectory=historyforge-firehol
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

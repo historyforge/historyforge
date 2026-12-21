@@ -9,6 +9,9 @@ that path needs no repository checkout.
 The root Dockerfile builds this checkout, including production assets. It does
 not download the maintainer's application image. Docker with Buildx is required.
 
+See the [FireHOL web firewall runbook](firehol-web-firewall.md) for optional
+host-level IPv4 reputation filtering.
+
 ## Choose an image repository
 
 You can run one or several sites using `dfurber/historyforge:latest`, as described
