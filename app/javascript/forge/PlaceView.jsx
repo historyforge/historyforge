@@ -17,7 +17,7 @@ export default function PlaceView({ id, selectedBuilding, onNavigate, onTitle, o
     const building = selectedBuilding
       ? Promise.resolve(selectedBuilding)
       : axios.get(`/buildings/${id}.json`, { params: { census } }).then(response => response.data)
-    Promise.all([axios.get(`/buildings/${id}.json`, { params: { view: 'forge' } }), building])
+    Promise.all([axios.get(`/buildings/${id}.json`, { params: { view: 'photos' } }), building])
       .then(([response, record]) => { if (active) setPlace({ ...record, ...response.data }) })
       .catch(() => { if (active) setError(true) })
     return () => { active = false }

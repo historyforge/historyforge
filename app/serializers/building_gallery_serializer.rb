@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# Represents a building in the Forge building panel and photograph gallery.
-class ForgeBuildingSerializer < ApplicationSerializer
+# Supplies photographs and their building context to the Forge panel and gallery.
+class BuildingGallerySerializer < ApplicationSerializer
   # @param building [Building] The authorized building.
   # @param photos [Enumerable<Photograph>] Readable photographs with an attached image, in display order.
   # @param nearby [Enumerable<Building>] Readable nearby buildings.

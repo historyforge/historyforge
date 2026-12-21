@@ -21,8 +21,8 @@ RSpec.describe 'Building response formats', type: :request do
     expect(response.parsed_body).not_to have_key('nearby')
   end
 
-  it 'serves Forge JSON as an alternate building representation and supports the old gallery URL' do
-    get building_path(building, format: :json, view: 'forge')
+  it 'serves the photograph view as JSON and supports the old gallery URL' do
+    get building_path(building, format: :json, view: 'photos')
 
     expect(response).to have_http_status(:ok)
     payload = response.parsed_body
