@@ -5,28 +5,14 @@ class ForgeController < ApplicationController
   include GridSearchParameters
 
   # Returns place details and images for the Forge overlays, scoped to readable records.
-  # Photograph URLs retain the selected building in the full record's breadcrumb.
   # @return [void]
   def photographs
     building = Building.find(params[:id])
     authorize! :read, building
     photos = building.photos.accessible_by(current_ability).joins(:file_attachment)
                      .in_chronological_order.order(:id)
-    render json: {
-      id: building.id, address: building.primary_street_address,
-      url: building_path(building), can_edit: can?(:update, building),
-      description_html: helpers.forge_description_html(building.description),
-      nearby: (building.lat? ? building.nearbys(0.1).accessible_by(current_ability).limit(8).includes(:addresses) : []).map { |neighbor|
-        { id: neighbor.id, address: neighbor.primary_street_address }
-      },
-      photos: photos.map { |photo|
-        { id: photo.id, caption: photo.caption, date: photo.date_text,
-          description: photo.description, creator: photo.creator,
-          url: building_photograph_path(building, photo), can_edit: can?(:update, photo),
-          thumbnail: url_for(photo.file.variant(resize_to_limit: [320, 240])),
-          image: url_for(photo.file.variant(resize_to_limit: [1600, 1200])) }
-      }
-    }
+    nearby = building.lat? ? building.nearbys(0.1).accessible_by(current_ability).limit(8).includes(:addresses) : []
+    render json: ForgePlaceSerializer.new(building, photos:, nearby:, ability: current_ability, routes: self)
   end
 
   def index

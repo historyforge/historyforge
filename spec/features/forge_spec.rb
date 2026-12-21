@@ -36,11 +36,15 @@ RSpec.describe "The Forge" do
       expect(page).to have_css('h3', text: 'Forest Home history')
       instructions_link = find_link('Lookup Instructions', href: instructions)
       expect(instructions_link[:onclick]).to be_nil
-      expect(page).to have_link(inventory, href: inventory)
+      expect(page).to have_text("Inventory: #{inventory}.")
+      expect(page).to have_no_link(inventory, href: inventory)
       building_tab = window_opened_by { click_link 'View full building record' }
       within_window(building_tab) do
         expect(page).to have_current_path(building_path(building))
-        expect(page).to have_css('#building-description')
+        within('#building-description') do
+          expect(page).to have_link('Lookup Instructions', href: instructions)
+          expect(page).to have_no_link(inventory, href: inventory)
+        end
       end
       building_tab.close
       find('button.forge-place-hero').click
@@ -51,7 +55,7 @@ RSpec.describe "The Forge" do
       within_window(photo_tab) do
         expect(page).to have_current_path(building_photograph_path(building, photo))
         expect(page).to have_css('#photograph-page', text: photo.caption)
-        expect(page).to have_link(building.addresses.first.address_with_year, href: building_path(building))
+        expect(page).to have_link(building.addresses.first.address_with_year.squish, href: building_path(building))
       end
       photo_tab.close
     end
