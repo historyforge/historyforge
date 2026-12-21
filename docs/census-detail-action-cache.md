@@ -4,6 +4,8 @@ The cache stores the complete public HTML document in Rails FileStore. A hit ski
 
 The [Rails action-caching gem](https://github.com/rails/actionpack-action_caching) supports full HTML caching and an uncached layout option. HistoryForge uses a controller-level equivalent to bind both reads and writes to the same write-time generations, independently check record access and suspend cache delivery after invalidation failures.
 
+`CachesDetailPage` handles the HTTP response. `DetailPages::Cache` handles HTML and generation markers, and `DetailPages::Invalidation` records suspension and recovery. `CensusRecords::DetailPageCache` supplies the Census identity, publication settings, and expiration scopes. Census request eligibility and access checks live in the Census controller, and reverse dependencies live in `CensusRecords::DetailPageDependencies`.
+
 ## Request paths
 
 - **Hit.** Rails routes the request, checks the session and captures the cache generations. A primary settings query checks year access and the suspension marker. A primary-key query selects only the Census ID and review timestamp. The action returns the cached HTML after both access checks pass. It skips loading Census models, peers, linked people or buildings, addresses and localities. The response uses `Cache-Control: no-store` so browser and proxy copies cannot bypass Rails' access checks.

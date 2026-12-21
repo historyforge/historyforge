@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module CensusRecords
-  # Cache identities and expiration for canonical anonymous Census detail pages.
+  # Configures canonical Census detail document keys, settings, and expiration scopes.
   class DetailPageCache
     # Bump when a code change makes cached anonymous Census detail HTML stale,
     # including changes to the shared layout or fingerprinted assets it references.
@@ -10,15 +10,9 @@ module CensusRecords
     FAILURE_KEY = '__census_detail_cache_invalidation_failed'
     PUBLIC_SETTINGS = (CensusYears::YEARS.map { |year| "enabled_public_#{year}" } +
       %w[people_public document_page_title google_analytics]).freeze
-    CacheWriteFailed = Class.new(StandardError)
+    LOG_LABEL = 'Census detail cache'
 
     class << self
-      def enabled?
-        return false unless ENV['HF_ACTION_CACHE'] == '1'
-
-        !Rails.env.development? || Rails.application.config.action_controller.perform_caching
-      end
-
       # Refreshes public layout and access settings from the primary database.
       # @return [Boolean] Whether a store failure has suspended cache delivery.
       def refresh_public_settings
@@ -34,7 +28,8 @@ module CensusRecords
       # @param jurisdiction [String] The schedule jurisdiction in the canonical URL.
       # @return [Array] Installation namespace followed by the canonical route path.
       def key(year:, id:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
-        [*namespace, Rails.application.routes.url_helpers.census_record_path(jurisdiction:, year: Integer(year), id: Integer(id))]
+        path = Rails.application.routes.url_helpers.census_record_path(jurisdiction:, year: Integer(year), id: Integer(id))
+        [*namespace, path]
       end
 
       # @return [Array<Array>] Installation, year, and record generation keys.
@@ -42,15 +37,18 @@ module CensusRecords
         [generation_key, generation_key(Integer(year)), generation_key(key(year:, id:, jurisdiction:).last)]
       end
 
-      # Capture before loading the document or its authorization state. An in-flight
-      # render can only publish under the generations it captured. Evicted markers
-      # receive fresh values so surviving HTML cannot be made current again.
-      # @return [Array<String>] The version to use for both cache reads and writes.
+      # @return [Array<String>] Installation, year, and record generation values.
       def version(year:, id:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
-        keys = generation_keys(year:, id:, jurisdiction:)
-        generations = store.read_multi(*keys)
-        keys.map do |marker|
-          generations.fetch(marker) { store.fetch(marker, expires_in: 2 * HTML_RETENTION) { SecureRandom.uuid } }
+        cache.generations(generation_keys(year:, id:, jurisdiction:))
+      end
+
+      # Takes the generation snapshot before the controller refreshes public settings.
+      # @param context [Array] URL origin, mount path, locale, and publication configuration.
+      # @return [DetailPages::Cache::Entry] The request's HTML cache entry.
+      def capture(year:, id:, context:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
+        html_key = [*key(year:, id:, jurisdiction:), 'html', HTML_CACHE_VERSION, context]
+        cache.capture(key: html_key, generation_keys: generation_keys(year:, id:, jurisdiction:)) do
+          Setting.can_people_public?
         end
       end
 
@@ -63,51 +61,39 @@ module CensusRecords
       def expire_records(year:, ids:)
         invalidate do
           ids.each_slice(1000) do |batch|
-            expire_markers(batch.map { |id| generation_keys(year:, id:).last })
+            cache.expire(batch.map { |id| generation_keys(year:, id:).last })
           end
         end
       end
 
       # Expires all canonical details for the given year in this installation.
       def expire_year(year:)
-        invalidate { expire_markers([generation_key(Integer(year))]) }
+        invalidate { cache.expire([generation_key(Integer(year))]) }
       end
 
       # Expires every canonical Census detail in this installation.
       # @param recover [Boolean] Clear suspended-cache markers observed before a successful global expiration.
       def expire_all(recover: false)
-        failures = Setting.where(key: FAILURE_KEY).ids if recover
-        expired = invalidate { expire_markers([generation_key]) }
-        Setting.where(key: FAILURE_KEY, id: failures).delete_all if recover && expired
-        expired
+        expire = -> { invalidate { cache.expire([generation_key]) } }
+        recover ? invalidation.recover(&expire) : expire.call
       end
 
       # @yield Resolve and invalidate the affected generations after a write commits.
       # @return [Boolean] Whether invalidation completed.
-      def invalidate
-        yield
-        true
-      rescue SystemCallError, IOError, CacheWriteFailed, ActiveRecord::ActiveRecordError => error
-        Rails.logger.error("Census detail cache invalidation failed: #{error.class}")
-        # Persist independently of the FileStore so all workers bypass even
-        # when the stale files are still readable. A global purge clears it.
-        now = Time.current
-        Setting.insert_all!([{ key: FAILURE_KEY, value: '1', created_at: now, updated_at: now }])
-        false
+      def invalidate(&)
+        invalidation.guard(&)
       end
 
       private
 
-      def expire_markers(keys)
-        if store.is_a?(ActiveSupport::Cache::FileStore)
-          # A verified write detects permission and mount errors for which
-          # FileStore can report a missing file during deletion.
-          keys.each do |key|
-            raise CacheWriteFailed unless store.write(key, SecureRandom.uuid, expires_in: 2 * HTML_RETENTION)
-          end
-        else
-          store.delete_multi(keys)
-        end
+      def cache
+        DetailPages::Cache.new(
+          store: Rails.cache, retention: HTML_RETENTION, logger: Rails.logger, log_label: LOG_LABEL
+        )
+      end
+
+      def invalidation
+        DetailPages::Invalidation.new(failure_key: FAILURE_KEY, logger: Rails.logger, log_label: LOG_LABEL)
       end
 
       def namespace
@@ -119,49 +105,6 @@ module CensusRecords
       def generation_key(scope = 'all')
         [*namespace, 'generation', scope]
       end
-
-      def store
-        Rails.cache
-      end
-    end
-
-    # Captures the HTML key and data generations for this request's reads and writes.
-    # @param context [Array] URL origin, mount path, locale, and publication configuration.
-    def initialize(year:, id:, context:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
-      @key = [*self.class.key(year:, id:, jurisdiction:), 'html', HTML_CACHE_VERSION, context]
-      @generations = self.class.version(year:, id:, jurisdiction:)
-    rescue SystemCallError, IOError => error
-      Rails.logger.warn("Census detail cache generation read failed: #{error.class}")
-    end
-
-    # @return [Boolean] Whether this request has a generation snapshot.
-    def ready?
-      @generations.present?
-    end
-
-    # @return [String, nil] Cached public HTML, or a cache miss.
-    def read
-      Rails.cache.read(@key, version: html_version)
-    rescue SystemCallError, IOError => error
-      Rails.logger.warn("Census detail cache HTML read failed: #{error.class}")
-      @generations = nil
-    end
-
-    # @param html [String] The complete, successfully rendered public page.
-    # @return [Boolean] Whether the HTML was stored.
-    def write(html)
-      return true if Rails.cache.write(@key, html, version: html_version, expires_in: HTML_RETENTION)
-
-      raise CacheWriteFailed
-    rescue SystemCallError, IOError, CacheWriteFailed => error
-      Rails.logger.warn("Census detail cache population failed: #{error.class}")
-      false
-    end
-
-    private
-
-    def html_version
-      [*@generations, Setting.can_people_public?].join('/')
     end
   end
 end
