@@ -70,8 +70,8 @@ RSpec.describe 'Public Person API v1', type: :request do
     expect(response).to have_http_status(:ok)
     expect(response.headers['Cache-Control']).to include('no-store')
     expect(response.parsed_body['source_links'].pluck('url')).to eq([
-      "#{request.base_url}#{polymorphic_path(unreviewed)}",
-      "#{request.base_url}#{polymorphic_path(hidden)}",
+      polymorphic_url(unreviewed, **People::PublicUrlOptions.call),
+      polymorphic_url(hidden, **People::PublicUrlOptions.call),
     ])
 
     put mask_user_path(create(:user))
@@ -80,7 +80,7 @@ RSpec.describe 'Public Person API v1', type: :request do
     get api_v1_person_path(person)
 
     expect(response).to have_http_status(:ok)
-    expect(response.parsed_body['source_links'].pluck('url')).to eq(["#{request.base_url}#{polymorphic_path(hidden)}"])
+    expect(response.parsed_body['source_links'].pluck('url')).to eq([polymorphic_url(hidden, **People::PublicUrlOptions.call)])
   end
 
   it 'returns a JSON 403 when public People access is disabled, including for signed-in callers' do

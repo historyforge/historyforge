@@ -28,11 +28,9 @@ div.mb-3.clearfix.d-flex.justify-content-between
     = render 'merge_modal', btn_class:
     = link_to 'View All', buildings_path, class: btn_class
 
-- if @navigation_neighbors.present?
-  - if @navigation_neighbors[:previous_id]
-    = previous_nav_link(building_path(@navigation_neighbors[:previous_id], navigation: @navigation_context))
-  - if @navigation_neighbors[:next_id]
-    = next_nav_link(building_path(@navigation_neighbors[:next_id], navigation: @navigation_context))
+- if @navigation_context
+  = previous_nav_link(previous_building_path(@building.id, navigation: @navigation_context))
+  = next_nav_link(next_building_path(@building.id, navigation: @navigation_context))
 
 .row
   .col-12.col-md-8

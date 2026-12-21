@@ -10,7 +10,7 @@
     - record_type = 'Person'
   - when CensusRecord
     - label = record.name
-    - path = census_record_path(year: record.year, id: record.id)
+    - path = polymorphic_path(record)
     - record_type = "#{record.year} US Census"
   li.list-group-item id=dom_id(record)
     = link_to label.presence || "Record ##{record.id}", path

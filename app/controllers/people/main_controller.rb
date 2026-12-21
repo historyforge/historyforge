@@ -3,10 +3,11 @@
 module People
   class MainController < ApplicationController
     include FastMemoize
-    include AdvancedRestoreSearch
-    include BotDetection
+    include SearchResultNavigation
     include RenderCsv
     include SqlInjectionProtection
+
+    NAVIGATION_FILTERS = [].freeze
 
     before_action :load_people_search, only: %i[index columns]
 
@@ -51,7 +52,7 @@ module People
       respond_to do |format|
         format.html do
           load_representation
-          load_navigation
+          @navigation_context = search_navigation_context unless params[:forge_view] == '1'
         end
         format.any { head :not_acceptable }
       end
@@ -123,17 +124,12 @@ module People
       )
     end
 
-    def load_navigation
-      return if bot?
+    def navigation_search(navigation)
+      PersonSearch.generate(params: navigation, user: current_user, creator_scope: creator_search_scope(Person))
+    end
 
-      navigation_params = grid_navigation_params
-      return unless navigation_params
-
-      @navigation_neighbors = PersonSearch.generate(
-        params: navigation_params,
-        user: current_user,
-        creator_scope: creator_search_scope(Person),
-      ).adjacent_record_ids(@person.id)
+    def navigation_detail_path(id, navigation: nil)
+      person_path(id, navigation:)
     end
 
     def search_params

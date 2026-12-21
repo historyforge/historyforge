@@ -18,7 +18,7 @@ module CensusRecordsHelper
     query = query.except(:results) if query[:summary_rows].blank? && query[:facet].blank?
     return polymorphic_path(record_class) if query.blank?
 
-    census_search_path(year: record_class.year, **query)
+    census_search_path(**query, jurisdiction: record_class.census_definition.jurisdiction, year: record_class.year)
   end
 
   def path_to_census_sheet(record)
@@ -28,7 +28,7 @@ module CensusRecordsHelper
       page_side_eq: record.page_side
     }
     query.merge!(enum_dist_eq: record.enum_dist) if record.enum_dist_defined?
-    census_search_path(year: record.year, s: query)
+    census_search_path(jurisdiction: record.census_definition.jurisdiction, year: record.year, s: query)
   end
 
   def census_card_edit(title: nil, list: nil)
@@ -56,7 +56,7 @@ module CensusRecordsHelper
   end
 
   def census_form_renderer
-    "Census#{controller.year}FormFields".constantize
+    resource_class.census_definition.form_fields
   end
 
   def translated_label(klass, key)

@@ -33,12 +33,12 @@ RSpec.describe PersonSerializer do
     ])
     expect(result[:census_observations].first).not_to have_key(:relation_to_head)
     expect(result[:source_links]).to eq([
-      { year: 1850, record_id: 1, url: "https://history.example/archive/census/1850/#{earlier.id}" },
-      { year: 1910, record_id: 1, url: "https://history.example/archive/census/1910/#{later.id}" },
+      { year: 1850, record_id: 1, url: "https://history.example/archive/census/us/1850/#{earlier.id}" },
+      { year: 1910, record_id: 1, url: "https://history.example/archive/census/us/1910/#{later.id}" },
     ])
     expect(result[:summary_source_links]).to eq([
-      { year: 1850, record_id: 1, url: "https://history.example/archive/census/1850/#{earlier.id}", label: '1850 census' },
-      { year: 1910, record_id: 1, url: "https://history.example/archive/census/1910/#{later.id}", label: '1910 census' },
+      { year: 1850, record_id: 1, url: "https://history.example/archive/census/us/1850/#{earlier.id}", label: '1850 census' },
+      { year: 1910, record_id: 1, url: "https://history.example/archive/census/us/1910/#{later.id}", label: '1910 census' },
     ])
   end
 
@@ -58,8 +58,8 @@ RSpec.describe PersonSerializer do
         person_id: 43,
         person_url: 'https://history.example/archive/people/43',
         source_links: [
-          { year: 1910, record_id: 1, url: "https://history.example/archive/census/1910/#{record.id}" },
-          { year: 1910, record_id: 2, url: "https://history.example/archive/census/1910/#{fellow.id}" },
+          { year: 1910, record_id: 1, url: "https://history.example/archive/census/us/1910/#{record.id}" },
+          { year: 1910, record_id: 2, url: "https://history.example/archive/census/us/1910/#{fellow.id}" },
         ],
       },
     ])

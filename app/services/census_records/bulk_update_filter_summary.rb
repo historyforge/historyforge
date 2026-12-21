@@ -66,7 +66,7 @@ module CensusRecords
 
     def descriptions
       @descriptions ||= begin
-        config = "Census#{@resource_class.year}FormFields".constantize
+        config = @resource_class.census_definition.form_fields
         fields = CensusFiltersGenerator.generate(Jbuilder.new, config).attributes!
         fields.each_value.each_with_object({}) do |field, lookup|
           choices = Array(field['choices']).to_h do |choice|

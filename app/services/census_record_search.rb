@@ -51,7 +51,11 @@ class CensusRecordSearch < SearchQueryBuilder
     builder.includes(:locality) if f.include?('locality_id') && !navigation
     builder.where(locality_id: Current.locality_id) if Current.locality_id && !s.key?('locality_id_in')
 
-    builder.reviewed unless user
+    if navigation
+      builder.merge(entity_class.accessible_by(Ability.new(user)))
+    elsif !user
+      builder.reviewed
+    end
 
     builder.offset(from) if from&.positive?
     builder.limit(to - from) if from && to
@@ -87,10 +91,13 @@ class CensusRecordSearch < SearchQueryBuilder
     builder.order(*orders, entity_class.arel_table[:id].asc.nulls_last)
   end
 
-  def self.generate(year:, params: {}, user:, creator_scope: nil)
+  # @param year [Integer, String] The legacy federal year used by saved searches and routes.
+  # @param definition [CensusDefinition] The exact schedule for a jurisdiction-aware route.
+  # @return [CensusRecordSearch] Search configured with the registered model and fields.
+  def self.generate(year: nil, definition: CensusRecord.for_year(year).census_definition, params: {}, user:, creator_scope: nil)
     scope = params[:scope]
-    new entity_class: "Census#{year}Record".constantize,
-        form_fields_config: "Census#{year}FormFields".constantize,
+    new entity_class: definition.model,
+        form_fields_config: definition.form_fields,
         user: user,
         creator_scope:,
         s: params[:s],

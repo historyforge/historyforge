@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 module People
+  # Lists canonical Person pages and derives lastmod from public data.
   class Sitemap < ::Sitemap
     SHARD_SIZE = ::Sitemap::SHARD_SIZE
     MAX_PERSON_ID = MAX_ID
@@ -13,12 +14,13 @@ module People
       collect_shard_urls { |shard| routes.people_sitemap_url(shard:, **url_options) }
     end
 
+    # @return [Hash, nil] cached Person shard document, or nil for an invalid or empty range
     def people(shard)
       range = shard_range(shard)
       return unless range
 
       years = CensusYears.visible_to_user(nil)
-      cached('people', shard, years) do
+      cached_shard(shard, years) do
         people = scope.where(id: range).order(:id).pluck(:id, :updated_at)
         next if people.empty?
 
@@ -37,6 +39,8 @@ module People
 
     private
 
+    # @param years [Array<Integer>] years visible to anonymous visitors
+    # @return [Hash{Integer => Time}] latest public census update or review time by Person ID
     def census_last_modified(range, years)
       public_ability = Ability.new(nil)
       years.each_with_object({}) do |year, dates|

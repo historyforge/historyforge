@@ -71,10 +71,10 @@ export function RecordProvider({ children, kiosk }) {
       <header>
         <button type="button" className="btn btn-light" disabled={history.length < 2}
           onClick={() => { setLoading(true); setHistory(current => current.slice(0, -1)) }}>Back</button>
-        <div><h2>{placeId ? placeTitle : loading ? 'Loading…' : 'Explore HistoryForge'}</h2>{placeId && <OpenRecordLink href={recordUrl} />}</div>
+        <div><h2>{placeId ? placeTitle : loading ? 'Loading…' : 'Explore HistoryForge'}</h2>{placeId && <OpenRecordLink href={recordUrl}>View full building record</OpenRecordLink>}</div>
         <button type="button" className="forge-photo-close" aria-label="Close" onClick={() => setHistory([])} autoFocus><span aria-hidden="true">×</span></button>
       </header>
-      {placeId ? <div className="forge-overlay-content" key={placeId}><PlaceView onRecord={setRecordUrl} onTitle={setPlaceTitle} id={placeId} onNavigate={open} /></div> : <iframe key={url} ref={frame} src={url} title="HistoryForge record" onLoad={() => setLoading(false)}
+      {placeId ? <div className="forge-overlay-content" key={placeId}><PlaceView onRecord={setRecordUrl} onTitle={setPlaceTitle} id={placeId} onNavigate={open} kiosk={kiosk} /></div> : <iframe key={url} ref={frame} src={url} title="HistoryForge record" onLoad={() => setLoading(false)}
         sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" />}
     </dialog>, document.body)}
   </RecordContext.Provider>

@@ -110,6 +110,8 @@ def exercise(root):
         assert people[200] >= 21 and people[429] and sum(people.values()) == people[200] + people[429], people
         census = requests(first, "/census/1920/123", 10, method="HEAD")
         assert census[429] and sum(census.values()) == census[200] + census[429], census
+        slugged = requests(first, "/census/us/1920/123-daisy-drake", 10)
+        assert slugged[429] and sum(slugged.values()) == slugged[200] + slugged[429], slugged
         assert requests(first, "/census/search/1920", 2) == {200: 1, 429: 1}
         summary = requests(first, "/census/summary/1920.html/?facet=race", 24)
         assert summary[200] >= 13 and summary[429] and sum(summary.values()) == summary[200] + summary[429], summary
@@ -127,7 +129,7 @@ def exercise(root):
         nginx.wait(timeout=5)
 
     for log, expected in (
-        (log_a, {"people": people[429], "census": census[429], "summary": summary[429] + summary_head[429]}),
+        (log_a, {"people": people[429], "census": census[429] + slugged[429], "summary": summary[429] + summary_head[429]}),
         (log_b, {"people": independent[429]}),
     ):
         rows = [json.loads(line) for line in log.read_text().splitlines()]

@@ -1,0 +1,14 @@
+[Unit]
+Description=Refresh the HistoryForge FireHOL webserver IP set
+After=network-online.target historyforge-firehol.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/historyforge-firehol refresh
+TimeoutStartSec=3min
+StateDirectory=historyforge-firehol
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

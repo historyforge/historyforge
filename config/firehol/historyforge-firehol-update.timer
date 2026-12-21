@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh the HistoryForge FireHOL webserver IP set every six hours
+
+[Timer]
+OnCalendar=*-*-* 00/6:15:00
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

@@ -36,8 +36,23 @@ RSpec.describe 'CSV downloads', type: :request do
     expect(response.media_type).to eq('text/csv')
     expect(response.headers['Content-Disposition']).to include('historyforge-census-records-1910.csv')
     expect(CensusRecordSearch).to have_received(:generate).with(
-      hash_including(year: 1910, params: hash_including(s: hash_including(enum_dist_eq: '171')))
+      hash_including(definition: CensusRegistry.for_jurisdiction('us', 1910), params: hash_including(s: hash_including(enum_dist_eq: '171')))
     ).once
+  end
+
+  it 'sends bookmarked legacy CSV links to the current download form' do
+    search = 's%5Benum_dist_eq%5D=171'
+    {
+      "/census/search/1910.csv?#{search}" => "/census/us/1910/search.csv?#{search}",
+      '/census/summary/1910.csv?facet=race' => '/census/us/1910/summary.csv?facet=race'
+    }.each do |legacy, current|
+      get legacy
+      expect(response).to have_http_status(:ok)
+      expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
+      form = Nokogiri::HTML(response.body).at_css('form[data-controller="csv-download"]')
+      expect(form['action']).to eq(current)
+      expect(form['method']).to eq('post')
+    end
   end
 
   it 'requires a verified POST for each public and administrative download' do

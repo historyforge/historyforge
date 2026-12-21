@@ -1,10 +1,15 @@
 # frozen_string_literal: true
 
 # Base class for census form configuration. Provides a DSL for describing census forms using "divider" and "input"
-# commands. Implemented as singleton with each census year existing as a subclass.
+# commands. Each registered configuration is a subclass for one census.
 class CensusFormFieldConfig
   class_attribute :inputs, :fields, :comments
 
+  # Adds a field to the census form.
+  # @option options [Proc] :record_if Predicate on the record for detail views and public data.
+  #   The edit form still presents the field so transcribers can enter applicable answers.
+  # @option options [Symbol] :source_role Meaning for historical summaries when the field
+  #   name also appears on schedules whose questions have a different meaning.
   def self.input(field, **options)
     self.fields ||= []
     self.inputs ||= {}
@@ -64,8 +69,10 @@ class CensusFormFieldConfig
     %i[string text].include?(census_record_class.type_for_attribute(field.to_s).type)
   end
 
+  # Form configurations use this model during DSL evaluation to populate coded inputs.
+  # @return [Class<CensusRecord>, nil] Nil for the base class and unregistered configurations.
   def self.census_record_class
-    to_s.sub(/FormFields/, 'Record').safe_constantize
+    CensusRegistry.for_form_fields(self)&.model
   end
 
   def self.scope_fields_for(year)

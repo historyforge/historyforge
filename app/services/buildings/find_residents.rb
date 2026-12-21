@@ -15,15 +15,24 @@ module Buildings
       end
     end
 
-    def initialize(building:, year: nil, census_search: nil, user: nil, ability: Ability.new(user))
+    def initialize(building:, year: nil, census_definition: nil, census_search: nil, user: nil, ability: Ability.new(user))
       @building = building
       @year = year.presence&.to_i
+      @census_definition = census_definition
       @census_search = census_search
       @ability = ability
+      @user = user
       @visible_years = CensusYears.visible_to_user(user)
     end
 
     def call
+      if @census_definition
+        selected_year = @census_definition.year
+        return [] unless Setting.can_view_public?(selected_year) || (@user && Setting.can_view_private?(selected_year))
+
+        return load_for_year(@census_definition.year, @census_definition.model)
+      end
+
       years = year ? @visible_years & [year] : @visible_years
       years.flat_map { |visible_year| load_for_year(visible_year) }
     end
@@ -32,13 +41,14 @@ module Buildings
 
     attr_reader :building, :year
 
-    def load_for_year(year)
+    def load_for_year(year, record_class = CensusYears.class_for(year))
       ids = sources_for_year(year).filter_map { |source| source.id if @ability.can?(:read, source) }
       return [] if ids.empty?
 
-      record_class = CensusYears.class_for(year)
       records = record_class.accessible_by(@ability).where(building_id: ids)
       if @census_search
+        return [] unless @census_search.entity_class == record_class
+
         selection = @census_search.scoped.except(:order, :includes).select(:id)
         records = records.where(id: selection)
       end

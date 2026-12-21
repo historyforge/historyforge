@@ -4,13 +4,13 @@ import { connect } from 'react-redux'
 import YearButtons from './YearButtons'
 import FilterEditor from './FilterEditor'
 
-import { load, setYear, reset } from '../actions'
+import { load, setCensus, reset } from '../actions'
 
-const CensusSearch = ({ kiosk, years, year, setYear, filters, message, params, returnLink, applyFilters, reset }) => (
+const CensusSearch = ({ kiosk, censuses, census, setCensus, filters, message, params, returnLink, applyFilters, reset }) => (
     <div className="pt-3 pb-1">
         <h3>Search HistoryForge</h3>
         {returnLink && <p className="small"><a href={returnLink.href}>{returnLink.label}</a></p>}
-        <YearButtons years={years} year={year} setYear={setYear} />
+        <YearButtons censuses={censuses} census={census} setCensus={setCensus} />
         {filters && <FilterEditor filters={filters} conditions={params?.s} applyFilters={applyFilters} />}
         {Object.entries(params?.summary_rows || {}).map(([field, value]) => (
             <div key={field} className="small mb-2">
@@ -19,15 +19,15 @@ const CensusSearch = ({ kiosk, years, year, setYear, filters, message, params, r
             </div>
         ))}
         {message && <div className="mt-2 alert alert-info">{message}</div>}
-        {!kiosk && years.includes(year) && <CensusViewLinks year={year} params={params} />}
-        {year && <button className="btn btn-sm btn-info w-100" type="button" onClick={reset}>RESET</button>}
+        {!kiosk && census && <CensusViewLinks urls={census} params={params} />}
+        {census && <button className="btn btn-sm btn-info w-100" type="button" onClick={reset}>RESET</button>}
     </div>
 )
 
 const mapStateToProps = state => ({ ...state.search, message: state.buildings.message })
 const actions = {
   reset,
-  setYear,
+  setCensus,
   applyFilters: conditions => dispatch => {
     dispatch({ type: 'FORGE_APPLY_FILTERS', conditions })
     dispatch(load())

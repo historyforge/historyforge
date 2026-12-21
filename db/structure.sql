@@ -596,7 +596,8 @@ CREATE TABLE public.bulk_updates (
     user_id bigint NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    search_criteria jsonb
+    search_criteria jsonb,
+    jurisdiction character varying DEFAULT 'us'::character varying NOT NULL
 );
 
 
@@ -4257,6 +4258,13 @@ CREATE INDEX index_bulk_updated_records_on_record_type_and_record_id ON public.b
 
 
 --
+-- Name: index_bulk_updates_on_jurisdiction_and_year; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_bulk_updates_on_jurisdiction_and_year ON public.bulk_updates USING btree (jurisdiction, year);
+
+
+--
 -- Name: index_bulk_updates_on_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5973,6 +5981,7 @@ ALTER TABLE ONLY public.buildings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261220000000'),
 ('20261209000000'),
 ('20261208000000'),
 ('20261202000000'),
