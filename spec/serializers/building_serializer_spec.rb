@@ -45,19 +45,21 @@
 require 'rails_helper'
 
 RSpec.describe BuildingSerializer do
-  let(:result) { described_class.new(building).as_json }
-  let(:building) { create(:building).decorate }
+  let(:result) { described_class.new(building, evidence:).as_json }
+  let(:building) { create(:building) }
+  let(:evidence) { Buildings::LoadEvidence.new(building:, user: nil) }
+  let(:grid_fields) { building.decorate }
 
   it 'has the correct fields' do
     expect(result['id']).to eq(building.id)
-    expect(result['frame']).to eq(building.frame)
-    expect(result['lining']).to eq(building.lining)
+    expect(result['frame']).to eq(grid_fields.frame)
+    expect(result['lining']).to eq(grid_fields.lining)
     expect(result['building_type_ids']).to eq(building.building_type_ids)
-    expect(result['type']).to eq(building.type)
-    expect(result['stories']).to eq(building.stories)
-    expect(result['year_earliest']).to eq(building.year_earliest)
-    expect(result['year_latest']).to eq(building.year_latest)
-    expect(result['street_address']).to eq(building.street_address)
-    expect(result['architects']).to eq(building.architects)
+    expect(result['type']).to eq(grid_fields.type)
+    expect(result['stories']).to eq(grid_fields.stories)
+    expect(result['year_earliest']).to eq(grid_fields.year_earliest)
+    expect(result['year_latest']).to eq(grid_fields.year_latest)
+    expect(result['street_address']).to eq(grid_fields.street_address)
+    expect(result['architects']).to eq(grid_fields.architects)
   end
 end
