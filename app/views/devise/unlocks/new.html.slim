@@ -1,16 +1,14 @@
-.ml-auto.mr-auto style="max-width: 450px"
-  = form_for(resource, as: resource_name, url: unlock_path(resource_name), html: { method: :post }) do |f|
+- set_page_title t('.resend_unlock_instructions')
+
+.mx-auto style="max-width: 450px"
+  = simple_form_for(resource, as: resource_name, url: unlock_path(resource_name)) do |form|
     .card
-      .card-header
-        h3.card-title= t('.resend_unlock_instructions')
       .card-body
-        = bootstrap_devise_error_messages!
-
-        .form-group
-          = f.label :email
-          = f.email_field :email, autofocus: true, autocomplete: 'email', class: 'form-control'
-
+        - if resource.errors[:unlock_token].present?
+          .alert.alert-danger role="alert"= t('.invalid_link')
+        p= t('.enter_email')
+        = form.input :email, required: true, input_html: { autofocus: true, autocomplete: 'email' }
       .card-footer
-        = f.submit t('.resend_unlock_instructions'), class: 'btn btn-primary'
+        = form.submit t('.send_unlock_link'), class: 'btn btn-primary'
         hr
         = render 'devise/shared/links'

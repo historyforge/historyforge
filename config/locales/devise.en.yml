@@ -21,11 +21,21 @@ en:
       unconfirmed: "You have to confirm your account before continuing."
     mailer:
       confirmation_instructions:
-        subject: "HistoryForge email address confirmation instructions"
+        subject: "Confirm your HistoryForge email address"
       reset_password_instructions:
-        subject: "HistoryForge Reset password instructions"
+        subject: "Reset your HistoryForge password"
       unlock_instructions:
-        subject: "Unlock Instructions"
+        subject: "Unlock your HistoryForge account"
+      invitation_instructions:
+        subject: "You're invited to HistoryForge"
+        someone_invited_you: "You've been invited to join HistoryForge at %{url}."
+      email_changed:
+        subject: "Your HistoryForge email address has changed"
+      password_change:
+        subject: "Your HistoryForge password has changed"
+    shared:
+      links:
+        didn_t_receive_unlock_instructions: "Resend account unlock link"
     omniauth_callbacks:
       failure: "Could not authenticate you from %{kind} because \"%{reason}\"."
       success: "Successfully authenticated from %{kind} account."
@@ -53,6 +63,11 @@ en:
       user:
         credential_missing_or_could_not_be_parsed: "Passkey credential is missing or could not be parsed. Please try again."
     unlocks:
+      new:
+        resend_unlock_instructions: "Unlock your account"
+        enter_email: "Enter your account email to request a new unlock link."
+        invalid_link: "This unlock link is invalid or has already been used."
+        send_unlock_link: "Send unlock link"
       send_instructions: "You will receive an email with instructions about how to unlock your account in a few minutes."
       send_paranoid_instructions: "If your account exists, you will receive an email with instructions about how to unlock it in a few minutes."
       unlocked: "Your account has been unlocked successfully. Please sign in to continue."
