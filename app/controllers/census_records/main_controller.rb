@@ -7,6 +7,7 @@ module CensusRecords
   class MainController < ApplicationController
     include FastMemoize
     include CensusRoute
+    include CachesDetailPage
     include SearchResultNavigation
     include RenderCsv
     include SqlInjectionProtection
@@ -67,14 +68,8 @@ module CensusRecords
     def show
       no_store if user_signed_in?
       response.set_header('X-Robots-Tag', 'noindex, nofollow') if ENV['DISALLOW_INDEXING'] == 'true'
-      if @detail_cache&.ready? && (html = @detail_cache.read)
-        authorize_cached_detail!
-        request.session_options[:skip] = true
-        report_detail_cache('HIT')
-        return render html: html.html_safe, layout: false
-      end
+      return if render_cached_detail
 
-      report_detail_cache('ERROR') if @detail_cache && !@detail_cache.ready?
       @model = resource_class.find(params[:id])
       authorize! :read, @model
 
@@ -90,7 +85,7 @@ module CensusRecords
             request.session_options[:skip] = true if @public_census_document
             load_household_and_matches
             prepare_private_detail_navigation unless @public_census_document
-            render_detail_cache_miss if @detail_cache&.ready?
+            render_detail_cache_miss
           end
         end
         format.json { render json: CensusRecordSerializer.new(@model.decorate).serializable_hash }
@@ -278,25 +273,16 @@ module CensusRecords
         (request.query_parameters.keys - ['navigation']).empty?
     end
 
-    # Sets up the anonymous detail cache before loading the record. A suspended
-    # cache or unreadable generation snapshot falls back to dynamic rendering.
-    def prepare_detail_cache
-      return unless action_name == 'show' && DetailPageCache.enabled?
+    # @return [DetailPages::Cache::Entry] Snapshot for the canonical Census detail URL.
+    def capture_detail_cache
+      publication = ENV.values_at('BASE_URL', 'APP_NAME', 'CENSUS_DATA_LICENSE_URL')
+      context = [request.base_url, request.script_name, I18n.locale, *publication]
+      DetailPageCache.capture(year:, jurisdiction: census_definition.jurisdiction, id: params[:id], context:)
+    end
 
-      unless cacheable_detail_request?
-        report_detail_cache('BYPASS')
-        return
-      end
-
-      no_store
-      context = [request.base_url, request.script_name, I18n.locale, *ENV.values_at('BASE_URL', 'APP_NAME', 'CENSUS_DATA_LICENSE_URL')]
-      cache = DetailPageCache.new(year:, jurisdiction: census_definition.jurisdiction, id: params[:id], context:)
-      suspended = DetailPageCache.refresh_public_settings
-      if cache.ready? && !suspended
-        @detail_cache = cache
-      else
-        report_detail_cache(suspended ? 'BYPASS' : 'ERROR')
-      end
+    # @return [Boolean] Whether a durable invalidation failure suspends Census cache delivery.
+    def detail_cache_suspended?
+      DetailPageCache.refresh_public_settings
     end
 
     # The primary key probe enforces record availability and review without
@@ -305,13 +291,6 @@ module CensusRecords
       access = resource_class.uncached { resource_class.where(id: params[:id]).pick(:id, :reviewed_at) }
       raise ActiveRecord::RecordNotFound unless access
       raise CanCan::AccessDenied unless access.last
-    end
-
-    def render_detail_cache_miss
-      html = render_to_string(action: :show, layout: 'application')
-      status = response.status == 200 && @detail_cache.write(html) ? 'MISS' : 'ERROR'
-      report_detail_cache(status)
-      render html: html.html_safe, layout: false
     end
 
     def report_detail_cache(status)
@@ -448,7 +427,7 @@ module CensusRecords
     # This is a blanket access check for whether this census year is activated for this HF instance
     def check_access
       census_definition
-      prepare_detail_cache
+      prepare_detail_cache if action_name == 'show'
       permission_denied unless can_census?(year)
     end
 

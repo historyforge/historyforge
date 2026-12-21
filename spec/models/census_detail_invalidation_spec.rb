@@ -213,7 +213,7 @@ RSpec.describe 'Census detail page invalidation', type: :model do
       rendered = Queue.new
       resume = Queue.new
       late_writer = Thread.new do
-        original_request = detail_cache.new(**attributes)
+        original_request = detail_cache.capture(**attributes)
         old_html = record.class.find(record.id).notes
         rendered << true
         resume.pop
@@ -223,7 +223,7 @@ RSpec.describe 'Census detail page invalidation', type: :model do
       begin
         expect(rendered.pop(timeout: 5)).to be(true)
         record.update!(notes: 'corrected transcription')
-        later_request = detail_cache.new(**attributes)
+        later_request = detail_cache.capture(**attributes)
         expect(later_request.read).to be_nil
         expect(later_request.write(record.reload.notes)).to be(true)
       ensure
@@ -231,7 +231,7 @@ RSpec.describe 'Census detail page invalidation', type: :model do
         late_writer.value
       end
 
-      request_after_late_write = detail_cache.new(**attributes)
+      request_after_late_write = detail_cache.capture(**attributes)
       expect(request_after_late_write.read).not_to eq('old transcription')
     end
   ensure
