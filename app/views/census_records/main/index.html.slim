@@ -18,4 +18,4 @@
 .census-results
   aside#census-refinements.border.border-end-0.p-2 aria-label="Refine results" hidden=true
     p.small.text-body-secondary role="status" Loading filters…
-  = render 'shared/record_grid', columns: @translator.column_def, filters_url: advanced_search_filters_census_records_path(year: controller.year, format: :json)
+  = render 'shared/record_grid', columns: @translator.column_def, filters_url: advanced_search_filters_census_records_path(**census_route_options, format: :json)

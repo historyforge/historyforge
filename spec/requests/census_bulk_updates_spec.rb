@@ -11,6 +11,44 @@ RSpec.describe 'Census bulk updates', type: :request do
     post user_session_path, params: { user: { email: user.email, password: 'b1g_sekrit' } }
   end
 
+  it 'opens an old bulk update link on the canonical edit page' do
+    get "/census/1920/bulk/#{bulk_update.id}/edit?ref=bulk"
+
+    expect(response).to have_http_status(:moved_permanently)
+    expect(response).to redirect_to(edit_census_bulk_path(year: 1920, id: bulk_update.id, ref: 'bulk'))
+  end
+
+  it 'preserves the candidate pool and accepts forms opened on legacy bulk update URLs' do
+    matching = create(:census1920_record, last_name: 'Smith')
+    other = create(:census1920_record, last_name: 'Jones')
+    criteria = { 's' => { 'last_name_eq' => 'Smith' }, 'locality_id' => nil }
+    search = BulkUpdate.search_verifier.generate([user.id, 1920, criteria])
+    query = { search: }.to_query
+
+    get "/census/1920/bulk/new?#{query}"
+    expect(response).to have_http_status(:moved_permanently)
+    expect(response.location).to end_with("/census/us/1920/bulk/new?#{query}")
+
+    post "/census/1920/bulk?#{query}", params: { bulk_update: { field: 'family_id' } }
+    update = BulkUpdate.find_by!(user:, year: 1920, field: 'family_id')
+    expect(update.search_criteria).to eq(criteria)
+    expect(response).to redirect_to(edit_census_bulk_path(year: 1920, id: update.id))
+
+    legacy_path = "/census/1920/bulk/#{update.id}"
+    canonical_path = census_bulk_path(year: 1920, id: update.id)
+    patch legacy_path, params: { bulk_update: changes }
+    expect(response).to have_http_status(:unprocessable_content)
+    form = Nokogiri::HTML(response.body).at_css('form#edit_census_record')
+    expect(form['action']).to eq(canonical_path)
+    expect(matching.reload.family_id).to eq('1')
+
+    patch legacy_path, params: { bulk_update: changes.merge(confirm: '1', preview_token: preview_token) }
+    expect(response).to redirect_to(canonical_path)
+    expect(matching.reload.family_id).to eq('2')
+    expect(other.reload.family_id).to eq('1')
+    expect(update.records.reload.map(&:record)).to eq([matching])
+  end
+
   it 'shows nested OR filters together in the candidate pool' do
     bulk_update.update!(search_criteria: {
       s: { g: { '0' => { m: 'or', last_name_eq: 'Smith', first_name_eq: 'John' } } }
@@ -117,6 +155,80 @@ RSpec.describe 'Census bulk updates', type: :request do
     expect(record.reload.family_id.to_s).to eq('1')
     expect(bulk_update.reload.value_to).to be_nil
     expect(bulk_update.records).to be_empty
+  end
+
+  context 'when two jurisdictions have a census in the same year' do
+    let(:federal) { CensusRegistry.for_jurisdiction('us', 1920) }
+    let(:state) do
+      CensusRegistry.for_jurisdiction('us', 1940).with(
+        id: 'us_ny_test_1920', jurisdiction: 'us-ny', year: 1920, year_in_words: nil
+      )
+    end
+    let(:criteria) { { 's' => { 'last_name_eq' => 'Smith' }, 'locality_id' => nil } }
+
+    before do
+      registry = CensusRegistry.new([federal, state])
+      allow(CensusRegistry).to receive(:for_jurisdiction) do |jurisdiction, year|
+        registry.for_jurisdiction(jurisdiction, year)
+      end
+    end
+
+    it 'previews and applies a scoped update using the state census model and form' do
+      federal_row = create(:census1920_record, last_name: 'Smith', occupation: 'Clerk')
+      state_row = create(:census1940_record, last_name: 'Smith', occupation: 'Clerk')
+      excluded_row = create(:census1940_record, last_name: 'Jones', occupation: 'Clerk')
+      search = BulkUpdate.search_verifier.generate([user.id, state.id, criteria])
+      new_path = new_census_bulk_path(jurisdiction: state.jurisdiction, year: state.year, search:)
+
+      get new_path
+
+      expect(response).to have_http_status(:ok)
+      field_options = Nokogiri::HTML(response.body).css('select[name="bulk_update[field]"] option')
+      expect(field_options.map { |option| option['value'] }).to include('occupation_code')
+
+      post census_bulk_index_path(jurisdiction: state.jurisdiction, year: state.year, search:),
+           params: { bulk_update: { field: 'occupation' } }
+
+      update = BulkUpdate.find_by!(user:, jurisdiction: state.jurisdiction, year: state.year, field: 'occupation')
+      expect(update.search_criteria).to eq(criteria)
+      expect(response).to redirect_to(edit_census_bulk_path(jurisdiction: state.jurisdiction, year: state.year, id: update.id))
+
+      path = census_bulk_path(jurisdiction: state.jurisdiction, year: state.year, id: update.id)
+      updates = { field: 'occupation', value_from: 'Clerk', value_to: 'Merchant' }
+      patch path, params: { bulk_update: updates }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.body).to include('Confirm that you want to update 1 record.')
+
+      patch path, params: { bulk_update: updates.merge(confirm: '1', preview_token: preview_token) }
+      expect(response).to redirect_to(path)
+      expect(update.records.reload.map(&:record)).to eq([state_row])
+      expect(state_row.reload.occupation).to eq('Merchant')
+      expect(federal_row.reload.occupation).to eq('Clerk')
+      expect(excluded_row.reload.occupation).to eq('Clerk')
+    end
+
+    it 'rejects a federal bulk update ID on state routes' do
+      path = census_bulk_path(jurisdiction: state.jurisdiction, year: state.year, id: bulk_update.id)
+
+      expect { get path }.to raise_error(ActiveRecord::RecordNotFound)
+      expect { get edit_census_bulk_path(jurisdiction: state.jurisdiction, year: state.year, id: bulk_update.id) }
+        .to raise_error(ActiveRecord::RecordNotFound)
+      expect { patch path, params: { bulk_update: changes.merge(confirm: '1') } }
+        .to raise_error(ActiveRecord::RecordNotFound)
+      expect { delete path }.to raise_error(ActiveRecord::RecordNotFound)
+
+      expect(bulk_update.reload.value_to).to be_nil
+    end
+
+    it 'rejects search tokens from another jurisdiction, including historical federal tokens' do
+      [[state, federal.id], [state, federal.year], [federal, state.id]].each do |destination, schedule|
+        search = BulkUpdate.search_verifier.generate([user.id, schedule, criteria])
+
+        get new_census_bulk_path(jurisdiction: destination.jurisdiction, year: destination.year, search:)
+
+        expect(response).to have_http_status(:bad_request)
+      end
+    end
   end
 
   def preview_token

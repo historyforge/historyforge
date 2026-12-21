@@ -12,7 +12,7 @@ RSpec.describe 'Locality-scoped search responses', type: :request do
   %i[people buildings census].each do |directory|
     context "for #{directory}" do
       let(:path) do
-        { people: '/people', buildings: '/buildings', census: '/census/1910' }.fetch(directory)
+        { people: '/people', buildings: '/buildings', census: '/census/us/1910' }.fetch(directory)
       end
       let(:cell) { directory == :buildings ? 'street_address' : 'name' }
       let(:fields) { [directory == :buildings ? 'street_address' : 'name'] }

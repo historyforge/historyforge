@@ -5,10 +5,9 @@ population schedules (1850–1880 and 1900–1950). The internal
 `CensusRegistry` holds immutable `CensusDefinition` entries, including the
 record model, transcription field configuration, census reference date,
 existing association name, and Rails route key. Federal callers can continue
-using the year-based `CensusYears` and `CensusRecord.for_year` facades while
-model and form configuration lookup moves behind the registry. This first
-step preserves the federal URLs, settings, and database schema. An API for
-external census packs is future work.
+using the year-based `CensusYears` and `CensusRecord.for_year` facades. The registry resolves model and form
+configuration without changing the federal settings or database schema. An API
+for external census packs is future work.
 
 ## Chronology, identity, and capabilities
 
@@ -35,12 +34,12 @@ external census packs is future work.
 | Area | Current use and migration boundary |
 | --- | --- |
 | Associations | `Person`, `Building`, `Locality`, and `User` declare federal `census1850_records`-style associations. Preserve the inverses, nullification, and creator foreign key. Person membership scopes, building resident SQL, locality transcription counts, and creator activity additionally depend on federal association, column, or table names. Use definition metadata to obtain association and model names before generalizing these queries. |
-| Routes and URLs | `config/routes.rb` declares generic `/census/:year` routes and per-year named federal routes at the same paths, plus search, summary, CSV, bulk update, and legacy summary routes. Rails polymorphic paths depend on the record model route key. Keep old named helpers and public URLs resolvable and audit link builders, redirects, and canonical cache checks before introducing schedule-specific URLs. |
+| Routes and URLs | Census requests resolve `/census/:jurisdiction/:year` through `CensusRegistry.for_jurisdiction`. Rails polymorphic helpers use the model’s existing route key. Old year-only routes supply the federal jurisdiction to the same lookup. |
 | Access | `CensusAccess`, `Setting`, `Ability`, and `CensusYears.visible_to_user` participate in access decisions. Public and private availability use `enabled_public_<year>` and `enabled_private_<year>`; `add_buildings_<year>` controls a transcription action. Record permissions and review scopes still apply after a schedule passes visibility checks. Navigation, buildings, people, Forge, and public detail caching also consume visibility. |
 | Coverage | `CensusCoverage` validates and uniquely stores locality plus `census_year`. `LocalitiesController` uses the year for defaults, counts, and editing. `CensusCoverageImporter` uses it in validation and CSV templates. `CensusSummaries::CoverageAggregation` uses the coverage in summary reports. Carry schedule identity through the storage and CSV format together when expanding coverage. |
-| Bulk updates and traveling links | `BulkUpdate` persists `year` and search criteria, with polymorphic row targets in `BulkUpdatedRecord`. The bulk controller and filter summary resolve the schedule to find editable fields and rebuild the authorized search. `TravelingLink` resolves a session selection from `census_year` and `census_id` and then checks visibility and linking permissions. Resolve existing references as federal while adding any new format. |
+| Bulk updates and traveling links | `BulkUpdate` stores jurisdiction, year, and search criteria, with polymorphic row targets in `BulkUpdatedRecord`. Both schedule fields scope every lookup. Search tokens use the permanent census ID, and year-only tokens from open forms resolve to the federal census. `TravelingLink` still resolves a session selection from `census_year` and `census_id`, then checks visibility and linking permissions. |
 | Jobs and callback consumers | `MatchCensusToPersonRecordJob` accepts `(year, id)` and can run after the deploy that enqueued it. Preserve decoding of that payload. The record model and detail cache services also drive person evidence refresh and public cache invalidation. Include indexing and cache tasks in the compatibility check. |
-| Search, HFQL, and Forge | `CensusRecordSearch` combines a model and form configuration. `CensusFiltersGenerator` and the search views expose field and operator choices to the JavaScript HFQL adapter. Forge passes a year through its controller, census search controls, and census links. `PersonSearch` also exposes federal `census<year>` columns. Audit externally visible query fields, URL parameters, and client payloads when expanding the schedule selector. |
+| Search, HFQL, and Forge | `CensusRecordSearch` combines a model and form configuration. `CensusFiltersGenerator` and the search views expose field and operator choices to the JavaScript HFQL adapter. Forge uses the registry census ID to select filters, map results, and residents. Year-only Forge links and preferences refer to the federal census. `PersonSearch` also exposes federal `census<year>` columns. Audit externally visible query fields, URL parameters, and client payloads when expanding the schedule selector. |
 | Statistics and demographics | `CensusStats` and `OperatorCensusActivity` enumerate federal years. `CensusSummaries::YearNavigation`, `Report`, `Split`, `CsvExport`, and `CensusFacet` depend on field and coverage availability. A schedule can participate in navigation, counts, or demographic splits according to the requirements of each feature. |
 | People and evidence | `People::LikelyMatches`, its household and surname services, `MatchingDiagnostic`, `Merge`, and `MergeEligibilityCheck` inspect appearances across federal schedules. Decide which schedule combinations can coexist on a person before changing duplicate detection. `People::LoadCensusEvidence`, `CensusEstimates`, and `CensusSummary` need chronology plus field-specific evidence. `CensusRecords::BirthYearEvidence` uses the reference date for infant ages and separately handles the 1900 recorded birth year. `BuildAddressHistory` and `AddressHistoryFromLocalityStreetRenumbering` traverse later appearances. |
 | Transcription | `CensusRecords::MainController`, `CensusFormGenerator`, `CensusFieldListGenerator`, `CensusFormFieldConfig`, and `NextCensusRecordAttributes` resolve fields, validations, and next-line defaults. Federal model subclasses and form field classes encode schedule-specific behavior such as 1950 supplemental lines and occupation code validation. Preserve these class contracts as lookup changes. |
@@ -53,6 +52,20 @@ targets, and search documents. Preserve locality coverage rows, bulk update
 years and criteria, and setting names. Treat sessions, queued job
 arguments, and bookmarked search and detail URLs as references that may
 outlive a deployment too.
+
+## Record URLs
+
+Census detail URLs use `/census/:jurisdiction/:year/:id`, and Census search and
+summary URLs use `/search` and `/summary` after the jurisdiction and year.
+The router redirects legacy HTML GET and HEAD requests to the new paths with
+their original query string. The destination checks census visibility and
+record permissions. Legacy JSON reads and transcription submissions remain
+routable. CSV download links open the challenge at the current URL. Existing
+federal settings and stored search years continue to use the legacy federal
+definition.
+
+Census detail URLs use a numeric record ID. The canonical URL in page metadata
+and published evidence uses the registry jurisdiction and year.
 
 ## Migration sequence
 

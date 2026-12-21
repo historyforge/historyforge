@@ -118,26 +118,71 @@ Rails.application.routes.draw do
   post 'buildings/download.csv', to: 'buildings/main#index', as: :download_buildings_csv,
                                 format: false, defaults: { format: 'csv' }
 
-  get 'census/search/:year', to: 'census_records/main#search', as: :census_search
-  get 'census/summary/:year', to: 'census_records/summaries#show', as: :census_summary
-  post 'census/search/:year.csv', to: 'census_records/main#search', format: false, defaults: { format: 'csv' }
-  post 'census/summary/:year.csv', to: 'census_records/summaries#show', format: false, defaults: { format: 'csv' }
-  get 'census/:year/summary', to: 'census_records/summaries#legacy'
+  # Redirect browser pages before dispatch. Keep the same paths routable below
+  # for existing JSON clients, service endpoints, and outstanding form submissions.
+  legacy_html = ->(request) { request.negotiate_mime([Mime[:html], Mime[:json]]) == Mime[:html] }
+  legacy_census_redirect = ->(destination) do
+    redirect(status: :moved_permanently) do |params, request|
+      route = destination
+      if route == :census_records_path && CensusRoute.filtered_landing?(request.query_parameters)
+        route = :census_search_path
+      end
+      options = params.slice(:jurisdiction, :year, :id).merge(script_name: request.script_name)
+      path = Rails.application.routes.url_helpers.public_send(route, **options)
+      [path, request.query_string.presence].compact.join('?')
+    end
+  end
 
-  resources :bulk, controller: 'census_records/bulk_updates', path: 'census/:year/bulk', as: 'census_bulk'
-  resources :census_records,
-            controller: 'census_records/main',
-            path: 'census/:year',
-            concerns: %i[census_directory search_result_navigation]
+  census_record_id = /[1-9][0-9]*/
+  scope defaults: { jurisdiction: CensusRegistry::FEDERAL_JURISDICTION },
+        constraints: { year: /\d{4}/, id: census_record_id } do
+    constraints legacy_html do
+      get 'census/search/:year', to: legacy_census_redirect.call(:census_search_path)
+      get 'census/summary/:year', to: legacy_census_redirect.call(:census_summary_path)
+      get 'census/:year/summary', to: legacy_census_redirect.call(:census_summary_path)
+      get 'census/:year', to: legacy_census_redirect.call(:census_records_path)
+      get 'census/:year/new', to: legacy_census_redirect.call(:new_census_record_path)
+      get 'census/:year/bulk', to: legacy_census_redirect.call(:census_bulk_index_path)
+      get 'census/:year/bulk/new', to: legacy_census_redirect.call(:new_census_bulk_path)
+      get 'census/:year/bulk/:id', to: legacy_census_redirect.call(:census_bulk_path)
+      get 'census/:year/bulk/:id/edit', to: legacy_census_redirect.call(:edit_census_bulk_path)
+      get 'census/:year/:id/edit', to: legacy_census_redirect.call(:edit_census_record_path)
+      get 'census/:year/:id/previous', to: legacy_census_redirect.call(:previous_census_record_path), format: false
+      get 'census/:year/:id/next', to: legacy_census_redirect.call(:next_census_record_path), format: false
+      get 'census/:year/:id', to: legacy_census_redirect.call(:census_record_path)
+    end
 
-  CensusYears.each do |year|
-    resources :bulk, controller: 'census_records/bulk_updates', path: "census/#{year}/bulk", as: "census_#{year}_bulk"
-    resources :"census_#{year}_records",
-              concerns: [:census_directory],
-              controller: 'census_records/main',
-              path: "census/#{year}",
-              as: "census#{year}_records",
-              defaults: { year: year }
+    get 'census/search/:year', to: 'census_records/main#search', as: :legacy_census_search
+    get 'census/summary/:year', to: 'census_records/summaries#show', as: :legacy_census_summary
+    get 'census/:year/summary', to: 'census_records/summaries#show', as: :legacy_year_census_summary
+
+    resources :bulk, controller: 'census_records/bulk_updates', path: 'census/:year/bulk', as: :legacy_census_bulk
+    resources :census_records, controller: 'census_records/main', path: 'census/:year', as: :legacy_census_records,
+                               concerns: %i[census_directory search_result_navigation]
+  end
+
+  scope 'census/:jurisdiction/:year', defaults: { jurisdiction: CensusRegistry::FEDERAL_JURISDICTION },
+                                    constraints: { jurisdiction: /[a-z0-9]+(?:-[a-z0-9]+)*/, year: /\d{4}/, id: census_record_id } do
+    get 'search', to: 'census_records/main#search', as: :census_search
+    get 'summary', to: 'census_records/summaries#show', as: :census_summary
+    post 'search.csv', to: 'census_records/main#search', format: false, defaults: { format: 'csv' }
+    post 'summary.csv', to: 'census_records/summaries#show', format: false, defaults: { format: 'csv' }
+    resources :bulk, controller: 'census_records/bulk_updates', as: :census_bulk
+    resources :census_records, controller: 'census_records/main', path: '',
+                               concerns: %i[census_directory search_result_navigation]
+  end
+
+  # Preserve Rails' existing named helpers and polymorphic form routing.
+  CensusRegistry.all.each do |definition|
+    census_path = "census/#{definition.jurisdiction}/#{definition.year}"
+    defaults = { jurisdiction: definition.jurisdiction, year: definition.year }
+    if definition.jurisdiction == CensusRegistry::FEDERAL_JURISDICTION
+      resources :bulk, controller: 'census_records/bulk_updates', path: "#{census_path}/bulk",
+                       as: "census_#{definition.year}_bulk", defaults: defaults, constraints: { id: census_record_id }
+    end
+    resources :census_records, controller: 'census_records/main', path: census_path,
+                               as: definition.route_key, defaults: defaults, constraints: { id: census_record_id },
+                               concerns: :census_directory
   end
 
   resources :volunteer_applications, only: %i[new create index show update] do

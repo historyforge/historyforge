@@ -34,11 +34,20 @@ test('new saved searches keep their criteria and sort while using the current co
   ])
 })
 
-test('saved census searches find their year on both current and legacy paths', () => {
+test('saved census searches identify new and legacy URLs without conflating jurisdictions', () => {
   const moduleStub = { exports: {} }
   vm.runInNewContext(code, { module: moduleStub })
   const SavedSearches = moduleStub.exports.default
+  const identity = path => {
+    const result = SavedSearches.censusIdentity(new URL(path, 'https://example.test'))
+    return result && [result.jurisdiction, result.year]
+  }
 
-  assert.equal(SavedSearches.censusYear(new URL('https://example.test/census/search/1950?results=1')), '1950')
-  assert.equal(SavedSearches.censusYear(new URL('https://example.test/census/1910?results=1')), '1910')
+  assert.deepEqual(identity('/census/search/1950?results=1'), ['us', '1950'])
+  assert.deepEqual(identity('/census/1910?results=1'), ['us', '1910'])
+  assert.deepEqual(identity('/census/us/1910/search?results=1'), ['us', '1910'])
+  assert.deepEqual(identity('/census/us-ny/1910/search?results=1'), ['us-ny', '1910'])
+  assert.deepEqual(identity('/archive/census/search/1910?results=1'), ['us', '1910'])
+  assert.deepEqual(identity('/archive/census/us/1910/search?results=1'), ['us', '1910'])
+  assert.equal(identity('/census/us/1910/123-some-record'), undefined)
 })

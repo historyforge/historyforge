@@ -2,13 +2,14 @@
 
 # Outputs the form using Rails form builder which is passed in as @form
 class CensusFormGenerator
-  def self.generate(form, config)
-    new(form, config).render
+  def self.generate(form, config, autocomplete_path:)
+    new(form, config, autocomplete_path:).render
   end
 
-  def initialize(form, config)
+  def initialize(form, config, autocomplete_path:)
     @form = form
     @config = config
+    @autocomplete_path = autocomplete_path
     @cards = []
   end
 
@@ -70,8 +71,9 @@ class CensusFormGenerator
       options[:collection] = options[:collection].call(form) if options[:collection].respond_to?(:call)
     elsif config.autocomplete_field?(field)
       options[:input_html] ||= {}
+      query = { attribute: field }.to_query
       options[:input_html].merge!(autocomplete: :off, 'data-controller': 'autocomplete',
-                                  'data-autocomplete-url': "/census/#{form.object.year}/autocomplete?attribute=#{field}")
+                                  'data-autocomplete-url': "#{@autocomplete_path}?#{query}")
     end
   end
 

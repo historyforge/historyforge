@@ -157,13 +157,26 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
       [path, { headers: { 'Accept' => 'application/json' } }],
       [path, { params: { forge_view: '1' } }],
       [path, { params: { unknown: '1' } }],
-      ["#{path}.html", {}],
-      [census_record_path(year: 1910, id: "0#{record.id}"), {}]
+      ["#{path}.html", {}]
     ].each do |url, options|
       get url, **options
       expect(response).to have_http_status(:ok)
       expect(cache_status).to eq('BYPASS'), "expected #{url} with #{options.inspect} to bypass"
     end
+  end
+
+  it 'only accesses the cache after a legacy browser request reaches the canonical path' do
+    get "/census/1910/#{record.id}"
+    expect(response).to have_http_status(:moved_permanently)
+    expect(response).to redirect_to(path)
+    expect(cache_status).to be_nil
+
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('MISS')
+
+    get path
+    expect(cache_status).to eq('HIT')
   end
 
   it 'rechecks record review before using a cached page' do

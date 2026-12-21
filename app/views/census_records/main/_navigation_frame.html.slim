@@ -1,6 +1,6 @@
 turbo-frame#census-record-navigation target="_top"
   - if @search_navigation_context
     nav.d-flex.flex-wrap.gap-2 aria-label="Census search navigation"
-      = link_to 'Return to search', census_search_path(year:, **@search_navigation_context), class: 'btn btn-light'
-      = previous_nav_button(previous_census_record_path(year:, id: @model.id, navigation: @search_navigation_context))
-      = next_nav_button(next_census_record_path(year:, id: @model.id, navigation: @search_navigation_context))
+      = link_to 'Return to search', census_search_path(**census_route_options, **@search_navigation_context), class: 'btn btn-light'
+      = previous_nav_button(previous_census_record_path(**census_route_options, id: @model.id, navigation: @search_navigation_context))
+      = next_nav_button(next_census_record_path(**census_route_options, id: @model.id, navigation: @search_navigation_context))

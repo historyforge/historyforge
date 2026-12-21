@@ -3,7 +3,9 @@
 # Compatibility interface for the original US federal censuses. Use
 # CensusRegistry for census identity across jurisdictions.
 module CensusYears
-  FEDERAL_DEFINITIONS = CensusRegistry.all.select(&:year_in_words).freeze
+  FEDERAL_DEFINITIONS = CensusRegistry.all.select do |definition|
+    definition.jurisdiction == CensusRegistry::FEDERAL_JURISDICTION
+  end.freeze
   private_constant :FEDERAL_DEFINITIONS
 
   YEARS = FEDERAL_DEFINITIONS.map(&:year).freeze
@@ -19,7 +21,7 @@ module CensusYears
   # @param year [Integer, String] The legacy census year.
   # @return [Class<CensusFormFieldConfig>, nil] The original federal form configuration.
   def self.form_fields_for(year)
-    CensusRegistry.legacy_federal(year)&.form_fields
+    CensusRegistry.for_jurisdiction(CensusRegistry::FEDERAL_JURISDICTION, year)&.form_fields
   end
 
   def self.each

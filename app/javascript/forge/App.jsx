@@ -25,7 +25,6 @@ const App = ({ kiosk }) => {
 
     const { photoMode, resultPhotoMode, loading, error, buildings } = useSelector(state => state.buildings);
     const building = useSelector(state => state.buildings.building);
-    const years = useSelector(state => state.search.years);
 
     const resetForge = () => {
         dispatch(reset());
@@ -149,7 +148,7 @@ const App = ({ kiosk }) => {
                     </div>
                 )}
             </div>
-            <BuildingModal building={photoMode ? null : building} years={years} />
+            <BuildingModal building={photoMode ? null : building} />
         </div></RecordProvider>
     )
 }

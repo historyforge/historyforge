@@ -69,12 +69,12 @@ RSpec.describe 'Person merging', type: :request do
 
       biography = Nokogiri::HTML(response.body).at_css('.person-biography')
       expect(biography.text).to include('His wife was Sarah Mann.')
-      expect(biography.css('a').map { |link| link['href'] }).to include(polymorphic_url(wife))
+      expect(biography.css('a').map { |link| link['href'] }).to include(polymorphic_url(wife, **People::PublicUrlOptions.call))
 
       get person_path(sarah)
       biography = Nokogiri::HTML(response.body).at_css('.person-biography')
       expect(biography.text).to include('Her husband was John Mann.')
-      expect(biography.css('a').map { |link| link['href'] }).to include(polymorphic_url(head))
+      expect(biography.css('a').map { |link| link['href'] }).to include(polymorphic_url(head, **People::PublicUrlOptions.call))
     end
   end
 end

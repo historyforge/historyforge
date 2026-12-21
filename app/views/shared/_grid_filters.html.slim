@@ -1,9 +1,10 @@
 - search_year = controller.year if controller.respond_to?(:year)
+- jurisdiction = resource_class.census_definition.jurisdiction if search_year
 - search_kind = search_year ? 'census' : (resource_class == Building ? 'building' : 'people')
-- columns_path = search_year ? columns_census_records_path(year: search_year) : (resource_class == Building ? columns_buildings_path : columns_people_path)
+- columns_path = search_year ? columns_census_records_path(jurisdiction:, year: search_year) : (resource_class == Building ? columns_buildings_path : columns_people_path)
 - columns_url = "#{columns_path}?#{grid_results_query.to_query}"
-- search_path = search_year ? census_search_path(year: search_year) : url_for()
-- csv_path = search_year ? census_search_path(year: search_year, format: :csv) : url_for(action: :index, format: :csv, only_path: true)
+- search_path = search_year ? census_search_path(jurisdiction:, year: search_year) : url_for()
+- csv_path = search_year ? census_search_path(jurisdiction:, year: search_year, format: :csv) : url_for(action: :index, format: :csv, only_path: true)
 - csv_url = "#{csv_path}?#{grid_results_query.merge('f' => @search.f).to_query}"
 - content_for :pills do
   .d-flex.flex-wrap.align-items-center.justify-content-md-end.gap-2.mb-2
@@ -19,18 +20,18 @@
           button.btn.btn-sm.btn-light.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" Manage records
           .dropdown-menu.dropdown-menu-end
             - if can_bulk_update
-              = link_to 'Bulk Update', census_bulk_index_path(year: search_year, search: bulk_update_search_token), class: 'dropdown-item'
+              = link_to 'Bulk Update', census_bulk_index_path(jurisdiction:, year: search_year, search: bulk_update_search_token), class: 'dropdown-item'
             - if unreviewed.positive?
               = link_to "Mark #{unreviewed} Reviewed", request.params.merge(action: :bulk_review, from: 1, to: 100), class: 'dropdown-item', data: { remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
             - if unmatched.positive?
               = link_to "Make #{unmatched} Persons", request.params.merge(action: :bulk_person_match, from: 1, to: 100), class: 'dropdown-item', data: { remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
-    .dropdown data-controller="load-saved-search" data-search-kind=search_kind data-search-year=search_year
+    .dropdown data-controller="load-saved-search" data-search-kind=search_kind data-search-year=search_year data-search-jurisdiction=jurisdiction
       button.dropdown-toggle.btn.btn-sm.btn-light type="button" data-bs-toggle="dropdown" aria-expanded="false" Load Search
       .dropdown-menu.dropdown-menu-end
     = link_to 'CSV', csv_url, class: 'btn btn-sm btn-primary', rel: 'nofollow', data: { grid_csv: true }
     - if search_year
       - facet = @search.summary_fields.map(&:to_s).include?(params[:facet]) ? params[:facet] : 'race'
-      - summary_params = grid_results_query.slice('locality_slug', 'split_by', 'chart_mode', 'order').merge(year: search_year, facet: facet, s: @search.s.presence, scope: @search.scope, summary_rows: @search.summary_rows.presence)
+      - summary_params = grid_results_query.slice('locality_slug', 'split_by', 'chart_mode', 'order').merge(jurisdiction:, year: search_year, facet: facet, s: @search.s.presence, scope: @search.scope, summary_rows: @search.summary_rows.presence)
       = render 'census_records/shared/view_switch', active: :list, destination: summary_params.symbolize_keys
     - elsif resource_class == Building
       button.btn.btn-sm.btn-primary#search-map type="button" form="new_s" Map It

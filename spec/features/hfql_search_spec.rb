@@ -390,8 +390,8 @@ RSpec.describe "List query search" do
     locality = create(:locality)
     smith = create(:census1910_record, locality:, first_name: "Ada", last_name: "Smith", reviewed_at: Time.current)
     brown = create(:census1910_record, locality:, first_name: "Ada", last_name: "Brown", reviewed_at: Time.current)
-    smith_row = %(#grid a[href^="/census/1910/#{smith.id}?"])
-    brown_row = %(#grid a[href^="/census/1910/#{brown.id}?"])
+    smith_row = %(#grid a[href^="/census/us/1910/#{smith.id}?"])
+    brown_row = %(#grid a[href^="/census/us/1910/#{brown.id}?"])
     sort = { "0" => { colId: "race", sort: "asc" } }
     visit census_records_path(year: 1910, s: { name_eq: "Smith" }, sort:)
     click_button "Advanced query search"

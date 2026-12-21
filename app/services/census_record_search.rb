@@ -92,9 +92,9 @@ class CensusRecordSearch < SearchQueryBuilder
   end
 
   # @param year [Integer, String] The legacy federal year used by saved searches and routes.
+  # @param definition [CensusDefinition] The exact schedule for a jurisdiction-aware route.
   # @return [CensusRecordSearch] Search configured with the registered model and fields.
-  def self.generate(year:, params: {}, user:, creator_scope: nil)
-    definition = CensusRecord.for_year(year).census_definition
+  def self.generate(year: nil, definition: CensusRecord.for_year(year).census_definition, params: {}, user:, creator_scope: nil)
     scope = params[:scope]
     new entity_class: definition.model,
         form_fields_config: definition.form_fields,

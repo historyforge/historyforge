@@ -9,7 +9,7 @@ export const Residents = ({ buildingId, residents, years, showYearHeading = true
                 <div key={`family-${index}`}>
                     {family.map((person, personIndex) => (
                         <React.Fragment key={`person-${buildingId}-${personIndex}`}>
-                            <Resident person={person} year={year} />
+                            <Resident person={person} />
                             <hr />
                         </React.Fragment>
                     ))}
@@ -19,7 +19,7 @@ export const Residents = ({ buildingId, residents, years, showYearHeading = true
     ))
 )
 
-const Resident = ({ person, year }) => {
+const Resident = ({ person }) => {
     let occupation = person.occupation;
     if (person.occupation === "None") {
         occupation = null;
@@ -30,7 +30,7 @@ const Resident = ({ person, year }) => {
     return (
         <div className="row">
             <div className="col-7 col-sm-6">
-                <RecordLink href={`/census/${year}/${person.id}`}>{person.name}</RecordLink>
+                <RecordLink href={`/census/${person.jurisdiction}/${person.year}/${person.id}`}>{person.name}</RecordLink>
             </div>
             <div className="col-5 col-sm-6">
                 {person.relation_to_head}

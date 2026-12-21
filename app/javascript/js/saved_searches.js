@@ -19,8 +19,12 @@ class SavedSearches {
   }
 
   /** @param {URL} url */
-  static censusYear(url) {
-    return url.pathname.match(/\/census\/(?:search\/)?(\d{4})(?:\/|$)/)?.[1]
+  static censusIdentity(url) {
+    const canonical = url.pathname.match(/\/census\/([a-z][a-z0-9-]*)\/(\d{4})(?:\/(?:search\/?)?)?$/)
+    if (canonical && canonical[1] !== 'search') return { jurisdiction: canonical[1], year: canonical[2] }
+
+    const legacy = url.pathname.match(/\/census\/(?:search\/)?(\d{4})\/?$/)
+    if (legacy) return { jurisdiction: 'us', year: legacy[1] }
   }
 
   constructor(thing) {
