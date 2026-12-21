@@ -4,6 +4,9 @@ Use `GET /api/v1/buildings` and `GET /api/v1/people` to browse and search an
 installation's public records. Both endpoints also accept HEAD and the
 optional `.json` suffix.
 
+The [public census API](public-census-api.md) uses the same pagination
+conventions for each registered census.
+
 | Parameter | Meaning |
 | --- | --- |
 | `q` | Case-insensitive literal text to match. Surrounding whitespace is ignored. Supply up to 100 characters after trimming. Buildings match names and recorded street addresses, including historical ones. People match primary and alternate names. |

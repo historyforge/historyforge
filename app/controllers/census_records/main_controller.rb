@@ -67,6 +67,8 @@ module CensusRecords
 
     # Serves the historical document, JSON, or a private fragment for the same readable record.
     def show
+      no_store if user_signed_in?
+      response.set_header('X-Robots-Tag', 'noindex, nofollow') if ENV['DISALLOW_INDEXING'] == 'true'
       if @detail_cache&.ready? && (html = @detail_cache.read)
         authorize_cached_detail!
         request.session_options[:skip] = true
@@ -85,6 +87,7 @@ module CensusRecords
           else
             @record = @model.decorate
             @public_census_document = public_census_document?
+            prepare_record_metadata
             # Even an existing session can expire normally while viewing public documents.
             request.session_options[:skip] = true if @public_census_document
             load_household_and_matches
@@ -236,6 +239,15 @@ module CensusRecords
 
     private
 
+    # Only the public response publishes discovery metadata. Signed-in readers
+    # can still read the narrative for a record they have permission to see.
+    def prepare_record_metadata
+      @census_representation = PublicRecord.new(@model, url_options: url_options.except(:_recall))
+      access = PublicAccess.new(census_definition)
+      @publish_census_metadata = @public_census_document && access.readable?(@model)
+      response.set_header('X-Robots-Tag', 'noindex, nofollow') unless @publish_census_metadata && access.indexable?
+    end
+
     # Match the show responder's HTML-first negotiation, including Accept: */*.
     # @return [Boolean] Whether this detail request will receive HTML.
     def html_record_request?
@@ -279,7 +291,7 @@ module CensusRecords
       end
 
       no_store
-      context = [request.base_url, request.script_name, I18n.locale]
+      context = [request.base_url, request.script_name, I18n.locale, *ENV.values_at('BASE_URL', 'APP_NAME', 'CENSUS_DATA_LICENSE_URL')]
       cache = DetailPageCache.new(year:, jurisdiction: census_definition.jurisdiction, id: params[:id], context:)
       suspended = DetailPageCache.refresh_public_settings
       if cache.ready? && !suspended

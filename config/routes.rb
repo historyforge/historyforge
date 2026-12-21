@@ -37,6 +37,8 @@ Rails.application.routes.draw do
                                  constraints: { shard: /0|[1-9]\d{0,4}/ }, format: false
   get 'sitemap-buildings-:shard.xml', to: 'sitemaps#buildings', as: :buildings_sitemap,
                                     constraints: { shard: /0|[1-9]\d{0,4}/ }, format: false
+  get 'sitemap-census-:jurisdiction-:year-:shard.xml', to: 'sitemaps#census', as: :census_sitemap,
+      constraints: { jurisdiction: /[a-z0-9]+(?:-[a-z0-9]+)*/, year: /\d{4}/, shard: /0|[1-9]\d{0,14}/ }, format: false
   get 'stats' => 'home#stats'
   get 'search/people' => 'home#search_people', as: 'search_people'
   get 'search/buildings' => 'home#search_buildings', as: 'search_buildings'
@@ -169,6 +171,8 @@ Rails.application.routes.draw do
     resources :bulk, controller: 'census_records/bulk_updates', as: :census_bulk
     resources :census_records, controller: 'census_records/main', path: '',
                                concerns: %i[census_directory search_result_navigation]
+    get ':id-:slug', to: 'census_records/main#show', as: :slugged_census_record,
+                     constraints: { slug: /[a-z0-9]+(?:-[a-z0-9]+)*/ }, format: false
   end
 
   # Preserve Rails' existing named helpers and polymorphic form routing.
@@ -220,6 +224,11 @@ Rails.application.routes.draw do
     namespace :v1 do
       resources :people, only: %i[index show], constraints: { id: /\d+/, format: /json/ }
       resources :buildings, only: %i[index show], constraints: { id: /\d+/, format: /json/ }
+      scope 'census/:jurisdiction/:year', constraints: { jurisdiction: /[a-z0-9]+(?:-[a-z0-9]+)*/, year: /\d{4}/,
+                                                         id: census_record_id, format: /json/ } do
+        get '/', to: 'census_records#index', as: :census_records
+        get ':id', to: 'census_records#show', as: :census_record
+      end
     end
   end
 

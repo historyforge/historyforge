@@ -10,6 +10,8 @@ class CensusFacet
     raise ArgumentError, 'Unsupported census summary field' unless search.summary_fields.include?(@facet)
   end
 
+  # @return [Hash] Display rows and coverage information, including whether
+  #   the form presents this question only for applicable census respondents.
   def calculate(counts = recorded_counts(@search.scoped))
     totals = Hash.new(0)
     rows = []
@@ -35,8 +37,7 @@ class CensusFacet
       chart: buckets || calendar_months? || school_months? ? :bar : :pie,
       explanation: options[:demographics_explanation],
       description: field_description,
-      conditional: school_months? || options[:depends_on].present? ||
-        (@search.entity_class.year == 1950 && options[:if].present?)
+      conditional: school_months? || options[:depends_on].present? || options[:record_if].present?
     }
   end
 

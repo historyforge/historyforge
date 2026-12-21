@@ -1,8 +1,13 @@
-- set_page_title @record.name
+- set_page_title(@record.name.presence || 'Census record')
+- set_browser_title @census_representation.title
 - content_for :head do
-  link rel="canonical" href=polymorphic_url(@record, **People::PublicUrlOptions.call)
-- content_for :meta_description do
-  meta name="description" content="#{@record.name} in the #{@record.year} US Census, #{@record.locality}."
+  link rel="canonical" href=@census_representation.canonical_url
+  - if @publish_census_metadata
+    script type="application/ld+json"
+      == ERB::Util.json_escape(CensusRecordJsonLdSerializer.new(@census_representation).to_json)
+- if @publish_census_metadata
+  - content_for :meta_description do
+    meta name="description" content=@census_representation.summary
 - content_for :breadcrumb do
   nav aria-label="breadcrumb"
     ol.breadcrumb
@@ -48,6 +53,8 @@
 - if forge_view? && can_carry_census_record?(@model)
   = render 'traveling_links/action', person: nil, record: @model, form_class: 'mb-3'
 
+= render 'source', census: @census_representation
+
 .row
   .col-lg-6.col-md-12
     = view_for @record do |form|
@@ -55,13 +62,13 @@
         .card.mb-3
           .card-header
             - if can_people? && @record.person_id && can?(:read, @record.person)
-              = link_to 'Go to Person Record', @record.person, class: 'float-right mr-4'
+              = link_to 'Linked person record', @record.person, class: 'float-right mr-4'
             | Census Scope
           ul.list-group.list-group-flush
             li.list-group-item
               .form-group.row
-                .col-6.col-form-label Year
-                .col-6= @record.year
+                .col-6.col-form-label Census reference date
+                .col-6= @census_representation.definition.reference_date.to_fs(:long)
             li.list-group-item
               .form-group.row
                 .col-6.col-form-label Place
@@ -84,26 +91,26 @@
           .card-header Location
           ul.list-group.list-group-flush
             - building = @record.building
-            - private_building = @public_census_document && building && !can?(:read, building)
+            - private_building = building && !can?(:read, building)
             - show_census_address = private_building || building.blank? || building.street_address.include?("\n")
             - if show_census_address
               li.list-group-item
                 .form-group.row
-                  .col-6.col-form-label Address
+                  .col-6.col-form-label Address in HistoryForge
                   .col-6= @record.street_address
-              - unless private_building
+              - if building && !private_building
                 li.list-group-item
                   .form-group.row
-                    .col-6.col-form-label Building Record
+                    .col-6.col-form-label Linked building record
                     .col-6= link_to_building building
             - else
               li.list-group-item
                 .form-group.row
-                  .col-6.col-form-label Address
+                  .col-6.col-form-label Linked building address
                   .col-6= link_to_building building
             li.list-group-item
               .form-group.row
-                .col-6.col-form-label Locality
+                .col-6.col-form-label Locality in HistoryForge
                 .col-6= @record.locality
             - if controller.year >= 1870 && controller.year <= 1940
               li.list-group-item

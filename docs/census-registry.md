@@ -66,6 +66,8 @@ definition.
 
 Census detail URLs use a numeric record ID. The canonical URL in page metadata
 and published evidence uses the registry jurisdiction and year.
+The [public census representation](public-census-records.md) uses the same
+identity for HTML, JSON-LD, API discovery, and sitemap URLs.
 
 ## Migration sequence
 
