@@ -67,7 +67,7 @@ class Census1940FormFields < CensusFormFieldConfig
 
   additional_fields
 
-  with_options if: ->(form) { form.editing? || form.object&.supplemental? } do
+  with_options record_if: ->(record) { record&.supplemental? } do
     divider :supplemental_questions, 'Supplemental Questions', hint: 'The rest of this form pertains to persons whose names appear on the line numbers requiring supplementary question responses.'
 
     divider :parents_birthplaces_and_mother_tongue, 'Place of Birth of Father/Mother & Mother Tongue'

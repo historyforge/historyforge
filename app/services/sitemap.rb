@@ -8,13 +8,19 @@ class Sitemap
   CACHE_TTL = 24.hours
   RACE_CONDITION_TTL = 10.seconds
 
+  # Keys the cached index by the currently indexable schedules so access changes
+  # take effect on the next request.
+  # @param url_options [Hash] request URL options, overridden by the configured canonical origin
   # @param people_public [Boolean, nil] whether the current settings allow anonymous Person access
   # @return [Hash, nil] cached index document, or nil when there are no public shards
   def self.index(url_options:, people_public:)
     options = url_options.merge(People::PublicUrlOptions.call)
-    cached_document(ApplicationRecord, options, 'index', SHARD_SIZE, People::Sitemap::SHARD_SIZE, !!people_public) do
+    census_access = CensusRegistry.all.map { |definition| CensusRecords::PublicAccess.new(definition) }.select(&:indexable?)
+    census_ids = census_access.map { |access| access.definition.id }
+    cached_document(ApplicationRecord, options, 'index', SHARD_SIZE, People::Sitemap::SHARD_SIZE, !!people_public, census_ids) do
       shard_urls = Buildings::Sitemap.new(url_options:).shard_urls
       shard_urls += People::Sitemap.new(url_options:).shard_urls if people_public
+      census_access.each { |access| shard_urls.concat(CensusRecords::Sitemap.new(access:, url_options:).shard_urls) }
       next if shard_urls.empty?
 
       build_xml(:sitemapindex) do |xml|

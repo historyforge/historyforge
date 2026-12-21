@@ -5,6 +5,11 @@
 class CensusFormFieldConfig
   class_attribute :inputs, :fields, :comments
 
+  # Adds a field to the census form.
+  # @option options [Proc] :record_if Predicate on the record for detail views and public data.
+  #   The edit form still presents the field so transcribers can enter applicable answers.
+  # @option options [Symbol] :source_role Meaning for historical summaries when the field
+  #   name also appears on schedules whose questions have a different meaning.
   def self.input(field, **options)
     self.fields ||= []
     self.inputs ||= {}

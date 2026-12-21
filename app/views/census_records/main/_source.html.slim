@@ -1,0 +1,8 @@
+section.mb-4 aria-label="Census summary and citation"
+  p.census-record-summary= census.summary
+  details
+    summary Cite this census record
+    p.small.mb-2.mt-2
+      = link_to "#{census.title} | #{census.attribution.fetch(:name)}", census.canonical_url
+    - %i[chicago mla apa].each do |style|
+      = render 'citation', census:, style:

@@ -10,7 +10,7 @@ class Census1870FormFields < CensusFormFieldConfig
   input :sex, as: :radio_buttons, coded: true
   input :race, as: :radio_buttons, coded: true
   input :occupation
-  input :home_value, as: :integer
+  input :home_value, as: :integer, source_role: :real_estate_value
   input :personal_value, as: :integer
   input :pob
   input :foreign_born, as: :boolean

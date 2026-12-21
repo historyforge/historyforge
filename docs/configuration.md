@@ -64,6 +64,7 @@ the app has not been deployed yet. Keep passwords and application secrets privat
 | `DEVISE_SECRET_KEY` | Devise authentication token secret; retain between releases. |
 | `RAILS_ENV`, `RACK_ENV` | `production` for deployed sites. |
 | `APP_NAME` | Site identity. |
+| `CENSUS_DATA_LICENSE_URL` | Optional HTTP(S) URL for the installation's census transcription license. Published in the public census API and JSON-LD. |
 | `BASE_URL` | Canonical hostname, such as `history.example.org`, used by Person URLs, sitemaps, mail, and authentication defaults. |
 | `WEBAUTHN_ORIGIN` | Exact HTTPS origin for passkeys, such as `https://history.example.org`. |
 | `WEBAUTHN_RP_ID` | Passkey relying-party hostname, such as `history.example.org`. |
