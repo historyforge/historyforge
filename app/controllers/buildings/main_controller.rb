@@ -78,6 +78,7 @@ module Buildings
       render json: options.search(params[:term])
     end
 
+    # Serves HTML and two JSON views for the Forge: building details and the photograph gallery.
     def show
       respond_to do |format|
         format.html do
@@ -95,8 +96,12 @@ module Buildings
           @navigation_context = search_navigation_context
         end
         format.json do
-          decorate_with_evidence(**detail_filters)
-          render json: BuildingSerializer.new(@building)
+          if params[:view] == 'photos'
+            render json: building_gallery_representation
+          else
+            decorate_with_evidence(**detail_filters)
+            render json: BuildingSerializer.new(@building)
+          end
         end
         format.any { head :not_acceptable }
       end
@@ -210,6 +215,12 @@ module Buildings
         url_options: url_options.except(:_recall),
         people_visible: can_people?,
       )
+    end
+
+    # @return [BuildingGallerySerializer] Gallery data scoped to readable photographs and buildings.
+    def building_gallery_representation
+      gallery = LoadGallery.call(building: @building, ability: current_ability)
+      BuildingGallerySerializer.new(@building, **gallery, ability: current_ability, routes: self)
     end
 
     def load_building

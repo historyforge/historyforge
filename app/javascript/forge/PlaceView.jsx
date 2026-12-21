@@ -2,9 +2,8 @@ import React, { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import axios from 'axios'
 import { Residents } from './Building/Residents'
-import LinkedText from './LinkedText'
 
-export default function PlaceView({ id, selectedBuilding, onNavigate, onTitle, onRecord }) {
+export default function PlaceView({ id, selectedBuilding, onNavigate, onTitle, onRecord, kiosk }) {
   const dispatch = useDispatch()
   const census = useSelector(state => state.search.params?.census)
   const [tab, setTab] = useState('History')
@@ -18,8 +17,8 @@ export default function PlaceView({ id, selectedBuilding, onNavigate, onTitle, o
     const building = selectedBuilding
       ? Promise.resolve(selectedBuilding)
       : axios.get(`/buildings/${id}.json`, { params: { census } }).then(response => response.data)
-    Promise.all([axios.get(`/forge/buildings/${id}/photographs`), building])
-      .then(([photos, record]) => { if (active) setPlace({ ...record, ...photos.data }) })
+    Promise.all([axios.get(`/buildings/${id}.json`, { params: { view: 'photos' } }), building])
+      .then(([response, record]) => { if (active) setPlace({ ...record, ...response.data }) })
       .catch(() => { if (active) setError(true) })
     return () => { active = false }
   }, [id, selectedBuilding, census, attempt])
@@ -28,7 +27,7 @@ export default function PlaceView({ id, selectedBuilding, onNavigate, onTitle, o
     return () => { dispatch({ type: 'PLACE_FOCUSED', place: null }) }
   }, [place, dispatch])
   useEffect(() => { onTitle?.(place?.address || 'Loading place…') }, [place, onTitle])
-  useEffect(() => { onRecord?.(place?.can_edit ? place.url : null) }, [place, onRecord])
+  useEffect(() => { onRecord?.(!kiosk || place?.can_edit ? place?.url : null) }, [place, onRecord, kiosk])
   if (error) return <p role="alert">This place couldn’t be loaded. <button className="btn btn-light" onClick={() => setAttempt(attempt + 1)}>Try again</button></p>
   if (!place) return <p role="status">Opening this place…</p>
   const photo = place.photos[0]
@@ -43,7 +42,7 @@ export default function PlaceView({ id, selectedBuilding, onNavigate, onTitle, o
     ['Lining type', place.lining],
     ['Architect', place.architects]
   ].filter(([, value]) => value != null && String(value).trim() !== '')
-  const tabs = [...(place.description?.trim() ? ['History'] : []), ...(years.length ? ['Residents'] : []), ...(buildingStats.length ? ['Building'] : []), 'Nearby']
+  const tabs = [...(place.description_html?.trim() ? ['History'] : []), ...(years.length ? ['Residents'] : []), ...(buildingStats.length ? ['Building'] : []), 'Nearby']
   const activeTab = tabs.includes(tab) ? tab : tabs[0]
   const showPhotos = () => dispatch({ type: 'PHOTO_BUILDING_SELECTED', id: place.id })
   return <article className="forge-place" key={id}>
@@ -67,11 +66,8 @@ export default function PlaceView({ id, selectedBuilding, onNavigate, onTitle, o
             }}>{name}</button>)}
         </div>
         <section role="tabpanel" id={`place-${id}-panel-${activeTab}`} aria-labelledby={`place-${id}-tab-${activeTab}`} tabIndex={0} className="forge-place-panel">
-          {activeTab === 'History' && <>
-            <div className="forge-place-description">
-              <p className="forge-photo-description"><LinkedText text={place.description} /></p>
-            </div>
-          </>}
+          {activeTab === 'History' && <div className="forge-place-description"
+            dangerouslySetInnerHTML={{ __html: place.description_html }} />}
           {activeTab === 'Residents' && <div className="forge-place-residents">
             {years.length === 1 ? <Residents buildingId={id} residents={residents} years={years} /> : years.map(year => <details key={year}><summary>{year} census</summary><Residents buildingId={id} residents={residents} years={[year]} showYearHeading={false} /></details>)}
           </div>}

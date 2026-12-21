@@ -45,7 +45,6 @@ Rails.application.routes.draw do
   get '/photos/:id/:style/:device' => 'buildings/main#photo', as: 'photo'
 
   get '/forge' => 'forge#index', as: 'forge'
-  get '/forge/buildings/:id/photographs' => 'forge#photographs'
   get '/:locality_slug/forge' => 'forge#index', as: 'local_forge'
   get '/kiosk' => 'forge#index', as: 'kiosk', defaults: { kiosk: true }
   get '/:locality_slug/kiosk' => 'forge#index', as: 'local_kiosk', defaults: { kiosk: true }
