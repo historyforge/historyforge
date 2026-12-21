@@ -37,7 +37,10 @@ module Buildings
         format.html
         format.csv do
           @search.expanded = true
-          render_csv('buildings', Building, path: download_buildings_csv_path, retry_path: buildings_path(format: :csv))
+          render_csv(
+            'buildings', Building, path: download_buildings_csv_path, retry_path: buildings_path(format: :csv),
+            values_for: SearchFields.method(:values)
+          )
         end
         format.json do
           if params[:from]
@@ -192,6 +195,8 @@ module Buildings
         evidence:,
         public_evidence:,
         people_visible: can_people?,
+        ability: current_ability,
+        map_locality_id: Current.locality_id,
         url_options: url_options.except(:_recall),
         navigation: search_navigation_context
       )

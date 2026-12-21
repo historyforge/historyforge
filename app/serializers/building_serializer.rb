@@ -66,15 +66,17 @@ class BuildingSerializer < ApplicationSerializer
       lining: @fields.lining,
       photo: @evidence.primary_photo_id,
       architects: @fields.architects,
-      census_records: self.class.serialize_households(@evidence.census_households),
+      census_records:,
       latitude: object.latitude,
       longitude: object.longitude
     }
   end
 
+  private
+
   # @return [Hash, nil] Households grouped by census year, preserving their separate building origins.
-  def self.serialize_households(households_by_year)
-    households_by_year.presence&.transform_values do |households|
+  def census_records
+    @evidence.census_households.presence&.transform_values do |households|
       households.map do |household|
         household.map do |row|
           definition = row.census_definition

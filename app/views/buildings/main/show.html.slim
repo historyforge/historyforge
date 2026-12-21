@@ -189,10 +189,10 @@ div.mb-3.clearfix.d-flex.justify-content-between
           = simple_format building.notes
 
     - if can?(:update, building) || can?(:review, building)
-      = render 'shared/change_history', item: building, label_class: BuildingDecorator
+      = render 'shared/change_history', item: building, label_for: ->(key) { key.to_s.humanize.titleize }
 
   .col-12.col-md-4.card.bg-light.building-map-sidebar
     - if building.lat?
-      = render 'map', building:
+      = render 'map', page:
     - else
       .alert.alert-danger Building is not yet mapped!
