@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the detail-page policy with a disposable local Nginx server."""
+"""Exercise the managed rate limits with a disposable local Nginx server."""
 
 from collections import Counter
 import http.client
@@ -26,7 +26,6 @@ def render(template, key, host, log, status):
 
 def exercise(root):
     log_a, log_b = root / "a.log", root / "b.log"
-    (root / "ok").write_text("ok\n")
     subprocess.run(
         ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
          "-days", "1", "-subj", "/CN=localhost", "-keyout", str(root / "key.pem"),
@@ -45,7 +44,8 @@ def exercise(root):
             root {root};
             {existing}
             {include}
-            location / {{ try_files /ok =404; }}
+            location / {{ try_files /missing @ok; }}
+            location @ok {{ return 200 "ok\\n"; }}
         }}
         """
 
@@ -124,6 +124,15 @@ def exercise(root):
         assert independent[200] >= 21 and independent[429], independent
         assert requests(second, "/census/summary/1920", 5) == {200: 5}
         assert requests(unmanaged, "/people/123", 22) == {200: 22}
+
+        assert requests(first, "/u/sign_in", 8) == {200: 8}
+        assert requests(first, "/u/sign_in", 3, method="POST") == {200: 3}
+        sign_in = requests(first, "/u/sign_in.json/?locale=en", 7, method="POST")
+        assert sign_in[200] >= 3 and sign_in[429] and sum(sign_in.values()) == 7, sign_in
+        assert requests(first, "/u/sign_in.html", 1, method="POST") == {429: 1}
+        assert requests(first, "/u/sign_in", 8) == {200: 8}
+        assert requests(first, "/u/sign_in/new_challenge", 8, method="POST") == {200: 8}
+        assert requests(second, "/u/sign_in", 6, method="POST") == {200: 6}
     finally:
         nginx.terminate()
         nginx.wait(timeout=5)
@@ -140,4 +149,4 @@ def exercise(root):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="hf-detail-rate-limit-") as directory:
         exercise(Path(directory))
-    print("Detail and summary policies, host isolation, and existing search limit passed.")
+    print("Detail, summary, and sign-in policies, host isolation, and existing search limit passed.")

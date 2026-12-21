@@ -97,7 +97,7 @@ Enable anonymous detail-page action caching with `HF_ACTION_CACHE=1`.
 See [Census detail cache operation](census-detail-action-cache.md) for when to
 bump the Census HTML version and how to purge or clean up entries.
 
-## Detail-page rate limits on Dokku
+## Request rate limits on Dokku
 
 `bin/deploy` applies the checkout's Nginx policy to each selected installation
 after the app deploy and before the public health check. It sends two managed
@@ -112,8 +112,13 @@ shared between Census record and People detail pages. It applies to HTTPS GET
 and HEAD requests. Canonical Census summary GETs and HEADs have a separate
 per-IP budget of 30 requests per minute with a burst of 12. This covers
 extensionless and `.html` URLs, including query variants. Explicit `.csv`
-URLs and POSTs stay outside this limit. Both limits use the hostname from
-the deployment inventory. Apps on the
+URLs and POSTs stay outside the summary limit. HTTPS POSTs to `/u/sign_in`
+have a separate per-IP limit of 10 requests per minute with a burst of 5.
+HTML and JSON submissions share this budget, including query variants.
+Loading the sign-in form and requesting a passkey challenge do not consume it.
+Excess submissions receive HTTP 429.
+
+The limits use the hostname from the deployment inventory. Apps on the
 same host have independent budgets. If a CDN proxies the site, configure
 Nginx to use the real client address from that trusted proxy.
 
