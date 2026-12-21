@@ -4,5 +4,14 @@ section.mb-4 aria-label="Census summary and citation"
     summary Cite this census record
     p.small.mb-2.mt-2
       = link_to "#{census.title} | #{census.attribution.fetch(:name)}", census.canonical_url
-    - %i[chicago mla apa].each do |style|
-      = render 'citation', census:, style:
+    - styles = { chicago: 'Chicago', mla: 'MLA 9', apa: 'APA 7' }
+    .nav.nav-tabs role="tablist" aria-label="Citation style"
+      - styles.each do |style, label|
+        - panel_id = "census-citation-#{style}"
+        button.nav-link type="button" class=('active' if style == :chicago) id="#{panel_id}-tab" role="tab" aria-controls=panel_id aria-selected=(style == :chicago ? 'true' : 'false') data-bs-toggle="tab" data-bs-target="##{panel_id}"
+          = label
+    .tab-content
+      - styles.each do |style, label|
+        - panel_id = "census-citation-#{style}"
+        .tab-pane.pt-3 id=panel_id class=('active' if style == :chicago) role="tabpanel" aria-labelledby="#{panel_id}-tab" tabindex="0"
+          = render 'citation', census:, style:, label:

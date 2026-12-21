@@ -1,11 +1,5 @@
 - publisher = census.attribution.fetch(:name)
-- label = { chicago: 'Chicago (bibliography)', mla: 'MLA 9', apa: 'APA 7' }.fetch(style)
 .mb-3 data-controller="clipboard"
-  .d-flex.align-items-center.gap-2
-    strong= label
-    button.btn.btn-sm.btn-outline-secondary type="button" aria-label="Copy #{label} citation" data-action="clipboard#copyCitation"
-      | Copy
-    span.small.text-muted role="status" data-target="clipboard.status"
   p.mb-0.text-break data-target="clipboard.source"
     - case style
     - when :chicago
@@ -25,3 +19,7 @@
       em= census.title
       =< "[Census transcription]. (n.d.). #{publisher}."
       =< link_to census.canonical_url, census.canonical_url
+  .d-flex.align-items-center.gap-2.mt-2
+    button.btn.btn-sm.btn-outline-secondary type="button" aria-label="Copy #{label} citation" data-action="clipboard#copyCitation"
+      | Copy citation
+    span.small.text-muted role="status" data-target="clipboard.status"

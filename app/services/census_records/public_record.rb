@@ -66,7 +66,7 @@ module CensusRecords
 
     def summary
       @summary ||= HistoricalSummary.new(
-        name:, census_name: definition.name, place: geography.except(:post_office).values.reverse.join(', '),
+        name:, definition:, place: geography.except(:post_office).values.reverse.join(', '),
         locality: (locality&.fetch(:name) if geography[:city].blank?), fields:,
       ).call
     end

@@ -5,13 +5,29 @@ module CensusRecords
   # the record's field definitions, including any row-specific applicability.
   class HistoricalSummary
     MISSING = %w[blank unknown un un. illegible unreadable n/a na x ? -].freeze
+    HOUSEHOLD_ROLES = %w[wife husband spouse son daughter child brother sister mother father grandson granddaughter].freeze
+    WORKPLACES = { 'grocery' => 'in a grocery', 'grocery store' => 'in a grocery store',
+                   'hotel' => 'in a hotel', 'farm' => 'on a farm' }.freeze
+    PREVIOUS_WEEK = {
+      'working' => 'worked the previous week',
+      'keeping house' => 'kept house the previous week',
+      'unable to work' => 'was unable to work the previous week'
+    }.freeze
+    CITIZENSHIP = {
+      'alien' => 'was listed as a noncitizen',
+      'papers' => 'had filed first papers for citizenship',
+      'naturalized' => 'had become a naturalized citizen',
+      'american citizen' => 'was listed as a US citizen',
+      'yes' => 'had become a naturalized citizen',
+      'no' => 'was listed as not naturalized'
+    }.freeze
 
     # @param fields [PublicFields] The source fields available on this row.
     # @param place [String, nil] The geography recorded in the census scope.
     # @param locality [String, nil] HistoryForge locality when the source has no municipality.
-    def initialize(name:, census_name:, place:, locality:, fields:)
+    def initialize(name:, definition:, place:, locality:, fields:)
       @name = name
-      @census_name = census_name
+      @definition = definition
       @place = place
       @locality = locality
       @fields = fields
@@ -30,54 +46,70 @@ module CensusRecords
       age = age_text
       who = "#{who}, #{age == 'under one year' ? age : "age #{age}"}," if age
       where_recorded = " in #{@place}" if @place.present?
-      "The #{@census_name} lists #{who}#{household_role}#{where_recorded}.".sub(/,\.$/, '.')
+      "The #{@definition.name} lists #{who}#{household_role}#{where_recorded}.".sub(/,\.$/, '.')
     end
 
     def household_role
-      relation = answer(:relation_to_head)
+      relation = answer(:relation_to_head)&.downcase
       return unless relation
-      return ' as head of household' if relation.casecmp?('head')
+      return ' as head of household' if relation == 'head'
+      return " as the household head’s #{relation}" if HOUSEHOLD_ROLES.include?(relation)
 
-      " with the household relationship recorded as “#{relation}”"
+      " as a #{relation}" if %w[boarder lodger servant].include?(relation)
     end
 
     def birthplaces
       birthplace = answer(:pob)
       father = answer(:pob_father)
       mother = answer(:pob_mother)
-      births = []
-      births << "#{birthplace} as the birthplace" if birthplace
       if father && mother && father.casecmp?(mother)
-        births << "#{father} as the birthplace of both parents"
+        return "The entry says #{subject} and both parents were born in #{birthplace}." if birthplace&.casecmp?(father)
+
+        parents = "both of #{subject}’s parents were born in #{father}"
       else
-        births << "#{father} as the father’s birthplace" if father
-        births << "#{mother} as the mother’s birthplace" if mother
+        parents = [("the father was born in #{father}" if father), ("the mother was born in #{mother}" if mother)].compact.to_sentence.presence
       end
-      "The entry gives #{births.to_sentence}." if births.any?
+      born = "#{subject} was born in #{birthplace}" if birthplace
+      details = [born, parents].compact.join(' and ')
+      "The entry says #{details}." if details.present?
     end
 
     def work
-      occupation = answer(:occupation)
-      occupation = nil if occupation&.casecmp?('none')
-      observations = []
-      observations << "the occupation as “#{occupation}”" if occupation
-      status = work_status
-      observations << status if status
-      "It records #{observations.to_sentence}." if observations.any?
+      job = work_phrase
+      time_out = time_without_work
+      return "The census describes #{subject} as #{job}#{", with #{time_out}" if time_out}." if job
+      return "The census records #{time_out} for #{subject}." if time_out
+
+      activity = PREVIOUS_WEEK[answer(:activity_last_week)&.downcase]
+      "The census reports that #{subject} #{activity}." if activity
     end
 
-    def work_status
+    def work_phrase
+      occupation = answer(:occupation)
+      employment = answer(:worker_class) || answer(:employment)
+      independent = employment&.downcase.in?(['own account', 'own business'])
+      return ('self-employed' if independent) if occupation.nil? || occupation.casecmp?('none')
+      return occupation.downcase if %w[retired unemployed].include?(occupation.downcase)
+
+      occupation = occupation.sub(/\Amanufacturer (?!of\b)(.+)\z/i) { "manufacturer of #{Regexp.last_match(1).downcase}" }
+      occupation = lower_job_terms(occupation)
+      occupation = "self-employed #{occupation}" if independent
+      industry = answer(:industry)
+      setting = industry ? WORKPLACES.fetch(industry.downcase) { "in #{lower_job_terms(industry)}" } : nil
+      article = occupation.match?(/\A[aeiou]/i) ? 'an' : 'a'
+      [article, occupation, setting].compact.join(' ')
+    end
+
+    def lower_job_terms(text)
+      text.gsub(/\b\p{Lu}\p{Ll}*\b/) { |word| word.length == 1 ? word : word.downcase }
+    end
+
+    def time_without_work
       months = positive_integer(:unemployed_months, 12)
       return "#{months} #{'month'.pluralize(months)} not employed" if months
 
       weeks = positive_integer(:unemployed_weeks_1909, 52)
-      return "#{weeks} #{'week'.pluralize(weeks)} out of work in 1909" if weeks
-
-      activity = answer(:activity_last_week)
-      return "the preceding week’s activity as “#{activity}”" if activity
-
-      employment = answer(:worker_class) || answer(:employment)
-      "class of work as “#{employment}”" if employment
+      "#{weeks} #{'week'.pluralize(weeks)} out of work in 1909" if weeks
     end
 
     def additional_context
@@ -85,7 +117,7 @@ module CensusRecords
       return "The entry reports #{context}." if context
 
       migration = immigration
-      return "The entry records #{migration}." if migration
+      return "The census reports that #{subject} #{migration}." if migration
 
       household = [marriage, tenure || real_estate, radio].compact.first(2)
       "The entry also records #{household.to_sentence}." if household.any?
@@ -104,17 +136,21 @@ module CensusRecords
     end
 
     def immigration
-      citizenship = answer(:naturalized_alien)
-      arrival = positive_integer(:year_immigrated)
-      naturalization = positive_integer(:year_naturalized)
+      arrival = historical_year(:year_immigrated)
+      naturalization = historical_year(:year_naturalized)
       details = []
-      details << "#{arrival} as the year of immigration" if arrival
+      details << "immigrated to the United States in #{arrival}" if arrival
       if naturalization
-        details << "#{naturalization} as the year of naturalization"
-      elsif citizenship
-        details << "the citizenship response as “#{citizenship}”"
+        details << "was naturalized in #{naturalization}"
+      else
+        status = CITIZENSHIP[answer(:naturalized_alien)&.downcase]
+        details << status if status
       end
       details.to_sentence.presence
+    end
+
+    def subject
+      answer(:last_name) || @name || 'the individual'
     end
 
     def marriage
@@ -160,6 +196,11 @@ module CensusRecords
     def positive_integer(field, maximum = Float::INFINITY)
       value = Integer(@fields.value(field).to_s, 10, exception: false)
       value if value&.between?(1, maximum)
+    end
+
+    def historical_year(field)
+      year = positive_integer(field, @definition.year)
+      year if year && year >= 1000
     end
 
     def answer(field)

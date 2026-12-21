@@ -26,7 +26,7 @@ RSpec.describe 'Public census record representations', type: :request do
       expect(canonical_url).to eq(canonical)
       description = page.at_css('meta[name="description"]')['content']
       expect(description).to include("The #{definition.name} lists Daisy Drake, age 29,",
-                                     'in Ithaca, Tompkins, New York.', 'Bookkeeper')
+                                     'in Ithaca, Tompkins, New York.', 'a bookkeeper')
       expect(page.at_css('.census-record-summary').text).to eq(description)
       expect(page.at_css('details summary').text).to eq('Cite this census record')
       expect(page.at_css('details p').text).to start_with("Daisy Drake — #{definition.name} |")
@@ -67,6 +67,8 @@ RSpec.describe 'Public census record representations', type: :request do
     ])
     expect(page.css('details em').map(&:text)).to eq(['Tompkins HistoryForge', title])
     expect(page.at_css('details p a').text).to eq("#{title} | Tompkins HistoryForge")
+    expect(page.css('details [role="tab"]').map(&:text)).to eq(['Chicago', 'MLA 9', 'APA 7'])
+    expect(page.css('details .tab-pane.active').map { |panel| panel['id'] }).to eq(['census-citation-chicago'])
   end
 
   it 'selects recorded clues from the 1900 schedule without inferring a father’s children or who held title' do
@@ -79,10 +81,25 @@ RSpec.describe 'Public census record representations', type: :request do
     get census_record_path(**definition.route_options, id: record.id)
 
     summary = page.at_css('.census-record-summary').text
-    expect(summary).to include('age 68', 'head of household', 'New York as the birthplace',
-                               'Massachusetts as the birthplace of both parents', '“Manufacturer Cider”',
+    expect(summary).to include('age 68', 'head of household', 'Drake was born in New York',
+                               'both of Drake’s parents were born in Massachusetts', 'a manufacturer of cider',
                                '9 months not employed', '42 years of marriage', 'an owned home')
     expect(summary).not_to include('children', 'White', 'Male', 'owned his')
+  end
+
+  it 'combines occupation, industry and work class and explains immigration in ordinary prose' do
+    definition = CensusRegistry.for_jurisdiction('us', 1920)
+    record = transcribe(definition, first_name: 'John', last_name: 'Poulos', occupation: 'Salesman',
+                        industry: 'Grocery', employment: 'OA', year_immigrated: 1893, naturalized_alien: 'Al')
+    record.update_columns(pob: 'Greece', pob_father: 'Greece', pob_mother: 'Greece')
+
+    get census_record_path(**definition.route_options, id: record.id)
+
+    summary = page.at_css('.census-record-summary').text
+    expect(summary).to include('Poulos and both parents were born in Greece',
+                               'a self-employed salesman in a grocery',
+                               'immigrated to the United States in 1893 and was listed as a noncitizen')
+    expect(summary).not_to include('Own Account', 'Alien', 'response', 'immigrated from Greece')
   end
 
   it 'summarizes historical questions only where the schedule gives them that meaning' do
@@ -92,10 +109,10 @@ RSpec.describe 'Public census record representations', type: :request do
       1870 => [{ home_value: 1_200 }, 'real estate valued at $1,200'],
       1880 => [{ unemployed_months: 6 }, '6 months not employed'],
       1910 => [{ unemployed_weeks_1909: '8' }, '8 weeks out of work in 1909'],
-      1920 => [{ year_immigrated: 1905, year_naturalized: 1911 }, '1911 as the year of naturalization'],
+      1920 => [{ year_immigrated: 1905, year_naturalized: 1911 }, 'was naturalized in 1911'],
       1930 => [{ home_value: 1_200, has_radio: true }, 'a radio in the household'],
       1940 => [{ residence_1935_town: 'Same House' }, 'the same home in 1935'],
-      1950 => [{ activity_last_week: 'WK' }, 'the preceding week’s activity as “Working”']
+      1950 => [{ activity_last_week: 'WK' }, 'worked the previous week']
     }
     expectations.each do |year, (attributes, expected)|
       definition = CensusRegistry.for_jurisdiction('us', year)
