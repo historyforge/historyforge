@@ -4,17 +4,6 @@ class ForgeController < ApplicationController
   include BotDetection
   include GridSearchParameters
 
-  # Returns place details and images for the Forge overlays, scoped to readable records.
-  # @return [void]
-  def place
-    building = Building.find(params[:id])
-    authorize! :read, building
-    photos = building.photos.accessible_by(current_ability).joins(:file_attachment)
-                     .in_chronological_order.order(:id)
-    nearby = building.lat? ? building.nearbys(0.1).accessible_by(current_ability).limit(8).includes(:addresses) : []
-    render json: ForgePlaceSerializer.new(building, photos:, nearby:, ability: current_ability, routes: self)
-  end
-
   def index
     @kiosk = request.path_parameters[:kiosk] == true
     @layers = MapOverlay.visible_on_map(Current.locality_id)

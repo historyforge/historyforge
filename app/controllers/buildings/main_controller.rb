@@ -78,6 +78,7 @@ module Buildings
       render json: options.search(params[:term])
     end
 
+    # Serves a readable building as HTML, standard JSON, or Forge JSON with gallery and nearby data.
     def show
       respond_to do |format|
         format.html do
@@ -95,8 +96,12 @@ module Buildings
           @navigation_context = search_navigation_context
         end
         format.json do
-          decorate_with_evidence(**detail_filters)
-          render json: BuildingSerializer.new(@building)
+          if params[:view] == 'forge'
+            render json: forge_building_representation
+          else
+            decorate_with_evidence(**detail_filters)
+            render json: BuildingSerializer.new(@building)
+          end
         end
         format.any { head :not_acceptable }
       end
@@ -210,6 +215,14 @@ module Buildings
         url_options: url_options.except(:_recall),
         people_visible: can_people?,
       )
+    end
+
+    # @return [ForgeBuildingSerializer] Forge data scoped to readable photographs and buildings.
+    def forge_building_representation
+      photos = @building.photos.accessible_by(current_ability).joins(:file_attachment)
+                        .in_chronological_order.order(:id)
+      nearby = @building.lat? ? @building.nearbys(0.1).accessible_by(current_ability).limit(8).includes(:addresses) : []
+      ForgeBuildingSerializer.new(@building, photos:, nearby:, ability: current_ability, routes: self)
     end
 
     def load_building

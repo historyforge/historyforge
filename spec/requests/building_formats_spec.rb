@@ -17,6 +17,22 @@ RSpec.describe 'Building response formats', type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('application/json')
+    expect(response.parsed_body).to have_key('census_records')
+    expect(response.parsed_body).not_to have_key('nearby')
+  end
+
+  it 'serves Forge JSON as an alternate building representation and supports the old gallery URL' do
+    get building_path(building, format: :json, view: 'forge')
+
+    expect(response).to have_http_status(:ok)
+    payload = response.parsed_body
+    expect(payload).to include('id' => building.id, 'photos' => [], 'nearby' => [])
+    expect(payload).not_to have_key('census_records')
+
+    get "/forge/buildings/#{building.id}/photographs"
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body).to eq(payload)
   end
 
   it 'returns 406 for unsupported Accept headers' do

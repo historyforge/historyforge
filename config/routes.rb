@@ -45,9 +45,8 @@ Rails.application.routes.draw do
   get '/photos/:id/:style/:device' => 'buildings/main#photo', as: 'photo'
 
   get '/forge' => 'forge#index', as: 'forge'
-  get '/forge/places/:id' => 'forge#place', as: 'forge_place'
   # Keep Forge tabs opened before deployment working with their existing JavaScript.
-  get '/forge/buildings/:id/photographs' => 'forge#place'
+  get '/forge/buildings/:id/photographs' => 'buildings/main#show', defaults: { format: :json, view: 'forge' }
   get '/:locality_slug/forge' => 'forge#index', as: 'local_forge'
   get '/kiosk' => 'forge#index', as: 'kiosk', defaults: { kiosk: true }
   get '/:locality_slug/kiosk' => 'forge#index', as: 'local_kiosk', defaults: { kiosk: true }
