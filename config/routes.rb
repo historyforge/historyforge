@@ -114,8 +114,6 @@ Rails.application.routes.draw do
     end
     resources :merges, only: %i[new create], controller: 'buildings/merges'
   end
-  # Keep older Forge tabs working. Declare this after the canonical show route for URL generation.
-  get '/forge/buildings/:id/photographs' => 'buildings/main#show', defaults: { format: :json, view: 'photos' }
   post 'buildings/download.csv', to: 'buildings/main#index', as: :download_buildings_csv,
                                 format: false, defaults: { format: 'csv' }
 
