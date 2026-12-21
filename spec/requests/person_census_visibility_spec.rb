@@ -123,6 +123,22 @@ RSpec.describe 'Census record visibility on Person pages', type: :request do
     expect_visibility(records: [public_record, private_record], relatives: [public_relative, private_relative])
   end
 
+  it 'offers possible census matches only to visitors who can edit the Person' do
+    candidate = create(:census1910_record, first_name: person.first_name, last_name: person.last_name,
+                       sex: person.sex, locality:, person_id: nil)
+
+    get person_path(person)
+    expect(response.body).not_to include('Possible Census Records')
+
+    sign_in create(:administrator)
+    get person_path(person)
+
+    page = Nokogiri::HTML(response.body)
+    form = page.at_css("form[action='#{polymorphic_path(candidate)}']")
+    expect(form.at_css('input[name="census_record[person_id]"]')['value']).to eq(person.id.to_s)
+    expect(form.at_css('input[name="context"]')['value']).to eq('person')
+  end
+
   it 'includes unreviewed records and their relatives for users who can read them' do
     sign_in create(:census_taker)
 

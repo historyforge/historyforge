@@ -47,12 +47,20 @@ module People
 
     # Renders the HTML detail page for a readable Person. The versioned API serves JSON.
     def show
+      # The Forge layout uses the model to offer an editor a link out of the frame.
       @person = Person.find params[:id]
       authorize! :read, @person
       respond_to do |format|
         format.html do
-          load_representation
-          @navigation_context = search_navigation_context unless params[:forge_view] == '1'
+          navigation = search_navigation_context unless params[:forge_view] == '1'
+          page = ShowViewModel.new(
+            person: @person,
+            census_readable: method(:census_record_readable?),
+            ability: current_ability,
+            url_options: url_options.except(:_recall),
+            navigation:
+          )
+          render :show, locals: { page: }
         end
         format.any { head :not_acceptable }
       end
@@ -109,18 +117,6 @@ module People
       authorize! :read, Person
       @search = PersonSearch.generate(
         params: search_params, user: current_user, creator_scope: creator_search_scope(Person)
-      )
-    end
-
-    def load_representation
-      evidence = LoadCensusEvidence.call(person: @person, readable: method(:census_record_readable?))
-      @visible_census_records = evidence.census_records.sort_by { |record| [record.year, record.id] }
-      @visible_census_households = evidence.census_households
-      ActiveRecord::Associations::Preloader.new(records: @visible_census_records, associations: %i[building locality]).call
-      @person_representation = PersonSerializer.new(
-        @person,
-        **evidence.to_h,
-        url_options: url_options.except(:_recall)
       )
     end
 
