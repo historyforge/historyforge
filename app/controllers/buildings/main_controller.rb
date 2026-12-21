@@ -219,10 +219,8 @@ module Buildings
 
     # @return [BuildingGallerySerializer] Gallery data scoped to readable photographs and buildings.
     def building_gallery_representation
-      photos = @building.photos.accessible_by(current_ability).joins(:file_attachment)
-                        .in_chronological_order.order(:id)
-      nearby = @building.lat? ? @building.nearbys(0.1).accessible_by(current_ability).limit(8).includes(:addresses) : []
-      BuildingGallerySerializer.new(@building, photos:, nearby:, ability: current_ability, routes: self)
+      gallery = LoadGallery.call(building: @building, ability: current_ability)
+      BuildingGallerySerializer.new(@building, **gallery, ability: current_ability, routes: self)
     end
 
     def load_building
