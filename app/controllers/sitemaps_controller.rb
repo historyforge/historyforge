@@ -19,6 +19,17 @@ class SitemapsController < ActionController::API
     render_sitemap Buildings::Sitemap.new(url_options: sitemap_url_options).buildings(params[:shard].to_i)
   end
 
+  # Resolves a registered schedule and checks its current public indexing eligibility.
+  def census
+    definition = CensusRegistry.for_jurisdiction(params[:jurisdiction], params[:year])
+    return sitemap_not_found unless definition
+
+    access = CensusRecords::PublicAccess.new(definition)
+    return sitemap_not_found unless access.indexable?
+
+    render_sitemap CensusRecords::Sitemap.new(access:, url_options: sitemap_url_options).records(params[:shard].to_i)
+  end
+
   private
 
   def sitemap_url_options

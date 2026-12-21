@@ -39,7 +39,7 @@ class Census1950FormFields < CensusFormFieldConfig
 
   additional_fields
 
-  with_options if: ->(form) { form.editing? || form.object&.supplemental? } do
+  with_options record_if: ->(record) { record&.supplemental? } do
     divider :sample_questions, 'Sample Questions', hint: 'The following questions pertain to persons whose names appear on the line numbers requiring sample question responses.'
 
     divider :residence_1949, 'Residence 1949'

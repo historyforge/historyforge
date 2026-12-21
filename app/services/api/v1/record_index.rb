@@ -2,7 +2,12 @@
 
 module Api
   module V1
+    # Filters and pages an already-authorized relation for the public API.
     class RecordIndex
+      PRIMARY_NAME_MATCH = <<~SQL.squish.freeze
+        concat_ws(' ', NULLIF(name_prefix, ''), first_name, NULLIF(middle_name, ''), last_name, NULLIF(name_suffix, '')) ILIKE ?
+      SQL
+
       DEFAULT_LIMIT = 50
       MAX_LIMIT = 100
       MAX_ID = 2**63 - 1
@@ -12,6 +17,10 @@ module Api
       InvalidCursor = Class.new(ArgumentError)
       Page = Data.define(:records, :next_cursor)
 
+      # @param scope [ActiveRecord::Relation] The records already visible to the caller.
+      # @param parameters [Hash] Raw query parameters, with string keys and values.
+      # @raise [InvalidQuery] If a filter or page size is malformed.
+      # @raise [InvalidCursor] If the cursor is invalid or belongs to another resource or filter set.
       def initialize(scope, parameters)
         @scope = scope
         raise InvalidQuery unless (parameters.keys - PARAMETERS).empty?
@@ -22,6 +31,7 @@ module Api
         @after_id = decode_cursor(parameters.fetch('cursor')) if parameters.key?('cursor')
       end
 
+      # @return [Page] Visible records in ascending ID order and a cursor when more records are available.
       def page
         records = filtered_scope
         records = records.where(id: (@after_id + 1)..) if @after_id
@@ -57,19 +67,21 @@ module Api
       end
 
       def filtered_scope
-        scope = @scope
-        if @locality_id
-          scope = if scope.model == Building
-                    scope.where(locality_id: @locality_id)
-                  else
-                    local_people = Person.joins(:localities).where(localities: { id: @locality_id }).select(:id)
-                    scope.where(id: local_people)
-                  end
-        end
+        scope = @locality_id ? locality_scope : @scope
         return scope unless @query
 
         pattern = "%#{ActiveRecord::Base.sanitize_sql_like(@query)}%"
-        scope.model == Building ? buildings_matching(scope, pattern) : people_matching(scope, pattern)
+        return buildings_matching(scope, pattern) if scope.model == Building
+        return people_matching(scope, pattern) if scope.model == Person
+
+        scope.where('searchable_name ILIKE ?', pattern)
+      end
+
+      def locality_scope
+        return @scope.where(locality_id: @locality_id) unless @scope.model == Person
+
+        local_people = Person.joins(:localities).where(localities: { id: @locality_id }).select(:id)
+        @scope.where(id: local_people)
       end
 
       def buildings_matching(scope, pattern)
@@ -81,12 +93,10 @@ module Api
 
       def people_matching(scope, pattern)
         matching_aliases = PersonName.where('searchable_name ILIKE ?', pattern).select(:person_id)
-        primary_name = <<~SQL.squish
-          concat_ws(' ', NULLIF(name_prefix, ''), first_name, NULLIF(middle_name, ''), last_name, NULLIF(name_suffix, '')) ILIKE ?
-        SQL
-        scope.where(primary_name, pattern).or(scope.where(id: matching_aliases))
+        scope.where(PRIMARY_NAME_MATCH, pattern).or(scope.where(id: matching_aliases))
       end
 
+      # Each registered census owns a distinct table, so cursors cannot cross censuses.
       def cursor_scope
         Digest::SHA256.hexdigest([@scope.model.table_name, @query&.downcase, @locality_id].to_json)
       end

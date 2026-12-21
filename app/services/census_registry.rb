@@ -88,6 +88,7 @@ class CensusRegistry
 
   # The spelled-out years preserve existing federal search keys.
   # Keep model and form names as strings for Rails autoloading and reloading.
+  FEDERAL_SOURCE_GUIDE = 'https://www.archives.gov/research/census'
   DEFAULT = new([
     CensusDefinition.new(id: 'us_federal_1850', jurisdiction: FEDERAL_JURISDICTION, year: 1850, reference_date: Date.new(1850, 6, 1).freeze,
                          name: '1850 US Federal Census', model_name: 'Census1850Record', association_name: :census1850_records,
@@ -118,8 +119,9 @@ class CensusRegistry
                          form_fields_name: 'Census1940FormFields', route_key: 'census1940_records', year_in_words: 'nineteen_forty'),
     CensusDefinition.new(id: 'us_federal_1950', jurisdiction: FEDERAL_JURISDICTION, year: 1950, reference_date: Date.new(1950, 4, 1).freeze,
                          name: '1950 US Federal Census', model_name: 'Census1950Record', association_name: :census1950_records,
-                         form_fields_name: 'Census1950FormFields', route_key: 'census1950_records', year_in_words: 'nineteen_fifty')
-  ])
+                         form_fields_name: 'Census1950FormFields', route_key: 'census1950_records', year_in_words: 'nineteen_fifty',
+                         age_decoder: :zero_is_under_one)
+  ].map { |definition| definition.with(source_guide_url: FEDERAL_SOURCE_GUIDE) })
 
   private_constant :DEFAULT, :EMPTY
 end

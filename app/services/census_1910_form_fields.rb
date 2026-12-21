@@ -13,7 +13,7 @@ class Census1910FormFields < CensusFormFieldConfig
   input :age, as: :integer, min: 0, max: 130
   input :age_months, as: :integer, min: 0, max: 12
   input :marital_status, as: :radio_buttons, coded: true
-  input :years_married, as: :integer, min: 0
+  input :years_married, as: :integer, min: 0, source_role: :marriage_duration
   input :num_children_born, as: :integer, min: 0
   input :num_children_alive, as: :integer, min: 0
 

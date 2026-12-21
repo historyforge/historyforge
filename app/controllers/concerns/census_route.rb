@@ -34,6 +34,6 @@ module CensusRoute
   private
 
   def census_route_options
-    { jurisdiction: census_definition.jurisdiction, year: }
+    census_definition.route_options
   end
 end

@@ -48,11 +48,14 @@ class CensusFormGenerator
     return true if options[:edit_only] && form.is_a?(FormViewBuilder)
     return true if options[:view_only] && !form.is_a?(FormViewBuilder)
     return true if options[:if] && !options[:if].call(form)
+    return true if options[:record_if] && !form.editing? && !options[:record_if].call(form.object)
 
     false
   end
 
   def apply_options_for(field, options)
+    options.delete :record_if
+    options.delete :source_role
     options.delete :demographics_explanation
     options[:hint] = options.key?(:hint) ? options[:hint] : hint_for(field, options[:as])
     options[:hint_html] = { data: { controller: 'hint-popover', action: 'turbo:before-cache@document->hint-popover#disconnect' } } if options[:hint]

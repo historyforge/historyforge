@@ -1,0 +1,25 @@
+- publisher = census.attribution.fetch(:name)
+.mb-3 data-controller="clipboard"
+  p.mb-0.text-break data-target="clipboard.source"
+    - case style
+    - when :chicago
+      = "#{publisher}. “#{census.title}.” Accessed "
+      span data-target="clipboard.accessDate"
+        | [date accessed]
+      | .
+      =< link_to census.canonical_url, census.canonical_url
+      | .
+    - when :mla
+      = "“#{census.title}.” "
+      em= publisher
+      | ,
+      =< link_to census.canonical_url, census.canonical_url
+      | .
+    - when :apa
+      em= census.title
+      =< "[Census transcription]. (n.d.). #{publisher}."
+      =< link_to census.canonical_url, census.canonical_url
+  .d-flex.align-items-center.gap-2.mt-2
+    button.btn.btn-sm.btn-outline-secondary type="button" aria-label="Copy #{label} citation" data-action="clipboard#copyCitation"
+      | Copy citation
+    span.small.text-muted role="status" data-target="clipboard.status"
