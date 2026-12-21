@@ -2880,7 +2880,10 @@ CREATE TABLE public.users (
     user_group_id bigint,
     unconfirmed_email character varying,
     webauthn_id character varying,
-    full_name character varying
+    full_name character varying,
+    failed_attempts integer DEFAULT 0 NOT NULL,
+    unlock_token character varying,
+    locked_at timestamp(6) without time zone
 );
 
 
@@ -5042,6 +5045,13 @@ CREATE INDEX index_users_on_invited_by_type_and_invited_by_id ON public.users US
 
 
 --
+-- Name: index_users_on_unlock_token; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_users_on_unlock_token ON public.users USING btree (unlock_token);
+
+
+--
 -- Name: index_users_on_user_group_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -5981,6 +5991,7 @@ ALTER TABLE ONLY public.buildings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261221000000'),
 ('20261220000000'),
 ('20261209000000'),
 ('20261208000000'),

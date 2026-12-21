@@ -37,12 +37,16 @@
 #  roles_mask                :integer
 #  user_group_id             :bigint
 #  unconfirmed_email         :string
+#  failed_attempts           :integer          default(0), not null
+#  unlock_token              :string
+#  locked_at                 :datetime
 #
 # Indexes
 #
 #  index_users_on_invitation_token                   (invitation_token) UNIQUE
 #  index_users_on_invited_by_id                      (invited_by_id)
 #  index_users_on_invited_by_type_and_invited_by_id  (invited_by_type,invited_by_id)
+#  index_users_on_unlock_token                      (unlock_token) UNIQUE
 #  index_users_on_user_group_id                      (user_group_id)
 #
 
@@ -51,7 +55,7 @@
 class User < ApplicationRecord
   devise :invitable, :database_authenticatable,
          :registerable, :confirmable,
-         :recoverable, :rememberable, :trackable,
+         :recoverable, :rememberable, :trackable, :lockable,
          :validatable, :passkey_authenticatable,
          :omniauthable, omniauth_providers: %i[facebook]
 
@@ -173,8 +177,8 @@ class User < ApplicationRecord
     save
   end
 
-  # Called by Devise
-  # Method checks to see if the user is enabled (it will therefore not allow a user who is disabled to log in)
+  # Devise evaluates account locks independently of administrator-controlled access.
+  # @return [Boolean] whether Devise allows authentication and the account is enabled
   def active_for_authentication?
     super && enabled?
   end

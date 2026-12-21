@@ -1,14 +1,5 @@
-p
-  | Hello 
-  = @email
-  | !
+p Hello #{@email},
 - if @resource.try(:unconfirmed_email?)
-  p
-    | We're contacting you to notify you that your email is being changed to 
-    = @resource.unconfirmed_email
-    | .
+  p The email address for your HistoryForge account is being changed to #{@resource.unconfirmed_email}.
 - else
-  p
-    | We're contacting you to notify you that your email has been changed to 
-    = @resource.email
-    | .
+  p The email address for your HistoryForge account has changed to #{@resource.email}.
