@@ -15,6 +15,46 @@ RSpec.describe "The Forge" do
     expect(page).to have_current_path(contact_path)
   end
 
+  scenario "opens full building and photograph records from the public map", :js do
+    instructions = 'https://example.org/lookup.pdf'
+    inventory = 'https://example.org/inventory'
+    building = create(:building, :reviewed, description: <<~HTML)
+      <p>See <a href="#{instructions}" onclick="return false">Lookup Instructions</a>.</p>
+      <p>Inventory: #{inventory}.</p>
+    HTML
+    photo = Photograph.new(buildings: [building], caption: 'Forest Home map', reviewed_at: Time.current)
+    File.open(Rails.root.join('public/favicon-32x32.png')) do |image|
+      photo.file.attach(io: image, filename: 'map.png', content_type: 'image/png')
+      photo.save!
+    end
+
+    visit forge_path
+    find('#map .leaflet-overlay-pane path.leaflet-interactive', wait: 10).click
+
+    within('.forge-record-overlay[open]') do
+      instructions_link = find_link('Lookup Instructions', href: instructions)
+      expect(instructions_link[:onclick]).to be_nil
+      expect(page).to have_link(inventory, href: inventory)
+      building_tab = window_opened_by { click_link 'View full building record' }
+      within_window(building_tab) do
+        expect(page).to have_current_path(building_path(building))
+        expect(page).to have_css('#building-description')
+      end
+      building_tab.close
+      find('button.forge-place-hero').click
+    end
+
+    within('.forge-photo-overlay[open]') do
+      photo_tab = window_opened_by { click_link 'View full photograph record' }
+      within_window(photo_tab) do
+        expect(page).to have_current_path(building_photograph_path(building, photo))
+        expect(page).to have_css('#photograph-page', text: photo.caption)
+        expect(page).to have_link(building.addresses.first.address_with_year, href: building_path(building))
+      end
+      photo_tab.close
+    end
+  end
+
   scenario "uses the whole screen for the kiosk and keeps its census filters", :js do
     visit kiosk_path(people: 1900)
     find("#near-me-button", wait: 10)

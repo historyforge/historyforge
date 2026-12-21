@@ -59,7 +59,7 @@ const App = ({ kiosk }) => {
     return (
         <RecordProvider kiosk={kiosk}><div className="map-wrap">
             <Map />
-            <PhotoGallery />
+            <PhotoGallery kiosk={kiosk} />
             <button id="near-me-button" onClick={centerOnMe} className="btn btn-primary">
                 <i className="fa fa-bullseye" />
             </button>
@@ -148,7 +148,7 @@ const App = ({ kiosk }) => {
                     </div>
                 )}
             </div>
-            <BuildingModal building={photoMode ? null : building} />
+            <BuildingModal building={photoMode ? null : building} kiosk={kiosk} />
         </div></RecordProvider>
     )
 }

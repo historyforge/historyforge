@@ -7,7 +7,7 @@ import axios from 'axios'
 import LinkedText from './LinkedText'
 import { openDialog } from './openDialog'
 
-export default function PhotoGallery() {
+export default function PhotoGallery({ kiosk }) {
   const id = useSelector(state => state.buildings.photoBuildingId)
   const openSequence = useSelector(state => state.buildings.photoOpenSequence)
   const dispatch = useDispatch()
@@ -46,7 +46,7 @@ export default function PhotoGallery() {
       <div>
         <h2 id="forge-photo-title">{gallery?.address || 'Photographs'}</h2>
         {gallery && <RecordLink href={gallery.url}>Explore this place</RecordLink>}
-        <OpenRecordLink href={photo?.can_edit ? photo.url : null} />
+        <OpenRecordLink href={!kiosk || photo?.can_edit ? photo?.url : null}>View full photograph record</OpenRecordLink>
       </div>
       <button type="button" className="forge-photo-close" aria-label="Close" onClick={close} autoFocus>
         <span aria-hidden="true">×</span>
