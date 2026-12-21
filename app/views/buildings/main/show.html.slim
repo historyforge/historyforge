@@ -1,102 +1,101 @@
-- set_page_title @building.name || @building.primary_street_address
+- building = page.building
+- fields = page.fields
+- set_page_title page.title
 - content_for :head do
-  link rel="canonical" href=@building_representation.canonical_url
-  - if @public_building_representation
+  link rel="canonical" href=page.canonical_url
+  - if (json_ld = page.json_ld)
     script type="application/ld+json"
-      == ERB::Util.json_escape(BuildingJsonLdSerializer.new(@public_building_representation).to_json)
-- if (description = @public_building_representation&.description)
+      == ERB::Util.json_escape(json_ld.to_json)
+- if (description = page.meta_description)
   - content_for :meta_description do
     meta name="description" content=String.new(description)
-- incoming = @building_evidence.incoming_history
-- outgoing = @building_evidence.outgoing_history
-- predecessor_by_id = incoming.index_by(&:predecessor_id)
 
-= render 'shared/flag_resolution', item: @building
+= render 'shared/flag_resolution', item: building
 
 - btn_class = 'btn btn-sm btn-secondary'
 div.mb-3.clearfix.d-flex.justify-content-between
   div.mr-auto
     - if can?(:create, Flag)
-      = render 'shared/flag_it', item: @building.object, item_class: btn_class
-    - if can?(:update, @building.object)
-      = link_to [:edit, @building], class: btn_class do
+      = render 'shared/flag_it', item: building, item_class: btn_class
+    - if can?(:update, building)
+      = link_to [:edit, building], class: btn_class do
         i.fa.fa-pencil
         span.d-none.d-lg-inline
           | &nbsp; Edit
-    - if can?(:review, @building.object) && !@building.reviewed?
-      = link_to 'Review', [:review, @building], class: btn_class, data: { turbo_method: :put }
-    = render 'merge_modal', btn_class:
+    - if can?(:review, building) && !building.reviewed?
+      = link_to 'Review', [:review, building], class: btn_class, data: { turbo_method: :put }
+    = render 'merge_modal', building:, btn_class:
     = link_to 'View All', buildings_path, class: btn_class
 
-- if @navigation_context
-  = previous_nav_link(previous_building_path(@building.id, navigation: @navigation_context))
-  = next_nav_link(next_building_path(@building.id, navigation: @navigation_context))
+- if page.navigation
+  = previous_nav_link(previous_building_path(building.id, navigation: page.navigation))
+  = next_nav_link(next_building_path(building.id, navigation: page.navigation))
 
 .row
   .col-12.col-md-8
-    - if !@building.reviewed? && can?(:review, @building.object) && @building.investigate?
+    - if !building.reviewed? && can?(:review, building) && building.investigate?
       .alert.alert-danger
         | This building requires further investigation before it can be marked as reviewed.
-        - if @building.investigate_reason?
+        - if building.investigate_reason?
           | &nbsp; &nbsp;
-          b= @building.investigate_reason
+          b= building.investigate_reason
     .card.mb-3#building-details
       .card-header Details
       .card-body
         .row
           .col-12.col-lg-6
             dl
-              - if @building.proper_name?
+              - if building.proper_name?
                 dt Name
-                dd= @building.name
+                dd= fields.name
               dt Address
               dd
-                - incoming.each do |transition|
+                - page.incoming_history.each do |transition|
                   = render 'buildings/main/transition', transition: transition, other: transition.predecessor, direction: :incoming
-                - @building.addresses.each do |address|
+                - fields.addresses.each do |address|
                   = address.address_with_locality
                   - if address.year?
                     = " (as of #{address.year})"
                   br
-                - outgoing.each do |transition|
+                - page.outgoing_history.each do |transition|
                   = render 'buildings/main/transition', transition: transition, other: transition.successor, direction: :outgoing
               dt Year Built
               dd
-                - if @building.year_earliest?
-                  = @building.year_earliest
+                - if building.year_earliest?
+                  = fields.year_earliest
                 - else
                   | Unknown
-              - if @building.year_latest?
+              - if building.year_latest?
                 dt Demolished
                 dd
-                  = @building.year_latest
-              - elsif @building.year_latest_circa?
+                  = fields.year_latest
+              - elsif building.year_latest_circa?
                 dt Demolished
                 dd Yes, date unknown
-              - if @building.architects.present?
+              - if fields.architects.present?
                 dt Architects
-                dd= @building.architects
+                dd= fields.architects
 
           .col-12.col-lg-6
             dl
               dt Building Type
-              dd= @building.building_type || 'not specified'
+              dd= fields.building_type
               dt Construction
               dd
-                - if @building.stories
-                  => "#{@building.stories} story"
-                - if @building.frame
-                  = "#{@building.frame} structure"
-                - if @building.lining
-                  = " with #{@building.lining} lining."
-                - if !@building.stories && !@building.frame && !@building.lining
+                - if fields.stories
+                  => "#{fields.stories} story"
+                - if fields.frame
+                  = "#{fields.frame} structure"
+                - if fields.lining
+                  = " with #{fields.lining} lining."
+                - if !fields.stories && !fields.frame && !fields.lining
                   = 'not specified'
-              - if @building.block_number?
+              - if building.block_number?
                 dt Block Number
-                dd= @building.block_number
+                dd= building.block_number
 
-    - summary = @building_representation.summary
-    - description = @building.description
+    - summary = page.summary
+    - description = page.description
     - if summary || description.present?
       section.card.mb-3 aria-labelledby="building-description-heading"
         h2.card-header.fs-6.fw-normal.mb-0#building-description-heading Description
@@ -109,35 +108,35 @@ div.mb-3.clearfix.d-flex.justify-content-between
           - if summary
             p.small.mt-2.mb-0#building-summary-sources
               span.fw-semibold.me-2> Sources
-              - sources = @building_representation.summary_source_links(local: true)
+              - sources = page.summary_source_links
               = safe_join(sources.map { |source| link_to(source[:label], source[:url]) }, ', ')
 
-    - if @building.annotations_legacy.present?
+    - if building.annotations_legacy.present?
       .card.mb-1
         .card-header
           | Annotations (Legacy)
         .card-body
           .row
             .col-12
-              = simple_format @building.annotations_legacy
+              = simple_format building.annotations_legacy
 
 
-    - if @building.annotations.present?
+    - if building.annotations.present?
       .card.mb-3
         .card-header
           | Annotations
         .card-body
-          - @building.annotations.each do |annotation|
+          - building.annotations.each do |annotation|
             h6= annotation.map_overlay_name
             = simple_format annotation.annotation_text
 
-    = render 'media/display_on_associated_record', item: @building.object, photos: @building_evidence.photos, audios: @building_evidence.audios, videos: @building_evidence.videos
+    = render 'media/display_on_associated_record', item: building, photos: page.photos, audios: page.audios, videos: page.videos
 
-    - narratives = @building_evidence.narratives
+    - narratives = page.narratives
     .card.mb-3
       .card-header
         - if can?(:create, Narrative)
-          = link_to 'Add Source/Narrative', new_building_narrative_path(@building.object), class: 'float-right'
+          = link_to 'Add Source/Narrative', new_building_narrative_path(building), class: 'float-right'
         | Sources &amp; Narratives
       - if narratives.blank?
         .card-body
@@ -148,7 +147,7 @@ div.mb-3.clearfix.d-flex.justify-content-between
           - narratives.each do |narrative|
             = render 'narratives/narrative', narrative:
 
-    - @building_evidence.census_households.each do |year, households|
+    - page.census_households.each do |year, households|
       section id="building-census-#{year}" aria-label="#{year} census households"
         - households.each do |household|
           .card.mb-3
@@ -158,10 +157,10 @@ div.mb-3.clearfix.d-flex.justify-content-between
                 h2.h4.fw-bold.mb-0= year
                 - if addressed_row
                   span= addressed_row.street_address.squish
-              - if (transition = predecessor_by_id[household.first.building_id])
+              - if (predecessor = page.predecessor_for(household.first.building_id))
                 span.d-block
                   span.text-muted.me-1 Predecessor
-                  = link_to transition.predecessor.primary_street_address.squish, transition.predecessor
+                  = link_to predecessor.primary_street_address.squish, predecessor
             table.table.card-table
               thead
                 tr
@@ -175,25 +174,25 @@ div.mb-3.clearfix.d-flex.justify-content-between
                   tr
                     td
                       = link_to row.name, row
-                      - if can_people? && (person = @building_evidence.people_by_id[row.person_id])
+                      - if (person = page.person_for(row))
                         = link_to person, class: 'd-inline-block ms-1 px-1', title: 'Person record', aria: { label: "Person record for #{row.name}" } do
                           i.fa.fa-user aria-hidden="true"
                     td= row.sex
                     td= row.age
                     td= row.relation_to_head if row.year >= 1880
                     td= row.occupation
-    - if @building.notes? && can?(:update, @building)
+    - if building.notes? && can?(:update, building)
       .card.mb-1
         .card-header
           | Additional Notes
         .card-body
-          = simple_format @building.notes
+          = simple_format building.notes
 
-    - if can?(:update, @building) || can?(:review, @building)
-      = render 'shared/change_history', item: @building
+    - if can?(:update, building) || can?(:review, building)
+      = render 'shared/change_history', item: building, label_class: BuildingDecorator
 
   .col-12.col-md-4.card.bg-light.building-map-sidebar
-    - if @building.lat?
-      = render 'map'
+    - if building.lat?
+      = render 'map', building:
     - else
       .alert.alert-danger Building is not yet mapped!

@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
+# Adapts Building fields requested by the Buildings grid.
 class BuildingDecorator < ApplicationDecorator
-  def building_type
-    object.building_types.map(&:name).map(&:capitalize).join('/') || 'Unknown'
-  end
+  delegate :building_type, :addresses, :street_address, :year_earliest, :year_latest,
+           :name, :architects, :lining, :frame, :stories, to: :detail_fields
 
   alias type building_type
 
@@ -11,13 +11,9 @@ class BuildingDecorator < ApplicationDecorator
 
   def locality = object.locality&.name || 'None'
 
-  def addresses = @addresses ||= object.addresses.sort
-
   def historical_addresses
     object.addresses.reject(&:is_primary).map(&:address).join(', ')
   end
-
-  def street_address = object.primary_street_address
 
   def address_house_number = object.address.house_number
 
@@ -27,51 +23,20 @@ class BuildingDecorator < ApplicationDecorator
 
   def address_suffix = object.address.suffix
 
-  def year_earliest = year_phrase(object.year_earliest, object.year_earliest_circa)
-
-  def year_latest = year_phrase(object.year_latest, object.year_latest_circa)
-
-  def year_phrase(year, circa)
-    return (circa ? 'Unknown' : '') if year.blank?
-    return "#{year} (ca.)" if circa
-
-    year
-  end
-
-  def name = object.name || object.street_address
-
-  def architects = object.architects&.map(&:name)&.join(', ')
-
   def photo
     return evidence.primary_photo_id if evidence
 
     object.photos.first&.id
   end
 
-  def lining = object.lining_type&.name&.capitalize
-
-  def frame = object.frame_type&.name&.capitalize
-
-  def stories
-    return nil if object.stories.blank?
-
-    (object.stories % 1).zero? ? object.stories.to_i : object.stories
-  end
-
-  # @return [Hash, nil] Serialized household records by year, including each resident census jurisdiction.
+  # @return [Hash, nil] Household data when requested as a Buildings grid column.
   def census_records
-    households_by_year = evidence&.census_households || object.resident_households_by_year
-    households_by_year.presence&.transform_values do |households|
-      households.map do |household|
-        household.map do |row|
-          definition = row.census_definition
-          CensusRecordSerializer.new(row.decorate).serializable_hash.merge(jurisdiction: definition.jurisdiction, year: definition.year)
-        end
-      end
-    end
+    BuildingSerializer.serialize_households(evidence&.census_households || object.resident_households_by_year)
   end
 
   private
+
+  def detail_fields = @detail_fields ||= Buildings::DetailFields.new(object)
 
   def evidence = @options&.fetch(:evidence, nil)
 end

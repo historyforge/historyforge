@@ -42,10 +42,47 @@
 #  index_buildings_on_locality_id       (locality_id)
 #  index_buildings_on_reviewed_by_id    (reviewed_by_id)
 #
+# The regular Forge detail payload for an authorized building.
 class BuildingSerializer < ApplicationSerializer
-  def serializable_attributes
-    %i[id name year_earliest year_latest stories street_address
-       building_type_ids type frame lining photo architects census_records
-       latitude longitude]
+  # @param building [Building] The model authorized by the controller.
+  # @param evidence [Buildings::LoadEvidence] Readable media and census households for this request.
+  def initialize(building, evidence:)
+    super(building)
+    @evidence = evidence
+    @fields = Buildings::DetailFields.new(building)
+  end
+
+  def serializable_hash
+    {
+      id: object.id,
+      name: @fields.name,
+      year_earliest: @fields.year_earliest,
+      year_latest: @fields.year_latest,
+      stories: @fields.stories,
+      street_address: @fields.street_address,
+      building_type_ids: object.building_type_ids,
+      type: @fields.building_type,
+      frame: @fields.frame,
+      lining: @fields.lining,
+      photo: @evidence.primary_photo_id,
+      architects: @fields.architects,
+      census_records: self.class.serialize_households(@evidence.census_households),
+      latitude: object.latitude,
+      longitude: object.longitude
+    }
+  end
+
+  # @return [Hash, nil] Households grouped by census year, preserving their separate building origins.
+  def self.serialize_households(households_by_year)
+    households_by_year.presence&.transform_values do |households|
+      households.map do |household|
+        household.map do |row|
+          definition = row.census_definition
+          CensusRecordSerializer.new(row.decorate).serializable_hash.merge(
+            jurisdiction: definition.jurisdiction, year: definition.year
+          )
+        end
+      end
+    end
   end
 end

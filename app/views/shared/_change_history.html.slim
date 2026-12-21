@@ -1,4 +1,5 @@
 - if !forge_view? && user_signed_in? && item.change_history.present?
+  - label_class = local_assigns.fetch(:label_class, item.class)
   - users = editing_users_for(item.change_history)
   .card.mb-3 data-controller="change-history" data-action="turbo:before-cache@document->change-history#disconnect"
     .card-header
@@ -35,12 +36,12 @@
               .change-history-row-wrapper
                 .row.change-history-row
                   - if version.event == 'create'
-                    .col-6= translated_label(item.class, key)
+                    .col-6= translated_label(label_class, key)
                     .col-6
                       .change-value.truncate-text data-change-id="#{change_id}"
                         = changes[1].presence || 'blank'
                   - else
-                    .col-4= translated_label(item.class, key)
+                    .col-4= translated_label(label_class, key)
                     .col-4
                       .change-from.truncate-text data-change-id="#{change_id}-from" data-row-id="#{change_id}"
                         = changes[0].presence || 'blank'
