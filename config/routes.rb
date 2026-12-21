@@ -45,8 +45,6 @@ Rails.application.routes.draw do
   get '/photos/:id/:style/:device' => 'buildings/main#photo', as: 'photo'
 
   get '/forge' => 'forge#index', as: 'forge'
-  # Keep Forge tabs opened before deployment working with their existing JavaScript.
-  get '/forge/buildings/:id/photographs' => 'buildings/main#show', defaults: { format: :json, view: 'photos' }
   get '/:locality_slug/forge' => 'forge#index', as: 'local_forge'
   get '/kiosk' => 'forge#index', as: 'kiosk', defaults: { kiosk: true }
   get '/:locality_slug/kiosk' => 'forge#index', as: 'local_kiosk', defaults: { kiosk: true }
@@ -116,6 +114,8 @@ Rails.application.routes.draw do
     end
     resources :merges, only: %i[new create], controller: 'buildings/merges'
   end
+  # Keep older Forge tabs working. Declare this after the canonical show route for URL generation.
+  get '/forge/buildings/:id/photographs' => 'buildings/main#show', defaults: { format: :json, view: 'photos' }
   post 'buildings/download.csv', to: 'buildings/main#index', as: :download_buildings_csv,
                                 format: false, defaults: { format: 'csv' }
 
