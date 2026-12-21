@@ -15,6 +15,53 @@ RSpec.describe "The Forge" do
     expect(page).to have_current_path(contact_path)
   end
 
+  scenario "opens full building and photograph records from the public map", :js do
+    instructions = 'https://example.org/lookup.pdf'
+    inventory = 'https://example.org/inventory'
+    building = create(:building, :reviewed, description: <<~HTML)
+      <h3>Forest Home history</h3>
+      <p>See <a href="#{instructions}" onclick="return false">Lookup Instructions</a>.</p>
+      <p>Inventory: #{inventory}.</p>
+    HTML
+    photo = Photograph.new(buildings: [building], caption: 'Forest Home map', reviewed_at: Time.current)
+    File.open(Rails.root.join('public/favicon-32x32.png')) do |image|
+      photo.file.attach(io: image, filename: 'map.png', content_type: 'image/png')
+      photo.save!
+    end
+
+    visit forge_path
+    find('#map .leaflet-overlay-pane path.leaflet-interactive', wait: 10).click
+
+    within('.forge-record-overlay[open]') do
+      expect(page).to have_css('h3', text: 'Forest Home history')
+      instructions_link = find_link('Lookup Instructions', href: instructions)
+      expect(instructions_link[:onclick]).to be_nil
+      expect(page).to have_text("Inventory: #{inventory}.")
+      expect(page).to have_no_link(inventory, href: inventory)
+      building_tab = window_opened_by { click_link 'View full building record' }
+      within_window(building_tab) do
+        expect(page).to have_current_path(building_path(building))
+        within('#building-description') do
+          expect(page).to have_link('Lookup Instructions', href: instructions)
+          expect(page).to have_no_link(inventory, href: inventory)
+        end
+      end
+      building_tab.close
+      find('button.forge-place-hero').click
+    end
+
+    within('.forge-photo-overlay[open]') do
+      expect(page).to have_link('View building details', href: building_path(building))
+      photo_tab = window_opened_by { click_link 'View full photograph record' }
+      within_window(photo_tab) do
+        expect(page).to have_current_path(building_photograph_path(building, photo))
+        expect(page).to have_css('#photograph-page', text: photo.caption)
+        expect(page).to have_link(building.addresses.first.address_with_year.squish, href: building_path(building))
+      end
+      photo_tab.close
+    end
+  end
+
   scenario "uses the whole screen for the kiosk and keeps its census filters", :js do
     visit kiosk_path(people: 1900)
     find("#near-me-button", wait: 10)
@@ -59,8 +106,8 @@ RSpec.describe "The Forge" do
     expect(page).to have_content("Found 1 person in 1 building.")
 
     within("#forge-right-col") do
-      expect(page).to have_link("View matching records")
-      expect(page).to have_link("Summarize these records")
+      expect(page).to have_link("View matching records", href: %r{/census/us/1940/search\?})
+      expect(page).to have_link("Summarize these records", href: %r{/census/us/1940/summary\?})
       expect(page).to have_no_css('a', text: /Back to .* (List|Summary)/)
     end
 
@@ -178,9 +225,47 @@ RSpec.describe "The Forge" do
       find('[role="tab"]', text: "Residents", exact_text: true).click
       expect(page).to have_css("h5", text: "1880 census", exact_text: true)
       expect(page).to have_no_css("summary", text: "1880 census")
-      expect(page).to have_content("Foundry, Beatrice")
+      resident = find_link("Foundry, Beatrice", href: %r{/census/us/1880/\d+\z})
       expect(page).to have_no_content("Miller, Eleanor")
       expect(page).to have_no_content("Foundry, Eleanor")
+      resident.click
+    end
+    expect(page).to have_css('.forge-record-overlay iframe[src^="/census/us/1880/"][src*="forge_view=1"]')
+  end
+
+  scenario "selects one jurisdiction when two censuses share a year", :js do
+    federal = CensusRegistry.for_jurisdiction('us', 1910)
+    state = CensusRegistry.for_jurisdiction('us', 1940).with(
+      id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910, name: '1910 New York State Census'
+    )
+    allow(CensusRegistry).to receive(:all).and_return([federal, state])
+    allow(CensusRegistry).to receive(:find).and_call_original
+    allow(CensusRegistry).to receive(:find).with(state.id).and_return(state)
+    allow(CensusRegistry).to receive(:for_jurisdiction).and_call_original
+    allow(CensusRegistry).to receive(:for_jurisdiction).with('us-ny', '1910').and_return(state)
+    allow(CensusRegistry).to receive(:for_model).and_call_original
+    allow(CensusRegistry).to receive(:for_model).with(Census1940Record).and_return(state)
+
+    building = create(:building, :reviewed)
+    record = create(:census1940_record, building:, locality: building.locality,
+                                       first_name: 'Alice', middle_name: nil, last_name: 'State', reviewed_at: Time.current)
+    create(:census1910_record, building:, locality: building.locality, reviewed_at: Time.current)
+
+    visit forge_path(people: 1910)
+    find("#forge-sidebar-right-toggle", wait: 10).click
+    select = find("select", text: "Select a year to search")
+    expect(select.value).to eq(federal.id)
+    select.find("option", text: state.name, exact_text: true).select_option
+    expect(page).to have_link("View matching records", href: %r{/census/us-ny/1910/search\?})
+    click_button "Add/edit filters"
+    expect(page).to have_css('#newAttributeFilter select.attribute option[value=wages_or_salary_amount]', visible: :all)
+    within("#newAttributeFilter") { click_button "Cancel" }
+
+    expect(page).to have_content("Found 1 person in 1 building.")
+    find("#map .leaflet-overlay-pane path.leaflet-interactive").click
+    within(".forge-record-overlay[open]") do
+      find('[role="tab"]', text: "Residents", exact_text: true).click
+      expect(page).to have_link("State, Alice", href: %r{/census/us-ny/1910/#{record.id}\z})
     end
   end
 

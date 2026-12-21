@@ -11,7 +11,7 @@ namespace :dictionary do
     dict[:codes] = codes['en']['census_codes']
 
     CensusYears.each do |year|
-      "Census#{year}Record".constantize.const_get('COLUMNS').each do |key, value|
+      CensusRecord.for_year(year).const_get('COLUMNS').each do |key, value|
         dict[:fields][key.to_sym] ||= { defaults: {} }
         dict[:fields][key.to_sym][year] = { column: value }
       end

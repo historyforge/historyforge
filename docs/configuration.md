@@ -93,34 +93,47 @@ Year landing pages and individual census records remain crawlable. Existing
 filtered search pages, CSV downloads, and summary links redirect with their
 original query strings.
 
-### Person sitemaps
+### Public sitemaps
 
 Submit `https://your-host.example/sitemap.xml` on the canonical host to search
-engines. The index links to root-level files such as `/sitemap-people-0.xml`.
+engines. The index links to root-level files such as `/sitemap-people-0.xml`
+and `/sitemap-buildings-0.xml`.
 An installation that serves its own `robots.txt` at the proxy can advertise the
 absolute index URL with a `Sitemap:` directive. Copy the bundled crawl rules to
 the proxy file to apply the same policy.
 
 The application generates the index and each file on demand. Each file covers
-a fixed range of up to 50,000 Person IDs. The index skips empty ranges, and
-generation reads only that range's IDs and timestamps plus grouped census
-timestamps. Each URL uses the same canonical origin as the Person page. Set
-`BASE_URL` to pin the origin across hostname aliases. A bare hostname uses
-HTTPS, an explicit scheme and port are preserved, and an unset value uses the
-request origin.
+a fixed range of up to 50,000 IDs for one resource type. The index skips empty
+ranges. All Person records are eligible when **Enabled Public** is on for
+People. Building files list reviewed Buildings. Each URL uses the same
+canonical origin as its public page. Set `BASE_URL` to pin the origin across
+hostname aliases. A bare hostname uses HTTPS, an explicit scheme and port are
+preserved, and an unset value uses the request origin.
 
-The index and each file are cached independently for 15 minutes in the Rails
-cache, keyed by database and canonical origin. The next request after expiry
-regenerates that file. Additions, edits, and deletions can take up to one cache
-interval to appear. The sitemap becomes unavailable immediately when the
-**Enabled Public** People setting is off or `DISALLOW_INDEXING=true`. Empty
-indexes and empty files return HTTP 404. Person records have no separate
-publication flag.
+The index and each file cache their rendered XML and ETag independently for
+24 hours. Keys distinguish the installation database and canonical origin,
+and separate resource types and shard numbers. The index varies with public
+People access, and Person shards vary with the publicly visible census years.
+Routine record changes appear when the affected entries refresh. The first
+request after expiry regenerates an entry. For a recently expired entry,
+Rails FileStore can serve the previous representation to overlapping requests
+for up to 10 seconds while regeneration runs. Cold misses and entries expired
+for longer than the race window can still regenerate concurrently.
 
-Each entry's `lastmod` uses the latest available Person update or public
+Successful responses use `Cache-Control: public, no-cache`. Crawlers can
+store the XML and reuse it after a matching `If-None-Match` returns an empty
+HTTP 304. Revalidation checks current visibility on every request. Turning
+off public People access removes Person shards from the index and returns 404
+for direct requests. Setting `DISALLOW_INDEXING=true` disables the whole
+sitemap. Empty indexes and shard ranges also return HTTP 404.
+
+Each Person entry's `lastmod` uses the latest available Person update or public
 reviewed census update or review time. It never uses sitemap generation time.
 Changes to associated media, narratives, and other household records are not
-independently tracked by this timestamp.
+independently tracked by this timestamp. Building entries omit `lastmod`.
+
+See [sitemap performance](sitemap-performance.md) for cold query costs, cache
+storage, and the shard-size comparison.
 
 If you have a publicly reachable installation that you want excluded from search
 results, set this on that app, replacing `community-hf` with its Dokku app name:

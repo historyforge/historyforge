@@ -5,16 +5,14 @@ require 'tmpdir'
 
 RSpec.describe 'Anonymous census record details' do
   around do |example|
-    cache_flag = ENV['HF_CENSUS_ACTION_CACHE']
-    release = ENV['HF_RELEASE_REVISION']
-    ENV.update('HF_CENSUS_ACTION_CACHE' => '1', 'HF_RELEASE_REVISION' => 'browser-test')
+    cache_flag = ENV['HF_ACTION_CACHE']
+    ENV['HF_ACTION_CACHE'] = '1'
     Dir.mktmpdir('census-browser-cache') do |directory|
       @detail_cache_directory = directory
       example.run
     end
   ensure
-    ENV['HF_CENSUS_ACTION_CACHE'] = cache_flag
-    ENV['HF_RELEASE_REVISION'] = release
+    ENV['HF_ACTION_CACHE'] = cache_flag
   end
 
   before do
@@ -80,7 +78,8 @@ RSpec.describe 'Anonymous census record details' do
     expect(page).to have_css("h1", text: second.first_name)
     expect(page).to have_no_current_path(/record_fragment/)
     within(navigation_frame) do
-      expect(page).to have_link(href: /#{Regexp.escape(first_path)}\?/)
+      previous_path = previous_census_record_path(year: 1910, id: second.id)
+      expect(page).to have_link('Prev', href: /#{Regexp.escape(previous_path)}\?/)
     end
 
     page.go_back

@@ -2,9 +2,8 @@
 
 module Buildings
   class MainController < ApplicationController
-    include BotDetection
     include FastMemoize
-    include AdvancedRestoreSearch
+    include SearchResultNavigation
     include RenderCsv
     include SqlInjectionProtection
 
@@ -18,8 +17,8 @@ module Buildings
       review: :review,
       bulk_review: :review,
     }.freeze
-    CENSUS_FILTERS = [:people, :peopleScope, { peopleParams: {}, summary_rows: {} }, :peopleParams].freeze
-    NAVIGATION_FILTERS = %i[people peopleParams peopleScope summary_rows near].freeze
+    CENSUS_FILTERS = [:people, :census, :peopleScope, { peopleParams: {}, summary_rows: {} }, :peopleParams].freeze
+    NAVIGATION_FILTERS = %i[people census peopleParams peopleScope summary_rows near].freeze
 
     wrap_parameters format: []
     respond_to :json, only: %i[index show update]
@@ -28,7 +27,7 @@ module Buildings
 
     skip_before_action :verify_authenticity_token, only: :autocomplete
     before_action :load_building, only: %i[address show edit update destroy review]
-    before_action :authorize_action
+    before_action :authorize_action, except: %i[previous next]
     before_action :load_buildings, only: %i[index columns bulk_review]
     before_action :review_building, only: %i[update review]
 
@@ -79,6 +78,7 @@ module Buildings
       render json: options.search(params[:term])
     end
 
+    # Serves HTML and two JSON views for the Forge: building details and the photograph gallery.
     def show
       respond_to do |format|
         format.html do
@@ -93,11 +93,15 @@ module Buildings
                                                 @building_representation
                                               end
           end
-          load_navigation
+          @navigation_context = search_navigation_context
         end
         format.json do
-          decorate_with_evidence(**detail_filters)
-          render json: BuildingSerializer.new(@building)
+          if params[:view] == 'photos'
+            render json: building_gallery_representation
+          else
+            decorate_with_evidence(**detail_filters)
+            render json: BuildingSerializer.new(@building)
+          end
         end
         format.any { head :not_acceptable }
       end
@@ -174,26 +178,29 @@ module Buildings
 
     private
 
-    def load_navigation
-      return if bot?
+    def resource_class
+      Building
+    end
 
-      navigation_params = grid_navigation_params(*NAVIGATION_FILTERS)
-      return unless navigation_params
+    def navigation_search(navigation)
+      build_search(navigation).tap { |search| search.expanded = true }
+    end
 
-      search = build_search(navigation_params)
-      search.expanded = true
-      @navigation_neighbors = search.adjacent_record_ids(@building.id)
+    def navigation_detail_path(id, navigation: nil)
+      building_path(id, navigation:)
     end
 
     def detail_filters
       filters = params.permit(*CENSUS_FILTERS).to_h
-      { year: filters[:people], census_search: mapped_census_search(filters) }
+      definition = selected_census(filters)
+      { year: filters[:people], census_definition: definition, census_search: mapped_census_search(filters, definition) }
     end
 
-    def decorate_with_evidence(year: nil, census_search: nil)
+    def decorate_with_evidence(year: nil, census_definition: nil, census_search: nil)
       @building_evidence = LoadEvidence.new(
         building: @building,
         year:,
+        census_definition:,
         census_search:,
         user: current_user,
         ability: current_ability,
@@ -208,6 +215,12 @@ module Buildings
         url_options: url_options.except(:_recall),
         people_visible: can_people?,
       )
+    end
+
+    # @return [BuildingGallerySerializer] Gallery data scoped to readable photographs and buildings.
+    def building_gallery_representation
+      gallery = LoadGallery.call(building: @building, ability: current_ability)
+      BuildingGallerySerializer.new(@building, **gallery, ability: current_ability, routes: self)
     end
 
     def load_building
@@ -274,19 +287,34 @@ module Buildings
     end
 
     def build_search(filters)
+      definition = selected_census(filters)
       BuildingSearch.generate(
-        params: filters, user: current_user, creator_scope: creator_search_scope(Building),
-        census_search: mapped_census_search(filters)
+        params: definition ? filters.merge(people: definition.year) : filters,
+        user: current_user, creator_scope: creator_search_scope(Building),
+        census_search: mapped_census_search(filters, definition)
       )
     end
 
-    def mapped_census_search(filters)
+    # Year-only map links identify federal censuses. An explicit ID takes precedence.
+    # @return [CensusDefinition, nil] The visible schedule selected for the map.
+    def selected_census(filters)
+      if filters[:census].present?
+        definition = CensusRegistry.find(filters[:census])
+        raise ActiveRecord::RecordNotFound unless definition && can_census?(definition.year)
+
+        return definition
+      end
+
       year = filters[:people].to_s.to_i
-      return unless CensusYears::YEARS.include?(year) && can_census?(year)
+      CensusRegistry.for_jurisdiction(CensusRegistry::FEDERAL_JURISDICTION, year) if can_census?(year)
+    end
+
+    def mapped_census_search(filters, definition)
+      return unless definition
 
       scope = filters[:peopleScope] if %w[unhoused unreviewed unmatched].include?(filters[:peopleScope])
       CensusRecordSearch.generate(
-        year:, user: current_user, creator_scope: creator_search_scope(CensusYears.class_for(year)),
+        definition:, user: current_user, creator_scope: creator_search_scope(definition.model),
         params: { s: BuildingSearch.parse_params(filters[:peopleParams]), scope:, summary_rows: filters[:summary_rows] }
       )
     end

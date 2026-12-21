@@ -8,7 +8,7 @@ RSpec.describe 'Shared settings for Census requests', type: :request do
 
   self.use_transactional_tests = false
 
-  let(:csv_paths) { ['/census/search/1910.csv?s%5Benum_dist_eq%5D=171', '/census/1910.csv'] }
+  let(:csv_paths) { ['/census/us/1910/search.csv?s%5Benum_dist_eq%5D=171', '/census/1910.csv'] }
 
   around do |example|
     Dir.mktmpdir('hf-shared-settings') do |directory|
@@ -33,6 +33,7 @@ RSpec.describe 'Shared settings for Census requests', type: :request do
     ActiveSupport::Notifications.subscribed(subscriber, 'sql.active_record') do
       csv_paths.each do |path|
         get path
+        follow_redirect! if response.redirect?
         expect(response).to have_http_status(:ok)
         expect(response.media_type).to eq('text/html')
         expect(response.body).to include('csv_recaptcha_token')

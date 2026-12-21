@@ -9,3 +9,6 @@ Disallow: /*/forge
 # Filtered census searches and summaries can generate many views of the same records.
 Disallow: /census/search/
 Disallow: /census/summary/
+Disallow: /census/*/*/search
+Disallow: /census/*/*/summary
+Disallow: /census/*/summary

@@ -66,6 +66,40 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     end
   end
 
+  it 'uses the exact census ID for Forge map and resident searches when jurisdictions share a year' do
+    state = CensusRegistry.for_jurisdiction('us', 1940).with(id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910)
+    allow(CensusRegistry).to receive(:find).with(state.id).and_return(state)
+    allow(CensusRegistry).to receive(:for_model).and_call_original
+    allow(CensusRegistry).to receive(:for_model).with(Census1940Record).and_return(state)
+
+    federal_record = resident(1910, 'Clara Federal')
+    state_record = resident(1940, 'Clara State', id: federal_record.id)
+    other_building = create(:building, :reviewed, locality:)
+    resident(1910, 'Clara Federal', building: other_building)
+
+    filters = { census: state.id, people: 1910, peopleParams: { first_name_eq: 'Clara' } }
+    get buildings_path(format: :json), params: filters
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch('buildings').pluck('id')).to eq([building.id])
+
+    get building_path(building, format: :json), params: filters
+    expect(response).to have_http_status(:ok)
+    residents = response.parsed_body.fetch('census_records').values.flatten
+    expect(residents).to contain_exactly(a_hash_including('id' => state_record.id, 'jurisdiction' => 'us-ny', 'year' => 1910))
+
+    get building_path(building, format: :json), params: filters.except(:census)
+    expect(response).to have_http_status(:ok)
+    residents = response.parsed_body.fetch('census_records').values.flatten
+    expect(residents).to contain_exactly(a_hash_including('id' => federal_record.id, 'jurisdiction' => 'us'))
+  end
+
+  it 'rejects an explicit unknown census ID even when its legacy year would be readable' do
+    filters = { census: 'unknown-census', people: 1910 }
+
+    expect { get buildings_path(format: :json), params: filters }.to raise_error(ActiveRecord::RecordNotFound)
+    expect { get building_path(building, format: :json), params: filters }.to raise_error(ActiveRecord::RecordNotFound)
+  end
+
   it 'applies the Forge people and peopleParams filters within readable evidence' do
     matching = resident(1910, 'Clara Weaver')
     resident(1910, 'Julia Carpenter')
@@ -198,7 +232,7 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     get building_path(building), params: params
     expect(response).to have_http_status(:ok)
     page = Nokogiri::HTML(response.body)
-    census_links = page.css('a[href]').select { |link| link['href'].match?(%r{\A/census/\d+/\d+\z}) }
+    census_links = page.css('a[href]').select { |link| link['href'].match?(%r{\A/census/us/\d+/\d+\z}) }
     expect(census_links.map { |link| link['href'] }).to match_array(visible.map { |row| polymorphic_path(row) })
     expect(page.text).not_to include(*hidden.map(&:name)) if hidden.any?
 
@@ -224,8 +258,12 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     end
     expect(households_by_year.transform_values { |households| households.map { |rows| rows.pluck('id') } })
       .to eq(expected_households)
-    households_by_year.values.flatten.each do |row|
-      expect(row.keys).to contain_exactly(*%w[id name year occupation race sex age relation_to_head])
+    residents = households_by_year.values.flatten
+    expect(residents.pluck('jurisdiction', 'year', 'id')).to match_array(
+      visible.map { |row| [row.census_definition.jurisdiction, row.year, row.id] },
+    )
+    residents.each do |row|
+      expect(row.keys).to contain_exactly(*%w[id name jurisdiction year occupation race sex age relation_to_head])
     end
   end
 

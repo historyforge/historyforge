@@ -83,6 +83,6 @@ class PersonSerializer < PersonIndexSerializer
   end
 
   def source_link(record)
-    { year: record.year, record_id: record.id, url: routes.polymorphic_url(record, @url_options) }
+    { year: record.year, record_id: record.id, url: routes.polymorphic_url(record, canonical_url_options) }
   end
 end

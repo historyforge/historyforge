@@ -31,10 +31,14 @@ class CensusLinkCellRenderer extends BaseCellRenderer {
   init(params) {
     super.init(params)
     if (this.value) {
-      const links = this.value.id.map(id =>
-        `<a href="/census/${this.value.year}/${id}" target="_blank">View</a>`
-      )
-      this.eGui.innerHTML = links.join(" | ")
+      this.value.hrefs?.forEach((href, index) => {
+        if (index > 0) this.eGui.append(' | ')
+        const link = document.createElement('a')
+        link.href = href
+        link.target = '_blank'
+        link.textContent = 'View'
+        this.eGui.append(link)
+      })
     }
   }
 }

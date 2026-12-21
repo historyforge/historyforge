@@ -30,6 +30,46 @@ RSpec.describe 'Public Building sitemaps', type: :request do
     expect(shard_locations).to eq([canonical(building_path(building))])
   end
 
+  it 'reuses the rendered index and both shards for normal and conditional requests' do
+    create(:person, id: 1)
+    create(:building, :reviewed, id: 1)
+    paths = [sitemap_path, buildings_sitemap_path(shard: 0), people_sitemap_path(shard: 0)]
+    documents = paths.to_h do |path|
+      get path
+      expect(response).to have_http_status(:ok)
+      expect(response.headers['Cache-Control'].split(', ')).to contain_exactly('public', 'no-cache')
+      expect(response.headers['ETag']).to be_present
+      [path, [response.body, response.headers['ETag']]]
+    end
+    expect(documents.values.map(&:last).uniq.size).to eq(paths.size)
+    expect(Nokogiri::XML::Builder).not_to receive(:new)
+    host! 'second-alias.example'
+
+    data_queries = []
+    record_query = lambda do |*args|
+      sql = args.last.fetch(:sql)
+      data_queries << sql if sql.match?(/FROM "(?:people|buildings|census_\d+_records)"/)
+    end
+    ActiveSupport::Notifications.subscribed(record_query, 'sql.active_record') do
+      documents.each do |path, (xml, etag)|
+        get path
+        expect(response.body).to eq(xml)
+        expect(response.headers['ETag']).to eq(etag)
+
+        get path, headers: { 'If-None-Match' => %("other", #{etag}) }
+        expect(response).to have_http_status(:not_modified)
+        expect(response.body).to be_empty
+        expect(response.headers['ETag']).to eq(etag)
+        expect(response.headers['Cache-Control'].split(', ')).to contain_exactly('public', 'no-cache')
+
+        get path, headers: { 'If-None-Match' => '"other"' }
+        expect(response).to have_http_status(:ok)
+        expect(response.body).to eq(xml)
+      end
+    end
+    expect(data_queries).to be_empty
+  end
+
   it 'indexes only occupied reviewed ID ranges and emits each canonical building URL once' do
     last_in_first_shard = create(:building, :reviewed, id: 50_000)
     last_in_second_shard = create(:building, :reviewed, id: 100_000)
@@ -69,15 +109,18 @@ RSpec.describe 'Public Building sitemaps', type: :request do
 
     get sitemap_path
     expect(index_locations).to contain_exactly(canonical(people_shard), canonical(building_shard))
+    index_etag = response.headers['ETag']
     get people_shard
     expect(response).to have_http_status(:ok)
+    people_etag = response.headers['ETag']
 
     allow(Setting).to receive(:can_people_public?).and_return(false)
-    get sitemap_path
+    get sitemap_path, headers: { 'If-None-Match' => index_etag }
     expect(response).to have_http_status(:ok)
     expect(index_locations).to eq([canonical(building_shard)])
-    get people_shard
+    get people_shard, headers: { 'If-None-Match' => people_etag }
     expect(response).to have_http_status(:not_found)
+    expect(response.headers['Cache-Control']).to eq('no-store')
     get building_shard
     expect(response).to have_http_status(:ok)
     expect(shard_locations).to eq([canonical(building_path(building))])

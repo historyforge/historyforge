@@ -92,6 +92,39 @@ RSpec.describe 'Bulk updates of census records' do
     expect(BulkUpdate.find_by!(user:, year: 1920).records.map(&:record)).to eq([matching])
   end
 
+  scenario 'fills blank Place values within the original census filters' do
+    user = create(:administrator)
+    locality = create(:locality)
+    null_place = create(:census1920_record, locality:, last_name: 'Smith', city: nil)
+    empty_place = create(:census1920_record, locality:, last_name: 'Smith', city: nil)
+    empty_place.update_column(:city, '') # Simulate stored data that predates blank-to-NULL normalization.
+    filled_place = create(:census1920_record, locality:, last_name: 'Smith', city: 'Ithaca')
+    outside_search = create(:census1920_record, locality:, last_name: 'Jones', city: nil)
+    sign_in user
+
+    visit census_records_path(year: 1920, locality_slug: locality.slug, s: { last_name_eq: 'Smith' })
+    click_button 'Manage records'
+    click_on 'Bulk Update'
+    click_on 'Start Bulk Update'
+    select 'Place', from: 'Field'
+    click_on 'Select Field'
+
+    expect(page).to have_no_content('These records would be affected')
+    fill_in 'To', with: 'Trumansburg'
+    click_on 'Submit'
+
+    expect(page).to have_content('Confirm that you want to update 2 records.')
+    expect([null_place.reload.city, empty_place.reload.city]).to eq([nil, ''])
+
+    check 'Confirm that you want to update 2 records.'
+    click_on 'Submit'
+
+    expect(page).to have_content('Place changed from (blank) to Trumansburg.')
+    expect([null_place.reload.city, empty_place.reload.city]).to eq(%w[Trumansburg Trumansburg])
+    expect(filled_place.reload.city).to eq('Ithaca')
+    expect(outside_search.reload.city).to be_nil
+  end
+
   def expect_filtered_candidate_pool(locality)
     within('section', text: 'Candidate pool') do
       expect(page).to have_content(/last name equals Smith/i)

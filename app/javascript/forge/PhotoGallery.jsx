@@ -7,7 +7,7 @@ import axios from 'axios'
 import LinkedText from './LinkedText'
 import { openDialog } from './openDialog'
 
-export default function PhotoGallery() {
+export default function PhotoGallery({ kiosk }) {
   const id = useSelector(state => state.buildings.photoBuildingId)
   const openSequence = useSelector(state => state.buildings.photoOpenSequence)
   const dispatch = useDispatch()
@@ -28,7 +28,7 @@ export default function PhotoGallery() {
     setGallery(null)
     setSelected(0)
     setError(false)
-    if (id) axios.get(`/forge/buildings/${id}/photographs`).then(({ data }) => {
+    if (id) axios.get(`/buildings/${id}.json`, { params: { view: 'photos' } }).then(({ data }) => {
       if (active) setGallery(data)
     }).catch(() => { if (active) setError(true) })
     return () => { active = false }
@@ -45,8 +45,8 @@ export default function PhotoGallery() {
     <header className="forge-photo-header">
       <div>
         <h2 id="forge-photo-title">{gallery?.address || 'Photographs'}</h2>
-        {gallery && <RecordLink href={gallery.url}>Explore this place</RecordLink>}
-        <OpenRecordLink href={photo?.can_edit ? photo.url : null} />
+        {gallery && <RecordLink href={gallery.url}>View building details</RecordLink>}
+        <OpenRecordLink href={!kiosk || photo?.can_edit ? photo?.url : null}>View full photograph record</OpenRecordLink>
       </div>
       <button type="button" className="forge-photo-close" aria-label="Close" onClick={close} autoFocus>
         <span aria-hidden="true">×</span>

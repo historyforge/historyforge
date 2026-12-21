@@ -57,7 +57,7 @@ namespace :people do
 
   task reindex: :environment do
     CensusYears.each do |year|
-      PgSearch::Multisearch.rebuild("Census#{year}Record".constantize)
+      PgSearch::Multisearch.rebuild(CensusRecord.for_year(year))
     end
   end
 

@@ -13,6 +13,12 @@
       }
     ]
   },
+  "cron": [
+    {
+      "command": "bundle exec rails census_detail_cache:cleanup",
+      "schedule": "0 3 * * *"
+    }
+  ],
   "scripts": {
     "dokku": {
       "predeploy": "bundle exec rails db:migrate db:seed"

@@ -7,6 +7,7 @@ export default class extends Controller {
   connect() {
     this.kind = this.element.dataset.searchKind
     this.year = this.element.dataset.searchYear
+    this.jurisdiction = this.element.dataset.searchJurisdiction
     this.searches = SavedSearches.for(this.kind)
     this.build()
     window.addEventListener(`searches:${this.kind}`, this.rebuild)
@@ -21,7 +22,11 @@ export default class extends Controller {
     const links = []
     this.searches.forEach(search => {
       const url = SavedSearches.urlFor(search)
-      if (!url || (this.year && SavedSearches.censusYear(url) !== this.year)) return
+      if (!url) return
+      if (this.year) {
+        const identity = SavedSearches.censusIdentity(url)
+        if (identity?.year !== this.year || identity?.jurisdiction !== this.jurisdiction) return
+      }
       links.push(this.link(search.name, url.href))
     })
     menu.replaceChildren(this.link('Organize Saved Searches', `/searches/saved/${this.kind}`), ...links)

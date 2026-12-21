@@ -3,29 +3,20 @@
 module CensusRecords
   # Cache identities and expiration for canonical anonymous Census detail pages.
   class DetailPageCache
-    HTML_RETENTION = 3.days
+    # Bump when a code change makes cached anonymous Census detail HTML stale,
+    # including changes to the shared layout or fingerprinted assets it references.
+    HTML_CACHE_VERSION = 1
+    HTML_RETENTION = 1.week
     FAILURE_KEY = '__census_detail_cache_invalidation_failed'
     PUBLIC_SETTINGS = (CensusYears::YEARS.map { |year| "enabled_public_#{year}" } +
       %w[people_public document_page_title google_analytics]).freeze
     CacheWriteFailed = Class.new(StandardError)
-    DEVELOPMENT_RELEASE = SecureRandom.uuid if Rails.env.development?
-    private_constant :DEVELOPMENT_RELEASE if Rails.env.development?
 
     class << self
       def enabled?
-        return false unless ENV['HF_CENSUS_ACTION_CACHE'] == '1'
+        return false unless ENV['HF_ACTION_CACHE'] == '1'
 
         !Rails.env.development? || Rails.application.config.action_controller.perform_caching
-      end
-
-      # Development uses the reloadable service's lifetime when a release ID
-      # has not been supplied by a deploy.
-      # @return [String, nil] The release namespace for cached HTML.
-      def release
-        revision = ENV['HF_RELEASE_REVISION'].presence
-        return revision if revision && revision != 'unknown'
-
-        DEVELOPMENT_RELEASE if Rails.env.development?
       end
 
       # Refreshes public layout and access settings from the primary database.
@@ -40,22 +31,23 @@ module CensusRecords
 
       # @param year [Integer, String] A supported Census year.
       # @param id [Integer, String] The persisted record ID.
+      # @param jurisdiction [String] The schedule jurisdiction in the canonical URL.
       # @return [Array] Installation namespace followed by the canonical route path.
-      def key(year:, id:)
-        [*namespace, Rails.application.routes.url_helpers.census_record_path(year: Integer(year), id: Integer(id))]
+      def key(year:, id:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
+        [*namespace, Rails.application.routes.url_helpers.census_record_path(jurisdiction:, year: Integer(year), id: Integer(id))]
       end
 
       # @return [Array<Array>] Installation, year, and record generation keys.
-      def generation_keys(year:, id:)
-        [generation_key, generation_key(Integer(year)), generation_key(key(year:, id:).last)]
+      def generation_keys(year:, id:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
+        [generation_key, generation_key(Integer(year)), generation_key(key(year:, id:, jurisdiction:).last)]
       end
 
       # Capture before loading the document or its authorization state. An in-flight
       # render can only publish under the generations it captured. Evicted markers
       # receive fresh values so surviving HTML cannot be made current again.
       # @return [Array<String>] The version to use for both cache reads and writes.
-      def version(year:, id:)
-        keys = generation_keys(year:, id:)
+      def version(year:, id:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
+        keys = generation_keys(year:, id:, jurisdiction:)
         generations = store.read_multi(*keys)
         keys.map do |marker|
           generations.fetch(marker) { store.fetch(marker, expires_in: 2 * HTML_RETENTION) { SecureRandom.uuid } }
@@ -133,10 +125,11 @@ module CensusRecords
       end
     end
 
-    # @param context [Array] Mount path, URL origin, and locale for generated markup.
-    def initialize(year:, id:, context:)
-      @key = [*self.class.key(year:, id:), 'html', self.class.release, context]
-      @generations = self.class.version(year:, id:)
+    # Captures the HTML key and data generations for this request's reads and writes.
+    # @param context [Array] URL origin, mount path, and locale for generated markup.
+    def initialize(year:, id:, context:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
+      @key = [*self.class.key(year:, id:, jurisdiction:), 'html', HTML_CACHE_VERSION, context]
+      @generations = self.class.version(year:, id:, jurisdiction:)
     rescue SystemCallError, IOError => error
       Rails.logger.warn("Census detail cache generation read failed: #{error.class}")
     end

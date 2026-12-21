@@ -79,7 +79,7 @@ module Buildings
 
     def merge_census_records
       CensusYears.each do |year|
-        "Census#{year}Record".constantize.where(building_id: source.id).each do |record|
+        CensusRecord.for_year(year).where(building_id: source.id).each do |record|
           record.update!(building_id: target.id)
         end
       end
