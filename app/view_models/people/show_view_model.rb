@@ -4,11 +4,8 @@ module People
   # Presents one authorized Person on the HTML detail page, including the evidence
   # the visitor can see and the metadata derived from that same evidence.
   class ShowViewModel
-    attr_reader :person, :census_records, :census_households, :navigation
-
-    delegate :name, :canonical_url, :summary, :summary_source_links, to: :representation
-    delegate :description, to: :representation, prefix: :meta
-    delegate :description, to: :person, prefix: :authored
+    attr_reader :person, :navigation, :name, :canonical_url, :summary, :summary_source_links, :authored_description,
+                :detail_rows, :census_records, :census_households, :photos, :audios, :videos, :narratives
 
     # @param person [Person] The record already authorized by the controller.
     # @param census_readable [Proc] Tests both year access and row access for each appearance or peer.
@@ -17,7 +14,7 @@ module People
     # @param navigation [Hash, nil] Criteria for previous and next links.
     def initialize(person:, census_readable:, ability:, url_options:, navigation:)
       @person = person
-      @ability = ability
+      @editable = ability.can?(:update, person)
       @navigation = navigation
 
       evidence = LoadCensusEvidence.call(person:, readable: census_readable)
@@ -25,32 +22,28 @@ module People
       @census_households = evidence.census_households
       ActiveRecord::Associations::Preloader.new(records: census_records, associations: %i[building locality]).call
       @representation = PersonSerializer.new(person, **evidence.to_h, url_options:)
+      @name = @representation.name
+      @canonical_url = @representation.canonical_url
+      @summary = @representation.summary
+      @summary_source_links = summary ? @representation.summary_source_links : []
+      @authored_description = person.description
+      @detail_rows = build_detail_rows
+      @photos = readable_media(person.photos, ability)
+      @audios = readable_media(person.audios, ability)
+      @videos = readable_media(person.videos, ability)
+      @narratives = person.narratives.accessible_by(ability).with_all_rich_text.to_a
     end
 
-    # @return [String] Structured metadata. The caller escapes it for the script tag.
+    # @return [String, nil] Plain description for public discovery metadata.
+    def meta_description = @representation.description
+
+    # @return [Hash] Structured data for the template to serialize and escape.
     def json_ld
-      PersonJsonLdSerializer.new(representation).to_json
-    end
-
-    # @return [Array<Array>] Label and display value pairs, in page order.
-    def detail_rows
-      names = representation.alternate_names
-      race = person.race_label
-      [
-        (['Also recorded as', names.join(', ')] if names.any?),
-        (['Born', display_year(person.birth_year, estimated: person.is_birth_year_estimated?)] if person.birth_year),
-        (['Died', display_year(person.death_year, estimated: person.is_death_year_estimated?)] if person.death_year),
-        (['Place of birth', person.pob] if person.pob.present?),
-        (['Race', race] if race),
-        (['Sex', Translator.option(:sex, person.sex)] if person.sex.present? && person.sex != 'on'),
-        ['Person ID', person.id]
-      ].compact
+      PersonJsonLdSerializer.new(@representation).serializable_hash
     end
 
     # @return [Boolean] Whether the page can offer Person editing and matching tools.
-    def editable?
-      @ability.can?(:update, person)
-    end
+    def editable? = @editable
 
     # @return [Boolean] Whether to show the alternate census table view.
     def show_census_table?
@@ -68,26 +61,6 @@ module People
       end
     end
 
-    # @return [Array<Photograph>] Readable photographs in chronological order.
-    def photos
-      readable_media(person.photos)
-    end
-
-    # @return [Array<Audio>] Readable audio recordings in chronological order.
-    def audios
-      readable_media(person.audios)
-    end
-
-    # @return [Array<Video>] Readable videos in chronological order.
-    def videos
-      readable_media(person.videos)
-    end
-
-    # @return [Array<Narrative>] Readable narratives with rich text preloaded.
-    def narratives
-      person.narratives.accessible_by(@ability).with_all_rich_text.to_a
-    end
-
     # @return [Array<CensusRecord>] Matching candidates available to Person editors.
     def possible_unmatched_records
       return [] unless editable?
@@ -97,14 +70,27 @@ module People
 
     private
 
-    attr_reader :representation
+    # @return [Array<Array>] Label and display value pairs, in page order.
+    def build_detail_rows
+      names = @representation.alternate_names
+      race = person.race_label
+      [
+        (['Also recorded as', names.join(', ')] if names.any?),
+        (['Born', display_year(person.birth_year, estimated: person.is_birth_year_estimated?)] if person.birth_year),
+        (['Died', display_year(person.death_year, estimated: person.is_death_year_estimated?)] if person.death_year),
+        (['Place of birth', person.pob] if person.pob.present?),
+        (['Race', race] if race),
+        (['Sex', Translator.option(:sex, person.sex)] if person.sex.present? && person.sex != 'on'),
+        ['Person ID', person.id]
+      ].compact
+    end
 
     def display_year(year, estimated:)
       estimated ? "About #{year}" : year.to_s
     end
 
-    def readable_media(scope)
-      scope.in_chronological_order.accessible_by(@ability).to_a
+    def readable_media(scope, ability)
+      scope.in_chronological_order.accessible_by(ability).to_a
     end
   end
 end
