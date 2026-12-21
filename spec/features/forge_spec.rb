@@ -51,6 +51,7 @@ RSpec.describe "The Forge" do
     end
 
     within('.forge-photo-overlay[open]') do
+      expect(page).to have_link('View building details', href: building_path(building))
       photo_tab = window_opened_by { click_link 'View full photograph record' }
       within_window(photo_tab) do
         expect(page).to have_current_path(building_photograph_path(building, photo))

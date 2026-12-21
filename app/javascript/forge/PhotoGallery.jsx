@@ -45,7 +45,7 @@ export default function PhotoGallery({ kiosk }) {
     <header className="forge-photo-header">
       <div>
         <h2 id="forge-photo-title">{gallery?.address || 'Photographs'}</h2>
-        {gallery && <RecordLink href={gallery.url}>Explore this place</RecordLink>}
+        {gallery && <RecordLink href={gallery.url}>View building details</RecordLink>}
         <OpenRecordLink href={!kiosk || photo?.can_edit ? photo?.url : null}>View full photograph record</OpenRecordLink>
       </div>
       <button type="button" className="forge-photo-close" aria-label="Close" onClick={close} autoFocus>
