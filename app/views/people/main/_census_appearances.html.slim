@@ -1,4 +1,4 @@
-ol.person-census-entries.person-record-grid.list-unstyled.mb-0 data-columns=person_record_columns(records.size)
+ol.person-census-entries.person-record-grid.list-unstyled.mb-0 data-columns=column_count
   - records.each do |record|
     - row = record.decorate
     - household = households.fetch(record).members

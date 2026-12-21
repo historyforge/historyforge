@@ -132,14 +132,14 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'exports only supported grid columns in selection order' do
-    person = create(:person, birth_year: 1880)
+    person = create(:person, first_name: 'Mabel', last_name: 'Harris', birth_year: 1880)
 
     download_csv people_path(format: :csv), f: %w[birth_year unlisted_column notes name]
 
     expect(response.media_type).to eq('text/csv')
     rows = CSV.parse(response.body)
     expect(rows.first).to eq(%w[birth_year name id].map { |field| Translator.label(Person, field) })
-    expect(rows.last).to eq(['1880', person.decorate.name, person.id.to_s])
+    expect(rows.last).to eq(['1880', 'Harris, Mabel', person.id.to_s])
   end
 
   it 'challenges CSV negotiated through the Accept header' do

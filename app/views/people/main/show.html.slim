@@ -75,7 +75,7 @@
           button.btn.btn-outline-secondary.active type="button" aria-pressed="true" aria-controls="person-census-cards" data-target="census-view.cardsButton" data-action="census-view#showCards" Cards
           button.btn.btn-outline-secondary type="button" aria-pressed="false" aria-controls="person-census-table" data-target="census-view.tableButton" data-action="census-view#showTable" = page.editable? ? 'Matching tables' : 'Table'
     #person-census-cards data-target="census-view.cards"
-      = render 'census_appearances', records: page.census_records, households: page.census_households
+      = render 'census_appearances', records: page.census_records, households: page.census_households, column_count: page.census_card_columns
     - if show_table_option
       #person-census-table hidden=true data-target="census-view.table"
         - if page.editable?
@@ -86,7 +86,7 @@
           = render 'census_comparison', records:, linked_household: true
 
 .person-associated-content
-  = render 'media/display_on_associated_record', item: person, photos: page.photos, audios: page.audios, videos: page.videos, compact: true
+  = render 'media/display_on_associated_record', item: person, photos: page.photos, audios: page.audios, videos: page.videos, compact: true, photo_columns: page.photo_columns
   = render 'associated_narratives', narratives: page.narratives
 
 - possible_matches = page.possible_unmatched_records

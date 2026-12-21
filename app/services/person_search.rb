@@ -22,8 +22,9 @@ class PersonSearch < SearchQueryBuilder
     Person
   end
 
+  # @return [Array<Person>] Records in search order, with matching name and census projections when selected.
   def results
-    scoped.to_a.map(&:decorate)
+    scoped.to_a
   end
 
   memoize :results

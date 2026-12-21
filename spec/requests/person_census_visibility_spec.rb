@@ -31,6 +31,13 @@ RSpec.describe 'Census record visibility on Person pages', type: :request do
     end
   end
 
+  def photograph(author:, **attributes)
+    Rails.root.join('public/favicon-32x32.png').open('rb') do |file|
+      Photograph.create!(people: [person], created_by: author, **attributes,
+                         file: { io: file, filename: 'favicon.png', content_type: 'image/png' })
+    end
+  end
+
   def expect_visibility(records:, relatives:)
     get person_path(person)
     expect(response).to have_http_status(:ok)
@@ -115,6 +122,41 @@ RSpec.describe 'Census record visibility on Person pages', type: :request do
     expect(page.at_css('.person-census .person-census-entry')).to be_present
     expect(page.at_css('.person-associated-content').text).to include('An interview')
     expect(page.at_css('.person-associated-content').text).not_to include('A family history')
+  end
+
+  it 'sizes the compact photo gallery using only the photos the visitor can read' do
+    author = create(:active_user)
+    public_photos = [1900, 1910, 1920].map do |year|
+      photograph(author:, reviewed_at: Time.current, caption: "Photo from #{year}", date_year: year.to_s)
+    end
+    draft = photograph(author:, caption: 'Draft photograph', date_year: '1890')
+
+    get person_path(person)
+    gallery = Nokogiri::HTML(response.body).at_css('.person-associated-content .person-record-grid')
+    expect(gallery['data-columns']).to eq('3')
+    expect(gallery.css('figure').map { |figure| figure['id'] }).to eq(public_photos.map { |photo| "photo_#{photo.id}" })
+
+    sign_in create(:administrator)
+    get person_path(person)
+    gallery = Nokogiri::HTML(response.body).at_css('.person-associated-content .person-record-grid')
+    expect(gallery['data-columns']).to eq('4')
+    expect(gallery.css('figure').first['id']).to eq("photo_#{draft.id}")
+  end
+
+  it 'sizes the census-card grid using the census years available to the visitor' do
+    two_more_appearances = Array.new(2) { census_record(1910, person, reviewed: true) }
+
+    get person_path(person)
+    grid = Nokogiri::HTML(response.body).at_css('.person-census-entries')
+    expect(grid['data-columns']).to eq('3')
+    expect(grid.css('a:contains("View census record")').map { |link| link['href'] })
+      .to eq([public_record, *two_more_appearances].map { |record| polymorphic_path(record) })
+
+    sign_in create(:active_user)
+    get person_path(person)
+    grid = Nokogiri::HTML(response.body).at_css('.person-census-entries')
+    expect(grid['data-columns']).to eq('4')
+    expect(grid.css('.person-census-entry time').map(&:text)).to eq(%w[1910 1910 1910 1930])
   end
 
   it 'shows signed-in readers reviewed records from public and private years' do

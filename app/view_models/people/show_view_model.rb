@@ -5,7 +5,8 @@ module People
   # the visitor can see and the metadata derived from that same evidence.
   class ShowViewModel
     attr_reader :person, :navigation, :name, :canonical_url, :summary, :summary_source_links, :authored_description,
-                :detail_rows, :census_records, :census_households, :photos, :audios, :videos, :narratives
+                :detail_rows, :census_records, :census_households, :photos, :audios, :videos, :narratives,
+                :census_card_columns, :photo_columns
 
     # @param person [Person] The record already authorized by the controller.
     # @param census_readable [Proc] Tests both year access and row access for each appearance or peer.
@@ -29,6 +30,8 @@ module People
       @authored_description = person.description
       @detail_rows = build_detail_rows
       @photos = readable_media(person.photos, ability)
+      @census_card_columns = grid_columns(census_records.size)
+      @photo_columns = grid_columns(photos.size)
       @audios = readable_media(person.audios, ability)
       @videos = readable_media(person.videos, ability)
       @narratives = person.narratives.accessible_by(ability).with_all_rich_text.to_a
@@ -87,6 +90,14 @@ module People
 
     def display_year(year, estimated:)
       estimated ? "About #{year}" : year.to_s
+    end
+
+    # The existing gallery layout uses three columns for evenly filled rows of three.
+    def grid_columns(count)
+      return 2 if count <= 2
+      return 3 if (count % 3).zero?
+
+      4
     end
 
     def readable_media(scope, ability)

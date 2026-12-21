@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# This translates a census record search into a format digestible by AgGrid
+# Formats Person search results for AgGrid.
 class PersonGridTranslator
   SKIP_COLUMNS = %w[name id see_name].freeze
 
@@ -19,29 +19,25 @@ class PersonGridTranslator
     end
   end
 
+  # @yieldparam id [Integer] The Person ID for the grid's detail link.
+  # @return [Enumerator::Lazy] Formatted rows in search order.
   def row_data
+    visible_columns = columns.intersection(search.all_fields) - SKIP_COLUMNS
     records.lazy.map do |record|
-      primary_name = record.name
-      name = matched_name(record) || primary_name
+      fields = People::SearchFields.new(record)
+      primary_name = fields.name
+      name = fields.matched_name || primary_name
       hash = { name: { name:, reviewed: record.reviewed?, id: record.id } }
       hash[:name][:href] = yield(record.id) if block_given?
       hash[:see_name] = primary_name if name != primary_name
 
-      columns.each do |column|
-        next if SKIP_COLUMNS.include?(column)
-
-        value = column == 'race' ? record.race_label : record.public_send(column)
-        if /census\d{4}/.match?(column)
-          value = value.compact
-          year = column[-4...].to_i
-          routes = Rails.application.routes.url_helpers
-          value = value.present? ? { year:, id: value, hrefs: value.map { |id| routes.census_record_path(year:, id:) } } : nil
+      visible_columns.each do |column|
+        if People::SearchFields::CENSUS_COLUMNS.include?(column)
+          ids = fields.value(column)
+          hash[column] = census_links(column, ids) if ids
+        else
+          hash[column] = column == 'race' ? record.race_label : fields.value(column)
         end
-        hash[column] = value
-      rescue NoMethodError
-        # sometimes people manipulate URLs to include fields that don't exist
-        # we just ignore because it's not a symptom of anything wrong here just
-        # people being clever
       end
       hash
     end
@@ -57,11 +53,14 @@ class PersonGridTranslator
     search.results
   end
 
-  def matched_name(record)
-    return if record.matched_last_name.blank?
-    return if record.first_name == record.matched_first_name && record.last_name == record.matched_last_name
+  # @return [Hash, nil] Route data for census appearances in one grid cell.
+  def census_links(column, ids)
+    ids = ids.compact
+    return if ids.empty?
 
-    record.format_name(first_name: record.matched_first_name, last_name: record.matched_last_name)
+    year = column[-4...].to_i
+    routes = Rails.application.routes.url_helpers
+    { year:, id: ids, hrefs: ids.map { |id| routes.census_record_path(year:, id:) } }
   end
 
   def column_config(column)

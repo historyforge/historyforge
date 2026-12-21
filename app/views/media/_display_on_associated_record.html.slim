@@ -11,7 +11,7 @@
         | Media (Photos, Videos, Audio Recordings)
     div class=("card-body" unless compact)
       - if compact && photos.any?
-        .person-record-grid data-columns=person_record_columns(photos.size)
+        .person-record-grid data-columns=photo_columns
           - photos.each do |photo|
             figure.person-gallery-photo.d-flex.flex-column.border.rounded.overflow-hidden.mb-0 id="photo_#{photo.id}"
               = link_to [item, photo], class: 'd-block', aria: { label: photo.caption.presence || 'View photograph' } do
