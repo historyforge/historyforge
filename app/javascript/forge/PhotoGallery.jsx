@@ -28,7 +28,7 @@ export default function PhotoGallery({ kiosk }) {
     setGallery(null)
     setSelected(0)
     setError(false)
-    if (id) axios.get(`/forge/buildings/${id}/photographs`).then(({ data }) => {
+    if (id) axios.get(`/forge/places/${id}`).then(({ data }) => {
       if (active) setGallery(data)
     }).catch(() => { if (active) setError(true) })
     return () => { active = false }

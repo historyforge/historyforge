@@ -6,7 +6,7 @@ class ForgeController < ApplicationController
 
   # Returns place details and images for the Forge overlays, scoped to readable records.
   # @return [void]
-  def photographs
+  def place
     building = Building.find(params[:id])
     authorize! :read, building
     photos = building.photos.accessible_by(current_ability).joins(:file_attachment)
