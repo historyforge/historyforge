@@ -19,6 +19,7 @@ RSpec.describe "The Forge" do
     instructions = 'https://example.org/lookup.pdf'
     inventory = 'https://example.org/inventory'
     building = create(:building, :reviewed, description: <<~HTML)
+      <h3>Forest Home history</h3>
       <p>See <a href="#{instructions}" onclick="return false">Lookup Instructions</a>.</p>
       <p>Inventory: #{inventory}.</p>
     HTML
@@ -32,6 +33,7 @@ RSpec.describe "The Forge" do
     find('#map .leaflet-overlay-pane path.leaflet-interactive', wait: 10).click
 
     within('.forge-record-overlay[open]') do
+      expect(page).to have_css('h3', text: 'Forest Home history')
       instructions_link = find_link('Lookup Instructions', href: instructions)
       expect(instructions_link[:onclick]).to be_nil
       expect(page).to have_link(inventory, href: inventory)
