@@ -31,20 +31,22 @@ module CmsHelper
     content_for(:body_end) { content_tag(:script, fields, type: 'text/html', id: 'new_testimonial_fields') }
   end
 
-  # @return [String, nil] The current action's CMS management link, when available.
+  # @return [String, nil] A management link for authorized users viewing a standalone CMS page
+  #   or a controller action that supports CMS application pages.
   def cms_link
-    return unless controller.class.cms_application_pages
-    return if cannot?(:manage, Cms::Page)
     ctrl = controller.class.name
     act = params[:action]
+    standalone_page = ctrl == 'Cms::PagesController' && act == 'show' && @page && !@page.is_app_page?
+    return unless controller.class.cms_application_pages || standalone_page
+    return if cannot?(:manage, Cms::Page)
+
     if @page
       return if ctrl == 'Cms::PagesController' && act != 'show'
-      link_to'Edit this Page', edit_cms_page_path(@page), class: 'dropdown-item'
+      link_to 'Edit this Page', edit_cms_page_path(@page), class: 'dropdown-item'
     else
       return if ctrl.starts_with?('Cms')
-      link_to'CMS this Page', new_cms_page_path(page: { title: page_title, url_path: request.path, controller: ctrl, action: act}), class: 'dropdown-item'
+      link_to 'CMS this Page', new_cms_page_path(page: { title: page_title, url_path: request.path, controller: ctrl, action: act }), class: 'dropdown-item'
     end
-
   end
 
   def provide_cms_with(section, persist_preview: true, &block)

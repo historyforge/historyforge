@@ -2,6 +2,7 @@
 
 class ContactsController < ApplicationController
   include RecaptchaHandlers
+  include CmsHandling
 
   def new
     @contact = Contact.new

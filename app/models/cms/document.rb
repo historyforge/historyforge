@@ -25,10 +25,12 @@ class Cms::Document < Cms::PageWidget
 
   before_save :cache_html
 
+  # @return [String, false] A relative download path, or false when no file is attached.
   def url
     file.attached? && Rails.application.routes.url_helpers.rails_blob_path(file, only_path: true)
   end
 
+  # @return [ActiveSupport::SafeBuffer] The document link and optional caption for the widget cache.
   def render
     DocumentRenderer.new(self).render
   end
@@ -49,8 +51,7 @@ class Cms::Document < Cms::PageWidget
       html << content_tag(:p, document.description, class: 'caption') if document.description?
 
       # put them together
-      html_options = { class: 'cms-slide cms-document ' }
-      html_options[:class] << document.css_class if document.css_class?
+      html_options = { class: ['cms-slide', 'cms-document', document.css_class.presence] }
       html_options[:id] = document.css_id if document.css_id?
       if document.css_clear.present? && document.css_clear != 'none'
         html_options[:style] = "clear: #{document.css_clear};"
