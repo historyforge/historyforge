@@ -270,7 +270,7 @@ module CensusRecords
 
     # Census routes validate the record ID. Public HTML aliases share its cache entry.
     def cacheable_detail_request?
-      public_census_document? && request.get?
+      public_census_document? && request.request_method == 'GET'
     end
 
     # @return [DetailPages::Cache::Entry] Snapshot for the canonical Census detail URL.
