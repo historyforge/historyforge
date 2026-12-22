@@ -2,6 +2,43 @@
 
 [Draft integration PR #789](https://github.com/historyforge/historyforge/pull/789) · Integration branch `codex/split-record-detail-controllers` · Final base `master`
 
+## Where we’re going
+
+**A reader should be able to open a historical record on its own. A developer should be able to understand that page on its own, too.**
+
+Today, changing a record page can require tracing grid callbacks, saved searches, Forge response formats, locality loading and cache state across several controllers and concerns. We want a developer adding a source to a Person page to start with `People::MainController#show`, follow `People::BuildDetailPage` to the evidence and view, and see which edits expire that evidence. They should be able to leave search restoration, map requests and cache recovery alone.
+
+### One record, two readers
+
+Imagine two anonymous readers opening the same reviewed 1910 Census record. One came from a search for Smith households ordered by street. The other followed a link from a family history site. Both can read the same historical document. Their next steps may be different.
+
+1. **Open the record.** Rails checks that the schedule and record are still public, even on a cache hit. The same shared HTML can serve both readers. A miss builds the authorized evidence and renders the page. Disabling caching should leave the reader’s experience intact.
+2. **Follow the search.** The first reader’s URL carries the grid criteria. Next follows the street order and Return to search reopens those results, even after a different search in another tab. The second reader’s bare links use a remembered search or the default grid. Opening the record requires no neighbor lookup or request for replacement links.
+3. **Change locality.** The header owns the selection and returns the reader to the record. When locality changes the evidence or map itself, as on a scoped Building page, Rails renders that page live.
+4. **Edit the evidence.** An authorized editor gets a live page with editing controls. Committed changes expire affected public documents. If review is withdrawn, the next direct request must deny public access even if an old copy survives.
+
+The distinction to carry through every slice is whether a value changes **what the reader can see on this record** or **where the reader goes next**. A Building resident filter can change the page. A grid sort changes the journey. Keep the latter out of shared HTML and its cache key.
+
+### Where a change belongs
+
+| When changing… | Start here |
+| --- | --- |
+| The ordinary HTML record or its editing forms | The resource’s `MainController`. Keep conventional CRUD together. Follow the page builder, view model and template for historical content. |
+| The map, an embedded record or a gallery | `Forge` controllers and views. Reuse authorized evidence and content partials where they match. Give the embed its own layout and actions. |
+| Results, columns, saved searches, row JSON or downloads | The resource’s `SearchesController` and search services. The grid defines the criteria a result link carries. |
+| Previous, Next or Return to search | Navigation links and directional actions. Use the grid’s criteria and ordering. Let the grid restore a bare return. |
+| The locality menu | The application header and one picker endpoint. |
+| Whether a document can be shared | Explicit request and access rules for that resource. Keep genuine differences between Census, Buildings and People visible. |
+| How shared HTML is served or expired | One Rails delivery path for HTTP behavior, resource caches for identity and dependencies, invalidation services for committed writes. |
+
+All internal JSON callers live in this app. Move each endpoint with the workflow that uses it. External clients use the public API. Preserve existing public HTML URLs, canonical links, jurisdiction and year identity, access rules and grid bookmarks.
+
+### How to judge an extraction
+
+Ask which decisions the original controller can now forget. Moving methods into a concern that silently installs actions, depends on callback order or expects a collection of private hooks leaves the same problem for the next developer. Prefer a small explicit call. Share code once the common behavior is clear.
+
+For an unusual failure, name a concrete HistoryForge event, who is affected, and what they would see. Protect access and prevent visitors from receiving each other’s data. Weigh the cost of an occasional live render or an operator repair before adding persistent state and recovery logic. Slice 6 applies that test to cache suspension.
+
 ## How to use this plan
 
 Check the integration branch and merged child PRs to identify completed slices. Navigation is the first increment on the integration branch. David reviews that increment without merging #789. Keep #789 open as a draft throughout the refactor.
@@ -13,14 +50,6 @@ Use this handoff prompt for each Sol session.
 > Read AGENTS.md and docs/record-controllers-plan.md. Implement only the next agreed slice. Inspect the current branch and existing consumers first. Preserve user-visible behavior except for decisions recorded here. Open a draft PR with --base codex/split-record-detail-controllers. Report the code removed, user workflows checked, exact local test results and any unresolved decisions. Stop for David’s review.
 
 Keep each slice independently runnable. Split a large slice by resource, starting with People, then Buildings, then Census. Keep controller methods ordered by visibility. Add focused YARD contracts for relevant code. Keep application logic in services. Avoid moving hidden controller dependencies into another concern.
-
-## Destination
-
-- Main controllers own ordinary HTML record details and conventional editing. Reading show should explain what the visitor sees. Page builders assemble authorized evidence.
-- Forge owns its map, JSON and embedded HTML. Grids own their search, rows, preferences and downloads. Internal JSON can move with its callers. Preserve the public API.
-- Navigation resolves a search when a visitor follows a link. Locality selection belongs to the application header.
-- Decide which document to render independently of cache availability. Keep full-page caching and the existing invalidation dependencies while simplifying delivery. No controller should have to coordinate generation markers or recovery.
-- Keep existing public HTML URLs, canonical links, jurisdiction and year identity, access rules and grid bookmarks.
 
 ## 0 · Finish the current #789 increment
 
