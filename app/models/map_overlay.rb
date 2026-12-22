@@ -27,6 +27,10 @@ class MapOverlay < ApplicationRecord
   accepts_nested_attributes_for :annotations, reject_if: proc { |p| p['annotation_text'].blank? }
   default_scope -> { order(:year_depicted) }
 
+  after_save -> { Buildings::DetailPageDependencies.expire_all }
+  after_destroy -> { Buildings::DetailPageDependencies.expire_all }
+
+  # @param locality_id [Integer, nil] Limit overlays to the selected locality, or include all active overlays.
   scope :visible_on_map, ->(locality_id) do
     overlays = where(active: true).order(:position)
     locality_id ? overlays.joins(:localities).where(localities: { id: locality_id }).distinct : overlays

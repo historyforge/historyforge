@@ -1,4 +1,4 @@
-# Anonymous Census detail action cache
+# Anonymous detail-page action caches
 
 The cache stores the complete public HTML document in Rails FileStore. A hit skips the show template and application layout. The cached navigation frame includes Previous and Next for the default Census list. It loads the current search criteria when needed. The locality frame loads independently. A direct visitor receives the full historical record without JavaScript.
 
@@ -37,9 +37,17 @@ The same switch covers canonical anonymous Person HTML. Direct links, explicit H
 
 Committed changes to Person data, census households, publication settings, linked buildings, and media invalidate affected pages. `people:recalculate_birth_years` expires a Person page when it successfully writes a changed estimate. Use `bin/rails people_detail_cache:expire` to purge all Person pages and clear the Person cache's suspension after storage recovers. Bump `People::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
 
+## Building detail pages
+
+The same switch covers canonical anonymous Building HTML. The browser map and crawler links have separate entries. Explicit HTML URLs and grid links share that HTML. Grid links load Previous and Next separately. Bare links leave remembered filters for the Previous and Next routes to read on click. JSON, the Forge gallery, census-resident filters, live fragments, and locality-scoped maps use live rendering. A warm hit rechecks the building's review status and the current publication settings. Check `X-HistoryForge-Buildings-Cache` for the delivery status.
+
+Census edits invalidate the building at the old and new address links and any split or combination pages that can show those residents. Media links and edits expire associated pages. Building, address, locality, and map-overlay writes use an installation-wide generation because those changes can affect nearby maps, navigation, and history links.
+
+Use `bin/rails buildings_detail_cache:expire` to expire all Building pages and clear the Building cache's suspension after storage recovers. Bump `Buildings::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
+
 ## Rollout, purging and recovery
 
-- Enable anonymous detail-page action caching with `HF_ACTION_CACHE=1` and disable it by unsetting the flag or setting it to `0`. If an installation used `HF_CENSUS_ACTION_CACHE`, rename it to `HF_ACTION_CACHE` when deploying this change.
+- Enable Census, People, and Building detail-page action caching together with `HF_ACTION_CACHE=1`. Unset the flag or set it to `0` to disable all three. If an installation used `HF_CENSUS_ACTION_CACHE`, rename it to `HF_ACTION_CACHE` when deploying this change.
 - Production Rails explicitly uses FileStore. Its default directory is `/app/storage/rails-cache` in the Docker image, or `storage/rails-cache` under the application root. `HF_RAILS_CACHE_DIR` overrides the path. All Puma workers, application instances and maintenance processes for an installation must see the same directory. On Dokku, use the persistent `/app/storage` mount with application UID/GID 32767. Multiple hosts need the same storage and atomic file rename support.
 - Monitor `X-HistoryForge-Census-Cache` and the corresponding `Census detail cache status=` log events for `HIT`, `MISS`, `BYPASS` and `ERROR`. Storage errors fall back to dynamic rendering. An invalidation error logs separately and records a suspension in PostgreSQL. Requests consult that marker before delivering any cached HTML even if stale files are still readable.
 - Run `bin/rails census_detail_cache:expire` to expire all Census pages or `YEAR=1910 bin/rails census_detail_cache:expire` for one year. After restoring FileStore access, a successful installation-wide purge clears the suspension and resumes cache delivery. Both purge scopes leave unrelated entries intact. The year scope leaves the suspension in place.

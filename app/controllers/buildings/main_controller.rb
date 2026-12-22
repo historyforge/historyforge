@@ -3,6 +3,7 @@
 module Buildings
   class MainController < ApplicationController
     include FastMemoize
+    include CachesDetailPage
     include SearchResultNavigation
     include RenderCsv
     include SqlInjectionProtection
@@ -26,8 +27,8 @@ module Buildings
     respond_to :html
 
     skip_before_action :verify_authenticity_token, only: :autocomplete
-    before_action :load_building, only: %i[address show edit update destroy review]
-    before_action :authorize_action, except: %i[previous next]
+    before_action :load_building, only: %i[address edit update destroy review]
+    before_action :authorize_action, except: %i[show previous next]
     before_action :load_buildings, only: %i[index columns bulk_review]
     before_action :review_building, only: %i[update review]
 
@@ -83,8 +84,25 @@ module Buildings
 
     # Serves HTML and two JSON views for the Forge: building details and the photograph gallery.
     def show
+      fragment = detail_record_fragment
+      no_store if fragment || user_signed_in?
+      prepare_detail_cache(full_document: standard_detail_document?(fragment) && !filtered_detail?)
+      return if render_cached_detail
+
+      load_building
+      authorize_action
       respond_to do |format|
-        format.html { render :show, locals: { page: detail_page } }
+        format.html do
+          case fragment
+          when 'localities' then return render_locality_fragment
+          when 'navigation' then return render_navigation_fragment
+          end
+
+          @public_detail_document = @detail_cache&.ready?
+          request.session_options[:skip] = true if @public_detail_document
+          locals = { page: detail_page }
+          render :show, locals: locals unless render_detail_cache_miss(locals:)
+        end
         format.json do
           if params[:view] == 'photos'
             render json: building_gallery_representation
@@ -167,6 +185,49 @@ module Buildings
 
     private
 
+    def cacheable_detail_request?
+      return false if Current.locality_id
+
+      cacheable_html_detail_request?(:html, :json)
+    end
+
+    # A census or year selection changes the residents shown on the detail page.
+    # Other census criteria only apply once a census is selected.
+    def filtered_detail?
+      params.slice(:people, :census).permit(:people, :census).values.any?(&:present?)
+    end
+
+    # Browsers receive a map and crawlers receive nearby building links.
+    def capture_detail_cache(read_only:)
+      DetailPageCache.capture(id: request.path_parameters[:id], context: [*detail_cache_context, bot?], read_only:)
+    end
+
+    def detail_cache_suspended? = DetailPageCache.suspended?
+
+    # Check the requested building on the primary before returning stored HTML.
+    def authorize_cached_detail!
+      authorize! :read, Building.uncached { Building.find(params[:id]) }
+    end
+
+    def report_detail_cache(status)
+      response.set_header('X-HistoryForge-Buildings-Cache', status)
+      Rails.logger.info("Buildings detail cache status=#{status}")
+    end
+
+    def render_locality_fragment
+      navigation = explicit_grid_navigation(*NAVIGATION_FILTERS)
+      @record_return_path = building_path(@building, navigation:)
+      render partial: 'layouts/detail_localities_frame'
+    end
+
+    def render_navigation_fragment
+      navigation = search_navigation_context
+      render partial: 'layouts/detail_navigation_frame',
+             locals: { frame_id: 'building-record-navigation',
+                       previous_path: previous_building_path(@building, navigation:),
+                       next_path: next_building_path(@building, navigation:) }
+    end
+
     def resource_class
       Building
     end
@@ -187,10 +248,11 @@ module Buildings
 
     # @return [ShowViewModel] The building page for the current viewer and request.
     def detail_page
+      filters = @public_detail_document ? {} : detail_filters
+      navigation = search_navigation_context unless @public_detail_document
       BuildDetailPage.call(
         building: @building, user: current_user, ability: current_ability, people_visible: can_people?,
-        map_locality_id: Current.locality_id, url_options: url_options.except(:_recall), navigation: search_navigation_context,
-        **detail_filters
+        map_locality_id: Current.locality_id, url_options: url_options.except(:_recall), navigation:, **filters
       )
     end
 

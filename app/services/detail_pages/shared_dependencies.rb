@@ -7,6 +7,7 @@ module DetailPages
     def self.census_changed(record)
       CensusRecords::DetailPageDependencies.census_changed(record)
       People::DetailPageDependencies.census_changed(record)
+      Buildings::DetailPageDependencies.census_changed(record)
     end
 
     # @param setting [Setting] A saved or destroyed settings row. Expire layouts
@@ -19,6 +20,19 @@ module DetailPages
 
       CensusRecords::DetailPageDependencies.expire_all_after_commit
       People::DetailPageDependencies.expire_all
+      Buildings::DetailPageDependencies.expire_all
+    end
+
+    # @param asset [Photograph, Audio, Video, Narrative] A saved or touched media item.
+    def self.media_changed(asset)
+      People::DetailPageDependencies.media_changed(asset)
+      Buildings::DetailPageDependencies.associated_record_changed(asset)
+    end
+
+    # Join rows have already been cleared when the destroy callback runs.
+    def self.media_destroyed
+      People::DetailPageDependencies.expire_all
+      Buildings::DetailPageDependencies.expire_all
     end
   end
 end

@@ -135,8 +135,7 @@ module People
     end
 
     def capture_detail_cache(read_only:)
-      context = [request.base_url, request.script_name, I18n.locale, ENV['BASE_URL']]
-      DetailPageCache.capture(id: request.path_parameters[:id], context:, read_only:)
+      DetailPageCache.capture(id: request.path_parameters[:id], context: detail_cache_context, read_only:)
     end
 
     def detail_cache_suspended? = DetailPageCache.suspended?

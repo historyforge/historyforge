@@ -14,6 +14,7 @@ class MatchCensusToPersonRecordJob < ApplicationJob
           ActiveRecord.after_all_transactions_commit { @census_record.expire_public_detail_page }
           # This link write bypasses Census callbacks and can change other households' Person links.
           People::DetailPageDependencies.expire_all
+          Buildings::DetailPageDependencies.expire_resident_buildings(@census_record.building_id)
         end
         @person_record.reload.save || throw(:abort)
       end

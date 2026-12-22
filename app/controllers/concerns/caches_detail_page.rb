@@ -88,6 +88,11 @@ module CachesDetailPage
     !fragment && params[:forge_view] != '1' && !params[:locality_slug]
   end
 
+  # @return [Array] Request values that can change absolute and localized links.
+  def detail_cache_context
+    [request.base_url, request.script_name, I18n.locale, ENV['BASE_URL']]
+  end
+
   def detail_page_caching_enabled?
     return false unless ENV['HF_ACTION_CACHE'] == '1'
 

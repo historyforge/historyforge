@@ -66,14 +66,18 @@ class Building < ApplicationRecord
   has_many :addresses, dependent: :destroy, autosave: true
   accepts_nested_attributes_for :addresses, allow_destroy: true, reject_if: proc { |p| p["name"].blank? }
 
-  has_and_belongs_to_many :architects
+  expire_associated_content = ->(building, _record) { Buildings::DetailPageDependencies.expire_buildings(building.id) }
+  has_and_belongs_to_many :architects, after_add: expire_associated_content, after_remove: expire_associated_content
 
   has_many :annotations, dependent: :destroy
   accepts_nested_attributes_for :annotations, allow_destroy: true, reject_if: proc { |p| p["annotation_text"].blank? }
 
   # The dependent associations clear Census links with bulk SQL.
   after_save -> { People::DetailPageDependencies.expire_all }
+  after_save -> { Buildings::DetailPageDependencies.expire_all }
+  after_touch -> { Buildings::DetailPageDependencies.building_touched(self) }
   after_destroy -> { People::DetailPageDependencies.expire_all }
+  after_destroy -> { Buildings::DetailPageDependencies.expire_all }
   after_destroy -> { CensusRecords::DetailPageDependencies.expire_all_after_commit }
   after_update do
     if saved_change_to_name? || saved_change_to_reviewed_at?
@@ -91,10 +95,16 @@ class Building < ApplicationRecord
   has_many :census1930_records, dependent: :nullify, class_name: "Census1930Record", inverse_of: :building
   has_many :census1940_records, dependent: :nullify, class_name: "Census1940Record", inverse_of: :building
   has_many :census1950_records, dependent: :nullify, class_name: "Census1950Record", inverse_of: :building
-  has_and_belongs_to_many :photos, class_name: "Photograph", dependent: :nullify
-  has_and_belongs_to_many :audios, dependent: :nullify
-  has_and_belongs_to_many :videos, dependent: :nullify
-  expire_narrative_link = ->(_building, _narrative) { People::DetailPageDependencies.expire_all }
+  has_and_belongs_to_many :photos, class_name: "Photograph", dependent: :nullify,
+                          after_add: expire_associated_content, after_remove: expire_associated_content
+  has_and_belongs_to_many :audios, dependent: :nullify,
+                          after_add: expire_associated_content, after_remove: expire_associated_content
+  has_and_belongs_to_many :videos, dependent: :nullify,
+                          after_add: expire_associated_content, after_remove: expire_associated_content
+  expire_narrative_link = lambda do |building, _narrative|
+    People::DetailPageDependencies.expire_all
+    Buildings::DetailPageDependencies.expire_buildings(building.id)
+  end
   has_and_belongs_to_many :narratives, dependent: :nullify,
                           after_add: expire_narrative_link, after_remove: expire_narrative_link
 

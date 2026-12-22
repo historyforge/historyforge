@@ -55,6 +55,7 @@ class Person < ApplicationRecord
 
   # The dependent associations clear Census links with bulk SQL.
   after_destroy -> { CensusRecords::DetailPageDependencies.expire_all_after_commit }
+  after_destroy -> { Buildings::DetailPageDependencies.expire_all }
 
   has_many :census1850_records, dependent: :nullify, class_name: 'Census1850Record', inverse_of: :person
   has_many :census1860_records, dependent: :nullify, class_name: 'Census1860Record', inverse_of: :person
@@ -67,6 +68,7 @@ class Person < ApplicationRecord
   has_many :census1940_records, dependent: :nullify, class_name: 'Census1940Record', inverse_of: :person
   has_many :census1950_records, dependent: :nullify, class_name: 'Census1950Record', inverse_of: :person
   after_save -> { People::DetailPageDependencies.person_changed(self) }
+  after_update -> { Buildings::DetailPageDependencies.person_changed(self) }
   after_destroy -> { People::DetailPageDependencies.person_changed(self) }
 
   expire_media_link = ->(person, _asset) { People::DetailPageDependencies.expire_people(person.id) }
@@ -74,7 +76,12 @@ class Person < ApplicationRecord
                           after_add: expire_media_link, after_remove: expire_media_link
   has_and_belongs_to_many :audios, dependent: :nullify, after_add: expire_media_link, after_remove: expire_media_link
   has_and_belongs_to_many :videos, dependent: :nullify, after_add: expire_media_link, after_remove: expire_media_link
-  has_and_belongs_to_many :narratives, dependent: :nullify, after_add: expire_media_link, after_remove: expire_media_link
+  expire_narrative_link = lambda do |person, narrative|
+    People::DetailPageDependencies.expire_people(person.id)
+    Buildings::DetailPageDependencies.associated_record_changed(narrative)
+  end
+  has_and_belongs_to_many :narratives, dependent: :nullify,
+                          after_add: expire_narrative_link, after_remove: expire_narrative_link
   has_and_belongs_to_many :localities
   has_many :names, -> { order('last_name asc, first_name asc') },
            class_name: 'PersonName',
