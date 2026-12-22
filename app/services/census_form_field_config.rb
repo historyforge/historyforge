@@ -10,6 +10,8 @@ class CensusFormFieldConfig
   #   The edit form still presents the field so transcribers can enter applicable answers.
   # @option options [Symbol] :source_role Meaning for historical summaries when the field
   #   name also appears on schedules whose questions have a different meaning.
+  # @option options [Boolean] :translate_display (true) Translate a coded answer in legacy display output.
+  #   Use false when the grid and CSV should retain the recorded code.
   def self.input(field, **options)
     self.fields ||= []
     self.inputs ||= {}
@@ -36,6 +38,16 @@ class CensusFormFieldConfig
   rescue StandardError => error
     Rails.logger.error "*** Field Config Missing for #{field}! ***"
     raise error
+  end
+
+  # @param field [Symbol] A field in this schedule.
+  # @return [Symbol, nil] Its translation namespace in legacy display output.
+  def self.display_code_for(field)
+    options = inputs[field]
+    return unless options && options.fetch(:translate_display, true)
+
+    code = options[:coded]
+    code == true ? field : code.presence
   end
 
   def self.summary_fields

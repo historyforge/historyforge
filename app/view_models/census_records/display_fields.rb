@@ -3,17 +3,6 @@
 module CensusRecords
   # Formats recorded values for household displays, search output, and legacy JSON.
   class DisplayFields
-    YES_FIELDS = %w[foreign_born father_foreign_born mother_foreign_born can_read can_write can_speak_english unemployed
-                    blind deaf_dumb has_radio lives_on_farm lives_on_3_acres can_read_write idiotic insane maimed
-                    cannot_read cannot_write just_married homemaker income_plus pauper convict cannot_read_write
-                    worked_yesterday veteran residence_1935_farm private_work institutional_work public_work
-                    seeking_work had_job had_unearned_income veteran_dead soc_sec deductions
-                    newlyweds item_20_entries veteran_other veteran_ww1 veteran_ww2 finished_grade
-                    same_house_1949 on_farm_1949 same_county_1949 employed_absent worked_last_week
-                    multi_marriage full_citizen denied_citizen].freeze
-    CODED_FIELDS = %w[race marital_status sex naturalized_alien employment worker_class
-                     owned_or_rented mortgage farm_or_house civil_war_vet war_fought].freeze
-
     attr_reader :record
 
     # @param record [CensusRecord] The authorized row supplying original values.
@@ -31,17 +20,15 @@ module CensusRecords
     # @param field [String, Symbol] A field selected by a trusted form, serializer, or field list.
     # @return [Object, nil] The formatted value, or nil if absent from this schedule.
     def value(field)
-      key = field.to_s
+      key = field.to_sym
       case key
-      when 'name' then name
-      when 'age' then age
-      when 'birth_month' then birth_month
-      when 'locality', 'locality_id' then locality
-      when 'census_scope' then census_scope
-      when 'attended_school' then attended_school
-      when *YES_FIELDS then 'Yes' if recorded(key)
-      when *CODED_FIELDS then coded_value(key)
-      else recorded(key)
+      when :name then name
+      when :age then age
+      when :birth_month then birth_month
+      when :locality, :locality_id then locality
+      when :census_scope then census_scope
+      when :attended_school then attended_school
+      else display_value(key)
       end
     end
 
@@ -89,14 +76,22 @@ module CensusRecords
       months == 1 ? '1 month' : "#{months} months"
     end
 
-    def coded_value(field)
+    def display_value(field)
       return unless record.respond_to?(field)
 
-      code = record.public_send(field)
-      return '' if code.blank?
-      return unless code.respond_to?(:downcase)
+      raw = record.public_send(field)
+      return (raw ? 'Yes' : nil) if record.class.type_for_attribute(field.to_s).type == :boolean
 
-      I18n.t("#{field}.#{code.downcase.gsub(/\W/, '')}", scope: 'census_codes', default: code)
+      namespace = form_fields&.display_code_for(field)
+      return raw unless namespace
+      return '' if raw.blank?
+      return unless raw.respond_to?(:downcase)
+
+      Translator.option(namespace, raw) || raw
+    end
+
+    def form_fields
+      @form_fields ||= record.census_definition&.form_fields
     end
 
     def recorded(field)

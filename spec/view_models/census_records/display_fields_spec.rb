@@ -30,4 +30,27 @@ RSpec.describe CensusRecords::DisplayFields do
     expect(fields.value(:worker_class)).to be_nil
     expect(fields.value(:has_radio)).to be_nil
   end
+
+  it 'uses the record type to display affirmative booleans and leave other values blank' do
+    record = build(:census1940_record, institutional_work: true, private_work: false, public_work: nil)
+    fields = described_class.new(record)
+
+    expect(fields.value(:institutional_work)).to eq('Yes')
+    expect(fields.value(:private_work)).to be_nil
+    expect(fields.value(:public_work)).to be_nil
+  end
+
+  it 'translates coded fields while respecting the schedule’s recorded-code exceptions' do
+    record = build(:census1940_record, sex: 'F', no_work_reason: 'H')
+    fields = described_class.new(record)
+    later = described_class.new(build(:census1950_record, worker_class: 'P', last_worker_class: 'P'))
+
+    expect(fields.value(:sex)).to eq('Female')
+    expect(fields.value(:no_work_reason)).to eq('H')
+    expect(later.value(:worker_class)).to eq(Translator.option(:worker_class, 'P'))
+    expect(later.value(:last_worker_class)).to eq('P')
+
+    record.sex = nil
+    expect(fields.value(:sex)).to eq('')
+  end
 end
