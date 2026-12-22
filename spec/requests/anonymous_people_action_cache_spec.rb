@@ -69,6 +69,34 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(response.body).to eq(public_html)
   end
 
+  it 'caches negotiated HTML and bypasses an explicit format suffix' do
+    get path, headers: { 'Accept' => '*/*' }
+    expect(cache_status).to eq('MISS')
+
+    get path, headers: { 'Accept' => 'application/json, text/html;q=0.8' }
+    expect(response.media_type).to eq('text/html')
+    expect(cache_status).to eq('HIT')
+
+    get person_path(person, format: :html)
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('BYPASS')
+  end
+
+  it 'renders an anonymous navigation notice without sharing it in the cached document' do
+    get path
+    expect(cache_status).to eq('MISS')
+
+    get previous_person_path(person)
+    expect(response).to redirect_to(path)
+    follow_redirect!
+    expect(cache_status).to eq('BYPASS')
+    expect(response.body).to include('Start a search to navigate between results.')
+
+    get path
+    expect(cache_status).to eq('HIT')
+    expect(response.body).not_to include('Start a search to navigate between results.')
+  end
+
   it 'renders signed-in requests without reusing anonymous HTML' do
     allow(People::BuildDetailPage).to receive(:call).and_call_original
 

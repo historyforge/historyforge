@@ -51,16 +51,16 @@ module CachesDetailPage
     true
   end
 
-  # Checks the canonical HTML variant of a detail action that also supports
-  # dynamic rendering for sessions, filters, and alternate representations.
-  # @param path [String] The canonical route for the requested record.
-  # @param formats [Array<Mime::Type>] Formats in the action's negotiation order.
+  # @param path [String] The canonical detail route without a format suffix.
+  # @param formats [Array<Mime::Type>] Formats offered by the action, in negotiation order.
+  # @return [Boolean] Whether this request can share a complete anonymous HTML document.
   def canonical_public_detail_request?(path:, formats:)
-    !user_signed_in? && request.get? && request.negotiate_mime(formats) == Mime[:html] &&
-      !request.headers['Turbo-Frame'] && params[:format].nil? && params[:locality_slug].nil? &&
-      params[:id].to_s.match?(/\A[1-9][0-9]*\z/) && request.path_info == path &&
-      request.query_parameters.empty? && request.request_parameters.empty? &&
-      !Current.locality_id && flash.empty? && !search_navigation_context
+    return false if user_signed_in? || Current.locality_id || !flash.empty?
+    return false unless request.get? && !request.headers['Turbo-Frame']
+    return false unless request.query_parameters.empty? && request.request_parameters.empty?
+    return false unless params[:id].to_s.match?(/\A[1-9][0-9]*\z/) && request.path_info == path
+
+    request.negotiate_mime(formats) == Mime[:html] && !search_navigation_context
   end
 
   # @return [Array] Request values that can change absolute and localized links.

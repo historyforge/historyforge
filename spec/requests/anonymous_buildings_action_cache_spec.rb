@@ -69,7 +69,7 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     get path
     expect(cache_status).to eq('MISS')
 
-    get path, headers: { 'Accept' => 'application/json' }
+    get path, headers: { 'Accept' => 'application/json, text/html;q=0.8' }
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('application/json')
     expect(cache_status).to eq('BYPASS')

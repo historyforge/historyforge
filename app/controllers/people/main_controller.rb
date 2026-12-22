@@ -126,7 +126,6 @@ module People
 
     private
 
-    # A shared page contains no visitor-specific navigation, locality, or flash.
     def cacheable_detail_request?
       canonical_public_detail_request?(path: person_path(params[:id]), formats: [Mime[:html]])
     end
