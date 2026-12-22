@@ -31,6 +31,8 @@ A cache hit returns the stored HTML before the action reaches `respond_to`. To s
 
 In the mixed request, the browser ranks JSON first and accepts HTML as a fallback. A predicate on the first type would miss an eligible People page. For a Turbo Stream request, that predicate could let a warm HTML hit bypass the action's 406 response. Negotiating the format before the cache read preserves both behaviors.
 
+For a typical browser request that prefers `text/html`, an exact `request.format == Mime[:html]` check would also work. That policy would send wildcard and HTML-fallback requests through live rendering. The current check lets those requests share the HTML cache too.
+
 ## People detail pages
 
 The same switch covers canonical anonymous Person HTML. Direct links, explicit HTML URLs, and links carrying grid navigation share the same document. A live navigation frame keeps the grid filters and sort on Previous and Next. Bare links leave remembered filters for the Previous and Next routes to read on click. Signed-in requests, live fragments, Forge embeds, and explicit locality selections use live rendering. Visitors with different locality selections share the full document. The People header loads the locality label and options from a live fragment when the site offers a choice of localities. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.
