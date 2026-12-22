@@ -19,9 +19,9 @@
       - if match.birth_year
         span.text-body-secondary= "(b. #{match.birth_year})"
       i.fa.fa-external-link.ms-1 aria-hidden="true"
-    - if can?(:update, @model)
-      - confirmation = "Link #{@record.name} to #{match.name}?"
-      = form_for @record, html: { class: 'flex-shrink-0', data: { turbo_confirm: confirmation } } do |form|
+    - if can?(:update, record)
+      - confirmation = "Link #{record.name} to #{match.name}?"
+      = form_for record, html: { class: 'flex-shrink-0', data: { turbo_confirm: confirmation } } do |form|
         = hidden_field_tag 'census_record[person_id]', match.id
         = form.submit 'Match!', class: 'btn btn-sm btn-secondary'
   - if reasons.any? || evidence || discrepancies.any? || existing_appearances.any?

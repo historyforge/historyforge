@@ -39,13 +39,16 @@ module CachesDetailPage
 
   # Call after the normal show action has authorized and prepared its template.
   # A bypass or unavailable cache leaves Rails to render the action normally.
-  def render_detail_cache_miss
-    return unless @detail_cache&.ready?
+  # @param locals [Hash] The show template's local variables.
+  # @return [Boolean] Whether this method rendered the response.
+  def render_detail_cache_miss(locals: {})
+    return false unless @detail_cache&.ready?
 
-    html = render_to_string(action: :show, layout: 'application')
+    html = render_to_string(action: :show, layout: 'application', locals:)
     status = response.status == 200 && @detail_cache.write(html) ? 'MISS' : 'ERROR'
     report_detail_cache(status)
     render html: html.html_safe, layout: false
+    true
   end
 
   def detail_page_caching_enabled?
