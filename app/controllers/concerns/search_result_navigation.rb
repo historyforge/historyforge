@@ -39,9 +39,8 @@ module SearchResultNavigation
 
   # @return [Hash, nil] Explicit grid criteria or the visitor's remembered search.
   def search_navigation_context
-    filters = self.class::NAVIGATION_FILTERS
-    context = explicit_grid_navigation(*filters) ||
-              ExtractNavigationParams.call(user: current_user, session:, search_key:, filters:)
+    context = explicit_grid_navigation(*self.class::NAVIGATION_FILTERS) ||
+              ExtractNavigationParams.call(user: current_user, session:, search_key:, filters: remembered_navigation_filters)
     return unless context && (context[:scope].nil? || context[:scope].is_a?(String))
 
     context.merge(results: '1')

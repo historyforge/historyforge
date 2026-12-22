@@ -139,6 +139,30 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
         expect(query(grid_url(response)).fetch('f')).to eq(fields_1940)
       end
 
+      it 'restores Census filters in the newly selected locality' do
+        first_locality = create(:locality)
+        selected_locality = create(:locality)
+        create(:census1910_record, locality: first_locality, last_name: 'Brown', reviewed_at: Time.current)
+        matching = create(:census1910_record, locality: selected_locality, last_name: 'Brown', reviewed_at: Time.current)
+        create(:census1910_record, locality: selected_locality, last_name: 'Jones', reviewed_at: Time.current)
+        search = { s: { last_name_eq: 'Brown' }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
+
+        get census_search_path(year: 1910), params: search.merge(locality_slug: first_locality.slug)
+        expect(response).to have_http_status(:ok)
+        put set_locality_path(selected_locality)
+
+        get census_records_path(year: 1910)
+        expect(response).to redirect_to(census_search_path(year: 1910, **search))
+        follow_redirect!
+        expect(response).to have_http_status(:ok)
+
+        headers = Nokogiri::HTML(response.body).css('#main-header a.dropdown-toggle').map { |link| link.text.strip }
+        expect(headers).to include(selected_locality.short_name)
+        get grid_url(response), params: { from: 0, to: 10 }, headers: { 'Accept' => 'application/json' }
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([matching.id])
+      end
+
       it "does not restore one visitor's search or columns for another visitor" do
         apply_columns(columns_people_path, f: %w[name birth_year])
         get people_path, params: { s: { birth_year_eq: '1900' } }
@@ -153,6 +177,28 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
         expect(query(grid_url(other.response)).fetch('f')).to eq(PersonSearch.new.default_fields)
       end
     end
+  end
+
+  it 'ignores an older saved Census locality selection but keeps a locality search filter' do
+    old_locality = create(:locality)
+    selected_locality = create(:locality)
+    first, second = create_list(:census1910_record, 2, locality: selected_locality, reviewed_at: Time.current)
+    user = create(:active_user)
+    post user_session_path, params: { user: { email: user.email, password: 'b1g_sekrit' } }
+
+    search = { s: { locality_id_in: [selected_locality.id.to_s] }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
+    user.search_params.create!(model: 'nineteen_ten', params: search.merge(locality_slug: old_locality.slug))
+    put set_locality_path(selected_locality)
+
+    get next_census_record_path(year: 1910, id: first.id)
+    expect(response).to redirect_to(census_record_path(year: 1910, id: second.id, navigation: search.merge(results: '1')))
+
+    get census_records_path(year: 1910)
+    expect(response).to redirect_to(census_search_path(year: 1910, **search))
+
+    explicit = search.merge(results: '1', locality_slug: old_locality.slug)
+    get return_to_search_census_record_path(year: 1910, id: first.id), params: { navigation: explicit }
+    expect(response).to redirect_to(census_search_path(year: 1910, **explicit))
   end
 
   it 'keeps saved People columns and filters after signing in again' do

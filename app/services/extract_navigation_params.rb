@@ -5,7 +5,7 @@ class ExtractNavigationParams
   # @param user [User, nil] The account that owns the saved search, if signed in.
   # @param session [ActionDispatch::Request::Session] The anonymous visitor's saved searches.
   # @param search_key [String] The key identifying the grid.
-  # @param filters [Array<Symbol>] Additional criteria supported by that grid.
+  # @param filters [Array<Symbol>] Additional criteria the grid can remember across visits.
   # @return [Hash, nil] The remembered filters, scope, and sort.
   def self.call(user:, session:, search_key:, filters:)
     stored = if user
