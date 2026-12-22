@@ -17,11 +17,11 @@ The key includes the installation, canonical route, Census HTML cache version, U
 
 Bump `HTML_CACHE_VERSION` in `CensusRecords::DetailPageCache` in the same PR as a code change that makes previously rendered anonymous Census detail HTML stale. Check the detail templates, field definitions, helpers, translations, shared layout, and fingerprinted asset URLs the page includes. Deploys with the same version can reuse unexpired HTML.
 
-## Why the cache negotiates the response format
+## How the response format selects the cache path
 
-A cache hit returns before the action reaches `respond_to`. **The cache must agree with the action's response format.** Census and Building detail actions can serve HTML and JSON at the same URL. The client can select JSON with a `.json` suffix or an `Accept: application/json` header. Forge uses explicit Building JSON URLs. The documented public APIs also have dedicated paths under `/api/v1`. People serves HTML at its ordinary detail URL.
+Census and Building detail actions can serve HTML and JSON at the same URL. The client can select JSON with a `.json` suffix or an `Accept: application/json` header. People serves HTML at its ordinary detail URL. Each main detail action uses `respond_to` to choose its representation and consults the shared document cache inside the HTML branch. Forge has dedicated Building and gallery JSON URLs. The public APIs have their own paths under `/api/v1`.
 
-`request.format` gives the first MIME type in Rails' request preferences. The response depends on those preferences and the formats the action offers. The cache calls the same `request.negotiate_mime` as `respond_to` and uses a stored document only when Rails selects `Mime[:html]`.
+`request.format` gives the first MIME type in Rails' request preferences. `respond_to` also takes the formats offered by the action into account.
 
 | Accept header on a suffixless detail URL | `request.format.html?` | People detail | Census or Building detail |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ A cache hit returns before the action reaches `respond_to`. **The cache must agr
 | `*/*` | false | HTML | HTML |
 | `application/json, text/html;q=0.8` | false | HTML | JSON |
 
-On the mixed request, People falls back to HTML while Census and Buildings can send the preferred JSON. A cache that merely checks the URL could serve HTML instead of that JSON whenever the page was warm. An exact comparison with the request's first format would skip caching valid HTML responses for the wildcard and fallback cases. Using Rails' negotiation preserves the JSON response and caches those ordinary HTML responses too.
+The fragment routes also use Rails' MIME negotiation to preserve format selection on existing record URLs. Census uses the same test before the action to decide whether to load the visitor's locality.
 
 ## People detail pages
 

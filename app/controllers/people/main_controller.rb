@@ -52,16 +52,9 @@ module People
     # Renders the HTML detail document after checking read access.
     # Only ordinary anonymous HTML requests may use the shared document cache.
     def show
-      no_store if user_signed_in?
-      prepare_detail_cache(full_document: standard_detail_document?)
-      return if render_cached_detail
-
-      # The Forge layout uses the model to offer an editor a link out of the frame.
-      @person = Person.find params[:id]
-      authorize! :read, @person
       respond_to do |format|
         format.html { render_html_detail }
-        format.any { head :not_acceptable }
+        format.any { render_uncached_detail { head :not_acceptable } }
       end
     end
 
@@ -113,6 +106,12 @@ module People
     private
 
     def render_html_detail
+      prepare_detail_cache(full_document: standard_detail_document?)
+      return if render_cached_detail
+
+      # The Forge layout uses the model to offer an editor a link out of the frame.
+      @person = Person.find(params[:id])
+      authorize! :read, @person
       render_detail_page do |public_document|
         navigation = search_navigation_context unless public_document || params[:forge_view] == '1'
         BuildDetailPage.call(
@@ -123,11 +122,6 @@ module People
           navigation:
         )
       end
-    end
-
-    # @return [Boolean] Whether the cache may satisfy this request's negotiated format.
-    def cacheable_detail_request?
-      cacheable_html_detail_request?(:html)
     end
 
     def capture_detail_cache(read_only:)

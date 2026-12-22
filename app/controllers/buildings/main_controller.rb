@@ -73,16 +73,10 @@ module Buildings
 
     # Renders the authorized building document or standard JSON representation.
     def show
-      no_store if user_signed_in?
-      prepare_detail_cache(full_document: standard_detail_document? && !filtered_detail?)
-      return if render_cached_detail
-
-      load_building
-      authorize_action
       respond_to do |format|
-        format.html { render_detail_page { |public_document| detail_page(public_document:) } }
-        format.json { render json: BuildingSerializer.new(@building, evidence: detail_evidence(**detail_filters)) }
-        format.any { head :not_acceptable }
+        format.html { render_html_detail }
+        format.json { render_uncached_detail { render_json_detail } }
+        format.any { render_uncached_detail { head :not_acceptable } }
       end
     end
 
@@ -157,10 +151,26 @@ module Buildings
 
     private
 
-    def cacheable_detail_request?
-      return false if Current.locality_id
+    def render_html_detail
+      prepare_detail_cache(full_document: standard_detail_document? && !filtered_detail?)
+      return if render_cached_detail
 
-      cacheable_html_detail_request?(:html, :json)
+      load_readable_building
+      render_detail_page { |public_document| detail_page(public_document:) }
+    end
+
+    def render_json_detail
+      load_readable_building
+      render json: BuildingSerializer.new(@building, evidence: detail_evidence(**detail_filters))
+    end
+
+    def load_readable_building
+      load_building
+      authorize! :read, @building
+    end
+
+    def cacheable_detail_request?
+      !Current.locality_id && super
     end
 
     # A census or year selection changes the residents shown on the detail page.

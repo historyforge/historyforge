@@ -15,7 +15,7 @@ module CensusRecords
     NAVIGATION_FILTERS = CensusRoute::NAVIGATION_FILTERS
 
     prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? || request.format.csv? }
-    prepend_before_action :check_access, except: :rebuild
+    prepend_before_action :check_access, except: %i[rebuild show]
     prepend_around_action :load_settings
     before_action :load_census_records, only: :columns
     before_action :restore_search, only: %i[index search], if: -> { request.format.html? }
@@ -67,17 +67,10 @@ module CensusRecords
 
     # Serves the historical document, or JSON for a readable record.
     def show
-      no_store if user_signed_in?
-      response.set_header('X-Robots-Tag', 'noindex, nofollow') if ENV['DISALLOW_INDEXING'] == 'true'
-      return if render_cached_detail
-
-      @model = resource_class.find(params[:id])
-      authorize! :read, @model
-
       respond_to do |format|
-        format.html { render_detail_document }
-        format.json { render json: CensusRecordSerializer.new(@model).serializable_hash }
-        format.any { head :not_acceptable }
+        format.html { render_html_detail }
+        format.json { render_uncached_detail { render_json_detail } }
+        format.any { render_uncached_detail { head :not_acceptable } }
       end
     end
 
@@ -220,11 +213,16 @@ module CensusRecords
 
     private
 
-    def render_detail_document
+    def render_html_detail
+      prepare_detail_cache
+      check_detail_access
+      return if performed? || render_cached_detail
+
+      record = readable_record
       render_detail_page(public_document: public_census_document?) do |public_document|
         navigation = prepare_private_detail_navigation unless public_document
         document = BuildDetailPage.call(
-          record: @model, ability: current_ability, readable: method(:census_record_readable?),
+          record:, ability: current_ability, readable: method(:census_record_readable?),
           people_visible: can_people?, public_document:, navigation:,
           url_options: url_options.except(:_recall)
         )
@@ -235,17 +233,28 @@ module CensusRecords
       end
     end
 
-    # Match the show responder's HTML-first negotiation, including Accept: */*.
-    # @return [Boolean] Whether this detail request will receive HTML.
-    def html_record_request?
-      action_name == 'show' && negotiates_html?(:html, :json)
+    def render_json_detail
+      check_detail_access
+      return if performed?
+
+      render json: CensusRecordSerializer.new(readable_record).serializable_hash
+    end
+
+    def readable_record
+      resource_class.find(params[:id]).tap { |record| authorize! :read, record }
+    end
+
+    def check_detail_access
+      check_access
+      return if performed?
+
+      response.set_header('X-Robots-Tag', 'noindex, nofollow') if ENV['DISALLOW_INDEXING'] == 'true'
     end
 
     # Identifies the full anonymous document. Forge and explicit locality URLs keep their behavior.
     # @return [Boolean]
     def public_census_document?
-      html_record_request? &&
-        !user_signed_in? && params[:forge_view] != '1' && !params.key?(:locality_slug)
+      !user_signed_in? && params[:forge_view] != '1' && !params.key?(:locality_slug)
     end
 
     # Census routes validate the record ID. Public HTML aliases share its cache entry.
@@ -278,8 +287,12 @@ module CensusRecords
       Rails.logger.info("Census detail cache status=#{status} year=#{year}")
     end
 
+    # The locality callback runs before respond_to. Match the detail action's
+    # negotiation so a public HTML document can skip loading locality state.
     def use_locality_context?
-      !public_census_document?
+      return true unless action_name == 'show' && public_census_document?
+
+      request.negotiate_mime([Mime[:html], Mime[:json]]) != Mime[:html]
     end
 
     # Loads criteria carried from the census grid.
@@ -363,10 +376,8 @@ module CensusRecords
       census_record_path(**census_route_options, id:, navigation:)
     end
 
-    # Refreshes public settings through cache preparation before checking year visibility.
+    # The schedule must be visible even when an individual record is readable.
     def check_access
-      census_definition
-      prepare_detail_cache if action_name == 'show'
       permission_denied unless can_census?(year)
     end
 

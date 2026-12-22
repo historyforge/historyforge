@@ -4,6 +4,7 @@ module Forge
   # Serves map markers and selected building data.
   class BuildingsController < BuildingResponsesController
     include GridSearchParameters
+    include SqlInjectionProtection
 
     before_action :limit_detail_caching, only: :show
     before_action :load_readable_building, only: %i[show address]

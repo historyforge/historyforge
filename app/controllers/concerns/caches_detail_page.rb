@@ -5,10 +5,11 @@
 module CachesDetailPage
   private
 
-  # Call before loading records or checking publication settings. The suspension
-  # check also refreshes settings for controllers that authorize from a snapshot.
+  # Call inside the HTML responder before loading records or checking publication
+  # settings. The suspension check can refresh a controller's settings snapshot.
   # @param full_document [Boolean] Whether the action is serving its standard detail page.
   def prepare_detail_cache(full_document: true)
+    no_store if user_signed_in?
     return unless detail_page_caching_enabled?
 
     return report_detail_cache('BYPASS') unless full_document && cacheable_detail_request?
@@ -20,6 +21,13 @@ module CachesDetailPage
     return report_detail_cache(request.head? ? 'BYPASS' : 'ERROR') unless entry.ready?
 
     @detail_cache = entry
+  end
+
+  # Keeps non-HTML responses out of the cache and publishes their bypass status.
+  def render_uncached_detail
+    no_store if user_signed_in?
+    report_detail_cache('BYPASS') if detail_page_caching_enabled?
+    yield
   end
 
   # Call before loading the show action's record and evidence.
@@ -61,19 +69,9 @@ module CachesDetailPage
     render html: html.html_safe, layout: false
   end
 
-  # @param formats [Array<Symbol>] Formats offered by the action, in negotiation order.
-  def cacheable_html_detail_request?(*formats)
-    return false if user_signed_in? || !flash.empty?
-
-    (request.get? || request.head?) && negotiates_html?(*formats)
-  end
-
-  # A hit returns before respond_to. Match the same HTTP negotiation so cached
-  # HTML cannot replace a representation such as JSON.
-  # @param formats [Array<Symbol>] Formats offered by the action, in negotiation order.
-  # @return [Boolean] Whether Rails will select the HTML document.
-  def negotiates_html?(*formats)
-    request.negotiate_mime(formats.map { |format| Mime[format] }) == Mime[:html]
+  # @return [Boolean] Whether this HTML request can use a shared document.
+  def cacheable_detail_request?
+    !user_signed_in? && flash.empty? && (request.get? || request.head?)
   end
 
   # Forge embeds and explicit locality links use their own response or update
