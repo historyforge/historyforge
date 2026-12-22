@@ -24,10 +24,10 @@ class MediaController < ApplicationController
                      .accessible_by(current_ability)
   end
 
+  # Renders the readable media record in its current association scope.
   def show
     @asset = scoped_model.find params[:id]
     authorize! :read, @asset
-    @asset = @asset.decorate
   end
 
   def new

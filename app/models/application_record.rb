@@ -29,14 +29,6 @@ class ApplicationRecord < ActiveRecord::Base
     []
   end
 
-  def self.decorator_class
-    @decorator_class ||= "#{name}Decorator".safe_constantize || "#{superclass&.name}Decorator".constantize
-  end
-
-  def decorate(decorator = nil)
-    (decorator || self.class.decorator_class).decorate(self)
-  end
-
   def self.human_name
     name
   end
