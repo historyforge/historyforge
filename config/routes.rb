@@ -148,6 +148,17 @@ Rails.application.routes.draw do
     get ':id/photos', to: 'forge/building_photos#show', as: :forge_building_photos
     get ':id/address', to: 'forge/buildings#address', as: :forge_building_address
   end
+  scope 'forge', module: :forge, as: :forge, defaults: { format: :html },
+                 constraints: { id: /[1-9][0-9]*/, format: /html/ } do
+    get 'people/:id', to: 'people#show', as: :person
+    get 'photographs/:id', to: 'photographs#show', as: :photograph
+    get 'people/:person_id/photographs/:id', to: 'photographs#show', as: :person_photograph
+    get 'buildings/:building_id/photographs/:id', to: 'photographs#show', as: :building_photograph
+    scope 'census/:jurisdiction/:year', constraints: { jurisdiction: /[a-z0-9]+(?:-[a-z0-9]+)*/, year: /\d{4}/ } do
+      get ':id', to: 'census_records#show', as: :census_record
+      get ':id-:slug', to: 'census_records#show', constraints: { slug: /[a-z0-9]+(?:-[a-z0-9]+)*/ }
+    end
+  end
   post 'buildings/download.csv', to: 'buildings/main#index', as: :download_buildings_csv,
                                 format: false, defaults: { format: 'csv' }
 

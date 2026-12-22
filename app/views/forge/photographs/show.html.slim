@@ -1,0 +1,8 @@
+- display = MediaDisplay.new(@asset)
+= render 'shared/flag_resolution', item: @asset
+
+#photograph-page
+  = render 'photographs/details', display: display
+  = render 'photographs/review'
+  - if can?(:review, @asset)
+    = render 'photographs/metadata', display: display

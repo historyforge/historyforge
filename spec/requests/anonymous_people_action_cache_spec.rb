@@ -90,9 +90,10 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(cache_status).to eq('MISS')
     public_html = response.body
 
-    get path, params: { forge_view: '1' }
+    get forge_person_path(person)
     expect(response).to have_http_status(:ok)
     expect(cache_status).to eq('BYPASS')
+    expect(Nokogiri::HTML(response.body).at_css('main.forge-embedded-record')).to be_present
 
     get path, params: { record_fragment: 'localities' }, headers: { 'Turbo-Frame' => 'person-record-localities' }
     expect(response).to have_http_status(:ok)

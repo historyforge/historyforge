@@ -1,0 +1,6 @@
+- person = page.person
+- set_page_title page.name
+= render 'shared/flag_resolution', item: person
+- if can_carry_person?(person)
+  = render 'traveling_links/action', person:, record: nil, form_class: 'mb-3'
+= render 'people/main/record_content', page:

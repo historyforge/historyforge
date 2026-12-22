@@ -194,7 +194,7 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
   end
 
   it 'keeps Forge details embedded and preserves signed-in rendering' do
-    get path, params: { forge_view: '1' }
+    get forge_census_record_path(jurisdiction: 'us', year: record.year, id: record.id)
     expect(response).to have_http_status(:ok)
     expect(document.at_css('main.forge-embedded-record')).to be_present
     expect(document.at_css('turbo-frame#census-record-navigation')).to be_nil

@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module CensusRecords
-  # Renders live navigation and locality controls for a readable census record.
+  # Answers the cached record's Turbo Frame requests for Previous/Next links
+  # and the locality menu using the current visitor's search and selection.
   class FragmentsController < RecordFragmentsController
     include CensusRoute
 

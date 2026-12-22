@@ -1,7 +1,5 @@
-- if action_name == 'show'
-  - record = @record || @asset || @person || @building
-  - if record && can?(:update, record)
-    = link_to request.path, class: 'forge-open-record', target: '_blank', rel: 'noopener noreferrer', data: { forge_exit: true } do
-      | Open record
-      span aria-hidden="true"  ↗
-      span.visually-hidden  (new tab)
+- if record && can?(:update, record)
+  = link_to url, class: 'forge-open-record', target: '_blank', rel: 'noopener noreferrer', data: { forge_exit: true } do
+    | Open record
+    span aria-hidden="true"  ↗
+    span.visually-hidden  (new tab)

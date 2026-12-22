@@ -1,0 +1,9 @@
+- record = page.record
+- set_page_title page.title
+- set_browser_title page.browser_title
+
+= render 'shared/flag_resolution', item: record
+- if can_carry_census_record?(record)
+  = render 'traveling_links/action', person: nil, record:, form_class: 'mb-3'
+
+= render 'census_records/main/record_content', page:

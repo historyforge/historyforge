@@ -1,0 +1,122 @@
+- record = page.record
+= render 'census_records/main/source', census: page.source
+
+.row
+  .col-lg-6.col-md-12
+    = view_for record do |form|
+      .form-horizontal
+        .card.mb-3
+          .card-header
+            - if page.linked_person
+              = link_to 'Linked person record', page.linked_person, class: 'float-right mr-4'
+            | Census Scope
+          ul.list-group.list-group-flush
+            li.list-group-item
+              .form-group.row
+                .col-6.col-form-label Census reference date
+                .col-6= page.reference_date.to_fs(:long)
+            li.list-group-item
+              .form-group.row
+                .col-6.col-form-label Place
+                .col-6= page.place
+            li.list-group-item
+              .form-group.row
+                .col-6.col-form-label Census Scope
+                .col-6= page.fields.census_scope
+            - if controller.year < 1940
+              li.list-group-item
+                .form-group.row
+                  .col-6.col-form-label Dwelling
+                  .col-6= record.dwelling_number
+            li.list-group-item
+              .form-group.row
+                .col-6.col-form-label= translated_label(resource_class, :family_id)
+                .col-6= record.family_id
+
+        .card.mb-3
+          .card-header Location
+          ul.list-group.list-group-flush
+            - building = page.linked_building
+            - if page.show_census_address?
+              li.list-group-item
+                .form-group.row
+                  .col-6.col-form-label Address in HistoryForge
+                  .col-6= record.street_address
+              - if building
+                li.list-group-item
+                  .form-group.row
+                    .col-6.col-form-label Linked building record
+                    .col-6= link_to_building building
+            - else
+              li.list-group-item
+                .form-group.row
+                  .col-6.col-form-label Linked building address
+                  .col-6= link_to_building building
+            li.list-group-item
+              .form-group.row
+                .col-6.col-form-label Locality in HistoryForge
+                .col-6= page.fields.locality
+            - if controller.year >= 1870 && controller.year <= 1940
+              li.list-group-item
+                .form-group.row
+                  .col-6.col-form-label Institution
+                  .col-6= record.institution || 'blank'
+            - if [1850, 1860, 1950].include?(controller.year)
+              li.list-group-item
+                .form-group.row
+                  .col-6.col-form-label Institution Name
+                  .col-6= record.institution_name || 'blank'
+              li.list-group-item
+                .form-group.row
+                  .col-6.col-form-label Institution Type
+                  .col-6= record.institution_type || 'blank'
+
+        = CensusFormGenerator.generate form, census_form_renderer, autocomplete_path: autocomplete_census_records_path(**census_route_options)
+
+  .col-md-12.col-lg-6
+    - if page.fellows.present?
+      .card.mb-3
+        .card-header
+          | Other Family Members
+        table.table.table-condensed.table-bordered
+          thead
+            tr
+              th Name
+              th Sex
+              th Age
+              - if record.year >= 1880
+                th Relation
+              th Occupation
+          tbody
+            - page.fellows.each do |row|
+              tr
+                td= link_to row.name, row.record
+                td= row.value(:sex)
+                td= row.age
+                - if record.year >= 1880
+                  td= row.record.relation_to_head
+                td= row.record.occupation
+    - if page.suggest_matches?
+      .card.mb-3
+        .card-header
+          = button_to 'Create New Person Record', [:make_person, record], method: :put, class: 'btn btn-link p-0', form: { class: 'float-right', data: { turbo_confirm: 'This will generate a new person record out of this census record.' } }
+          | Match Person Record
+        .card-body
+          details.small
+            summary How suggestions are ranked
+            p.mb-0 Suggestions are ranked by name, birth year, and links through other household members. Several distinct linked members can move a candidate up. A large birth-year gap or another record in this census can move a candidate down.
+        - if page.match_suggestions.blank?
+          .card-body
+            p No person records suggested.
+        - else
+          section.list-group.list-group-flush aria-label="Person match suggestions"
+            = render partial: 'census_records/main/match_suggestion', collection: page.match_suggestions, as: :suggestion, locals: { record:, record_name: page.fields.name }
+
+    - if can?(:review, CensusRecord)
+      .alert.alert-info
+        = "Entered by #{record.created_by&.name || 'a kind soul'} on #{record.created_at.to_formatted_s(:long)}"
+      - if record.reviewed?
+        .alert.alert-info
+          = "Reviewed by #{record.reviewed_by&.name || 'a kind soul'} on #{record.reviewed_at.to_formatted_s(:long)}"
+
+    = yield if block_given?

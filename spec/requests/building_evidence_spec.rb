@@ -223,7 +223,7 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     expect(page.text).to include(notes, investigation, audit, 'Change History')
     expect(payload.to_json).not_to include(notes, investigation, audit)
 
-    get building_path(building, forge_view: '1')
+    get forge_building_path(building, format: :json)
     expect(response).to have_http_status(:ok)
     expect(response.body).not_to include(audit, 'Change History')
   end

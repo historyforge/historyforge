@@ -48,7 +48,6 @@ module AdvancedRestoreSearch
     )
 
     if redirect_url
-      redirect_url = redirect_url.merge(forge_view: '1') if params[:forge_view] == '1'
       redirect_to restored_search_location(redirect_url)
     elsif !query.key?(:f)
       @preferred_grid_columns = RestoreAdvancedSearch.columns(user: current_user, session:, search_key:)

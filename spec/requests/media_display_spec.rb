@@ -28,7 +28,7 @@ RSpec.describe 'Media display', type: :request do
 
     building = create(:building, :reviewed)
     dated.buildings << building
-    get building_photograph_path(building, dated, forge_view: '1')
+    get forge_building_photograph_path(building, dated)
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body.at_css('.forge-open-record')['href']).to eq(building_photograph_path(building, dated))
 

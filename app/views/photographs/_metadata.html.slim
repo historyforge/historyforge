@@ -1,0 +1,22 @@
+= panel 'Metadata' do
+  .list-group.list-group-flush
+    .list-group-item
+      .row
+        .col-4 Date of Original
+        .col-8= display.date
+    .list-group-item
+      .row
+        .col-4 Local Location
+        .col-8= @asset.location
+    .list-group-item
+      .row
+        .col-4 Identifier
+        .col-8= @asset.identifier
+    .list-group-item
+      .row
+        .col-4 Date of Digital
+        .col-8= @asset.created_at.strftime('%Y-%m-%d')
+    .list-group-item
+      .row
+        .col-4 Notes
+        .col-8= simple_format @asset.notes

@@ -109,11 +109,10 @@ module People
       prepare_detail_cache(full_document: standard_detail_document?)
       return if render_cached_detail
 
-      # The Forge layout uses the model to offer an editor a link out of the frame.
       @person = Person.find(params[:id])
       authorize! :read, @person
       render_detail_page do |public_document|
-        navigation = search_navigation_context unless public_document || params[:forge_view] == '1'
+        navigation = search_navigation_context unless public_document
         BuildDetailPage.call(
           person: @person,
           census_readable: method(:census_record_readable?),

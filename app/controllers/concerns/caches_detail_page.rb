@@ -74,11 +74,10 @@ module CachesDetailPage
     !user_signed_in? && flash.empty? && (request.get? || request.head?)
   end
 
-  # Forge embeds and explicit locality links use their own response or update
-  # the session. A cache hit skips writing to the session.
+  # An explicit locality link changes the session, which a cache hit skips writing.
   # @return [Boolean] Whether this is the standard detail response.
   def standard_detail_document?
-    params[:forge_view] != '1' && !params[:locality_slug]
+    !params[:locality_slug]
   end
 
   # @return [Array] Request values that can change absolute and localized links.

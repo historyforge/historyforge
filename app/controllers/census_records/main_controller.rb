@@ -227,8 +227,6 @@ module CensusRecords
           url_options: url_options.except(:_recall)
         )
         response.set_header('X-Robots-Tag', 'noindex, nofollow') unless document.indexable
-        # The shared Forge layout uses the current record for its exit link.
-        @record = document.page.record
         document.page
       end
     end
@@ -251,10 +249,10 @@ module CensusRecords
       response.set_header('X-Robots-Tag', 'noindex, nofollow') if ENV['DISALLOW_INDEXING'] == 'true'
     end
 
-    # Identifies the full anonymous document. Forge and explicit locality URLs keep their behavior.
+    # Identifies the full anonymous document. An explicit locality selection uses the session.
     # @return [Boolean]
     def public_census_document?
-      !user_signed_in? && params[:forge_view] != '1' && !params.key?(:locality_slug)
+      !user_signed_in? && !params.key?(:locality_slug)
     end
 
     # Census routes validate the record ID. Public HTML aliases share its cache entry.
@@ -299,7 +297,7 @@ module CensusRecords
     # @return [ShowViewModel::Navigation] Request navigation for the full document.
     def prepare_private_detail_navigation
       criteria = explicit_grid_navigation(*NAVIGATION_FILTERS)
-      search = search_navigation_context unless params[:forge_view] == '1'
+      search = search_navigation_context
       ShowViewModel::Navigation.new(criteria:, search:)
     end
 
@@ -359,7 +357,7 @@ module CensusRecords
 
     def restored_search_location(options)
       query = options.except(:action)
-      if query.except(:forge_view).empty?
+      if query.empty?
         census_records_path(**query, **census_route_options)
       else
         census_search_path(**query, **census_route_options)

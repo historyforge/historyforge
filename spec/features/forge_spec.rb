@@ -230,7 +230,14 @@ RSpec.describe "The Forge" do
       expect(page).to have_no_content("Foundry, Eleanor")
       resident.click
     end
-    expect(page).to have_css('.forge-record-overlay iframe[src^="/census/us/1880/"][src*="forge_view=1"]')
+    within_frame(find('.forge-record-overlay iframe[src^="/forge/census/us/1880/"]')) do
+      expect(page).to have_css('main.forge-embedded-record', text: 'Beatrice')
+      expect(page).to have_no_css('#main-header', visible: :all)
+      find_link(href: building_path(building), match: :first).click
+    end
+    expect(page).to have_css('.forge-record-overlay .forge-overlay-content')
+    within('.forge-record-overlay[open]') { click_button 'Back' }
+    expect(page).to have_css('.forge-record-overlay iframe[src^="/forge/census/us/1880/"]')
   end
 
   scenario "selects one jurisdiction when two censuses share a year", :js do

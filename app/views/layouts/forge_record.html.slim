@@ -1,0 +1,16 @@
+doctype 5
+html
+  head
+    = render 'layouts/application_head'
+    = yield :head
+  body data-turbo-suppress-warning="true" data-bs-no-jquery=""
+    = yield :announcement
+    - if user_signed_in? && (traveling_person || traveling_census_record)
+      = render 'traveling_links/status', person: traveling_person, record: traveling_census_record
+    main.forge-embedded-record
+      #alerts= flash_messages
+      h1= page_title if page_title
+      = render 'layouts/forge_open_record', record: @forge_record, url: @forge_record_url
+      = yield
+    = yield :body_end
+    = yield :html_end

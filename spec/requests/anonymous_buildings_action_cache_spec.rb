@@ -173,14 +173,9 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(response.media_type).to eq('application/json')
     expect(cache_status).to eq('BYPASS')
 
-    [
-      { params: { people: '1910' } },
-      { params: { forge_view: '1' } }
-    ].each do |options|
-      get path, **options
-      expect(response).to have_http_status(:ok)
-      expect(cache_status).to eq('BYPASS')
-    end
+    get path, params: { people: '1910' }
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('BYPASS')
 
     get path, params: { record_fragment: 'localities' }, headers: { 'Turbo-Frame' => 'census-record-localities' }
     expect(response).to have_http_status(:ok)

@@ -1,73 +1,15 @@
 doctype 5
 html
   head
-    = google_analytics_tag
-    title= [@browser_title || page_title, 'HistoryForge'].compact.join(' | ')
-    = yield :meta_description
-    meta name='viewport' content='width=device-width, initial-scale=1'
-    / Prevent Turbo from caching pages when logged in - avoids stale auth state and "permission denied" after session expiry
-    - if user_signed_in?
-      meta name="turbo-cache-control" content="no-cache"
-    meta name="hf-auth" content=(user_signed_in? ? 'signed-in' : 'signed-out')
-    link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"
-    link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png"
-    link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png"
-    - if Rails.env.production?
-      link rel="manifest" href="/site.webmanifest"
-    = stylesheet_link_tag 'bootstrap', data: { turbo_track: 'reload' }
-    link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ag-grid-community@29.0.0/styles/ag-grid.css"
-    link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ag-grid-community@29.0.0/styles/ag-theme-balham.css"
-    script src="https://cdn.jsdelivr.net/npm/ag-grid-community@29.0.0/dist/ag-grid-community.min.noStyle.js" crossorigin="anonymous"
-    link href="https://fonts.googleapis.com/css2?family=Roboto&display=swap" rel="stylesheet"
-    link href="https://fonts.googleapis.com/css2?family=Open+Sans&display=swap" rel="stylesheet"
-    link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" integrity="sha512-SfTiTlX6kk+qitfevl/7LibUOeJWlt9rbyDn92a1DqWOw9vWG2MFoays0sgObmWazO5BQPiFucnnEAjpAB+/Sw==" crossorigin="anonymous" referrerpolicy="no-referrer"
-    link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css" crossorigin="anonymous"
-    link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" crossorigin="anonymous"
-    link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" crossorigin="anonymous"
-    link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@6.9.0/dist/maplibre-gl.css" crossorigin="anonymous"
-    = stylesheet_link_tag    'application', media: 'all'
-    - if can?(:update, Cms::Page)
-      = stylesheet_link_tag 'cms'
-      link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.min.css" crossorigin="anonymous"
-      link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/theme/darcula.min.css" crossorigin="anonymous"
-    = csrf_meta_tags unless @public_detail_document
-
-    script type="text/javascript"
-      - if ENV['AIRBRAKE_KEY']
-      | window.airbrakeCreds = {
-      |   app_id: '#{ENV['AIRBRAKE_ID']}',
-      |   api_key: '#{ENV['AIRBRAKE_KEY']}',
-      |   host: '#{ENV['AIRBRAKE_URL']}'
-      | };
-      | window.env = "#{Rails.env.to_s}";
-
-
-    meta name="maps-url" content=asset_path('maps.js')
-    meta name="maplibre-worker-url" content=asset_path('maplibre-worker.js')
-    = render 'layouts/maps_importmap'
-    = javascript_include_tag 'bootstrap', data: { turbo_track: 'reload' }
-    = javascript_include_tag 'application', data: { turbo_track: 'reload' }
-    = javascript_include_tag 'cms' if can?(:update, Cms::Page)
-
-    - if params[:forge_view] == '1'
-      = render 'layouts/forge_record_navigation'
+    = render 'layouts/application_head'
     = yield :head
   body class=('record-list' if content_for?(:record_list)) data-turbo-suppress-warning="true" data-bs-no-jquery=""
     = yield :announcement
-    - unless params[:forge_view] == '1' || @kiosk
+    - unless @kiosk
       = render 'layouts/header'
     - if user_signed_in? && !@kiosk && (traveling_person || traveling_census_record)
       = render 'traveling_links/status', person: traveling_person, record: traveling_census_record
-    - if forge_view?
-      main.forge-embedded-record
-        #alerts= flash_messages unless @public_detail_document
-        h1= page_title if page_title
-        = render 'layouts/forge_open_record'
-        - if content_for?(:content)
-          = yield :content
-        - else
-          = yield
-    - elsif @full_layout
+    - if @full_layout
       = yield
     -else
       .container class=('pb-5' unless content_for?(:record_list))
@@ -81,7 +23,7 @@ html
           = yield :content
         - else
           = yield
-    = render 'shared/passkey_prompt' if params[:forge_view] != '1' && user_signed_in? && current_user.passkeys.empty?
+    = render 'shared/passkey_prompt' if user_signed_in? && current_user.passkeys.empty?
     = yield :body_end
 
     = yield :html_end

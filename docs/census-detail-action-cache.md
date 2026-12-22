@@ -31,6 +31,8 @@ Census and Building detail actions can serve HTML and JSON at the same URL. The 
 
 The fragment routes also use Rails' MIME negotiation to preserve format selection on existing record URLs. Census uses the same test before the action to decide whether to load the visitor's locality.
 
+Forge serves embedded People, Census, and photograph detail at dedicated `/forge` URLs with their own layout. These views share record content with the public detail views and render live. The locality and navigation fragments belong to the full record page. They return only the visitor's menu or search links.
+
 ## People detail pages
 
 The same switch covers canonical anonymous Person HTML. Direct links, explicit HTML URLs, and links carrying grid navigation share the same document. A live navigation frame keeps the grid filters and sort on Previous and Next. Bare links leave remembered filters for the Previous and Next routes to read on click. Signed-in requests, live fragments, Forge embeds, and explicit locality selections use live rendering. Visitors with different locality selections share the full document. The People header loads the locality label and options from a live fragment when the site offers a choice of localities. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.

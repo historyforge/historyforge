@@ -30,7 +30,7 @@ div.mb-3.clearfix.d-flex.justify-content-between
 - if @public_detail_document
   - content_for :pills do
     = render 'layouts/detail_navigation_frame', frame_id: 'building-record-navigation', previous_path: previous_building_path(building), next_path: next_building_path(building)
-- elsif page.navigation || !forge_view?
+- else
   = previous_nav_link(previous_building_path(building.id, navigation: page.navigation))
   = next_nav_link(next_building_path(building.id, navigation: page.navigation))
 

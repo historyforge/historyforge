@@ -14,4 +14,4 @@ section.mb-4 aria-label="Census summary and citation"
       - styles.each do |style, label|
         - panel_id = "census-citation-#{style}"
         .tab-pane.pt-3 id=panel_id class=('active' if style == :chicago) role="tabpanel" aria-labelledby="#{panel_id}-tab" tabindex="0"
-          = render 'citation', census:, style:, label:
+          = render 'census_records/main/citation', census:, style:, label:
