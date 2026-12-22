@@ -174,13 +174,27 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     [
       [path, { params: { record_fragment: 'navigation' }, headers: { 'Turbo-Frame' => 'census-record-navigation' } }],
       ["#{path}.json", {}],
-      [path, { headers: { 'Accept' => 'application/json' } }],
       [path, { params: { forge_view: '1' } }]
     ].each do |url, options|
       get url, **options
       expect(response).to have_http_status(:ok)
       expect(cache_status).to eq('BYPASS'), "expected #{url} with #{options.inspect} to bypass"
     end
+  end
+
+  it 'serves negotiated JSON at the same URL as a warm HTML page' do
+    get path, headers: { 'Accept' => '*/*' }
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+
+    get path, headers: { 'Accept' => 'application/json, text/html;q=0.8' }
+    expect(cache_status).to eq('BYPASS')
+    expect(response.media_type).to eq('application/json')
+    expect(response.parsed_body).to include('id' => record.id)
+
+    get path, headers: { 'Accept' => 'text/html' }
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(public_html)
   end
 
   it 'shares the same cached document across slugged, explicit HTML, and canonical routes' do
