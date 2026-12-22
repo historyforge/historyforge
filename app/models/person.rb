@@ -66,10 +66,15 @@ class Person < ApplicationRecord
   has_many :census1930_records, dependent: :nullify, class_name: 'Census1930Record', inverse_of: :person
   has_many :census1940_records, dependent: :nullify, class_name: 'Census1940Record', inverse_of: :person
   has_many :census1950_records, dependent: :nullify, class_name: 'Census1950Record', inverse_of: :person
-  has_and_belongs_to_many :photos, class_name: 'Photograph', dependent: :nullify
-  has_and_belongs_to_many :audios, dependent: :nullify
-  has_and_belongs_to_many :videos, dependent: :nullify
-  has_and_belongs_to_many :narratives, dependent: :nullify
+  after_save -> { People::DetailPageDependencies.person_changed(self) }
+  after_destroy -> { People::DetailPageDependencies.person_changed(self) }
+
+  expire_media_link = ->(person, _asset) { People::DetailPageDependencies.expire_people(person.id) }
+  has_and_belongs_to_many :photos, class_name: 'Photograph', dependent: :nullify,
+                          after_add: expire_media_link, after_remove: expire_media_link
+  has_and_belongs_to_many :audios, dependent: :nullify, after_add: expire_media_link, after_remove: expire_media_link
+  has_and_belongs_to_many :videos, dependent: :nullify, after_add: expire_media_link, after_remove: expire_media_link
+  has_and_belongs_to_many :narratives, dependent: :nullify, after_add: expire_media_link, after_remove: expire_media_link
   has_and_belongs_to_many :localities
   has_many :names, -> { order('last_name asc, first_name asc') },
            class_name: 'PersonName',

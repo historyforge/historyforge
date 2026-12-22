@@ -33,6 +33,9 @@ class PersonName < ApplicationRecord
 
   validates :first_name, :last_name, presence: true
 
+  after_save -> { People::DetailPageDependencies.expire_people(person_id_before_last_save, person_id) }
+  after_destroy -> { People::DetailPageDependencies.expire_people(person_id_in_database) }
+
   after_commit :audit_new_name, on: :create
   after_commit :audit_name_change, on: :update
   after_commit :audit_name_removal, on: :destroy

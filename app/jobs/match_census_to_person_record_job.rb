@@ -12,6 +12,8 @@ class MatchCensusToPersonRecordJob < ApplicationJob
       if @person_record.persisted?
         if @census_record.update_column(:person_id, @person_record.id)
           ActiveRecord.after_all_transactions_commit { @census_record.expire_public_detail_page }
+          # This link write bypasses Census callbacks and can change other households' Person links.
+          People::DetailPageDependencies.expire_all
         end
         @person_record.reload.save || throw(:abort)
       end

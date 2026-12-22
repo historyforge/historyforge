@@ -10,11 +10,32 @@ The [Rails action-caching gem](https://github.com/rails/actionpack-action_cachin
 
 - **Hit.** Rails routes the request, checks the session and captures the cache generations. A primary settings query checks year access and the suspension marker. A primary-key query selects only the Census ID and review timestamp. The action returns the cached HTML after both access checks pass. It skips loading Census models, peers, linked people or buildings, addresses and localities. The response uses `Cache-Control: no-store` so browser and proxy copies cannot bypass Rails' access checks.
 - **Miss.** The show action loads and authorizes the Census row and uses the existing template and layout. It writes the completed HTML after successful rendering. The captured generations are used for the write even if a concurrent edit advances them, so later requests reject the old version. Concurrent cold renders may duplicate work. A late write can cause another miss for a freshly rendered page.
-- **Bypass.** Authenticated requests, noncanonical or non-HTML requests, Turbo Frame requests, embeds and query parameters other than explicit navigation use the existing dynamic path. Authorization failures, redirects, missing records and unsuccessful renders produce no cache entry.
+- **HEAD.** A warm HEAD request uses the same cached document and access checks as GET. Rack omits the response body. A cold HEAD follows live rendering without writing HTML or generation markers.
+- **Bypass.** Authenticated requests, non-HTML requests, live fragments, Forge embeds, and explicit locality selections use live rendering. The canonical, slugged, and explicit HTML routes share the same document. Authorization failures, redirects, missing records and unsuccessful renders produce no cache entry.
 
 The key includes the installation, canonical route, Census HTML cache version, URL origin, mount path and locale. The generation markers are independent of the HTML version. Committed changes to the record, household peers, linked data and global layout dependencies expire the affected generations. Settings that change the shared Data menu, analytics or person visibility expire all years. See the [dependency graph and write audit](census-detail-invalidation.md).
 
 Bump `HTML_CACHE_VERSION` in `CensusRecords::DetailPageCache` in the same PR as a code change that makes previously rendered anonymous Census detail HTML stale. Check the detail templates, field definitions, helpers, translations, shared layout, and fingerprinted asset URLs the page includes. Deploys with the same version can reuse unexpired HTML.
+
+## Why the cache negotiates the response format
+
+A cache hit returns before the action reaches `respond_to`. **The cache must agree with the action's response format.** Census and Building detail actions can serve HTML and JSON at the same URL. The client can select JSON with a `.json` suffix or an `Accept: application/json` header. Forge uses explicit Building JSON URLs. The documented public APIs also have dedicated paths under `/api/v1`. People serves HTML at its ordinary detail URL.
+
+`request.format` gives the first MIME type in Rails' request preferences. The response depends on those preferences and the formats the action offers. The cache calls the same `request.negotiate_mime` as `respond_to` and uses a stored document only when Rails selects `Mime[:html]`.
+
+| Accept header on a suffixless detail URL | `request.format.html?` | People detail | Census or Building detail |
+| --- | --- | --- | --- |
+| `text/html` | true | HTML | HTML |
+| `*/*` | false | HTML | HTML |
+| `application/json, text/html;q=0.8` | false | HTML | JSON |
+
+On the mixed request, People falls back to HTML while Census and Buildings can send the preferred JSON. A cache that merely checks the URL could serve HTML instead of that JSON whenever the page was warm. An exact comparison with the request's first format would skip caching valid HTML responses for the wildcard and fallback cases. Using Rails' negotiation preserves the JSON response and caches those ordinary HTML responses too.
+
+## People detail pages
+
+The same switch covers canonical anonymous Person HTML. Direct links, explicit HTML URLs, and links carrying grid navigation share the same document. A live navigation frame keeps the grid filters and sort on Previous and Next. Bare links leave remembered filters for the Previous and Next routes to read on click. Signed-in requests, live fragments, Forge embeds, and explicit locality selections use live rendering. Visitors with different locality selections share the full document. The People header loads the locality label and options from a live fragment when the site offers a choice of localities. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.
+
+Committed changes to Person data, census households, publication settings, linked buildings, and media invalidate affected pages. `people:recalculate_birth_years` expires a Person page when it successfully writes a changed estimate. Use `bin/rails people_detail_cache:expire` to purge all Person pages and clear the Person cache's suspension after storage recovers. Bump `People::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
 
 ## Rollout, purging and recovery
 
@@ -26,7 +47,7 @@ Bump `HTML_CACHE_VERSION` in `CensusRecords::DetailPageCache` in the same PR as 
 
 Cache timing depends on callback completion. A visitor request already in flight can complete on the state it observed before a concurrent edit, and there is a short interval between commit and after-commit invalidation. The direct access checks close that interval for year visibility and the requested record's review status. Callback-free changes to dependent records still require an explicit purge. All production writers must share the same cache directory. If PostgreSQL cannot record a cache suspension, the invalidating operation reports the failure to Rails and needs operator attention.
 
-An Nginx-served HTML cache would need independently enforced public access checks and a coordinated way to retire files before it can bypass Rails. It would also need a routing policy for signed-in users, queries and Turbo Frames. Rails FileStore serializes cache entries and does not expose them as static HTML files.
+An Nginx-served HTML cache would need independently enforced public access checks and a coordinated way to retire files before it can bypass Rails. It would also need a routing policy for signed-in users, filtered requests and live fragments. Rails FileStore serializes cache entries and does not expose them as static HTML files.
 
 ## Local development
 

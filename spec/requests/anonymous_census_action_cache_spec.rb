@@ -167,23 +167,73 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(document.at_css('turbo-frame#census-record-navigation')).to be_nil
   end
 
-  it 'bypasses fragments, Turbo frames, JSON, embeds, unknown queries and noncanonical paths' do
+  it 'bypasses fragments, JSON, and embeds' do
     get path
     expect(cache_status).to eq('MISS')
 
     [
-      [path, { params: { record_fragment: 'navigation' } }],
-      [path, { headers: { 'Turbo-Frame' => 'census-record-navigation' } }],
+      [path, { params: { record_fragment: 'navigation' }, headers: { 'Turbo-Frame' => 'census-record-navigation' } }],
       ["#{path}.json", {}],
-      [path, { headers: { 'Accept' => 'application/json' } }],
-      [path, { params: { forge_view: '1' } }],
-      [path, { params: { unknown: '1' } }],
-      ["#{path}.html", {}]
+      [path, { params: { forge_view: '1' } }]
     ].each do |url, options|
       get url, **options
       expect(response).to have_http_status(:ok)
       expect(cache_status).to eq('BYPASS'), "expected #{url} with #{options.inspect} to bypass"
     end
+  end
+
+  it 'uses a warm Census cache entry for HEAD and still checks review access' do
+    get path
+    expect(cache_status).to eq('MISS')
+    expect(CensusRecords::BuildDetailPage).not_to receive(:call)
+
+    head path
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to be_empty
+    expect(cache_status).to eq('HIT')
+
+    record.update_columns(reviewed_at: nil)
+    head path
+    expect(response).to redirect_to(root_path)
+    expect(response.body).to be_empty
+  end
+
+  it 'serves negotiated JSON at the same URL as a warm HTML page' do
+    get path, headers: { 'Accept' => '*/*' }
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+
+    get path, headers: { 'Accept' => 'application/json, text/html;q=0.8' }
+    expect(cache_status).to eq('BYPASS')
+    expect(response.media_type).to eq('application/json')
+    expect(response.parsed_body).to include('id' => record.id)
+
+    get path, headers: { 'Accept' => 'text/html' }
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(public_html)
+  end
+
+  it 'shares the same cached document across slugged, explicit HTML, and canonical routes' do
+    get slugged_census_record_path(jurisdiction: 'us', year: 1910, id: record.id, slug: 'mabel-brown')
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+    expect(URI.parse(document.at_css('link[rel="canonical"]')['href']).path).to eq(path)
+
+    [path, "#{path}.html"].each do |alias_path|
+      get alias_path
+      expect(cache_status).to eq('HIT')
+      expect(response.body).to eq(public_html)
+    end
+  end
+
+  it 'shares the full document across unused query parameters' do
+    get path
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+
+    get path, params: { utm_source: 'grid' }
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(public_html)
   end
 
   it 'only accesses the cache after a legacy browser request reaches the canonical path' do

@@ -13,7 +13,6 @@ module CensusRecords
     include SqlInjectionProtection
 
     NAVIGATION_FILTERS = CensusRoute::NAVIGATION_FILTERS
-    RECORD_FRAGMENTS = %w[navigation localities].freeze
 
     prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? || request.format.csv? }
     prepend_before_action :check_access, except: :rebuild
@@ -230,14 +229,14 @@ module CensusRecords
 
     # Prepares and renders the full document only after a cache miss or bypass.
     def render_detail_document
-      @public_census_document = public_census_document?
+      @public_detail_document = public_census_document?
       # Even an existing session can expire normally while viewing public documents.
-      request.session_options[:skip] = true if @public_census_document
+      request.session_options[:skip] = true if @public_detail_document
 
-      navigation = prepare_private_detail_navigation unless @public_census_document
+      navigation = prepare_private_detail_navigation unless @public_detail_document
       document = BuildDetailPage.call(
         record: @model, ability: current_ability, readable: method(:census_record_readable?),
-        people_visible: can_people?, public_document: @public_census_document, navigation:,
+        people_visible: can_people?, public_document: @public_detail_document, navigation:,
         url_options: url_options.except(:_recall)
       )
       response.set_header('X-Robots-Tag', 'noindex, nofollow') unless document.indexable
@@ -253,16 +252,13 @@ module CensusRecords
     # Match the show responder's HTML-first negotiation, including Accept: */*.
     # @return [Boolean] Whether this detail request will receive HTML.
     def html_record_request?
-      action_name == 'show' && request.negotiate_mime([Mime[:html], Mime[:json]]) == Mime[:html]
+      action_name == 'show' && negotiates_html?(:html, :json)
     end
 
     # These requests share the detail path so the existing Nginx detail limit covers them.
     # @return [String, nil] The requested fragment for an HTML detail request.
     def record_fragment
-      return unless html_record_request?
-
-      fragment = request.query_parameters['record_fragment']
-      fragment if RECORD_FRAGMENTS.include?(fragment)
+      detail_record_fragment if html_record_request?
     end
 
     # Identifies the full anonymous document. Forge and explicit locality URLs keep their behavior.
@@ -272,20 +268,16 @@ module CensusRecords
         !user_signed_in? && params[:forge_view] != '1' && !params.key?(:locality_slug)
     end
 
-    # The normal route and navigation-only links share a public document.
-    # @return [Boolean] Whether request state is safe to omit from the cache key.
+    # Census routes validate the record ID. Public HTML aliases share its cache entry.
     def cacheable_detail_request?
-      public_census_document? && request.get? && !request.headers['Turbo-Frame'] &&
-        params[:format].nil? && params[:id].to_s.match?(/\A[1-9][0-9]*\z/) &&
-        request.path_info == census_record_path(**census_route_options, id: params[:id]) &&
-        (request.query_parameters.keys - ['navigation']).empty?
+      public_census_document? && (request.get? || request.head?)
     end
 
     # @return [DetailPages::Cache::Entry] Snapshot for the canonical Census detail URL.
-    def capture_detail_cache
+    def capture_detail_cache(read_only:)
       publication = ENV.values_at('BASE_URL', 'APP_NAME', 'CENSUS_DATA_LICENSE_URL')
       context = [request.base_url, request.script_name, I18n.locale, *publication]
-      DetailPageCache.capture(year:, jurisdiction: census_definition.jurisdiction, id: params[:id], context:)
+      DetailPageCache.capture(year:, jurisdiction: census_definition.jurisdiction, id: params[:id], context:, read_only:)
     end
 
     # @return [Boolean] Whether a durable invalidation failure suspends Census cache delivery.
@@ -316,7 +308,7 @@ module CensusRecords
         render partial: 'navigation_frame', locals: { record_id: @model.id, search: search_navigation_context }
       when 'localities'
         @record_return_path = census_record_path(**census_route_options, id: @model.id, navigation: explicit_grid_navigation(*NAVIGATION_FILTERS))
-        render partial: 'localities_frame'
+        render partial: 'layouts/detail_localities_frame'
       end
     end
 

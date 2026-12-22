@@ -1,0 +1,6 @@
+turbo-frame#person-record-localities.d-block target="_top" data-record-fragment="localities"
+  a.dropdown-toggle.nav-link data-bs-toggle="dropdown" href="#"
+    = localities.assoc(active_locality)&.last || 'Localities'
+  .dropdown-menu
+    - if return_path
+      = render 'layouts/locality_options', localities:, active_locality:, locality_return: { return_to: return_path }, show_selected: true, summary_return_path: nil

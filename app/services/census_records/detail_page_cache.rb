@@ -5,22 +5,16 @@ module CensusRecords
   class DetailPageCache
     # Bump when a code change makes cached anonymous Census detail HTML stale,
     # including changes to the shared layout or fingerprinted assets it references.
-    HTML_CACHE_VERSION = 3
+    HTML_CACHE_VERSION = 5
     HTML_RETENTION = 1.week
     FAILURE_KEY = '__census_detail_cache_invalidation_failed'
-    PUBLIC_SETTINGS = (CensusYears::YEARS.map { |year| "enabled_public_#{year}" } +
-      %w[people_public document_page_title google_analytics]).freeze
     LOG_LABEL = 'Census detail cache'
 
     class << self
       # Refreshes public layout and access settings from the primary database.
       # @return [Boolean] Whether a store failure has suspended cache delivery.
       def refresh_public_settings
-        keys = [*PUBLIC_SETTINGS, FAILURE_KEY]
-        rows = Setting.uncached { Setting.where(key: keys).order(:id).to_a }
-        settings = rows.to_h { |setting| [setting.key, setting.cast_value] }
-        Current.settings = Current.settings.except(*keys).merge(settings.slice(*PUBLIC_SETTINGS))
-        settings.key?(FAILURE_KEY)
+        DetailPages::PublicSettings.refresh(FAILURE_KEY)
       end
 
       # @param year [Integer, String] A supported Census year.
@@ -44,10 +38,11 @@ module CensusRecords
 
       # Takes the generation snapshot before the controller refreshes public settings.
       # @param context [Array] URL origin, mount path, locale, and publication configuration.
+      # @param read_only [Boolean] Leave missing generation markers untouched.
       # @return [DetailPages::Cache::Entry] The request's HTML cache entry.
-      def capture(year:, id:, context:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
+      def capture(year:, id:, context:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION, read_only: false)
         html_key = [*key(year:, id:, jurisdiction:), 'html', HTML_CACHE_VERSION, context]
-        cache.capture(key: html_key, generation_keys: generation_keys(year:, id:, jurisdiction:)) do
+        cache.capture(key: html_key, generation_keys: generation_keys(year:, id:, jurisdiction:), read_only:) do
           Setting.can_people_public?
         end
       end

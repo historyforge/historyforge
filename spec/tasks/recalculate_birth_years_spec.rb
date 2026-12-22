@@ -21,12 +21,15 @@ RSpec.describe 'people:recalculate_birth_years' do
     history_counts = people.map { |person| [person.versions.count, person.audit_logs.count] }
     timestamps = people.map { |person| person.reload.updated_at }
 
+    allow(People::DetailPageDependencies).to receive(:expire_people).and_call_original
+
     expect(run_task(apply: nil)).to include(
       'mode' => 'dry_run', 'examined' => 5, 'changed' => 3, 'no_usable_estimate' => 2,
       'added' => 1, 'cleared' => 1, 'shifted_at_least_5_years' => 1, 'shifts_in_years' => { '10' => 1 }
     )
     expect(people.map { |person| person.reload.birth_year }).to eq([1870, nil, 1880, 950, nil, 1840])
     expect(people.map(&:updated_at)).to eq(timestamps)
+    expect(People::DetailPageDependencies).not_to have_received(:expire_people)
 
     expect(run_task(apply: '1')).to include('mode' => 'apply', 'changed' => 3, 'skipped_concurrent_changes' => 0)
     expect(people.map { |person| person.reload.birth_year }).to eq([1880, 1880, 1880, nil, nil, 1840])
@@ -34,6 +37,10 @@ RSpec.describe 'people:recalculate_birth_years' do
     expect(people.map { |person| [person.versions.count, person.audit_logs.count] }).to eq(history_counts)
 
     expect(run_task(apply: '1')).to include('changed' => 0, 'no_usable_estimate' => 2)
+    [shifted, added, cleared].each do |person|
+      expect(People::DetailPageDependencies).to have_received(:expire_people).with(person.id).once
+    end
+    expect(People::DetailPageDependencies).to have_received(:expire_people).exactly(3).times
   end
 
   def run_task(apply:)

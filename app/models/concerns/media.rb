@@ -9,7 +9,12 @@ module Media
     include Versioning
 
     has_and_belongs_to_many :buildings
-    has_and_belongs_to_many :people
+    expire_person_link = ->(_asset, person) { People::DetailPageDependencies.expire_people(person.id) }
+    has_and_belongs_to_many :people, after_add: expire_person_link, after_remove: expire_person_link
+
+    after_save -> { People::DetailPageDependencies.media_changed(self) }
+    after_touch -> { People::DetailPageDependencies.media_changed(self) }
+    after_destroy -> { People::DetailPageDependencies.expire_all }
 
     alias_attribute :title, :caption
     alias_attribute :name, :caption

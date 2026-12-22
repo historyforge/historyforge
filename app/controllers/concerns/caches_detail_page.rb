@@ -7,15 +7,17 @@ module CachesDetailPage
 
   # Call before loading records or checking publication settings. The suspension
   # check also refreshes settings for controllers that authorize from a snapshot.
-  def prepare_detail_cache
+  # @param full_document [Boolean] Whether the action is serving its standard detail page.
+  def prepare_detail_cache(full_document: true)
     return unless detail_page_caching_enabled?
 
-    return report_detail_cache('BYPASS') unless cacheable_detail_request?
+    return report_detail_cache('BYPASS') unless full_document && cacheable_detail_request?
 
     no_store
-    entry = capture_detail_cache
+    entry = capture_detail_cache(read_only: request.head?)
+    return report_detail_cache('BYPASS') unless entry
     return report_detail_cache('BYPASS') if detail_cache_suspended?
-    return report_detail_cache('ERROR') unless entry.ready?
+    return report_detail_cache(request.head? ? 'BYPASS' : 'ERROR') unless entry.ready?
 
     @detail_cache = entry
   end
@@ -33,7 +35,13 @@ module CachesDetailPage
       return true
     end
 
-    report_detail_cache('ERROR') unless @detail_cache.ready?
+    if !@detail_cache.ready?
+      report_detail_cache('ERROR')
+    elsif request.head?
+      report_detail_cache('BYPASS')
+    end
+
+    @detail_cache = nil if request.head?
     false
   end
 
@@ -49,6 +57,35 @@ module CachesDetailPage
     report_detail_cache(status)
     render html: html.html_safe, layout: false
     true
+  end
+
+  # @param formats [Array<Symbol>] Formats offered by the action, in negotiation order.
+  def cacheable_html_detail_request?(*formats)
+    return false if user_signed_in? || !flash.empty?
+
+    (request.get? || request.head?) && negotiates_html?(*formats)
+  end
+
+  # A hit returns before respond_to. Match the same HTTP negotiation so cached
+  # HTML cannot replace a representation such as JSON.
+  # @param formats [Array<Symbol>] Formats offered by the action, in negotiation order.
+  # @return [Boolean] Whether Rails will select the HTML document.
+  def negotiates_html?(*formats)
+    request.negotiate_mime(formats.map { |format| Mime[format] }) == Mime[:html]
+  end
+
+  # @return [String, nil] A live fragment served separately from the full page.
+  def detail_record_fragment
+    fragment = request.query_parameters['record_fragment']
+    fragment if %w[localities navigation].include?(fragment)
+  end
+
+  # Forge embeds and explicit locality links use their own response or update
+  # the session. A cache hit skips writing to the session.
+  # @param fragment [String, nil] A recognized live fragment for this record.
+  # @return [Boolean] Whether this is the standard detail response.
+  def standard_detail_document?(fragment)
+    !fragment && params[:forge_view] != '1' && !params[:locality_slug]
   end
 
   def detail_page_caching_enabled?

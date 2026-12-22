@@ -46,15 +46,6 @@ module CensusRecords
         end
       end
 
-      # The full public document displays the Data menu and analytics settings.
-      # @param setting [Setting] A saved or destroyed settings row.
-      def setting_changed(setting)
-        return unless setting.destroyed? || setting.saved_changes.keys.intersect?(%w[key value input_type])
-
-        keys = setting.destroyed? ? [setting.key_in_database] : [setting.key_before_last_save, setting.key]
-        expire_all_after_commit if DetailPageCache::PUBLIC_SETTINGS.intersect?(keys)
-      end
-
       # Used when a shared part of the document changes.
       def expire_all_after_commit
         ActiveRecord.after_all_transactions_commit { DetailPageCache.expire_all }
