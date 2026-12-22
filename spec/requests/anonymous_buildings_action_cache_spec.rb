@@ -44,6 +44,23 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(Buildings::BuildDetailPage).to have_received(:call).once
   end
 
+  it 'reuses warm Building HTML for HEAD without caching a cold HEAD response' do
+    head path
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to be_empty
+    expect(cache_status).to eq('BYPASS')
+
+    get path
+    expect(cache_status).to eq('MISS')
+    expect(Buildings::BuildDetailPage).not_to receive(:call)
+
+    head path
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq('text/html')
+    expect(response.body).to be_empty
+    expect(cache_status).to eq('HIT')
+  end
+
   it 'uses the same record and cache key for a zero-padded decimal ID' do
     record = create(:building, :reviewed, id: 80_018)
     get building_path("0#{record.id}")

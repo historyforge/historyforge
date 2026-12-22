@@ -56,14 +56,32 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(response.body).to eq(public_html)
   end
 
-  it 'does not populate the document cache on a HEAD request' do
+  it 'reuses warm HTML for HEAD and leaves both kinds of cold misses unpopulated' do
+    allow(store).to receive(:write).and_call_original
+    allow(People::BuildDetailPage).to receive(:call).and_call_original
+
     head path
     expect(response).to have_http_status(:ok)
     expect(response.body).to be_empty
     expect(cache_status).to eq('BYPASS')
+    expect(store).not_to have_received(:write).with(
+      satisfy { |key| Array(key).first.to_s.start_with?('people-public-detail') }, any_args
+    )
 
     get path
+    expect(cache_status).to eq('MISS')
+    head path
     expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq('text/html')
+    expect(response.body).to be_empty
+    expect(cache_status).to eq('HIT')
+    expect(People::BuildDetailPage).to have_received(:call).twice
+
+    store.delete_matched(%r{\Apeople-public-detail/.*/html/})
+    head path
+    expect(cache_status).to eq('BYPASS')
+    expect(response.body).to be_empty
+    get path
     expect(cache_status).to eq('MISS')
   end
 

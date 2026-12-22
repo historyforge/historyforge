@@ -188,7 +188,7 @@ module Buildings
     def cacheable_detail_request?
       return false if Current.locality_id
 
-      cacheable_html_detail_request?(formats: [Mime[:html], Mime[:json]])
+      cacheable_html_detail_request?(:html, :json)
     end
 
     # A census or year selection changes the residents shown on the detail page.
@@ -198,8 +198,8 @@ module Buildings
     end
 
     # Browsers receive a map and crawlers receive nearby building links.
-    def capture_detail_cache
-      DetailPageCache.capture(id: request.path_parameters[:id], context: [*detail_cache_context, bot?])
+    def capture_detail_cache(read_only:)
+      DetailPageCache.capture(id: request.path_parameters[:id], context: [*detail_cache_context, bot?], read_only:)
     end
 
     def detail_cache_suspended? = DetailPageCache.suspended?

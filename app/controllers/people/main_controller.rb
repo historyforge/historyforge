@@ -131,11 +131,11 @@ module People
     private
 
     def cacheable_detail_request?
-      cacheable_html_detail_request?(formats: [Mime[:html]])
+      cacheable_html_detail_request?(:html)
     end
 
-    def capture_detail_cache
-      DetailPageCache.capture(id: request.path_parameters[:id], context: detail_cache_context)
+    def capture_detail_cache(read_only:)
+      DetailPageCache.capture(id: request.path_parameters[:id], context: detail_cache_context, read_only:)
     end
 
     def detail_cache_suspended? = DetailPageCache.suspended?

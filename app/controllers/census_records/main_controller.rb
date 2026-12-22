@@ -252,7 +252,7 @@ module CensusRecords
     # Match the show responder's HTML-first negotiation, including Accept: */*.
     # @return [Boolean] Whether this detail request will receive HTML.
     def html_record_request?
-      action_name == 'show' && request.negotiate_mime([Mime[:html], Mime[:json]]) == Mime[:html]
+      action_name == 'show' && negotiates_html?(:html, :json)
     end
 
     # These requests share the detail path so the existing Nginx detail limit covers them.
@@ -270,14 +270,14 @@ module CensusRecords
 
     # Census routes validate the record ID. Public HTML aliases share its cache entry.
     def cacheable_detail_request?
-      public_census_document? && request.request_method == 'GET'
+      public_census_document? && (request.get? || request.head?)
     end
 
     # @return [DetailPages::Cache::Entry] Snapshot for the canonical Census detail URL.
-    def capture_detail_cache
+    def capture_detail_cache(read_only:)
       publication = ENV.values_at('BASE_URL', 'APP_NAME', 'CENSUS_DATA_LICENSE_URL')
       context = [request.base_url, request.script_name, I18n.locale, *publication]
-      DetailPageCache.capture(year:, jurisdiction: census_definition.jurisdiction, id: params[:id], context:)
+      DetailPageCache.capture(year:, jurisdiction: census_definition.jurisdiction, id: params[:id], context:, read_only:)
     end
 
     # @return [Boolean] Whether a durable invalidation failure suspends Census cache delivery.
