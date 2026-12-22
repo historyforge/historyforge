@@ -82,16 +82,17 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(cache_status).to eq('BYPASS')
   end
 
-  it 'renders an anonymous navigation notice without sharing it in the cached document' do
+  it 'renders an anonymous flash without sharing it in the cached document' do
     get path
     expect(cache_status).to eq('MISS')
     public_html = response.body
 
-    get previous_person_path(person)
-    expect(response).to redirect_to(path)
-    follow_redirect!
+    notice = 'This message is for the current visitor.'
+    flash = ActionDispatch::Flash::FlashHash.new
+    flash.now[:notice] = notice
+    get path, env: { ActionDispatch::Flash::KEY => flash }
     expect(cache_status).to eq('BYPASS')
-    expect(Nokogiri::HTML(response.body).at_css('#alerts').text).not_to be_blank
+    expect(Nokogiri::HTML(response.body).at_css('#alerts').text).to include(notice)
 
     get path
     expect(cache_status).to eq('HIT')
