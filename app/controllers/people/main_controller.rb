@@ -126,13 +126,8 @@ module People
 
     private
 
-    # A shared page contains no visitor-specific navigation, locality, or flash.
     def cacheable_detail_request?
-      !user_signed_in? && request.get? && request.negotiate_mime([Mime[:html]]) == Mime[:html] &&
-        !request.headers['Turbo-Frame'] && params[:format].nil? && params[:locality_slug].nil? &&
-        params[:id].to_s.match?(/\A[1-9][0-9]*\z/) && request.path_info == person_path(params[:id]) &&
-        request.query_parameters.empty? && request.request_parameters.empty? &&
-        !Current.locality_id && flash.empty? && !search_navigation_context
+      canonical_public_detail_request?(path: person_path(params[:id]), formats: [Mime[:html]])
     end
 
     def capture_detail_cache
