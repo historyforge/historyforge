@@ -167,13 +167,12 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(document.at_css('turbo-frame#census-record-navigation')).to be_nil
   end
 
-  it 'bypasses fragments, Turbo frames, JSON, and embeds' do
+  it 'bypasses fragments, JSON, and embeds' do
     get path
     expect(cache_status).to eq('MISS')
 
     [
-      [path, { params: { record_fragment: 'navigation' } }],
-      [path, { headers: { 'Turbo-Frame' => 'census-record-navigation' } }],
+      [path, { params: { record_fragment: 'navigation' }, headers: { 'Turbo-Frame' => 'census-record-navigation' } }],
       ["#{path}.json", {}],
       [path, { headers: { 'Accept' => 'application/json' } }],
       [path, { params: { forge_view: '1' } }]
@@ -195,17 +194,6 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
       expect(cache_status).to eq('HIT')
       expect(response.body).to eq(public_html)
     end
-  end
-
-  it 'serves the Turbo Frame layout when a request has no record fragment parameter' do
-    get path
-    expect(cache_status).to eq('MISS')
-    expect(document.at_css('#main-header')).to be_present
-
-    get path, headers: { 'Turbo-Frame' => 'example-frame' }
-    expect(response).to have_http_status(:ok)
-    expect(cache_status).to eq('BYPASS')
-    expect(document.at_css('#main-header')).to be_nil
   end
 
   it 'shares the full document across unused query parameters' do
