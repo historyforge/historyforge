@@ -167,7 +167,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(document.at_css('turbo-frame#census-record-navigation')).to be_nil
   end
 
-  it 'bypasses fragments, Turbo frames, JSON, embeds, unknown queries and noncanonical paths' do
+  it 'bypasses fragments, Turbo frames, JSON, embeds and noncanonical paths' do
     get path
     expect(cache_status).to eq('MISS')
 
@@ -177,13 +177,22 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
       ["#{path}.json", {}],
       [path, { headers: { 'Accept' => 'application/json' } }],
       [path, { params: { forge_view: '1' } }],
-      [path, { params: { unknown: '1' } }],
       ["#{path}.html", {}]
     ].each do |url, options|
       get url, **options
       expect(response).to have_http_status(:ok)
       expect(cache_status).to eq('BYPASS'), "expected #{url} with #{options.inspect} to bypass"
     end
+  end
+
+  it 'shares the full document across unused query parameters' do
+    get path
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+
+    get path, params: { utm_source: 'grid' }
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(public_html)
   end
 
   it 'only accesses the cache after a legacy browser request reaches the canonical path' do

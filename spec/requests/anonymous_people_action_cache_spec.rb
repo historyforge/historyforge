@@ -101,6 +101,42 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(People::BuildDetailPage).to have_received(:call).once
   end
 
+  it 'reads remembered grid filters on click without bypassing the cached page' do
+    person
+    create(:person, last_name: person.last_name)
+    last = create(:person, last_name: person.last_name)
+    create(:person)
+    criteria = { s: { names_last_name_eq: person.last_name }, sort: { '0' => { colId: 'id', sort: 'desc' } } }
+
+    get path
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+
+    get people_path, params: criteria
+    get path
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(public_html)
+    link = Nokogiri::HTML(response.body).at_css('#person-record-navigation a[rel~="next"]')['href']
+    expect(link).to eq(next_person_path(person))
+
+    get link
+    expect(response).to redirect_to(person_path(last, navigation: criteria.merge(results: '1')))
+  end
+
+  it 'shares the normal document across unused query and request body parameters' do
+    get path
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+
+    get path, params: { utm_source: 'grid', record_fragment: 'unused' }
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(public_html)
+
+    get path, params: { unused: 'body' }, as: :json, headers: { 'Accept' => 'text/html' }
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(public_html)
+  end
+
   it 'shares one Person document across different locality selections' do
     first_locality, second_locality = create_list(:locality, 2)
 
@@ -129,6 +165,20 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
       expect(menu.at_css('[aria-current="true"]').text).to include(second_locality.short_name)
       expect(menu.at_css('input[name="return_to"]')['value']).to eq(path)
     end
+  end
+
+  it 'keeps an explicit locality selection and shows it on the next cached page' do
+    locality, = create_list(:locality, 2)
+    get path
+    expect(cache_status).to eq('MISS')
+
+    get path, params: { locality_slug: locality.slug }
+    expect(cache_status).to eq('BYPASS')
+
+    get path
+    expect(cache_status).to eq('HIT')
+    get path, params: { record_fragment: 'localities' }
+    expect(Nokogiri::HTML.fragment(response.body).at_css('.dropdown-toggle').text).to eq(locality.short_name)
   end
 
   it 'caches negotiated HTML and bypasses an explicit format suffix' do
