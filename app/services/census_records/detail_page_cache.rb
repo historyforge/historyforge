@@ -38,10 +38,11 @@ module CensusRecords
 
       # Takes the generation snapshot before the controller refreshes public settings.
       # @param context [Array] URL origin, mount path, locale, and publication configuration.
+      # @param read_only [Boolean] Leave missing generation markers untouched.
       # @return [DetailPages::Cache::Entry] The request's HTML cache entry.
-      def capture(year:, id:, context:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
+      def capture(year:, id:, context:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION, read_only: false)
         html_key = [*key(year:, id:, jurisdiction:), 'html', HTML_CACHE_VERSION, context]
-        cache.capture(key: html_key, generation_keys: generation_keys(year:, id:, jurisdiction:)) do
+        cache.capture(key: html_key, generation_keys: generation_keys(year:, id:, jurisdiction:), read_only:) do
           Setting.can_people_public?
         end
       end

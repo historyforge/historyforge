@@ -182,6 +182,22 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     end
   end
 
+  it 'uses a warm Census cache entry for HEAD and still checks review access' do
+    get path
+    expect(cache_status).to eq('MISS')
+    expect(CensusRecords::BuildDetailPage).not_to receive(:call)
+
+    head path
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to be_empty
+    expect(cache_status).to eq('HIT')
+
+    record.update_columns(reviewed_at: nil)
+    head path
+    expect(response).to redirect_to(root_path)
+    expect(response.body).to be_empty
+  end
+
   it 'serves negotiated JSON at the same URL as a warm HTML page' do
     get path, headers: { 'Accept' => '*/*' }
     expect(cache_status).to eq('MISS')

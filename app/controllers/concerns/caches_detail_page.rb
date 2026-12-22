@@ -14,10 +14,10 @@ module CachesDetailPage
     return report_detail_cache('BYPASS') unless full_document && cacheable_detail_request?
 
     no_store
-    entry = capture_detail_cache
+    entry = capture_detail_cache(read_only: request.head?)
     return report_detail_cache('BYPASS') unless entry
     return report_detail_cache('BYPASS') if detail_cache_suspended?
-    return report_detail_cache('ERROR') unless entry.ready?
+    return report_detail_cache(request.head? ? 'BYPASS' : 'ERROR') unless entry.ready?
 
     @detail_cache = entry
   end
@@ -35,7 +35,13 @@ module CachesDetailPage
       return true
     end
 
-    report_detail_cache('ERROR') unless @detail_cache.ready?
+    if !@detail_cache.ready?
+      report_detail_cache('ERROR')
+    elsif request.head?
+      report_detail_cache('BYPASS')
+    end
+
+    @detail_cache = nil if request.head?
     false
   end
 
@@ -53,17 +59,19 @@ module CachesDetailPage
     true
   end
 
-  # A hit returns before respond_to. Use the action's MIME negotiation so a
-  # warm HTML entry never replaces a JSON response to the same URL.
-  # Checking only request.format misses wildcards and HTML fallback.
-  # @param formats [Array<Mime::Type>] Formats offered by the action, in negotiation order.
-  # @return [Boolean] Whether this request can share a complete anonymous HTML document.
-  def cacheable_html_detail_request?(formats:)
+  # @param formats [Array<Symbol>] Formats offered by the action, in negotiation order.
+  def cacheable_html_detail_request?(*formats)
     return false if user_signed_in? || !flash.empty?
-    # HEAD uses the normal renderer without filling the shared HTML cache.
-    return false unless request.request_method == 'GET'
 
-    request.negotiate_mime(formats) == Mime[:html]
+    (request.get? || request.head?) && negotiates_html?(*formats)
+  end
+
+  # A hit returns before respond_to. Match the same HTTP negotiation so cached
+  # HTML cannot replace a representation such as JSON.
+  # @param formats [Array<Symbol>] Formats offered by the action, in negotiation order.
+  # @return [Boolean] Whether Rails will select the HTML document.
+  def negotiates_html?(*formats)
+    request.negotiate_mime(formats.map { |format| Mime[format] }) == Mime[:html]
   end
 
   # @return [String, nil] A live fragment served separately from the full page.

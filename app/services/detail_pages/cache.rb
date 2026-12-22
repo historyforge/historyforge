@@ -16,21 +16,25 @@ module DetailPages
 
     # Missing markers get fresh values so surviving HTML cannot become current again.
     # @param keys [Array<Array>] Generation keys in version order.
-    # @return [Array<String>] Current generations.
-    def generations(keys)
+    # @param read_only [Boolean] Read existing markers without creating missing ones.
+    # @return [Array<String>, nil] Current generations, or nil on a read-only miss.
+    def generations(keys, read_only: false)
       values = @store.read_multi(*keys)
+      return if read_only && !keys.all? { |key| values.key?(key) }
+
       keys.map do |key|
         values.fetch(key) { @store.fetch(key, expires_in: 2 * @retention) { SecureRandom.uuid } }
       end
     end
 
     # Capture before loading the records or refreshing authorization settings.
+    # @param read_only [Boolean] Use stored markers without creating any that are missing.
     # @yieldreturn [Object] Optional version component from the request's settings.
-    # @return [Entry] A document entry, unavailable if the generation read failed.
-    def capture(key:, generation_keys:, &version_context)
+    # @return [Entry] Unavailable when generations cannot be read or a read-only snapshot is missing.
+    def capture(key:, generation_keys:, read_only: false, &version_context)
       Entry.new(
         store: @store, retention: @retention, logger: @logger, log_label: @log_label,
-        key:, generations: read_generations(generation_keys), version_context:
+        key:, generations: read_generations(generation_keys, read_only:), version_context:
       )
     end
 
@@ -49,8 +53,8 @@ module DetailPages
 
     private
 
-    def read_generations(keys)
-      generations(keys)
+    def read_generations(keys, read_only:)
+      generations(keys, read_only:)
     rescue SystemCallError, IOError => error
       @logger.warn("#{@log_label} generation read failed: #{error.class}")
       nil
