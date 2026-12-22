@@ -14,21 +14,21 @@ class BuildingGridTranslator
     search.columns.reject { |col| col == 'id' }.map(&method(:column_config))
   end
 
+  # @yieldparam id [Integer] The building ID for the grid's detail link.
+  # @return [Array<Hash>] Formatted rows in search order.
   def row_data
+    visible_columns = columns.intersection(search.all_fields) - SKIP_COLUMNS
     records.map do |record|
-      hash = { street_address: { name: record.street_address, id: record.id, reviewed: record.reviewed? } }
+      fields = Buildings::SearchFields.new(record)
+      hash = { street_address: { name: fields.value('street_address'), id: record.id, reviewed: record.reviewed? } }
       hash[:street_address][:href] = yield(record.id) if block_given?
-      columns.each do |column|
-        next if SKIP_COLUMNS.include?(column)
-
-        value = record.public_send(column)
+      visible_columns.each do |column|
+        value = fields.value(column)
         value = truncate(strip_tags(value.to_s), escape: false) if column == 'description'
         value = truncate(value, escape: false) if column == 'annotations'
         hash[column] = value
       rescue NoMethodError
-        # sometimes people manipulate URLs to include fields that don't exist
-        # we just ignore because it's not a symptom of anything wrong here just
-        # people being clever
+        # Some legacy column values, such as annotations, may not support truncation.
       end
       hash
     end

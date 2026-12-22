@@ -37,7 +37,10 @@ module Buildings
         format.html
         format.csv do
           @search.expanded = true
-          render_csv('buildings', Building, path: download_buildings_csv_path, retry_path: buildings_path(format: :csv))
+          render_csv(
+            'buildings', Building, path: download_buildings_csv_path, retry_path: buildings_path(format: :csv),
+            values_for: SearchFields.method(:values)
+          )
         end
         format.json do
           if params[:from]
@@ -81,26 +84,12 @@ module Buildings
     # Serves HTML and two JSON views for the Forge: building details and the photograph gallery.
     def show
       respond_to do |format|
-        format.html do
-          filters = detail_filters
-          decorate_with_evidence(**filters)
-          @building_representation = building_representation(@building_evidence)
-          unless user_signed_in?
-            @public_building_representation = if filters.values.any?(&:present?)
-                                                evidence = LoadEvidence.new(building: @building.object, user: nil)
-                                                building_representation(evidence)
-                                              else
-                                                @building_representation
-                                              end
-          end
-          @navigation_context = search_navigation_context
-        end
+        format.html { render :show, locals: { page: build_detail_page } }
         format.json do
           if params[:view] == 'photos'
             render json: building_gallery_representation
           else
-            decorate_with_evidence(**detail_filters)
-            render json: BuildingSerializer.new(@building)
+            render json: BuildingSerializer.new(@building, evidence: detail_evidence(**detail_filters))
           end
         end
         format.any { head :not_acceptable }
@@ -110,9 +99,12 @@ module Buildings
     def new
       @building = Building.new
       @building.ensure_primary_address
+      prepare_history_form
     end
 
-    def edit; end
+    def edit
+      prepare_history_form
+    end
 
     def create
       @building = Building.new(created_by: current_user)
@@ -121,7 +113,7 @@ module Buildings
         redirect_to @building
       else
         @building.ensure_primary_address
-        render_form_with_errors(:new)
+        render_building_form_error(:new)
       end
     end
 
@@ -129,14 +121,11 @@ module Buildings
       if save_building
         flash[:notice] = 'Building updated.'
         respond_to do |format|
-          format.json do
-            decorate_with_evidence
-            render json: BuildingSerializer.new(@building)
-          end
+          format.json { render json: BuildingSerializer.new(@building, evidence: detail_evidence) }
           format.html { redirect_to action: :show }
         end
       else
-        render_form_with_errors(:edit)
+        render_building_form_error(:edit)
       end
     end
 
@@ -155,7 +144,7 @@ module Buildings
         flash[:notice] = 'Building reviewed.'
         redirect_to @building
       else
-        render_form_with_errors(:new)
+        render_building_form_error(:new)
       end
     end
 
@@ -196,25 +185,29 @@ module Buildings
       { year: filters[:people], census_definition: definition, census_search: mapped_census_search(filters, definition) }
     end
 
-    def decorate_with_evidence(year: nil, census_definition: nil, census_search: nil)
-      @building_evidence = LoadEvidence.new(
+    # @return [ShowViewModel] A page with filtered content and, for guests, unfiltered metadata.
+    def build_detail_page
+      filters = detail_filters
+      evidence = detail_evidence(**filters)
+      unless user_signed_in?
+        public_evidence = filters.values.any?(&:present?) ? LoadEvidence.new(building: @building, user: nil) : evidence
+      end
+
+      ShowViewModel.new(
         building: @building,
-        year:,
-        census_definition:,
-        census_search:,
-        user: current_user,
+        evidence:,
+        public_evidence:,
+        people_visible: can_people?,
         ability: current_ability,
+        map_locality_id: Current.locality_id,
+        url_options: url_options.except(:_recall),
+        navigation: search_navigation_context
       )
-      @building = BuildingDecorator.decorate(@building, evidence: @building_evidence)
     end
 
-    def building_representation(evidence)
-      PublicBuildingSerializer.new(
-        @building.object,
-        evidence:,
-        url_options: url_options.except(:_recall),
-        people_visible: can_people?,
-      )
+    # @return [LoadEvidence] Census and related records scoped to the current viewer and filters.
+    def detail_evidence(**filters)
+      LoadEvidence.new(building: @building, user: current_user, ability: current_ability, **filters)
     end
 
     # @return [BuildingGallerySerializer] Gallery data scoped to readable photographs and buildings.
@@ -241,6 +234,19 @@ module Buildings
 
     def wants_to_review_building?
       params[:action] == 'review' || (params[:Review] && can?(:review, @building) && !@building.reviewed?)
+    end
+
+    # Builds editor state after assignment so failed submissions retain their fields.
+    def prepare_history_form
+      @history_form = HistoryForm.new(
+        building: @building, ability: current_ability, split_origin: @submitted_split,
+        combination_groups: @submitted_combinations, destination: @submitted_destination, revision: @submitted_revision
+      )
+    end
+
+    def render_building_form_error(action)
+      prepare_history_form
+      render_form_with_errors(action)
     end
 
     def save_building

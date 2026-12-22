@@ -1,13 +1,17 @@
 # frozen_string_literal: true
 
 module Buildings
+  # Finds readable buildings for the edit form and the autocomplete endpoint.
   class PredecessorOptions
+    Option = Data.define(:id, :label)
+
     def initialize(building, ability, locality_id: building.locality_id)
       @building = building
       @readable = Building.accessible_by(ability).where.not(id: building.id)
       @local = locality_id.present? ? @readable.where(locality_id:) : @readable.none
     end
 
+    # @return [Array<Option>] Nearby or same-street options in the current locality.
     def suggestions
       candidates = nearby_buildings
       if candidates.empty? && @building.address&.name.present?
@@ -18,6 +22,8 @@ module Buildings
       candidates.map { |building| option(building) }
     end
 
+    # @param ids [Array<Integer, String>] Selected building IDs in form order.
+    # @return [Array<Option>] Readable selections in that order.
     def selected(ids)
       @readable.includes(:addresses).where(id: ids).in_order_of(:id, ids).map { |building| option(building) }
     end
@@ -49,7 +55,7 @@ module Buildings
     def option(building)
       primary = building.primary_street_address.squish
       other_addresses = building.addresses.reject(&:is_primary?).map { |address| address.address(place: nil).squish }.uniq
-      [label(primary, other_addresses.compact_blank.join(', ')), building.id]
+      Option.new(id: building.id, label: label(primary, other_addresses.compact_blank.join(', ')))
     end
 
     def nearby_buildings

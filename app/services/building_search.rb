@@ -26,15 +26,9 @@ class BuildingSearch < SearchQueryBuilder
     end
   end
 
+  # @return [Array<Building>] Records in search order for the grid and CSV export.
   def results
-    results = scoped.to_a
-    if @residents
-      results.each do |result|
-        result.residents = @residents[result.id]
-      end
-    end
-
-    results.map(&:decorate)
+    scoped.to_a
   end
 
   memoize :results
