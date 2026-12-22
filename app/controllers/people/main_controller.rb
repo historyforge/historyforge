@@ -3,6 +3,7 @@
 module People
   class MainController < ApplicationController
     include FastMemoize
+    include CachesDetailPage
     include SearchResultNavigation
     include RenderCsv
     include SqlInjectionProtection
@@ -50,11 +51,17 @@ module People
 
     # Renders the HTML detail page for a readable Person. The versioned API serves JSON.
     def show
+      no_store if people_locality_fragment? || user_signed_in?
+      prepare_detail_cache
+      return if render_cached_detail
+
       # The Forge layout uses the model to offer an editor a link out of the frame.
       @person = Person.find params[:id]
       authorize! :read, @person
       respond_to do |format|
         format.html do
+          return render_locality_fragment if people_locality_fragment?
+
           navigation = search_navigation_context unless params[:forge_view] == '1'
           page = BuildDetailPage.call(
             person: @person,
@@ -63,7 +70,10 @@ module People
             url_options: url_options.except(:_recall),
             navigation:
           )
-          render :show, locals: { page: }
+          @public_detail_document = @detail_cache&.ready?
+          request.session_options[:skip] = true if @public_detail_document
+          locals = { page: }
+          render :show, locals: locals unless render_detail_cache_miss(locals:)
         end
         format.any { head :not_acceptable }
       end
@@ -115,6 +125,41 @@ module People
     end
 
     private
+
+    # A shared page contains no visitor-specific navigation, locality, or flash.
+    def cacheable_detail_request?
+      !user_signed_in? && request.get? && request.negotiate_mime([Mime[:html]]) == Mime[:html] &&
+        !request.headers['Turbo-Frame'] && params[:format].nil? && params[:locality_slug].nil? &&
+        params[:id].to_s.match?(/\A[1-9][0-9]*\z/) && request.path_info == person_path(params[:id]) &&
+        request.query_parameters.empty? && request.request_parameters.empty? &&
+        !Current.locality_id && flash.empty? && !search_navigation_context
+    end
+
+    def capture_detail_cache
+      context = [request.base_url, request.script_name, I18n.locale, ENV['BASE_URL']]
+      DetailPageCache.capture(id: params[:id], context:)
+    end
+
+    def detail_cache_suspended? = DetailPageCache.suspended?
+
+    # Apply the same record authorization as an uncached HTML request.
+    def authorize_cached_detail!
+      authorize! :read, Person.uncached { Person.find(params[:id]) }
+    end
+
+    def report_detail_cache(status)
+      response.set_header('X-HistoryForge-People-Cache', status)
+      Rails.logger.info("People detail cache status=#{status}")
+    end
+
+    def people_locality_fragment?
+      request.query_parameters['record_fragment'] == 'localities'
+    end
+
+    def render_locality_fragment
+      @record_return_path = person_path(@person)
+      render partial: 'layouts/detail_localities_frame'
+    end
 
     def load_people_search
       authorize! :read, Person

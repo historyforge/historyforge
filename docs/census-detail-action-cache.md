@@ -16,6 +16,12 @@ The key includes the installation, canonical route, Census HTML cache version, U
 
 Bump `HTML_CACHE_VERSION` in `CensusRecords::DetailPageCache` in the same PR as a code change that makes previously rendered anonymous Census detail HTML stale. Check the detail templates, field definitions, helpers, translations, shared layout, and fingerprinted asset URLs the page includes. Deploys with the same version can reuse unexpired HTML.
 
+## People detail pages
+
+The same switch covers canonical anonymous Person HTML. Signed-in requests, locality sessions, search navigation, Turbo Frames and query strings use live rendering. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.
+
+Committed changes to Person data, census households, publication settings, linked buildings, and media invalidate affected pages. `people:recalculate_birth_years` expires a Person page when it successfully writes a changed estimate. Use `bin/rails people_detail_cache:expire` to purge all Person pages and clear the Person cache's suspension after storage recovers. Bump `People::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
+
 ## Rollout, purging and recovery
 
 - Enable anonymous detail-page action caching with `HF_ACTION_CACHE=1` and disable it by unsetting the flag or setting it to `0`. If an installation used `HF_CENSUS_ACTION_CACHE`, rename it to `HF_ACTION_CACHE` when deploying this change.

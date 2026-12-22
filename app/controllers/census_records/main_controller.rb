@@ -230,14 +230,14 @@ module CensusRecords
 
     # Prepares and renders the full document only after a cache miss or bypass.
     def render_detail_document
-      @public_census_document = public_census_document?
+      @public_detail_document = public_census_document?
       # Even an existing session can expire normally while viewing public documents.
-      request.session_options[:skip] = true if @public_census_document
+      request.session_options[:skip] = true if @public_detail_document
 
-      navigation = prepare_private_detail_navigation unless @public_census_document
+      navigation = prepare_private_detail_navigation unless @public_detail_document
       document = BuildDetailPage.call(
         record: @model, ability: current_ability, readable: method(:census_record_readable?),
-        people_visible: can_people?, public_document: @public_census_document, navigation:,
+        people_visible: can_people?, public_document: @public_detail_document, navigation:,
         url_options: url_options.except(:_recall)
       )
       response.set_header('X-Robots-Tag', 'noindex, nofollow') unless document.indexable
@@ -318,7 +318,7 @@ module CensusRecords
         render partial: 'navigation_frame'
       when 'localities'
         @record_return_path = census_record_path(**census_route_options, id: @model.id, navigation: explicit_grid_navigation(*NAVIGATION_FILTERS))
-        render partial: 'localities_frame'
+        render partial: 'layouts/detail_localities_frame'
       end
     end
 

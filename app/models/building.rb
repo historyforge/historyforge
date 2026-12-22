@@ -72,6 +72,8 @@ class Building < ApplicationRecord
   accepts_nested_attributes_for :annotations, allow_destroy: true, reject_if: proc { |p| p["annotation_text"].blank? }
 
   # The dependent associations clear Census links with bulk SQL.
+  after_save -> { People::DetailPageDependencies.expire_all }
+  after_destroy -> { People::DetailPageDependencies.expire_all }
   after_destroy -> { CensusRecords::DetailPageDependencies.expire_all_after_commit }
   after_update do
     if saved_change_to_name? || saved_change_to_reviewed_at?
@@ -92,7 +94,9 @@ class Building < ApplicationRecord
   has_and_belongs_to_many :photos, class_name: "Photograph", dependent: :nullify
   has_and_belongs_to_many :audios, dependent: :nullify
   has_and_belongs_to_many :videos, dependent: :nullify
-  has_and_belongs_to_many :narratives, dependent: :nullify
+  expire_narrative_link = ->(_building, _narrative) { People::DetailPageDependencies.expire_all }
+  has_and_belongs_to_many :narratives, dependent: :nullify,
+                          after_add: expire_narrative_link, after_remove: expire_narrative_link
 
   before_validation :check_locality
   validates :name, presence: true, length: { maximum: 255 }

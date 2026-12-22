@@ -8,19 +8,13 @@ module CensusRecords
     HTML_CACHE_VERSION = 2
     HTML_RETENTION = 1.week
     FAILURE_KEY = '__census_detail_cache_invalidation_failed'
-    PUBLIC_SETTINGS = (CensusYears::YEARS.map { |year| "enabled_public_#{year}" } +
-      %w[people_public document_page_title google_analytics]).freeze
     LOG_LABEL = 'Census detail cache'
 
     class << self
       # Refreshes public layout and access settings from the primary database.
       # @return [Boolean] Whether a store failure has suspended cache delivery.
       def refresh_public_settings
-        keys = [*PUBLIC_SETTINGS, FAILURE_KEY]
-        rows = Setting.uncached { Setting.where(key: keys).order(:id).to_a }
-        settings = rows.to_h { |setting| [setting.key, setting.cast_value] }
-        Current.settings = Current.settings.except(*keys).merge(settings.slice(*PUBLIC_SETTINGS))
-        settings.key?(FAILURE_KEY)
+        DetailPages::PublicSettings.refresh(FAILURE_KEY)
       end
 
       # @param year [Integer, String] A supported Census year.

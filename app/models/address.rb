@@ -25,6 +25,8 @@
 class Address < ApplicationRecord
   belongs_to :building
 
+  after_save -> { People::DetailPageDependencies.expire_all }
+  after_destroy -> { People::DetailPageDependencies.expire_all }
   after_create -> { CensusRecords::DetailPageDependencies.expire_linked(:building_id, [building_id]) }
   after_destroy -> { CensusRecords::DetailPageDependencies.expire_linked(:building_id, [building_id_in_database]) }
   after_update do

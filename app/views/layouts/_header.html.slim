@@ -60,7 +60,7 @@ header data-turbo-permanent="true" id="main-header"
               a.dropdown-toggle.nav-link data-bs-toggle="dropdown" href="#"
                 = localities.assoc(active_locality)&.last || 'Localities'
               .dropdown-menu
-                - if @public_census_document
+                - if @public_detail_document
                   turbo-frame#census-record-localities target="_top" data-record-fragment="localities"
                 - else
                   = render 'layouts/locality_options', localities:, active_locality:, locality_return:, show_selected: false, summary_return_path:

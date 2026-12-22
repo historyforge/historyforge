@@ -30,9 +30,9 @@ class CensusRecord < ApplicationRecord
 
   after_initialize :set_defaults
   before_save :ensure_housing
-  after_save -> { CensusRecords::DetailPageDependencies.census_changed(self) }
-  after_destroy -> { CensusRecords::DetailPageDependencies.census_changed(self) }
-  after_touch -> { CensusRecords::DetailPageDependencies.census_changed(self) }
+  after_save -> { DetailPages::SharedDependencies.census_changed(self) }
+  after_destroy -> { DetailPages::SharedDependencies.census_changed(self) }
+  after_touch -> { DetailPages::SharedDependencies.census_changed(self) }
 
   after_commit :add_name_to_person_record, if: :saved_change_to_person_id?
   after_commit :add_locality_to_person_record, if: :saved_change_to_person_id?

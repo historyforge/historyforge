@@ -25,6 +25,7 @@ namespace :people do
           report[:skipped_concurrent_changes] += 1
           next
         end
+        People::DetailPageDependencies.expire_people(person.id)
       end
 
       report[:changed] += 1
@@ -49,6 +50,7 @@ namespace :people do
 
     if ENV['APPLY'] == '1'
       count = candidates.update_all(is_death_year_estimated: false, updated_at: Time.current)
+      People::DetailPageDependencies.expire_all if count.positive?
       puts "Marked #{count} death years exact."
     else
       puts "#{candidates.count} death years would be marked exact."
