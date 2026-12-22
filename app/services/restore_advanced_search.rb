@@ -4,9 +4,9 @@
 class RestoreAdvancedSearch
   SEARCH_KEYS = %i[s scope sort g].freeze
 
-  # @param filters [Array<Symbol>] Additional criteria the grid can remember across visits.
+  # @param filters [Array<Symbol>] Optional grid-specific criteria in addition to the common search keys.
   # @return [Hash, nil] Redirect options when restoring or clearing a search.
-  def self.call(params:, user:, session:, search_key:, action:, filters:)
+  def self.call(params:, user:, session:, search_key:, action:, filters: [])
     new(user:, session:, search_key:).restore(params:, action:, filters:)
   end
 
@@ -24,7 +24,7 @@ class RestoreAdvancedSearch
     @search_key = search_key
   end
 
-  def restore(params:, action:, filters:)
+  def restore(params:, action:, filters: [])
     if params[:reset]
       write { |stored| stored.slice(:f) }
       return { action: }
