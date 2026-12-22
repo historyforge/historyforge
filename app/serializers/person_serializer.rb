@@ -51,7 +51,7 @@ class PersonSerializer < PersonIndexSerializer
   end
 
   def census_observations
-    @census_observations ||= @census_records.map { |record| ObservationSerializer.new(record).serializable_hash }
+    @census_observations ||= @census_records.map { |record| ObservationSerializer.new(record, formatted: false).serializable_hash }
   end
 
   def source_links

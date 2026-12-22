@@ -1,18 +1,18 @@
 ol.person-census-entries.person-record-grid.list-unstyled.mb-0 data-columns=column_count
   - records.each do |record|
-    - row = record.decorate
+    - fields = CensusRecords::DisplayFields.new(record)
     - household = households.fetch(record).members
-    - address = row.street_address.presence
-    - locality = row.locality.presence
-    - occupation = row.occupation.to_s.squish.presence
+    - address = record.street_address.presence
+    - locality = fields.locality.presence
+    - occupation = record.occupation.to_s.squish.presence
     - industry = record.try(:industry).to_s.squish.presence
     - age_recorded = record.age.present? || (record.has_attribute?(:age_months) && record.age_months.present?)
     li.person-census-entry.d-flex.flex-column.border.rounded
       header.person-census-entry-heading.d-flex.flex-wrap.align-items-baseline.justify-content-between.gap-2.px-3.py-2
         h3.h4.mb-0
-          time datetime=row.year = row.year
+          time datetime=record.year = record.year
         - if age_recorded && record.age != 999
-          span.small.text-body-secondary= "Age #{row.age}"
+          span.small.text-body-secondary= "Age #{fields.age}"
       - if address || locality || occupation
         .px-3.py-3
           - if address
@@ -37,11 +37,11 @@ ol.person-census-entries.person-record-grid.list-unstyled.mb-0 data-columns=colu
             p.text-body-secondary.mt-2.mb-1 Relationships are as recorded relative to the head of household.
             ul.list-unstyled.mb-0
               - household.each do |member|
-                - member_row = member.decorate
+                - member_name = CensusRecords::DisplayFields.new(member).name
                 li.mb-1
                   - if member.person_id
-                    = link_to member_row.name, person_path(member.person_id)
+                    = link_to member_name, person_path(member.person_id)
                   - else
-                    = link_to member_row.name, member
-                  - if member_row.respond_to?(:relation_to_head) && member_row.relation_to_head.present?
-                    = " · #{member_row.relation_to_head}"
+                    = link_to member_name, member
+                  - if member.respond_to?(:relation_to_head) && member.relation_to_head.present?
+                    = " · #{member.relation_to_head}"

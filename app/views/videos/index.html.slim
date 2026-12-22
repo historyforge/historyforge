@@ -27,20 +27,20 @@
 
 .list-group#photographs
   - @assets.each do |record|
-    - item = record.decorate
+    - display = MediaDisplay.new(record)
     .list-group-item
       .row
         .col-xl-2.col-lg-3.col-md-3.col-sm-12.col-xs-12
-          - if item.remote_url
-            = link_to 'Go to Video', item.remote_url, target: :_blank
+          - if record.remote_url
+            = link_to 'Go to Video', record.remote_url, target: :_blank
           - else
             .alert.alert-danger No Video!
         .col-xl-7.col-lg-6.col-sm-12.col-xs-12.col-md-6.widest
           - unless record.reviewed?
             span.badge.badge-danger UNREVIEWED
             br
-          = [item.title, item.date].select(&:present?).join('<br />').html_safe
-          = item.buildings.map { |building| link_to(building.street_address, building) }.join('<br />').html_safe
+          = [display.title, display.date].select(&:present?).join('<br />').html_safe
+          = record.buildings.map { |building| link_to(building.street_address, building) }.join('<br />').html_safe
         .col-xl-3.col-lg-3.col-sm-12.col-xs-12.text-right
           = link_to record, class: 'btn btn-xs btn-light' do
             i.fa.fa-eye

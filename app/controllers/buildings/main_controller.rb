@@ -84,7 +84,7 @@ module Buildings
     # Serves HTML and two JSON views for the Forge: building details and the photograph gallery.
     def show
       respond_to do |format|
-        format.html { render :show, locals: { page: build_detail_page } }
+        format.html { render :show, locals: { page: detail_page } }
         format.json do
           if params[:view] == 'photos'
             render json: building_gallery_representation
@@ -185,23 +185,12 @@ module Buildings
       { year: filters[:people], census_definition: definition, census_search: mapped_census_search(filters, definition) }
     end
 
-    # @return [ShowViewModel] A page with filtered content and, for guests, unfiltered metadata.
-    def build_detail_page
-      filters = detail_filters
-      evidence = detail_evidence(**filters)
-      unless user_signed_in?
-        public_evidence = filters.values.any?(&:present?) ? LoadEvidence.new(building: @building, user: nil) : evidence
-      end
-
-      ShowViewModel.new(
-        building: @building,
-        evidence:,
-        public_evidence:,
-        people_visible: can_people?,
-        ability: current_ability,
-        map_locality_id: Current.locality_id,
-        url_options: url_options.except(:_recall),
-        navigation: search_navigation_context
+    # @return [ShowViewModel] The building page for the current viewer and request.
+    def detail_page
+      BuildDetailPage.call(
+        building: @building, user: current_user, ability: current_ability, people_visible: can_people?,
+        map_locality_id: Current.locality_id, url_options: url_options.except(:_recall), navigation: search_navigation_context,
+        **detail_filters
       )
     end
 

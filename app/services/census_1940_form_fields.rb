@@ -30,7 +30,7 @@ class Census1940FormFields < CensusFormFieldConfig
   input :naturalized_alien, as: :radio_buttons, coded: true
 
   divider :residence_april_1_1935, 'Residence, April 1, 1935'
-  input :residence_1935_town,as: :radio_buttons_other, coded: true
+  input :residence_1935_town, as: :radio_buttons_other, coded: true, translate_display: false
   input :residence_1935_county
   input :residence_1935_state
   input :residence_1935_farm, as: :boolean
@@ -43,7 +43,7 @@ class Census1940FormFields < CensusFormFieldConfig
   input :had_job, as: :boolean
 
   divider :other_employment_status, 'For Persons Answering "No" to the Above Questions'
-  input :no_work_reason, as: :radio_buttons, coded: true
+  input :no_work_reason, as: :radio_buttons, coded: true, translate_display: false
 
   divider :private_work, 'If "Yes" to Private Work'
   input :private_hours_worked, as: :integer
@@ -61,7 +61,7 @@ class Census1940FormFields < CensusFormFieldConfig
   input :full_time_weeks, as: :integer, min: 0
 
   divider :income_1939, 'Income in 1939 (12 months ending Dec. 31, 1939)'
-  input :wages_or_salary, coded: true, as: :radio_buttons_other
+  input :wages_or_salary, coded: true, translate_display: false, as: :radio_buttons_other
   input :had_unearned_income, as: :boolean
   input :farm_schedule
 
@@ -87,12 +87,13 @@ class Census1940FormFields < CensusFormFieldConfig
     divider :social_security, 'Social Security'
     input :soc_sec, as: :boolean, summary: false
     input :deductions, as: :boolean, summary: false
-    input :deduction_rate, coded: true, as: :radio_buttons, summary: false
+    input :deduction_rate, coded: true, translate_display: false, as: :radio_buttons, summary: false
 
     divider :usual_employment, 'Usual Employment'
     input :usual_occupation, summary: false
     input :usual_industry, summary: false
-    input :usual_worker_class, as: :radio_buttons, coded: true, collection: Census1940Record.worker_class_choices, summary: false
+    input :usual_worker_class, as: :radio_buttons, coded: true, translate_display: false,
+          collection: Census1940Record.worker_class_choices, summary: false
     input :usual_occupation_code, summary: false
     input :usual_industry_code, summary: false
     input :usual_worker_class_code, summary: false

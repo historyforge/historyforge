@@ -74,6 +74,9 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
   end
 
   it 'reuses the full canonical HTML across navigation queries without historical work or session writes' do
+    allow(CensusRecords::BuildDetailPage).to receive(:call).and_call_original
+    allow(CensusRecords::ShowViewModel).to receive(:new).and_call_original
+    allow(CensusRecords::LoadDetailEvidence).to receive(:call).and_call_original
     other_locality = create(:locality)
     allow_any_instance_of(CensusRecords::MainController).to receive(:allow_forgery_protection).and_return(true)
 
@@ -112,6 +115,10 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
       expect(other_visitor.response.headers['X-HistoryForge-Census-Cache']).to eq('HIT')
       expect(other_visitor.response.body).to eq(fresh)
     end
+
+    expect(CensusRecords::BuildDetailPage).to have_received(:call).once
+    expect(CensusRecords::ShowViewModel).to have_received(:new).once
+    expect(CensusRecords::LoadDetailEvidence).to have_received(:call).once
   end
 
   it 'shows a boundary notice once without storing it in the shared document' do

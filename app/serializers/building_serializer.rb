@@ -79,7 +79,7 @@ class BuildingSerializer < ApplicationSerializer
     @evidence.census_households.presence&.transform_values do |households|
       households.map do |household|
         household.map do |row|
-          CensusRecordSerializer.new(row.decorate).serializable_hash.merge(row.census_definition.route_options)
+          CensusRecordSerializer.new(row).serializable_hash.merge(row.census_definition.route_options)
         end
       end
     end

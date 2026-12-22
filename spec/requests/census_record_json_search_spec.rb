@@ -25,7 +25,7 @@ RSpec.describe 'Census record JSON search', type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body).to contain_exactly(
-      a_hash_including('id' => match.id, 'name' => match.decorate.name, 'year' => 1940)
+      a_hash_including('id' => match.id, 'name' => CensusRecords::DisplayFields.new(match).name, 'year' => 1940)
     )
   end
 

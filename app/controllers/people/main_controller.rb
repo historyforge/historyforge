@@ -56,7 +56,7 @@ module People
       respond_to do |format|
         format.html do
           navigation = search_navigation_context unless params[:forge_view] == '1'
-          page = ShowViewModel.new(
+          page = BuildDetailPage.call(
             person: @person,
             census_readable: method(:census_record_readable?),
             ability: current_ability,

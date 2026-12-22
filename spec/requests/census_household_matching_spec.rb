@@ -54,7 +54,7 @@ RSpec.describe 'Census household matching', type: :request do
     expect(name_item).to be_present
     expect(name_item.at_css('.match-suggestion-person').text.squish).to eq("#{name_match.name} (b. 1886)")
     expect(name_item.text).not_to include('Birth years agree')
-    expect(name_item.at_css('form')['data-turbo-confirm']).to include(@record.decorate.name, name_match.name)
+    expect(name_item.at_css('form')['data-turbo-confirm']).to include(CensusRecords::DisplayFields.new(@record).name, name_match.name)
     candidate_item = items.find { |item| item.at_css(".match-suggestion-person a[href='#{person_path(candidate)}']") }
     expect(candidate_item).to be_present
     expect(candidate_item.at_css('.match-suggestion-person').text.squish).to eq("#{candidate.name} (b. 1878)")
@@ -77,7 +77,7 @@ RSpec.describe 'Census household matching', type: :request do
     expect(form).to be_present
     expect(form.at_css('input[name="_method"]')['value']).to eq('patch')
     expect(form.at_css('input[type="submit"]')['value']).to eq('Match!')
-    expect(form['data-turbo-confirm']).to include(@record.decorate.name, candidate.name)
+    expect(form['data-turbo-confirm']).to include(CensusRecords::DisplayFields.new(@record).name, candidate.name)
     person_id = form.at_css('input[type="hidden"][name="census_record[person_id]"]')['value']
     expect(person_id).to eq(candidate.id.to_s)
     expect(@record.reload.person_id).to be_nil

@@ -40,6 +40,24 @@ RSpec.describe 'CSV downloads', type: :request do
     ).once
   end
 
+  it 'uses the same census display values in the grid and a verified export' do
+    record = create(:census1900_record, reviewed_at: Time.current, first_name: 'Mabel', middle_name: nil,
+                    last_name: 'Harris', age: 2, age_months: 3, sex: 'F', attended_school: 1)
+    fields = %w[name age sex attended_school]
+
+    get census_search_path(year: 1900, format: :json), params: { f: fields, from: 0, to: 10 }
+    expect(response).to have_http_status(:ok)
+    row = response.parsed_body.sole
+    expect(row.fetch('name')).to include('name' => 'Harris, Mabel', 'id' => record.id)
+    expect(row).to include('age' => '2y 3mo', 'sex' => 'Female', 'attended_school' => '1 month')
+
+    download_csv census_search_path(year: 1900, format: :csv), f: fields
+    expect(CSV.parse(response.body)).to eq([
+      [*fields, 'id'].map { |field| Translator.label(record.class, field) },
+      ['Harris, Mabel', '2y 3mo', 'Female', '1 month', record.id.to_s]
+    ])
+  end
+
   it 'sends bookmarked legacy CSV links to the current download form' do
     search = 's%5Benum_dist_eq%5D=171'
     {

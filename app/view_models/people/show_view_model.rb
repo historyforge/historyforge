@@ -9,20 +9,20 @@ module People
                 :census_card_columns, :photo_columns
 
     # @param person [Person] The record already authorized by the controller.
-    # @param census_readable [Proc] Tests both year access and row access for each appearance or peer.
+    # @param evidence [LoadCensusEvidence::Result] The viewer’s authorized census appearances and peers.
     # @param ability [Ability] The visitor's permissions for associated content and editing.
     # @param url_options [Hash] Request URL options for canonical and source links.
     # @param navigation [Hash, nil] Criteria for previous and next links.
-    def initialize(person:, census_readable:, ability:, url_options:, navigation:)
+    def initialize(person:, evidence:, ability:, url_options:, navigation:)
       @person = person
       @editable = ability.can?(:update, person)
       @navigation = navigation
 
-      evidence = LoadCensusEvidence.call(person:, readable: census_readable)
       @census_records = evidence.census_records.sort_by { |record| [record.year, record.id] }
       @census_households = evidence.census_households
-      ActiveRecord::Associations::Preloader.new(records: census_records, associations: %i[building locality]).call
-      @representation = PersonSerializer.new(person, **evidence.to_h, url_options:)
+      @representation = PersonSerializer.new(
+        person, census_records: evidence.census_records, census_households: evidence.census_households, url_options:
+      )
       @name = @representation.name
       @canonical_url = @representation.canonical_url
       @summary = @representation.summary

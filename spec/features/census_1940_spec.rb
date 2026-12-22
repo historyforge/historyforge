@@ -109,6 +109,8 @@ RSpec.describe "1940 US Census" do
     click_on "Squarepants III, Sponge Bob Dr"
     expect(page).to have_content "Squarepants III, Sponge Bob Dr"
     expect(page).to have_css(".form-group.row", text: /Inst — Institution\s+Yes/)
+    expect(page).to have_css(".form-group.row", text: /Age at Last Birthday\s+28\z/)
+    expect(page).to have_css(".form-group.row", text: /Age \(Months\)\s+5\z/)
 
     click_on "Edit"
     expect(page).to have_content "Census Scope"

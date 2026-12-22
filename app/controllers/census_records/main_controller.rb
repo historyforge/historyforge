@@ -45,7 +45,10 @@ module CensusRecords
           render action: :index
         end
         format.csv do
-          render_csv("census-records-#{year}", resource_class, path: census_search_path(**census_route_options, format: :csv)) do
+          render_csv(
+            "census-records-#{year}", resource_class, path: census_search_path(**census_route_options, format: :csv),
+            values_for: DisplayFields.method(:values)
+          ) do
             @search = build_census_search
           end
         end
@@ -78,17 +81,10 @@ module CensusRecords
           if record_fragment
             render_record_fragment
           else
-            @record = @model.decorate
-            @public_census_document = public_census_document?
-            prepare_record_metadata
-            # Even an existing session can expire normally while viewing public documents.
-            request.session_options[:skip] = true if @public_census_document
-            load_household_and_matches
-            prepare_private_detail_navigation unless @public_census_document
-            render_detail_cache_miss
+            render_detail_document
           end
         end
-        format.json { render json: CensusRecordSerializer.new(@model.decorate).serializable_hash }
+        format.json { render json: CensusRecordSerializer.new(@model).serializable_hash }
         format.any { head :not_acceptable }
       end
     end
@@ -232,13 +228,26 @@ module CensusRecords
 
     private
 
-    # Only the public response publishes discovery metadata. Signed-in readers
-    # can still read the narrative for a record they have permission to see.
-    def prepare_record_metadata
-      @census_representation = PublicRecord.new(@model, url_options: url_options.except(:_recall))
-      access = PublicAccess.new(census_definition)
-      @publish_census_metadata = @public_census_document && access.readable?(@model)
-      response.set_header('X-Robots-Tag', 'noindex, nofollow') unless @publish_census_metadata && access.indexable?
+    # Prepares and renders the full document only after a cache miss or bypass.
+    def render_detail_document
+      @public_census_document = public_census_document?
+      # Even an existing session can expire normally while viewing public documents.
+      request.session_options[:skip] = true if @public_census_document
+
+      navigation = prepare_private_detail_navigation unless @public_census_document
+      document = BuildDetailPage.call(
+        record: @model, ability: current_ability, readable: method(:census_record_readable?),
+        people_visible: can_people?, public_document: @public_census_document, navigation:,
+        url_options: url_options.except(:_recall)
+      )
+      response.set_header('X-Robots-Tag', 'noindex, nofollow') unless document.indexable
+      page = document.page
+      # The shared Forge layout uses the current record for its exit link.
+      @record = page.record
+      locals = { page: }
+      return if render_detail_cache_miss(locals:)
+
+      render :show, locals:
     end
 
     # Match the show responder's HTML-first negotiation, including Accept: */*.
@@ -382,25 +391,17 @@ module CensusRecords
       end
     end
 
-    def load_household_and_matches
-      readable = method(:census_record_readable?)
-      @readable_fellows = @model.fellows.select(&readable)
-      return unless @model.person_id.nil? && can?(:review, @model)
-
-      @person_match_suggestions = People::LikelyMatches.call(record: @model, readable:)
-      other_appearances = @person_match_suggestions.flat_map(&:existing_appearances)
-      ActiveRecord::Associations::Preloader.new(records: other_appearances, associations: :locality).call
-    end
-
     # Loads criteria for detail and edit links and consumes a private navigation notice.
+    # @return [ShowViewModel::Navigation] Request navigation for the full document.
     def prepare_private_detail_navigation
-      @navigation_context = explicit_grid_navigation(*NAVIGATION_FILTERS)
-      @search_navigation_context = search_navigation_context unless params[:forge_view] == '1'
-      return unless (notice = flash[:census_navigation_notice])
-
-      no_store
-      flash.delete(:census_navigation_notice)
-      flash.now[:notice] = notice
+      criteria = explicit_grid_navigation(*NAVIGATION_FILTERS)
+      search = search_navigation_context unless params[:forge_view] == '1'
+      if (notice = flash[:census_navigation_notice])
+        no_store
+        flash.delete(:census_navigation_notice)
+        flash.now[:notice] = notice
+      end
+      ShowViewModel::Navigation.new(criteria:, search:)
     end
 
     def navigation_search(navigation)
