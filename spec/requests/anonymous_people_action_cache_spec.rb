@@ -43,6 +43,17 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(People::BuildDetailPage).to have_received(:call).once
   end
 
+  it 'does not populate the document cache on a HEAD request' do
+    head path
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to be_empty
+    expect(cache_status).to eq('BYPASS')
+
+    get path
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('MISS')
+  end
+
   it 'bypasses the shared document for Forge and locality fragments' do
     get path
     expect(cache_status).to eq('MISS')
