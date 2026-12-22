@@ -6,7 +6,7 @@
   - content_for :body_end do
     .modal.fade id="mergeModal"
       .modal-dialog.modal-lg
-        = form_with method: :get, url: new_person_merge_path(@person) do |form|
+        = form_with method: :get, url: new_person_merge_path(person) do |form|
           .modal-content
             .modal-header
               h5.modal-title Merge Person Record

@@ -132,14 +132,33 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'exports only supported grid columns in selection order' do
-    person = create(:person, birth_year: 1880)
+    person = create(:person, first_name: 'Mabel', last_name: 'Harris', birth_year: 1880)
 
     download_csv people_path(format: :csv), f: %w[birth_year unlisted_column notes name]
 
     expect(response.media_type).to eq('text/csv')
     rows = CSV.parse(response.body)
     expect(rows.first).to eq(%w[birth_year name id].map { |field| Translator.label(Person, field) })
-    expect(rows.last).to eq(['1880', person.decorate.name, person.id.to_s])
+    expect(rows.last).to eq(['1880', 'Harris, Mabel', person.id.to_s])
+  end
+
+  it 'uses the same building display values in the grid and a verified export' do
+    building = create(:building, :reviewed, year_earliest: 1890, year_earliest_circa: true)
+    fields = %w[year_earliest street_address building_type stories]
+
+    get buildings_path(format: :json), params: { f: fields, from: 0, to: 10 }
+    expect(response).to have_http_status(:ok)
+    row = response.parsed_body.sole
+    expect(row).to include('year_earliest' => '1890 (ca.)', 'building_type' => 'Public', 'stories' => 1)
+    expect(row.fetch('street_address')).to include('name' => building.primary_street_address, 'id' => building.id)
+
+    download_csv buildings_path(format: :csv), f: fields
+
+    expect(response.media_type).to eq('text/csv')
+    expect(CSV.parse(response.body)).to eq([
+      [*fields, 'id'].map { |field| Translator.label(Building, field) },
+      ['1890 (ca.)', building.primary_street_address, 'Public', '1', building.id.to_s]
+    ])
   end
 
   it 'challenges CSV negotiated through the Accept header' do

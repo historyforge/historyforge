@@ -18,6 +18,7 @@ module Buildings
     def initialize(building:, user:, ability: Ability.new(user), year: nil, census_definition: nil, census_search: nil)
       @building = building
       @ability = ability
+      @history = LoadHistory.new(building:, ability:)
       @records = FindResidents.call(building:, year:, census_definition:, census_search:, user:, ability:)
     end
 
@@ -29,13 +30,9 @@ module Buildings
       @census_households ||= FindResidents.households_by_year(@records)
     end
 
-    def incoming_history
-      @incoming_history ||= HistoryLink.readable(@building.incoming_history, :predecessor, @ability)
-    end
+    def incoming_history = @history.incoming
 
-    def outgoing_history
-      @outgoing_history ||= HistoryLink.readable(@building.outgoing_history, :successor, @ability)
-    end
+    def outgoing_history = @history.outgoing
 
     def primary_photo_id
       photo_scope.first&.id

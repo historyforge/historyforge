@@ -71,6 +71,37 @@ RSpec.describe 'Building transition edits', type: :request do
     expect(building).to have_attributes(parent: predecessor, hive_year: 1911)
   end
 
+  it 'retains the submitted predecessor and year when validation fails' do
+    sign_in builder
+    revision = building.history_revision
+
+    patch building_path(building), params: {
+      building: { history_revision: revision, split_origin: split_from(predecessor, 1499) },
+    }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    page = Nokogiri::HTML(response.body)
+    expect(page.at_css('input[name="building[history_revision]"]')['value']).to eq(revision)
+    expect(page.at_css('input[name="building[split_origin][parent_id]"]')['value']).to eq(predecessor.id.to_s)
+    expect(page.at_css('input[name="building[split_origin][year]"]')['value']).to eq('1499')
+    expect(page.at_css("[data-predecessor-id='#{predecessor.id}']").text).to include(predecessor.primary_street_address.squish)
+    expect(building.reload.parent).to be_nil
+  end
+
+  it 'shows the editor recorded splits in year order followed by undated links' do
+    undated = create(:building, :reviewed, locality:, parent: building)
+    later = create(:building, :reviewed, locality:, parent: building, hive_year: 1930)
+    earlier = create(:building, :reviewed, locality:, parent: building, hive_year: 1900)
+    sign_in builder
+
+    get edit_building_path(building)
+
+    expect(response).to have_http_status(:ok)
+    page = Nokogiri::HTML(response.body)
+    links = page.css('.later-building-row a').map { |link| link['href'] }
+    expect(links).to eq([earlier, later, undated].map { |record| building_path(record) })
+  end
+
   it 'records a combination from the earlier dwelling form' do
     sign_in builder
     predecessor.update!(parent: building, hive_year: 1911)

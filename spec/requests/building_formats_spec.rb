@@ -3,6 +3,8 @@
 require 'rails_helper'
 
 RSpec.describe 'Building response formats', type: :request do
+  include Devise::Test::IntegrationHelpers
+
   let(:building) { create(:building, :reviewed) }
 
   it 'returns 406 for a search URL with a Markdown extension' do
@@ -19,6 +21,32 @@ RSpec.describe 'Building response formats', type: :request do
     expect(response.media_type).to eq('application/json')
     expect(response.parsed_body).to have_key('census_records')
     expect(response.parsed_body).not_to have_key('nearby')
+  end
+
+  it 'preserves the Forge JSON field formatting when reading and updating a building' do
+    address = build(:address, house_number: '16', prefix: 'N', name: 'Oak', suffix: 'St', city: 'Ithaca')
+    building.update!(
+      addresses: [address], year_earliest: 1848, year_earliest_circa: true, year_latest: nil,
+      stories: 2, building_type_ids: [1, 3], frame_type_id: 1, lining_type_id: 2,
+      architects_list: 'William Henry Miller, Jane Smith',
+    )
+
+    get building_path(building, format: :json)
+
+    expect(response).to have_http_status(:ok)
+    payload = response.parsed_body
+    expect(payload).to include(
+      'id' => building.id, 'year_earliest' => '1848 (ca.)', 'year_latest' => '',
+      'street_address' => '16 N Oak St Ithaca', 'building_type_ids' => [1, 3], 'type' => 'Public/Residence',
+      'frame' => 'Wood', 'lining' => 'Brick', 'architects' => 'William Henry Miller, Jane Smith',
+    )
+    expect(payload.fetch('stories')).to be(2)
+
+    sign_in create(:builder)
+    patch building_path(building, format: :json), params: { building: { stories: 2.5, year_latest_circa: true } }, as: :json
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body).to eq(payload.merge('stories' => 2.5, 'year_latest' => 'Unknown'))
   end
 
   it 'serves the photograph view as JSON' do

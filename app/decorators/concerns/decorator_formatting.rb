@@ -1,10 +1,8 @@
 # frozen_string_literal: true
 
 module DecoratorFormatting
-  def format_name(last_name:, first_name:, middle_name: nil, name_prefix: nil, name_suffix: nil)
-    name = [[last_name, name_suffix].compact_blank.join(' ')]
-    name << [first_name, middle_name, name_prefix].compact_blank.join(' ')
-    name.join(', ').strip.sub(/,$/, '').presence || 'Name missing'
+  def format_name(...)
+    RecordDisplayName.call(...)
   end
 
   def name

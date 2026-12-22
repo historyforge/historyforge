@@ -57,6 +57,56 @@ RSpec.describe 'People search', type: :request do
     end
   end
 
+  it 'uses grid name formatting and keeps the search context in links for alternate-name matches' do
+    person = create(:person, first_name: 'Amelia', middle_name: 'Jane', last_name: 'Atwater',
+                             name_prefix: 'Dr.', name_suffix: 'Jr.')
+    create(:person_name, person:, first_name: 'Amy', middle_name: 'Jo', last_name: 'Smith')
+    primary_name = 'Atwater Jr, Amelia Jane Dr'
+
+    get people_path(format: :json), params: { s: { names_last_name_eq: 'atwater' }, from: 0, to: 100 }
+
+    expect(response).to have_http_status(:ok)
+    row = response.parsed_body.sole
+    expect(row.fetch('name')).to include('id' => person.id, 'name' => primary_name, 'reviewed' => true)
+    expect(row).not_to have_key('see_name')
+
+    filters = { names_last_name_eq: 'smith' }
+    get people_path(format: :json), params: { s: filters, from: 0, to: 100 }
+
+    expect(response).to have_http_status(:ok)
+    row = response.parsed_body.sole
+    expect(row.fetch('name')).to eq(
+      'id' => person.id,
+      'name' => 'Smith, Amy',
+      'reviewed' => true,
+      'href' => person_path(person, navigation: { s: filters, results: '1' })
+    )
+    expect(row.fetch('see_name')).to eq(primary_name)
+  end
+
+  it 'returns locality short names and ordered census links in the requested columns' do
+    locality = create(:locality, name: 'City of Ithaca', short_name: 'Ithaca')
+    person = create(:person, localities: [locality])
+    first_record = create(:census1910_record, person:, locality:)
+    second_record = create(:census1910_record, person:, locality:)
+    person_without_records = create(:person)
+
+    get people_path(format: :json), params: { f: %w[name locality_ids census1910], from: 0, to: 100 }
+
+    expect(response).to have_http_status(:ok)
+    rows = response.parsed_body.index_by { |row| row.dig('name', 'id') }
+    expect(rows.fetch(person.id)).to include(
+      'locality_ids' => ['Ithaca'],
+      'census1910' => {
+        'year' => 1910,
+        'id' => [first_record.id, second_record.id],
+        'hrefs' => [first_record, second_record].map { |record| census_record_path(year: 1910, id: record.id) }
+      }
+    )
+    expect(rows.fetch(person_without_records.id)).to include('locality_ids' => [])
+    expect(rows.fetch(person_without_records.id)).not_to have_key('census1910')
+  end
+
   describe 'filtering by race' do
     let!(:null_race) { create(:person).tap { |person| person.update_column(:race, nil) } }
     let!(:empty_race) { create(:person).tap { |person| person.update_column(:race, '') } }
