@@ -182,6 +182,8 @@ module Buildings
     private
 
     def cacheable_detail_request?
+      return false if Current.locality_id
+
       canonical_public_detail_request?(path: building_path(params[:id]), formats: [Mime[:html], Mime[:json]])
     end
 

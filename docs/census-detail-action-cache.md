@@ -1,6 +1,6 @@
 # Anonymous detail-page action caches
 
-The cache stores the complete public HTML document in Rails FileStore. A hit skips the show template and application layout. The navigation and locality Turbo Frames stay empty in the cached HTML and load independently when needed. A direct visitor receives the full historical record without JavaScript.
+The cache stores the complete public HTML document in Rails FileStore. A hit skips the show template and application layout. The cached navigation frame includes Previous and Next for the default Census list. It loads the current search criteria when needed. The locality frame loads independently. A direct visitor receives the full historical record without JavaScript.
 
 The [Rails action-caching gem](https://github.com/rails/actionpack-action_caching) supports full HTML caching and an uncached layout option. HistoryForge uses a controller-level equivalent to bind both reads and writes to the same write-time generations, independently check record access and suspend cache delivery after invalidation failures.
 
@@ -18,7 +18,7 @@ Bump `HTML_CACHE_VERSION` in `CensusRecords::DetailPageCache` in the same PR as 
 
 ## People detail pages
 
-The same switch covers canonical anonymous Person HTML. Signed-in requests, locality sessions, search navigation, Turbo Frames and query strings use live rendering. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.
+The same switch covers canonical anonymous Person HTML. Signed-in requests, search navigation, Turbo Frames and query strings use live rendering. Visitors with different locality selections share the full document. The People header loads the locality label and options from a live fragment when the site offers a choice of localities. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.
 
 Committed changes to Person data, census households, publication settings, linked buildings, and media invalidate affected pages. `people:recalculate_birth_years` expires a Person page when it successfully writes a changed estimate. Use `bin/rails people_detail_cache:expire` to purge all Person pages and clear the Person cache's suspension after storage recovers. Bump `People::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
 

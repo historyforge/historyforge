@@ -69,7 +69,7 @@ class CensusRecordSearch < SearchQueryBuilder
 
   # Finds the neighbors in the full filtered grid, without the grid's pagination.
   # @param record_id [Integer] The current record's primary key.
-  # @return [Hash, nil] Previous and next IDs, or nil when the record is outside the results.
+  # @return [Hash, nil] Previous and next IDs with wraparound, or nil when the record is outside the results.
   def adjacent_record_ids(record_id)
     @navigation = true
     SearchNavigationNeighbors.new(scoped.except(:limit, :offset)).call(record_id)

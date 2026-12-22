@@ -103,6 +103,16 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(response.headers['Cache-Control']).to include('no-store')
   end
 
+  it 'renders a locality-scoped map live even when the default page is cached' do
+    get path
+    expect(cache_status).to eq('MISS')
+
+    put set_locality_path(building.locality), params: { return_to: path }
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('BYPASS')
+  end
+
   it 'rechecks review status even when a warm entry survives the change' do
     get path
     expect(cache_status).to eq('MISS')

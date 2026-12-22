@@ -85,14 +85,14 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     expect(document.at_css('h1')).to be_nil
   end
 
-  it 'returns an empty private navigation frame until a search supplies usable criteria' do
+  it 'uses default navigation when the frame has no usable criteria' do
     get_fragment 'navigation'
 
     expect(response).to have_http_status(:ok)
     expect(response.headers['Cache-Control']).to include('no-store')
     frame = document.at_css('turbo-frame#census-record-navigation')
     expect(frame['target']).to eq('_top')
-    expect(frame.element_children).to be_empty
+    expect(frame.at_css('a[rel~="next"]')['href']).to eq(next_census_record_path(year: 1910, id: record.id))
 
     record
     get census_search_path(year: 1910), params: { s: filter, sort: }
@@ -115,7 +115,9 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     )
 
     get_fragment 'navigation', navigation: { results: '1', scope: { invalid: '1' } }
-    expect(document.at_css('turbo-frame#census-record-navigation').element_children).to be_empty
+    expect(document.at_css('turbo-frame#census-record-navigation a[rel~="next"]')['href']).to eq(
+      next_census_record_path(year: 1910, id: record.id)
+    )
 
     get census_search_path(year: 1910), params: { reset: '1' }
     expect(cookies['hf_census_navigation_1910']).to be_blank

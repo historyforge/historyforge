@@ -57,13 +57,16 @@ header data-turbo-permanent="true" id="main-header"
           - active_locality = summary_return_path ? summary_locality_id : Current.locality_id
           - if localities.length > 1
             li.nav-item.dropdown
-              a.dropdown-toggle.nav-link data-bs-toggle="dropdown" href="#"
-                = localities.assoc(active_locality)&.last || 'Localities'
-              .dropdown-menu
-                - if @public_detail_document
-                  turbo-frame#census-record-localities target="_top" data-record-fragment="localities"
-                - else
-                  = render 'layouts/locality_options', localities:, active_locality:, locality_return:, show_selected: false, summary_return_path:
+              - if content_for?(:person_locality_menu)
+                = yield :person_locality_menu
+              - else
+                a.dropdown-toggle.nav-link data-bs-toggle="dropdown" href="#"
+                  = localities.assoc(active_locality)&.last || 'Localities'
+                .dropdown-menu
+                  - if @public_detail_document
+                    turbo-frame#census-record-localities target="_top" data-record-fragment="localities"
+                  - else
+                    = render 'layouts/locality_options', localities:, active_locality:, locality_return:, show_selected: false, summary_return_path:
 
           li.nav-item= link_to 'The Forge', forge_path, class: 'nav-link'
           li.nav-item.dropdown

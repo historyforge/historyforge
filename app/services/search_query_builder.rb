@@ -64,7 +64,7 @@ class SearchQueryBuilder
   # Finds adjacent IDs in searches that carry their own ordering and result limit.
   # @param current_id [Integer] The current record's ID.
   # @param unique [Boolean] Keep the first occurrence of each ID in result order.
-  # @return [Hash, nil] Adjacent IDs, or nil when the current record is outside the results.
+  # @return [Hash, nil] Adjacent IDs with wraparound, or nil when the current record is outside the results.
   def navigation_neighbors(current_id, unique: false)
     return nil unless current_id
 
@@ -88,10 +88,10 @@ class SearchQueryBuilder
     current_index = ordered_ids.index(current_id)
     return nil unless current_index
 
-    # Get previous and next IDs
+    last_index = ordered_ids.length - 1
     {
-      previous_id: current_index > 0 ? ordered_ids[current_index - 1] : nil,
-      next_id: current_index < ordered_ids.length - 1 ? ordered_ids[current_index + 1] : nil,
+      previous_id: ordered_ids.fetch(current_index.zero? ? last_index : current_index - 1),
+      next_id: ordered_ids.fetch(current_index == last_index ? 0 : current_index + 1),
     }
   end
 

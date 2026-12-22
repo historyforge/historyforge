@@ -1,5 +1,8 @@
 - person = page.person
 - set_page_title page.name
+- if @public_detail_document
+  - content_for :person_locality_menu do
+    = render 'layouts/person_locality_menu', localities: [], active_locality: nil, return_path: nil
 - content_for :head do
   link rel="canonical" href=page.canonical_url
 - unless user_signed_in?
@@ -36,7 +39,7 @@
   - content_for :pills do
     .text-right
       = link_to 'View All', people_path, class: 'btn btn-light'
-- if page.navigation
+- unless forge_view?
   = previous_nav_link(previous_person_path(person.id, navigation: page.navigation))
   = next_nav_link(next_person_path(person.id, navigation: page.navigation))
 

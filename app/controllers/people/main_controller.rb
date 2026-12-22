@@ -60,7 +60,7 @@ module People
       authorize! :read, @person
       respond_to do |format|
         format.html do
-          return render_detail_locality_fragment(person_path(@person)) if detail_locality_fragment?
+          return render_locality_fragment if detail_locality_fragment?
 
           navigation = search_navigation_context unless params[:forge_view] == '1'
           page = BuildDetailPage.call(
@@ -144,6 +144,11 @@ module People
     def report_detail_cache(status)
       response.set_header('X-HistoryForge-People-Cache', status)
       Rails.logger.info("People detail cache status=#{status}")
+    end
+
+    def render_locality_fragment
+      render partial: 'layouts/person_locality_menu',
+             locals: { localities: LocalityPicker.entries, active_locality: Current.locality_id, return_path: person_path(@person) }
     end
 
     def load_people_search
