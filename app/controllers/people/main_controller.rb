@@ -51,7 +51,7 @@ module People
 
     # Renders the HTML detail page for a readable Person. The versioned API serves JSON.
     def show
-      no_store if people_locality_fragment? || user_signed_in?
+      no_store if detail_locality_fragment? || user_signed_in?
       prepare_detail_cache
       return if render_cached_detail
 
@@ -60,7 +60,7 @@ module People
       authorize! :read, @person
       respond_to do |format|
         format.html do
-          return render_locality_fragment if people_locality_fragment?
+          return render_detail_locality_fragment(person_path(@person)) if detail_locality_fragment?
 
           navigation = search_navigation_context unless params[:forge_view] == '1'
           page = BuildDetailPage.call(
@@ -128,16 +128,11 @@ module People
 
     # A shared page contains no visitor-specific navigation, locality, or flash.
     def cacheable_detail_request?
-      !user_signed_in? && request.get? && request.negotiate_mime([Mime[:html]]) == Mime[:html] &&
-        !request.headers['Turbo-Frame'] && params[:format].nil? && params[:locality_slug].nil? &&
-        params[:id].to_s.match?(/\A[1-9][0-9]*\z/) && request.path_info == person_path(params[:id]) &&
-        request.query_parameters.empty? && request.request_parameters.empty? &&
-        !Current.locality_id && flash.empty? && !search_navigation_context
+      canonical_public_detail_request?(path: person_path(params[:id]), formats: [Mime[:html]])
     end
 
     def capture_detail_cache
-      context = [request.base_url, request.script_name, I18n.locale, ENV['BASE_URL']]
-      DetailPageCache.capture(id: params[:id], context:)
+      DetailPageCache.capture(id: params[:id], context: detail_cache_context)
     end
 
     def detail_cache_suspended? = DetailPageCache.suspended?
@@ -150,15 +145,6 @@ module People
     def report_detail_cache(status)
       response.set_header('X-HistoryForge-People-Cache', status)
       Rails.logger.info("People detail cache status=#{status}")
-    end
-
-    def people_locality_fragment?
-      request.query_parameters['record_fragment'] == 'localities'
-    end
-
-    def render_locality_fragment
-      @record_return_path = person_path(@person)
-      render partial: 'layouts/detail_localities_frame'
     end
 
     def load_people_search

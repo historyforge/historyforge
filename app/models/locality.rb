@@ -29,7 +29,9 @@ class Locality < ApplicationRecord
   before_validation :set_slug
   after_commit -> { LocalityPicker.refresh }, on: %i[create update destroy]
   after_save -> { People::DetailPageDependencies.expire_all }
+  after_save -> { Buildings::DetailPageDependencies.expire_all }
   after_destroy -> { People::DetailPageDependencies.expire_all }
+  after_destroy -> { Buildings::DetailPageDependencies.expire_all }
   after_create -> { CensusRecords::DetailPageDependencies.expire_all_after_commit }
   after_destroy -> { CensusRecords::DetailPageDependencies.expire_all_after_commit }
   after_update do

@@ -22,6 +22,9 @@ class Annotation < ApplicationRecord
   validates :annotation_text, presence: { message: 'No annotation text.' }
   validates :annotation_text, uniqueness: { scope: %i[map_overlay building], message: 'Duplicate annotations for Map Layer.' }
 
+  after_save -> { Buildings::DetailPageDependencies.expire_buildings(building_id_before_last_save, building_id) }
+  after_destroy -> { Buildings::DetailPageDependencies.expire_buildings(building_id_in_database) }
+
   default_scope -> { joins(:map_overlay).order('map_overlays.year_depicted NULLS LAST') }
 
   delegate :name, to: :map_overlay, prefix: true

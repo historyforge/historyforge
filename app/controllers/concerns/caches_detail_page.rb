@@ -51,6 +51,34 @@ module CachesDetailPage
     true
   end
 
+  # Checks the canonical HTML variant of a detail action that also supports
+  # dynamic rendering for sessions, filters, and alternate representations.
+  # @param path [String] The canonical route for the requested record.
+  # @param formats [Array<Mime::Type>] Formats in the action's negotiation order.
+  def canonical_public_detail_request?(path:, formats:)
+    !user_signed_in? && request.get? && request.negotiate_mime(formats) == Mime[:html] &&
+      !request.headers['Turbo-Frame'] && params[:format].nil? && params[:locality_slug].nil? &&
+      params[:id].to_s.match?(/\A[1-9][0-9]*\z/) && request.path_info == path &&
+      request.query_parameters.empty? && request.request_parameters.empty? &&
+      !Current.locality_id && flash.empty? && !search_navigation_context
+  end
+
+  # @return [Array] Request values that can change absolute and localized links.
+  def detail_cache_context
+    [request.base_url, request.script_name, I18n.locale, ENV['BASE_URL']]
+  end
+
+  def detail_locality_fragment?
+    request.query_parameters['record_fragment'] == 'localities'
+  end
+
+  # Render the interactive locality menu after the caller authorizes the record.
+  # @param return_path [String] The canonical path for the locality form's redirect.
+  def render_detail_locality_fragment(return_path)
+    @record_return_path = return_path
+    render partial: 'layouts/detail_localities_frame'
+  end
+
   def detail_page_caching_enabled?
     return false unless ENV['HF_ACTION_CACHE'] == '1'
 

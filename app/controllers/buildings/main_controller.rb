@@ -3,6 +3,7 @@
 module Buildings
   class MainController < ApplicationController
     include FastMemoize
+    include CachesDetailPage
     include SearchResultNavigation
     include RenderCsv
     include SqlInjectionProtection
@@ -26,8 +27,8 @@ module Buildings
     respond_to :html
 
     skip_before_action :verify_authenticity_token, only: :autocomplete
-    before_action :load_building, only: %i[address show edit update destroy review]
-    before_action :authorize_action, except: %i[previous next]
+    before_action :load_building, only: %i[address edit update destroy review]
+    before_action :authorize_action, except: %i[show previous next]
     before_action :load_buildings, only: %i[index columns bulk_review]
     before_action :review_building, only: %i[update review]
 
@@ -83,8 +84,21 @@ module Buildings
 
     # Serves HTML and two JSON views for the Forge: building details and the photograph gallery.
     def show
+      no_store if detail_locality_fragment? || user_signed_in?
+      prepare_detail_cache
+      return if render_cached_detail
+
+      load_building
+      authorize_action
       respond_to do |format|
-        format.html { render :show, locals: { page: detail_page } }
+        format.html do
+          return render_detail_locality_fragment(building_path(@building)) if detail_locality_fragment?
+
+          @public_detail_document = @detail_cache&.ready?
+          request.session_options[:skip] = true if @public_detail_document
+          locals = { page: detail_page }
+          render :show, locals: locals unless render_detail_cache_miss(locals:)
+        end
         format.json do
           if params[:view] == 'photos'
             render json: building_gallery_representation
@@ -166,6 +180,27 @@ module Buildings
     end
 
     private
+
+    def cacheable_detail_request?
+      canonical_public_detail_request?(path: building_path(params[:id]), formats: [Mime[:html], Mime[:json]])
+    end
+
+    # Browsers receive a map and crawlers receive nearby building links.
+    def capture_detail_cache
+      DetailPageCache.capture(id: params[:id], context: [*detail_cache_context, bot?])
+    end
+
+    def detail_cache_suspended? = DetailPageCache.suspended?
+
+    # Check the requested building on the primary before returning stored HTML.
+    def authorize_cached_detail!
+      authorize! :read, Building.uncached { Building.find(params[:id]) }
+    end
+
+    def report_detail_cache(status)
+      response.set_header('X-HistoryForge-Buildings-Cache', status)
+      Rails.logger.info("Buildings detail cache status=#{status}")
+    end
 
     def resource_class
       Building

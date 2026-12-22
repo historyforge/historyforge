@@ -28,14 +28,20 @@ class Narrative < ApplicationRecord
   include Versioning
   include MediaDateBehavior
 
-  expire_building_link = ->(_narrative, _building) { People::DetailPageDependencies.expire_all }
+  expire_building_link = lambda do |_narrative, building|
+    People::DetailPageDependencies.expire_all
+    Buildings::DetailPageDependencies.expire_buildings(building.id)
+  end
   has_and_belongs_to_many :buildings, after_add: expire_building_link, after_remove: expire_building_link
-  expire_person_link = ->(_asset, person) { People::DetailPageDependencies.expire_people(person.id) }
+  expire_person_link = lambda do |narrative, person|
+    People::DetailPageDependencies.expire_people(person.id)
+    Buildings::DetailPageDependencies.associated_record_changed(narrative)
+  end
   has_and_belongs_to_many :people, after_add: expire_person_link, after_remove: expire_person_link
 
-  after_save -> { People::DetailPageDependencies.media_changed(self) }
-  after_touch -> { People::DetailPageDependencies.media_changed(self) }
-  after_destroy -> { People::DetailPageDependencies.expire_all }
+  after_save -> { DetailPages::SharedDependencies.media_changed(self) }
+  after_touch -> { DetailPages::SharedDependencies.media_changed(self) }
+  after_destroy -> { DetailPages::SharedDependencies.media_destroyed }
 
   has_rich_text :story
   has_rich_text :sources
