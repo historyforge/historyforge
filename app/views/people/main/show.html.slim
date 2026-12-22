@@ -1,48 +1,49 @@
-- set_page_title @person_representation.name
+- person = page.person
+- set_page_title page.name
 - content_for :head do
-  link rel="canonical" href=@person_representation.canonical_url
+  link rel="canonical" href=page.canonical_url
 - unless user_signed_in?
-  - if (description = @person_representation.description)
+  - if (description = page.meta_description)
     - content_for :meta_description do
       meta name="description" content=String.new(description)
   script type="application/ld+json"
-    == ERB::Util.json_escape(PersonJsonLdSerializer.new(@person_representation).to_json)
-= render 'shared/flag_resolution', item: @person
+    == ERB::Util.json_escape(page.json_ld.to_json)
+= render 'shared/flag_resolution', item: person
 - btn_class = 'btn btn-sm btn-secondary'
 - if user_signed_in? && !forge_view?
   .mb-3.person-actions.d-flex.flex-wrap.gap-2
     - if can_people? || can?(:read, Person)
       = link_to 'View All', people_path, class: btn_class
     - if can?(:create, Flag)
-      = render 'shared/flag_it', item: @person, item_class: btn_class
-    - if can?(:update, @person)
-      = link_to [:edit, @person], class: btn_class do
+      = render 'shared/flag_it', item: person, item_class: btn_class
+    - if page.editable?
+      = link_to [:edit, person], class: btn_class do
         i.fa.fa-pencil
         span.d-none.d-lg-inline
           | &nbsp; Edit
-    = render 'merge_modal', btn_class:
-    - if can?(:destroy, @person) && @person.census_records.blank?
-      = link_to @person, method: :delete, data: { turbo_method: :delete, turbo_confirm: 'Are you sure?' }, class: btn_class do
+    = render 'merge_modal', person:, btn_class:
+    - if can?(:destroy, person) && person.census_records.blank?
+      = link_to person, method: :delete, data: { turbo_method: :delete, turbo_confirm: 'Are you sure?' }, class: btn_class do
         i.fa.fa-trash
         span.d-none.d-lg-inline
           | &nbsp; Delete
-    = render 'media/add_menu', item: @person, button_class: btn_class
+    = render 'media/add_menu', item: person, button_class: btn_class
     - if can?(:create, Narrative)
-      = link_to 'Add Source/Narrative', new_person_narrative_path(@person), class: btn_class
-    - if can_carry_person?(@person)
-      = render 'traveling_links/action', person: @person, record: nil
+      = link_to 'Add Source/Narrative', new_person_narrative_path(person), class: btn_class
+    - if can_carry_person?(person)
+      = render 'traveling_links/action', person:, record: nil
 - elsif !forge_view? && (can_people? || can?(:read, Person))
   - content_for :pills do
     .text-right
       = link_to 'View All', people_path, class: 'btn btn-light'
-- if @navigation_context
-  = previous_nav_link(previous_person_path(@person.id, navigation: @navigation_context))
-  = next_nav_link(next_person_path(@person.id, navigation: @navigation_context))
+- if page.navigation
+  = previous_nav_link(previous_person_path(person.id, navigation: page.navigation))
+  = next_nav_link(next_person_path(person.id, navigation: page.navigation))
 
-- summary = @person_representation.summary
-- has_biography = summary || @person.description.present?
-- if forge_view? && can_carry_person?(@person)
-  = render 'traveling_links/action', person: @person, record: nil, form_class: 'mb-3'
+- summary = page.summary
+- has_biography = summary || page.authored_description.present?
+- if forge_view? && can_carry_person?(person)
+  = render 'traveling_links/action', person:, record: nil, form_class: 'mb-3'
 .row.person-section
   - if has_biography
     section.person-biography.col-lg-8.mb-3.mb-lg-0 aria-label="Biography"
@@ -51,74 +52,45 @@
           p.mt-0.mb-2= paragraph
         p.small.mt-0.mb-0
           ' Census sources:
-          = safe_join(@person_representation.summary_source_links.map { |source| link_to(source[:label], source[:url]) }, ', ')
-      - if @person.description.present?
+          = safe_join(page.summary_source_links.map { |source| link_to(source[:label], source[:url]) }, ', ')
+      - if page.authored_description.present?
         .person-description class=("mt-2" if summary)
-          = auto_link(simple_format(@person.description), html: { target: '_blank', rel: 'nofollow' })
+          = auto_link(simple_format(page.authored_description), html: { target: '_blank', rel: 'nofollow' })
   .col-lg-4
     .card.p-2
       table.table.table-sm.table-borderless.mb-0 aria-label="Person details"
         tbody
-          - names = @person_representation.alternate_names
-          - if names.any?
+          - page.detail_rows.each do |label, value|
             tr
-              th scope="row" Also recorded as
-              td= names.join(', ')
-          - if @person.birth_year
-            tr
-              th scope="row" Born
-              td= "#{'About ' if @person.is_birth_year_estimated?}#{@person.birth_year}"
-          - if @person.death_year
-            tr
-              th scope="row" Died
-              td= "#{'About ' if @person.is_death_year_estimated?}#{@person.death_year}"
-          - if @person.pob.present?
-            tr
-              th scope="row" Place of birth
-              td= @person.pob
-          - if (race_label = @person.race_label)
-            tr
-              th scope="row" Race
-              td= race_label
-          - if @person.sex.present? && @person.sex != 'on'
-            tr
-              th scope="row" Sex
-              td= Translator.option(:sex, @person.sex)
-          tr
-            th scope="row" Person ID
-            td= @person.id
+              th scope="row"= label
+              td= value
 
-- photos = @person.photos.in_chronological_order.accessible_by(current_ability).to_a
-- audios = @person.audios.in_chronological_order.accessible_by(current_ability).to_a
-- videos = @person.videos.in_chronological_order.accessible_by(current_ability).to_a
-- narratives = @person.narratives.accessible_by(current_ability).with_all_rich_text.to_a
-- if @visible_census_records.any?
-  - can_edit_person = can?(:update, @person)
-  - linked_households = linked_household_records_by_year(@visible_census_households)
-  - show_table_option = can_edit_person || @visible_census_records.many? || linked_households.any?
+- if page.census_records.any?
+  - show_table_option = page.show_census_table?
   section.person-census.person-section aria-labelledby="person-census-heading" data-controller=("census-view" if show_table_option)
     .d-flex.flex-wrap.align-items-center.justify-content-between.gap-2.mb-3
-      h2#person-census-heading.h4.mb-0= @visible_census_records.one? ? 'Census appearance' : 'Life in the census'
+      h2#person-census-heading.h4.mb-0= page.census_records.one? ? 'Census appearance' : 'Life in the census'
       - if show_table_option
         .btn-group.btn-group-sm role="group" aria-label="Census record view" class="d-none" data-target="census-view.controls"
           button.btn.btn-outline-secondary.active type="button" aria-pressed="true" aria-controls="person-census-cards" data-target="census-view.cardsButton" data-action="census-view#showCards" Cards
-          button.btn.btn-outline-secondary type="button" aria-pressed="false" aria-controls="person-census-table" data-target="census-view.tableButton" data-action="census-view#showTable" = can_edit_person ? 'Matching tables' : 'Table'
+          button.btn.btn-outline-secondary type="button" aria-pressed="false" aria-controls="person-census-table" data-target="census-view.tableButton" data-action="census-view#showTable" = page.editable? ? 'Matching tables' : 'Table'
     #person-census-cards data-target="census-view.cards"
-      = render 'census_appearances', records: @visible_census_records, households: @visible_census_households
+      = render 'census_appearances', records: page.census_records, households: page.census_households, column_count: page.census_card_columns
     - if show_table_option
       #person-census-table hidden=true data-target="census-view.table"
-        - if can_edit_person
+        - if page.editable?
           h3.h5 Census records
-        = render 'census_comparison', records: @visible_census_records, linked_household: false
-        - linked_households.each do |year, records|
+        = render 'census_comparison', records: page.census_records, linked_household: false
+        - page.linked_households.each do |year, records|
           h3.h5.mt-3= "Linked household members in the #{year} census"
           = render 'census_comparison', records:, linked_household: true
 
 .person-associated-content
-  = render 'media/display_on_associated_record', item: @person, photos:, audios:, videos:, compact: true
-  = render 'associated_narratives', narratives:
+  = render 'media/display_on_associated_record', item: person, photos: page.photos, audios: page.audios, videos: page.videos, compact: true, photo_columns: page.photo_columns
+  = render 'associated_narratives', narratives: page.narratives
 
-- if can?(:update, @person) && @person.possible_unmatched_records.present?
+- possible_matches = page.possible_unmatched_records
+- if possible_matches.any?
   .card.mb-3
     .card-header Possible Census Records
     = table do
@@ -137,7 +109,7 @@
           th Occupation
           th
       tbody
-        - @person.possible_unmatched_records.each do |row|
+        - possible_matches.each do |row|
           tr
             td= row.year
             td.text-nowrap= link_to row.name, row
@@ -150,16 +122,16 @@
             td= row.occupation
             td
               = form_for row do |form|
-                = hidden_field_tag 'census_record[person_id]', @person.id
+                = hidden_field_tag 'census_record[person_id]', person.id
                 = hidden_field_tag 'context', 'person'
                 = form.submit 'Match!', class: 'btn btn-sm btn-secondary'
 
-- if @person.notes? && can?(:update, @person)
+- if person.notes? && page.editable?
   .card.mb-3
     .card-header
       | Additional Notes
     .card-body
-      = simple_format @person.notes
+      = simple_format person.notes
 
-- if can?(:update, @person)
-  = render 'shared/change_history', item: @person
+- if page.editable?
+  = render 'shared/change_history', item: person
