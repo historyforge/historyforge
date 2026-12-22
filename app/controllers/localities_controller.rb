@@ -4,25 +4,29 @@ class LocalitiesController < ApplicationController
   include Moveable
   include VerifyCsvDownload
 
-  before_action :check_administrator_role, except: %i[set reset]
+  before_action :check_administrator_role, except: %i[picker set reset]
   before_action :load_coverage_localities, only: %i[census_coverage_import import_census_coverage]
   before_action :load_census_coverage, only: %i[census_coverage update_census_coverage remove_census_coverage]
+
+  # Renders the visitor's header options and forms with a validated full-page return path.
+  def picker
+    no_store
+    response.cache_control[:private] = true
+    return head :bad_request unless (return_path = locality_return_path)
+
+    render :picker, layout: false,
+                    locals: { localities: LocalityPicker.entries, active_locality: Current.locality_id, return_path: }
+  end
 
   def set
     locality = Locality.find params[:id]
     locality && (session[:locality] = locality.id)
-    redirect_back_or_to root_path unless redirect_to_locality_return_path
+    redirect_back_or_to root_path, allow_other_host: false unless redirect_to_locality_return_path
   end
 
   def reset
     session.delete(:locality)
-    redirect_back_or_to root_path unless redirect_to_locality_return_path
-  end
-
-  private def redirect_to_locality_return_path
-    return unless (path = url_from(params[:return_to]))
-
-    redirect_to path, status: :see_other
+    redirect_back_or_to root_path, allow_other_host: false unless redirect_to_locality_return_path
   end
 
   def index
@@ -132,6 +136,28 @@ class LocalitiesController < ApplicationController
   end
 
   private
+
+  def redirect_to_locality_return_path
+    return unless (path = locality_return_path)
+
+    redirect_to path, status: :see_other
+  end
+
+  # @return [String, nil] A local path with locality slug overrides removed from
+  #   both the query and record navigation, or nil for an invalid return path.
+  def locality_return_path
+    path = params[:return_to]
+    return unless path.is_a?(String) && path.start_with?('/') && !path.start_with?('//') && url_from(path)
+
+    destination = URI.parse(path)
+    query = URI.decode_www_form(destination.query.to_s)
+    return path unless query.reject! { |key, _| %w[locality_slug navigation[locality_slug]].include?(key) }
+
+    destination.query = URI.encode_www_form(query).presence
+    destination.to_s
+  rescue ArgumentError
+    nil
+  end
 
   def load_coverage_localities
     @coverage_localities = Locality.pluck(:slug, :name)

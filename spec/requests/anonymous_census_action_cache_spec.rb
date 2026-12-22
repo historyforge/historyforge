@@ -118,11 +118,22 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(census_queries.size).to eq(1)
     expect(census_queries.first).not_to match(/\b(?:family_id|dwelling_number|enum_dist)\b|"census_1910_records"\.\*/i)
 
+    picker_path = picker_localities_path(return_to: path)
+    headers = { 'Turbo-Frame' => 'header-locality-picker' }
     open_session do |other_visitor|
+      other_visitor.put set_locality_path(record.locality)
       other_visitor.get path
       expect(other_visitor.response.headers['X-HistoryForge-Census-Cache']).to eq('HIT')
       expect(other_visitor.response.body).to eq(fresh)
+
+      other_visitor.get picker_path, headers: headers
+      picker = Nokogiri::HTML(other_visitor.response.body).at_css('turbo-frame#header-locality-picker')
+      expect(picker.at_css('[aria-current=true]').text.strip).to eq("#{record.locality.short_name} (current)")
     end
+
+    get picker_path, headers: headers
+    expect(document.at_css('turbo-frame#header-locality-picker [aria-current=true]').text.strip)
+      .to eq("#{other_locality.short_name} (current)")
 
     expect(CensusRecords::BuildDetailPage).to have_received(:call).once
     expect(CensusRecords::ShowViewModel).to have_received(:new).once
@@ -175,18 +186,21 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(document.at_css('nav[aria-label="Record navigation"]')).to be_present
   end
 
-  it 'bypasses fragments, JSON, and embeds' do
+  it 'keeps the shared picker outside the Census cache and bypasses JSON and embeds' do
     get path
     expect(cache_status).to eq('MISS')
 
+    get picker_localities_path(return_to: path), headers: { 'Turbo-Frame' => 'header-locality-picker' }
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to be_nil
+
     [
-      [path, { params: { record_fragment: 'localities' }, headers: { 'Turbo-Frame' => 'census-record-localities' } }],
-      ["#{path}.json", {}],
-      [forge_census_record_path(jurisdiction: 'us', year: 1910, id: record.id), {}]
-    ].each do |url, options|
-      get url, **options
+      "#{path}.json",
+      forge_census_record_path(jurisdiction: 'us', year: 1910, id: record.id)
+    ].each do |url|
+      get url
       expect(response).to have_http_status(:ok)
-      expect(cache_status).to eq('BYPASS'), "expected #{url} with #{options.inspect} to bypass"
+      expect(cache_status).to eq('BYPASS'), "expected #{url} to bypass"
     end
   end
 

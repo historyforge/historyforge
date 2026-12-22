@@ -85,7 +85,8 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(cache_status).to eq('MISS')
   end
 
-  it 'bypasses the shared document for Forge and locality fragments' do
+  it 'serves Forge and the private locality picker independently of the cached document' do
+    create_list(:locality, 2)
     get path
     expect(cache_status).to eq('MISS')
     public_html = response.body
@@ -95,11 +96,12 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(cache_status).to eq('BYPASS')
     expect(Nokogiri::HTML(response.body).at_css('main.forge-embedded-record')).to be_present
 
-    get path, params: { record_fragment: 'localities' }, headers: { 'Turbo-Frame' => 'person-record-localities' }
+    get picker_localities_path(return_to: path), headers: { 'Turbo-Frame' => 'header-locality-picker' }
     expect(response).to have_http_status(:ok)
-    expect(cache_status).to eq('BYPASS')
-    expect(response.headers['Cache-Control']).to include('no-store')
-    expect(Nokogiri::HTML.fragment(response.body).at_css('turbo-frame#person-record-localities')).to be_present
+    expect(cache_status).to be_nil
+    expect(response.headers['Cache-Control']).to include('private', 'no-store')
+    expect(Nokogiri::HTML.fragment(response.body).element_children.map(&:name)).to eq(['turbo-frame'])
+    expect(Nokogiri::HTML.fragment(response.body).at_css('turbo-frame#header-locality-picker form')).to be_present
 
     get path
     expect(cache_status).to eq('HIT')
@@ -135,7 +137,7 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
       get return_link, params: { navigation: }
       expect(response).to redirect_to(people_path(navigation))
 
-      get href, params: { record_fragment: 'localities' }, headers: { 'Turbo-Frame' => 'person-record-localities' }
+      get picker_localities_path(return_to: href), headers: { 'Turbo-Frame' => 'header-locality-picker' }
       menu = Nokogiri::HTML.fragment(response.body)
       expect(menu.at_css('input[name="return_to"]')['value']).to eq(href)
     end
@@ -179,7 +181,7 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(cache_status).to eq('MISS')
     public_html = response.body
 
-    get path, params: { utm_source: 'grid', record_fragment: 'unused' }
+    get path, params: { utm_source: 'grid', record_fragment: 'localities' }
     expect(cache_status).to eq('HIT')
     expect(response.body).to eq(public_html)
 
@@ -195,13 +197,16 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     get path
     expect(cache_status).to eq('MISS')
     public_html = response.body
-    menu = Nokogiri::HTML(public_html).at_css('#person-record-localities')
-    expect(menu.at_css('.dropdown-toggle').text).to eq('Localities')
+    menu = Nokogiri::HTML(public_html).at_css('li[data-locality-picker]')
+    expect(menu.at_css('a[data-locality-picker-label]').text.strip).to eq('Localities')
+    expect(menu.at_css('turbo-frame#header-locality-picker[loading=eager]')).to be_present
     expect(menu.css('form')).to be_empty
 
-    get path, params: { record_fragment: 'localities' }
+    picker_path = picker_localities_path(return_to: path)
+    get picker_path
     expect(response.headers['Cache-Control']).to include('no-store')
-    expect(Nokogiri::HTML.fragment(response.body).at_css('.dropdown-toggle').text).to eq(first_locality.short_name)
+    selected = Nokogiri::HTML.fragment(response.body).at_css('[aria-current="true"]')
+    expect(selected['data-locality-label']).to eq(first_locality.short_name)
 
     open_session do |visitor|
       visitor.put set_locality_path(second_locality), params: { return_to: path }
@@ -209,11 +214,10 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
       expect(visitor.response.headers['X-HistoryForge-People-Cache']).to eq('HIT')
       expect(visitor.response.body).to eq(public_html)
 
-      visitor.get path, params: { record_fragment: 'localities' }
+      visitor.get picker_path
       expect(visitor.response.headers['Cache-Control']).to include('no-store')
-      menu = Nokogiri::HTML.fragment(visitor.response.body).at_css('#person-record-localities')
-      expect(menu.at_css('.dropdown-toggle').text).to eq(second_locality.short_name)
-      expect(menu.at_css('[aria-current="true"]').text).to include(second_locality.short_name)
+      menu = Nokogiri::HTML.fragment(visitor.response.body).at_css('#header-locality-picker')
+      expect(menu.at_css('[aria-current="true"]')['data-locality-label']).to eq(second_locality.short_name)
       expect(menu.at_css('input[name="return_to"]')['value']).to eq(path)
     end
   end
@@ -228,8 +232,9 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
 
     get path
     expect(cache_status).to eq('HIT')
-    get path, params: { record_fragment: 'localities' }
-    expect(Nokogiri::HTML.fragment(response.body).at_css('.dropdown-toggle').text).to eq(locality.short_name)
+    get picker_localities_path(return_to: path)
+    selected = Nokogiri::HTML.fragment(response.body).at_css('[aria-current="true"]')
+    expect(selected['data-locality-label']).to eq(locality.short_name)
   end
 
   it 'shares negotiated HTML and the explicit HTML route in one cache entry' do

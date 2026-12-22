@@ -171,7 +171,7 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(response.body).to eq(public_html)
   end
 
-  it 'keeps JSON, filters, Forge, locality fragments and signed-in views dynamic' do
+  it 'keeps JSON, filters and signed-in views dynamic' do
     get path
     expect(cache_status).to eq('MISS')
 
@@ -189,12 +189,6 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(response).to have_http_status(:ok)
     expect(cache_status).to eq('BYPASS')
 
-    get path, params: { record_fragment: 'localities' }, headers: { 'Turbo-Frame' => 'census-record-localities' }
-    expect(response).to have_http_status(:ok)
-    expect(cache_status).to eq('BYPASS')
-    expect(response.headers['Cache-Control']).to include('no-store')
-    expect(Nokogiri::HTML.fragment(response.body).at_css('turbo-frame#census-record-localities')).to be_present
-
     sign_in create(:administrator)
     get path
     expect(response).to have_http_status(:ok)
@@ -203,20 +197,35 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
   end
 
   it 'renders a locality-scoped map live even when the default page is cached' do
+    create(:locality)
+    allow(Buildings::BuildDetailPage).to receive(:call).and_call_original
+
     get path
     expect(cache_status).to eq('MISS')
+    picker = Nokogiri::HTML(response.body).at_css('li[data-locality-picker] turbo-frame#header-locality-picker')
+    expect(picker['loading']).to eq('lazy')
+    expect(picker.css('form')).to be_empty
 
     put set_locality_path(building.locality), params: { return_to: path }
     follow_redirect!
     expect(response).to have_http_status(:ok)
     expect(cache_status).to eq('BYPASS')
+    expect(Buildings::BuildDetailPage).to have_received(:call).with(hash_including(map_locality_id: building.locality_id))
   end
 
   it 'rechecks review status even when a warm entry survives the change' do
+    create(:locality)
     get path
     expect(cache_status).to eq('MISS')
 
     building.update_columns(reviewed_at: nil)
+    get picker_localities_path(return_to: path), headers: { 'Turbo-Frame' => 'header-locality-picker' }
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to be_nil
+    expect(response.headers['Cache-Control']).to include('private', 'no-store')
+    frame = Nokogiri::HTML.fragment(response.body).at_css('turbo-frame#header-locality-picker')
+    expect(frame.at_css('input[name="return_to"]')['value']).to eq(path)
+
     get path
     expect(response).to redirect_to(root_path)
     expect(response.body).not_to include(building.name)

@@ -77,11 +77,6 @@ Rails.application.routes.draw do
 
   mount LetterOpenerWeb::Engine, at: '/letter_opener' if Rails.env.development?
 
-  fragment_request = ->(*formats) do
-    ->(request) { RecordFragmentsController.matches_request?(request, formats:) }
-  end
-  census_fragment_request = fragment_request.call(Mime[:html], Mime[:json])
-
   concern :census_directory do
     collection do
       post :columns
@@ -92,9 +87,6 @@ Rails.application.routes.draw do
       post :bulk_person_match
     end
     member do
-      constraints census_fragment_request do
-        get :show, to: 'census_records/fragments#show'
-      end
       put :save_as
       put :reviewed
       put :make_person
@@ -131,9 +123,6 @@ Rails.application.routes.draw do
       resources :videos
     end
     resources :merges, only: %i[new create], controller: 'buildings/merges'
-  end
-  constraints fragment_request.call(Mime[:html], Mime[:json]) do
-    get 'buildings/:id', to: 'buildings/fragments#show'
   end
   # Honor the old gallery URL while Forge switches to its own JSON routes.
   legacy_building_gallery = ->(request) do
@@ -216,12 +205,8 @@ Rails.application.routes.draw do
     resources :bulk, controller: 'census_records/bulk_updates', as: :census_bulk
     resources :census_records, controller: 'census_records/main', path: '',
                                concerns: %i[census_directory search_result_navigation]
-    slug_constraint = { slug: /[a-z0-9]+(?:-[a-z0-9]+)*/ }
-    constraints census_fragment_request do
-      get ':id-:slug', to: 'census_records/fragments#show', constraints: slug_constraint, format: false
-    end
     get ':id-:slug', to: 'census_records/main#show', as: :slugged_census_record,
-                     constraints: slug_constraint, format: false
+                     constraints: { slug: /[a-z0-9]+(?:-[a-z0-9]+)*/ }, format: false
   end
 
   # Preserve Rails' existing named helpers and polymorphic form routing.
@@ -257,6 +242,7 @@ Rails.application.routes.draw do
   get 'census_coverage', to: 'localities#census_coverages', as: :census_coverages
 
   resources :localities, concerns: %i[moveable] do
+    get :picker, on: :collection, format: false
     put :set, on: :member
     put :reset, on: :collection
     get :census_coverage_import, on: :collection
@@ -281,7 +267,7 @@ Rails.application.routes.draw do
     end
   end
 
-  resources :people, controller: 'people/main', except: :show, concerns: :search_result_navigation do
+  resources :people, controller: 'people/main', concerns: :search_result_navigation do
     collection do
       post :columns
       get :advanced_search_filters
@@ -295,10 +281,6 @@ Rails.application.routes.draw do
       resources :videos
     end
   end
-  constraints fragment_request.call(Mime[:html]) do
-    get 'people/:id', to: 'people/fragments#show'
-  end
-  resources :people, only: :show, controller: 'people/main'
   post 'people/download.csv', to: 'people/main#index', as: :download_people_csv,
                              format: false, defaults: { format: 'csv' }
 

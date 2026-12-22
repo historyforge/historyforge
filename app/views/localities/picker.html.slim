@@ -1,0 +1,3 @@
+turbo-frame#header-locality-picker target="_top"
+  - if localities.length > 1
+    = render 'layouts/locality_options', localities:, active_locality:, locality_return: { return_to: return_path }, show_selected: true, summary_return_path: nil
