@@ -105,9 +105,4 @@ class Ability
       can %i[read update destroy], [Photograph, Audio, Video, Narrative], created_by_id: user.id, reviewed_by_id: nil
     end
   end
-
-  def can?(action, subject, attribute = nil, *extra_args)
-    subject = subject.object if subject.is_a?(ApplicationDecorator)
-    super(action, subject, attribute, *extra_args)
-  end
 end

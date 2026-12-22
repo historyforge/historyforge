@@ -27,19 +27,18 @@
 
 .list-group#photographs
   - @assets.each do |record|
-    - item = record.decorate
     .list-group-item
       .row
         .col-xl-9.col-lg-9.col-sm-12.col-xs-12.col-md-6.widest
           - unless record.reviewed?
             span.badge.badge-danger UNREVIEWED
             br
-          = [item.caption, item.date].select(&:present?).join('<br />').html_safe
-          = item.buildings.map { |building| link_to(building.street_address, building) }.join('<br />').html_safe
-          = item.people.map { |person| link_to(person.name, person) }.join('<br />').html_safe
+          = [record.caption, record.date_text].select(&:present?).join('<br />').html_safe
+          = record.buildings.map { |building| link_to(building.street_address, building) }.join('<br />').html_safe
+          = record.people.map { |person| link_to(person.name, person) }.join('<br />').html_safe
         .col-xl-3.col-lg-3.col-sm-12.col-xs-12.text-right
-          - if item.remote_url
-            = link_to item.remote_url, target: :_blank, class: 'btn btn-xs btn-light' do
+          - if record.remote_url
+            = link_to record.remote_url, target: :_blank, class: 'btn btn-xs btn-light' do
               i.fa.fa-headphones
           = link_to record, class: 'btn btn-xs btn-light' do
             i.fa.fa-eye
