@@ -1,6 +1,6 @@
 # Anonymous Census detail action cache
 
-The cache stores the complete public HTML document in Rails FileStore. A hit skips the show template and application layout. The navigation and locality Turbo Frames stay empty in the cached HTML and load independently when needed. A direct visitor receives the full historical record without JavaScript.
+The cache stores the complete public HTML document in Rails FileStore. A hit skips the show template and application layout. The cached navigation frame includes Previous and Next for the default Census list. It loads the current search criteria when needed. The locality frame loads independently. A direct visitor receives the full historical record without JavaScript.
 
 The [Rails action-caching gem](https://github.com/rails/actionpack-action_caching) supports full HTML caching and an uncached layout option. HistoryForge uses a controller-level equivalent to bind both reads and writes to the same write-time generations, independently check record access and suspend cache delivery after invalidation failures.
 

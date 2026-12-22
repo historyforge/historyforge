@@ -269,8 +269,7 @@ module CensusRecords
     # @return [Boolean]
     def public_census_document?
       html_record_request? && !record_fragment &&
-        !user_signed_in? && params[:forge_view] != '1' && !params.key?(:locality_slug) &&
-        !flash.key?(:census_navigation_notice)
+        !user_signed_in? && params[:forge_view] != '1' && !params.key?(:locality_slug)
     end
 
     # The normal route and navigation-only links share a public document.
@@ -314,8 +313,7 @@ module CensusRecords
     def render_record_fragment
       case record_fragment
       when 'navigation'
-        @search_navigation_context = search_navigation_context
-        render partial: 'navigation_frame'
+        render partial: 'navigation_frame', locals: { record_id: @model.id, search: search_navigation_context }
       when 'localities'
         @record_return_path = census_record_path(**census_route_options, id: @model.id, navigation: explicit_grid_navigation(*NAVIGATION_FILTERS))
         render partial: 'localities_frame'
@@ -391,16 +389,11 @@ module CensusRecords
       end
     end
 
-    # Loads criteria for detail and edit links and consumes a private navigation notice.
+    # Loads criteria for detail and edit links.
     # @return [ShowViewModel::Navigation] Request navigation for the full document.
     def prepare_private_detail_navigation
       criteria = explicit_grid_navigation(*NAVIGATION_FILTERS)
       search = search_navigation_context unless params[:forge_view] == '1'
-      if (notice = flash[:census_navigation_notice])
-        no_store
-        flash.delete(:census_navigation_notice)
-        flash.now[:notice] = notice
-      end
       ShowViewModel::Navigation.new(criteria:, search:)
     end
 
@@ -412,11 +405,6 @@ module CensusRecords
 
     def navigation_detail_path(id, navigation: nil)
       census_record_path(**census_route_options, id:, navigation:)
-    end
-
-    # A navigation notice makes the following Census detail response private.
-    def set_navigation_notice(message)
-      flash[:census_navigation_notice] = message
     end
 
     def search_key

@@ -48,7 +48,7 @@ class PersonSearch < SearchQueryBuilder
 
   # Finds neighbors in the full filtered grid, keeping the first matching name for each person.
   # @param record_id [Integer] The current person's ID.
-  # @return [Hash, nil] Adjacent person IDs, or nil when the person is outside the results.
+  # @return [Hash, nil] Adjacent person IDs with wraparound, or nil when the person is outside the results.
   def adjacent_record_ids(record_id)
     @navigation = true
     # Keep the joined rows available so navigation can take each person's first

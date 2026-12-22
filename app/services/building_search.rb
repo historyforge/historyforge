@@ -64,7 +64,7 @@ class BuildingSearch < SearchQueryBuilder
 
   # Finds neighbors in the filtered grid, keeping the first row per building.
   # @param record_id [Integer] The current building's ID.
-  # @return [Hash, nil] Adjacent building IDs, or nil when the building is outside the results.
+  # @return [Hash, nil] Adjacent building IDs with wraparound, or nil when the building is outside the results.
   def adjacent_record_ids(record_id)
     # The distance search already limits the ordered result to five rows. The
     # limit applies before deduplication, and distance is a Geocoder SQL alias.
