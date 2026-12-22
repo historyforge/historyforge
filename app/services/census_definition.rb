@@ -11,7 +11,7 @@ CensusDefinition = Data.define(:id, :jurisdiction, :year, :reference_date, :name
     super(**attributes, source_guide_url:, age_decoder:)
   end
 
-  # @return [Hash] Explicit captures for canonical census route helpers.
+  # @return [Hash{Symbol => String, Integer}] The `:jurisdiction` and `:year` values that identify the census in canonical URLs.
   def route_options
     { jurisdiction:, year: }
   end
