@@ -236,7 +236,7 @@ RSpec.describe "The Forge" do
       find_link(href: building_path(building), match: :first).click
     end
     expect(page).to have_css('.forge-record-overlay .forge-overlay-content')
-    within('.forge-record-overlay[open]') { click_button 'Back' }
+    within('dialog[aria-label="Record details"][open]') { click_button 'Back' }
     expect(page).to have_css('.forge-record-overlay iframe[src^="/forge/census/us/1880/"]')
   end
 
