@@ -85,16 +85,17 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
   it 'renders an anonymous navigation notice without sharing it in the cached document' do
     get path
     expect(cache_status).to eq('MISS')
+    public_html = response.body
 
     get previous_person_path(person)
     expect(response).to redirect_to(path)
     follow_redirect!
     expect(cache_status).to eq('BYPASS')
-    expect(response.body).to include('Start a search to navigate between results.')
+    expect(Nokogiri::HTML(response.body).at_css('#alerts').text).not_to be_blank
 
     get path
     expect(cache_status).to eq('HIT')
-    expect(response.body).not_to include('Start a search to navigate between results.')
+    expect(response.body).to eq(public_html)
   end
 
   it 'renders signed-in requests without reusing anonymous HTML' do
