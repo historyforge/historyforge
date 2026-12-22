@@ -38,7 +38,7 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
 
   it 'renders stable public HTML across search, locality, flash, and explicit navigation state' do
     other_locality = create(:locality)
-    allow_any_instance_of(CensusRecords::MainController).to receive(:allow_forgery_protection).and_return(true)
+    allow_any_instance_of(CensusRecords::DetailsController).to receive(:allow_forgery_protection).and_return(true)
     get path
 
     expect(response).to have_http_status(:ok)
@@ -57,12 +57,12 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     expect(response.headers['Set-Cookie']).to be_nil
 
     fresh_body = response.body
-    allow_any_instance_of(CensusRecords::MainController).to receive(:allow_forgery_protection).and_return(false)
+    allow_any_instance_of(CensusRecords::DetailsController).to receive(:allow_forgery_protection).and_return(false)
     put set_locality_path(other_locality)
     get census_search_path(year: 1910), params: { s: filter }
     get census_record_path(year: 1910, id: create(:census1910_record, locality: record.locality).id)
     expect(response).to redirect_to(root_path)
-    allow_any_instance_of(CensusRecords::MainController).to receive(:allow_forgery_protection).and_return(true)
+    allow_any_instance_of(CensusRecords::DetailsController).to receive(:allow_forgery_protection).and_return(true)
 
     expect(SearchNavigationNeighbors).not_to receive(:new)
     get path, params: { navigation: { results: '1', s: filter, sort: } }
@@ -125,7 +125,7 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
 
   it 'returns private locality controls with an ordinary PUT form and session-aware label' do
     selected = create(:locality)
-    allow_any_instance_of(CensusRecords::MainController).to receive(:allow_forgery_protection).and_return(true)
+    allow_any_instance_of(CensusRecords::DetailsController).to receive(:allow_forgery_protection).and_return(true)
     allow_any_instance_of(LocalitiesController).to receive(:allow_forgery_protection).and_return(true)
     get_fragment 'localities'
 
@@ -176,7 +176,7 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
   end
 
   it 'uses the fixed Census layout and omits the CMS action link' do
-    Cms::Page.create!(controller: 'CensusRecords::MainController', action: 'show',
+    Cms::Page.create!(controller: 'CensusRecords::DetailsController', action: 'show',
                       title: 'Census wrapper', template: '<aside>Census introduction</aside>{{content}}')
     expect(Cms::ApplicationPageLookup).not_to receive(:find)
     get path

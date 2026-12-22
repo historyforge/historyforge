@@ -45,18 +45,20 @@ module CachesDetailPage
     false
   end
 
-  # Call after the normal show action has authorized and prepared its template.
-  # A bypass or unavailable cache leaves Rails to render the action normally.
-  # @param locals [Hash] The show template's local variables.
-  # @return [Boolean] Whether this method rendered the response.
-  def render_detail_cache_miss(locals: {})
-    return false unless @detail_cache&.ready?
+  # Renders the authorized full HTML document after a cache miss or bypass.
+  # @param public_document [Boolean, nil] Whether the layout uses public fragments.
+  # @yieldparam public_document [Boolean, nil] Whether the page can omit private navigation.
+  # @yieldreturn [Object] The page view model supplied to the show template.
+  def render_detail_page(public_document: @detail_cache&.ready?)
+    @public_detail_document = public_document
+    request.session_options[:skip] = true if public_document
+    locals = { page: yield(public_document) }
+    return render(:show, locals:) unless @detail_cache&.ready?
 
     html = render_to_string(action: :show, layout: 'application', locals:)
     status = response.status == 200 && @detail_cache.write(html) ? 'MISS' : 'ERROR'
     report_detail_cache(status)
     render html: html.html_safe, layout: false
-    true
   end
 
   # @param formats [Array<Symbol>] Formats offered by the action, in negotiation order.

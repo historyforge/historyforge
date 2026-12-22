@@ -5,7 +5,6 @@ module SearchResultNavigation
   extend ActiveSupport::Concern
 
   include AdvancedRestoreSearch
-  include BotDetection
 
   included do
     prepend_before_action :protect_navigation_response, only: %i[previous next]
@@ -29,17 +28,6 @@ module SearchResultNavigation
     head :not_found if bot?
   end
 
-  # @return [Hash, nil] Link criteria, with saved criteria promoted to explicit
-  #   navigation so subsequent clicks are independent of changes in other tabs.
-  def search_navigation_context
-    return if bot?
-
-    context = grid_navigation_params(*self.class::NAVIGATION_FILTERS)
-    return unless context && (context[:scope].nil? || context[:scope].is_a?(String))
-
-    context.merge(results: '1')
-  end
-
   def follow_search_result(neighbor_key)
     record = resource_class.find(params[:id])
     authorize! :read, record
@@ -52,5 +40,4 @@ module SearchResultNavigation
 
     redirect_to navigation_detail_path(neighbors.fetch(neighbor_key), navigation:), status: :see_other
   end
-
 end

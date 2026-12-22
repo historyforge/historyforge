@@ -78,7 +78,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     allow(CensusRecords::ShowViewModel).to receive(:new).and_call_original
     allow(CensusRecords::LoadDetailEvidence).to receive(:call).and_call_original
     other_locality = create(:locality)
-    allow_any_instance_of(CensusRecords::MainController).to receive(:allow_forgery_protection).and_return(true)
+    allow_any_instance_of(CensusRecords::DetailsController).to receive(:allow_forgery_protection).and_return(true)
 
     miss_events = historical_work { get path }
     expect(response).to have_http_status(:ok)
@@ -105,7 +105,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     sql = events['sql.active_record'].pluck(:sql)
     expect(record_loads).not_to include(a_string_matching(/\ACensus\d+Record\z/))
     expect(layouts).to be_empty
-    expect(templates).not_to include(a_string_matching(%r{/census_records/main/show\.html\.slim\z}))
+    expect(templates).not_to include(a_string_matching(%r{/census_records/details/show\.html\.slim\z}))
     census_queries = sql.grep(/\bFROM "census_1910_records"/i)
     expect(census_queries.size).to eq(1)
     expect(census_queries.first).not_to match(/\b(?:family_id|dwelling_number|enum_dist)\b|"census_1910_records"\.\*/i)

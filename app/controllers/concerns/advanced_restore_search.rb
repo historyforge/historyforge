@@ -3,6 +3,7 @@
 module AdvancedRestoreSearch
   extend ActiveSupport::Concern
   include GridSearchParameters
+  include RecordNavigationContext
 
   included do
     before_action :restore_search, only: :index, if: -> { request.format.html? }
@@ -35,23 +36,6 @@ module AdvancedRestoreSearch
     search_params.slice(:s, :scope, :sort, *additional_keys).merge(results: '1')
   end
 
-  # @return [Hash, nil] Explicit grid criteria carried by a result link.
-  def explicit_grid_navigation(*additional_keys)
-    context = params[:navigation]
-    if context.is_a?(ActionController::Parameters) && context[:results] == '1'
-      context.slice(:results, :s, :scope, :sort, *additional_keys).to_unsafe_h
-    end
-  end
-
-  def grid_navigation_params(*additional_keys)
-    explicit_grid_navigation(*additional_keys) || saved_grid_navigation
-  end
-
-  # @return [Hash, nil] Saved criteria usable for grid navigation for this visitor and grid.
-  def saved_grid_navigation
-    ExtractNavigationParams.call(user: current_user, session:, search_key:)
-  end
-
   def restore_search
     query = request.query_parameters.with_indifferent_access
     query[:s] = SearchQueryBuilder.parse_filters(query[:s]) if query.key?(:s) && !query[:reset]
@@ -75,9 +59,5 @@ module AdvancedRestoreSearch
   # @return [Hash, String] The destination after restoring or clearing a search.
   def restored_search_location(options)
     options
-  end
-
-  def search_key
-    self.class.name
   end
 end

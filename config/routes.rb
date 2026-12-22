@@ -86,6 +86,7 @@ Rails.application.routes.draw do
       post :bulk_person_match
     end
     member do
+      get :show, to: 'census_records/details#show'
       put :save_as
       put :reviewed
       put :make_person
@@ -96,7 +97,7 @@ Rails.application.routes.draw do
     resources :pages
   end
 
-  resources :buildings, controller: 'buildings/main', concerns: :search_result_navigation do
+  resources :buildings, controller: 'buildings/main', except: :show, concerns: :search_result_navigation do
     collection do
       post :columns
       get :autocomplete
@@ -116,6 +117,7 @@ Rails.application.routes.draw do
     end
     resources :merges, only: %i[new create], controller: 'buildings/merges'
   end
+  resources :buildings, only: :show, controller: 'buildings/details'
   post 'buildings/download.csv', to: 'buildings/main#index', as: :download_buildings_csv,
                                 format: false, defaults: { format: 'csv' }
 
@@ -159,7 +161,7 @@ Rails.application.routes.draw do
 
     resources :bulk, controller: 'census_records/bulk_updates', path: 'census/:year/bulk', as: :legacy_census_bulk
     resources :census_records, controller: 'census_records/main', path: 'census/:year', as: :legacy_census_records,
-                               concerns: %i[census_directory search_result_navigation]
+                               except: :show, concerns: %i[census_directory search_result_navigation]
   end
 
   scope 'census/:jurisdiction/:year', defaults: { jurisdiction: CensusRegistry::FEDERAL_JURISDICTION },
@@ -170,8 +172,8 @@ Rails.application.routes.draw do
     post 'summary.csv', to: 'census_records/summaries#show', format: false, defaults: { format: 'csv' }
     resources :bulk, controller: 'census_records/bulk_updates', as: :census_bulk
     resources :census_records, controller: 'census_records/main', path: '',
-                               concerns: %i[census_directory search_result_navigation]
-    get ':id-:slug', to: 'census_records/main#show', as: :slugged_census_record,
+                               except: :show, concerns: %i[census_directory search_result_navigation]
+    get ':id-:slug', to: 'census_records/details#show', as: :slugged_census_record,
                      constraints: { slug: /[a-z0-9]+(?:-[a-z0-9]+)*/ }, format: false
   end
 
@@ -185,7 +187,7 @@ Rails.application.routes.draw do
     end
     resources :census_records, controller: 'census_records/main', path: census_path,
                                as: definition.route_key, defaults: defaults, constraints: { id: census_record_id },
-                               concerns: :census_directory
+                               except: :show, concerns: :census_directory
   end
 
   resources :volunteer_applications, only: %i[new create index show update] do
@@ -232,7 +234,7 @@ Rails.application.routes.draw do
     end
   end
 
-  resources :people, controller: 'people/main', concerns: :search_result_navigation do
+  resources :people, controller: 'people/main', except: :show, concerns: :search_result_navigation do
     collection do
       post :columns
       get :advanced_search_filters
@@ -246,6 +248,7 @@ Rails.application.routes.draw do
       resources :videos
     end
   end
+  resources :people, only: :show, controller: 'people/details'
   post 'people/download.csv', to: 'people/main#index', as: :download_people_csv,
                              format: false, defaults: { format: 'csv' }
 
