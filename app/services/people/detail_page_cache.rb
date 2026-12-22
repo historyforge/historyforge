@@ -5,6 +5,7 @@ module People
   class DetailPageCache < DetailPages::RecordCache
     # Bump for changes to cached HTML, its shared layout, or referenced assets.
     HTML_CACHE_VERSION = 3
+    RECORD_CLASS = Person
     NAMESPACE = 'people-public-detail'
     FAILURE_KEY = '__people_detail_cache_invalidation_failed'
     LOG_LABEL = 'People detail cache'

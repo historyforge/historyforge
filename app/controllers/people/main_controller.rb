@@ -135,7 +135,7 @@ module People
     end
 
     def capture_detail_cache
-      DetailPageCache.capture(id: params[:id], context: detail_cache_context)
+      DetailPageCache.capture(id: request.path_parameters[:id], context: detail_cache_context)
     end
 
     def detail_cache_suspended? = DetailPageCache.suspended?

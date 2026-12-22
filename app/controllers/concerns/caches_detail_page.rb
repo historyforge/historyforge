@@ -15,6 +15,7 @@ module CachesDetailPage
 
     no_store
     entry = capture_detail_cache
+    return report_detail_cache('BYPASS') unless entry
     return report_detail_cache('BYPASS') if detail_cache_suspended?
     return report_detail_cache('ERROR') unless entry.ready?
 
@@ -58,8 +59,6 @@ module CachesDetailPage
     return false if user_signed_in? || !flash.empty?
     # HEAD uses the normal renderer without filling the shared HTML cache.
     return false unless request.request_method == 'GET'
-    # People and Building routes allow IDs that the cache cannot safely normalize.
-    return false unless request.path_parameters[:id].to_s.match?(/\A[1-9][0-9]*\z/)
 
     request.negotiate_mime(formats) == Mime[:html]
   end

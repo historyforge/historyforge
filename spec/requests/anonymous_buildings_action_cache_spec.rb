@@ -44,6 +44,19 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(Buildings::BuildDetailPage).to have_received(:call).once
   end
 
+  it 'uses the same record and cache key for a zero-padded decimal ID' do
+    record = create(:building, :reviewed, id: 80_018)
+    get building_path("0#{record.id}")
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('MISS')
+    expect(Nokogiri::HTML(response.body).at_css('h1').text).to eq(record.name)
+    public_html = response.body
+
+    get building_path(record)
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(public_html)
+  end
+
   it 'separates the interactive browser map from the crawler links' do
     create(:building, :reviewed, locality: building.locality, lat: building.lat + 0.0001)
     crawler = { 'User-Agent' => 'Googlebot' }

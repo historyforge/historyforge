@@ -9,14 +9,20 @@ module DetailPages
       PublicSettings.refresh(self::FAILURE_KEY)
     end
 
-    # @param id [Integer, String] The persisted record ID.
+    # @param id [Integer, String] The ID as accepted by the model primary key type.
     # @param context [Array] URL origin, mount path, locale, and publication origin.
+    # @return [DetailPages::Cache::Entry, nil] The cache entry if the ID can be bound to the primary key.
     def self.capture(id:, context:)
-      record_id = Integer(id)
+      model = self::RECORD_CLASS
+      record_id = model.type_for_attribute(model.primary_key).serialize(id)
+      return unless record_id
+
       key = [*namespace, 'html', self::HTML_CACHE_VERSION, record_id, context]
       cache.capture(key:, generation_keys: [generation_key, generation_key(record_id)]) do
         PublicSettings.version
       end
+    rescue ActiveModel::RangeError
+      nil
     end
 
     # @param ids [Enumerable<Integer>] Record IDs whose pages are stale.

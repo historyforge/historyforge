@@ -199,7 +199,7 @@ module Buildings
 
     # Browsers receive a map and crawlers receive nearby building links.
     def capture_detail_cache
-      DetailPageCache.capture(id: params[:id], context: [*detail_cache_context, bot?])
+      DetailPageCache.capture(id: request.path_parameters[:id], context: [*detail_cache_context, bot?])
     end
 
     def detail_cache_suspended? = DetailPageCache.suspended?

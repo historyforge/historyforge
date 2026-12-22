@@ -5,6 +5,7 @@ module Buildings
   class DetailPageCache < DetailPages::RecordCache
     # Bump for changes to cached HTML, its shared layout, or referenced assets.
     HTML_CACHE_VERSION = 4
+    RECORD_CLASS = Building
     NAMESPACE = 'buildings-public-detail'
     FAILURE_KEY = '__buildings_detail_cache_invalidation_failed'
     LOG_LABEL = 'Buildings detail cache'
