@@ -51,13 +51,28 @@ RSpec.describe 'Anonymous Person detail pages' do
     neighbor = create(:person, last_name: 'Smith')
     navigation = { results: '1', s: { names_last_name_eq: 'Smith' }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
 
-    visit person_path(person)
-    visit person_path(person, navigation:)
-    within('turbo-frame#person-record-navigation[src*="record_fragment=navigation"]') do
-      expect(page).to have_link('Next', href: next_person_path(person, navigation:))
-      click_link 'Next', exact: true
+    requests = []
+    capture = ->(*args) do
+      request = args.last.fetch(:request)
+      requests << [request.path_info, request.query_parameters['record_fragment'], request.headers['Turbo-Frame']]
     end
-    expect(page).to have_current_path(person_path(neighbor, navigation:))
+
+    ActiveSupport::Notifications.subscribed(capture, 'start_processing.action_controller') do
+      visit person_path(person)
+      visit person_path(person, navigation:)
+      within('turbo-frame#person-record-navigation[src*="record_fragment=navigation"]') do
+        expect(page).to have_link('Next', href: next_person_path(person, navigation:))
+        click_link 'Next', exact: true
+      end
+      expect(page).to have_current_path(person_path(neighbor, navigation:))
+    end
+
+    expect(requests).to include(
+      [person_path(person), 'navigation', 'person-record-navigation'],
+      [next_person_path(person), nil, nil],
+      [person_path(neighbor), nil, nil]
+    )
+    expect(requests.select { |_, fragment, frame| frame && !fragment }).to be_empty
   end
 
 end

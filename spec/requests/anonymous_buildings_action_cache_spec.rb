@@ -25,7 +25,7 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     response.headers['X-HistoryForge-Buildings-Cache']
   end
 
-  it 'serves the full document on a hit without rebuilding the page or writing a session' do
+  it 'shares the full document across the canonical and explicit HTML route' do
     allow(Buildings::BuildDetailPage).to receive(:call).and_call_original
 
     get path
@@ -35,7 +35,7 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(response.headers['Set-Cookie']).to be_nil
     html = response.body
 
-    get path
+    get building_path(building, format: :html)
     expect(response).to have_http_status(:ok)
     expect(cache_status).to eq('HIT')
     expect(response.body).to eq(html)

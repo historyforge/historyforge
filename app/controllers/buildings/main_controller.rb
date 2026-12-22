@@ -188,7 +188,7 @@ module Buildings
     def cacheable_detail_request?
       return false if Current.locality_id
 
-      canonical_public_detail_request?(path: building_path(request.path_parameters[:id]), formats: [Mime[:html], Mime[:json]])
+      cacheable_html_detail_request?(formats: [Mime[:html], Mime[:json]])
     end
 
     # A census or year selection changes the residents shown on the detail page.

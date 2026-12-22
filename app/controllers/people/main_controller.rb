@@ -131,7 +131,7 @@ module People
     private
 
     def cacheable_detail_request?
-      canonical_public_detail_request?(path: person_path(request.path_parameters[:id]), formats: [Mime[:html]])
+      cacheable_html_detail_request?(formats: [Mime[:html]])
     end
 
     def capture_detail_cache

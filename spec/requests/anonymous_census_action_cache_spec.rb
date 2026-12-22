@@ -167,7 +167,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(document.at_css('turbo-frame#census-record-navigation')).to be_nil
   end
 
-  it 'bypasses fragments, Turbo frames, JSON, embeds and noncanonical paths' do
+  it 'bypasses fragments, Turbo frames, JSON, and embeds' do
     get path
     expect(cache_status).to eq('MISS')
 
@@ -176,13 +176,36 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
       [path, { headers: { 'Turbo-Frame' => 'census-record-navigation' } }],
       ["#{path}.json", {}],
       [path, { headers: { 'Accept' => 'application/json' } }],
-      [path, { params: { forge_view: '1' } }],
-      ["#{path}.html", {}]
+      [path, { params: { forge_view: '1' } }]
     ].each do |url, options|
       get url, **options
       expect(response).to have_http_status(:ok)
       expect(cache_status).to eq('BYPASS'), "expected #{url} with #{options.inspect} to bypass"
     end
+  end
+
+  it 'shares the same cached document across slugged, explicit HTML, and canonical routes' do
+    get slugged_census_record_path(jurisdiction: 'us', year: 1910, id: record.id, slug: 'mabel-brown')
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+    expect(URI.parse(document.at_css('link[rel="canonical"]')['href']).path).to eq(path)
+
+    [path, "#{path}.html"].each do |alias_path|
+      get alias_path
+      expect(cache_status).to eq('HIT')
+      expect(response.body).to eq(public_html)
+    end
+  end
+
+  it 'serves the Turbo Frame layout when a request has no record fragment parameter' do
+    get path
+    expect(cache_status).to eq('MISS')
+    expect(document.at_css('#main-header')).to be_present
+
+    get path, headers: { 'Turbo-Frame' => 'example-frame' }
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('BYPASS')
+    expect(document.at_css('#main-header')).to be_nil
   end
 
   it 'shares the full document across unused query parameters' do

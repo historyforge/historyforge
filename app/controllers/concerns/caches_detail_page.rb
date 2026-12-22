@@ -52,13 +52,13 @@ module CachesDetailPage
     true
   end
 
-  # @param path [String] The canonical detail route without a format suffix.
   # @param formats [Array<Mime::Type>] Formats offered by the action, in negotiation order.
   # @return [Boolean] Whether this request can share a complete anonymous HTML document.
-  def canonical_public_detail_request?(path:, formats:)
+  def cacheable_html_detail_request?(formats:)
     return false if user_signed_in? || !flash.empty?
-    return false unless request.get? && !request.headers['Turbo-Frame']
-    return false unless request.path_parameters[:id].to_s.match?(/\A[1-9][0-9]*\z/) && request.path_info == path
+    return false unless request.get? && !turbo_frame_request?
+    # People and Building routes allow IDs that the cache cannot safely normalize.
+    return false unless request.path_parameters[:id].to_s.match?(/\A[1-9][0-9]*\z/)
 
     request.negotiate_mime(formats) == Mime[:html]
   end

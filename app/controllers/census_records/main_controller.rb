@@ -268,11 +268,9 @@ module CensusRecords
         !user_signed_in? && params[:forge_view] != '1' && !params.key?(:locality_slug)
     end
 
-    # Public Census documents use one cache entry per canonical record URL.
+    # Census routes validate the record ID. Public HTML aliases share its cache entry.
     def cacheable_detail_request?
-      id = request.path_parameters[:id]
-      public_census_document? && request.get? && !request.headers['Turbo-Frame'] &&
-        id.to_s.match?(/\A[1-9][0-9]*\z/) && request.path_info == census_record_path(**census_route_options, id:)
+      public_census_document? && request.get? && !turbo_frame_request?
     end
 
     # @return [DetailPages::Cache::Entry] Snapshot for the canonical Census detail URL.

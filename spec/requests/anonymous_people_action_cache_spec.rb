@@ -181,17 +181,18 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(Nokogiri::HTML.fragment(response.body).at_css('.dropdown-toggle').text).to eq(locality.short_name)
   end
 
-  it 'caches negotiated HTML and bypasses an explicit format suffix' do
-    get path, headers: { 'Accept' => '*/*' }
-    expect(cache_status).to eq('MISS')
-
-    get path, headers: { 'Accept' => 'application/json, text/html;q=0.8' }
-    expect(response.media_type).to eq('text/html')
-    expect(cache_status).to eq('HIT')
-
+  it 'shares negotiated HTML and the explicit HTML route in one cache entry' do
     get person_path(person, format: :html)
     expect(response).to have_http_status(:ok)
-    expect(cache_status).to eq('BYPASS')
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+
+    ['*/*', 'application/json, text/html;q=0.8'].each do |accept|
+      get path, headers: { 'Accept' => accept }
+      expect(response.media_type).to eq('text/html')
+      expect(cache_status).to eq('HIT')
+      expect(response.body).to eq(public_html)
+    end
   end
 
   it 'renders an anonymous flash without sharing it in the cached document' do
