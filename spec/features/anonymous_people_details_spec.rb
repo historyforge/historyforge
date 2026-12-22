@@ -42,4 +42,22 @@ RSpec.describe 'Anonymous Person detail pages' do
     expect(page).to have_current_path(person_path(neighbor))
     expect(page).to have_css("#{menu} .dropdown-toggle", text: 'Localities', exact_text: true)
   end
+
+  scenario 'loads the grid navigation on a shared Person page', :js do
+    store = ActiveSupport::Cache::FileStore.new(@cache_directory)
+    allow(Rails).to receive(:cache).and_return(store)
+    person = create(:person, last_name: 'Smith')
+    create(:person, last_name: 'Other')
+    neighbor = create(:person, last_name: 'Smith')
+    navigation = { results: '1', s: { names_last_name_eq: 'Smith' }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
+
+    visit person_path(person)
+    visit person_path(person, navigation:)
+    within('turbo-frame#person-record-navigation[src*="record_fragment=navigation"]') do
+      expect(page).to have_link('Next', href: next_person_path(person, navigation:))
+      click_link 'Next', exact: true
+    end
+    expect(page).to have_current_path(person_path(neighbor, navigation:))
+  end
+
 end

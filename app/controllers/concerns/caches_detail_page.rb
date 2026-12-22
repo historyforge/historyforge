@@ -57,10 +57,16 @@ module CachesDetailPage
   def canonical_public_detail_request?(path:, formats:)
     return false if user_signed_in? || !flash.empty?
     return false unless request.get? && !request.headers['Turbo-Frame']
-    return false unless request.query_parameters.empty? && request.request_parameters.empty?
+    query = request.query_parameters
+    return false unless query.except('navigation').empty? && request.request_parameters.empty?
     return false unless params[:id].to_s.match?(/\A[1-9][0-9]*\z/) && request.path_info == path
 
-    request.negotiate_mime(formats) == Mime[:html] && !search_navigation_context
+    return false unless request.negotiate_mime(formats) == Mime[:html]
+
+    # Grid criteria belong to the live navigation frame, separate from the document.
+    return explicit_grid_navigation(*self.class::NAVIGATION_FILTERS).present? if query.key?('navigation')
+
+    !search_navigation_context
   end
 
   def detail_page_caching_enabled?

@@ -18,7 +18,7 @@ Bump `HTML_CACHE_VERSION` in `CensusRecords::DetailPageCache` in the same PR as 
 
 ## People detail pages
 
-The same switch covers canonical anonymous Person HTML. Signed-in requests, search navigation, Turbo Frames and query strings use live rendering. Visitors with different locality selections share the full document. The People header loads the locality label and options from a live fragment when the site offers a choice of localities. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.
+The same switch covers canonical anonymous Person HTML. Canonical links and links carrying only grid navigation share the same document. A live navigation frame keeps the grid filters and sort on Previous and Next. Signed-in requests, saved search sessions without explicit grid criteria, Turbo Frames, and other query parameters use live rendering. Visitors with different locality selections share the full document. The People header loads the locality label and options from a live fragment when the site offers a choice of localities. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.
 
 Committed changes to Person data, census households, publication settings, linked buildings, and media invalidate affected pages. `people:recalculate_birth_years` expires a Person page when it successfully writes a changed estimate. Use `bin/rails people_detail_cache:expire` to purge all Person pages and clear the Person cache's suspension after storage recovers. Bump `People::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
 

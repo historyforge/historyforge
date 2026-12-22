@@ -4,7 +4,7 @@ module People
   # Cache identities and expiration for canonical anonymous Person detail pages.
   module DetailPageCache
     # Bump for changes to cached HTML, its shared layout, or referenced assets.
-    HTML_CACHE_VERSION = 2
+    HTML_CACHE_VERSION = 3
     HTML_RETENTION = 1.week
     FAILURE_KEY = '__people_detail_cache_invalidation_failed'
     LOG_LABEL = 'People detail cache'

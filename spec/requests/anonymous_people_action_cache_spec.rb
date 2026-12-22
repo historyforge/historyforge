@@ -43,13 +43,12 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(People::BuildDetailPage).to have_received(:call).once
   end
 
-  it 'bypasses the shared document for explicit navigation, Forge, Turbo frames, and locality fragments' do
+  it 'bypasses the shared document for Forge, Turbo frames, and locality fragments' do
     get path
     expect(cache_status).to eq('MISS')
     public_html = response.body
 
     [
-      { params: { navigation: { results: '1' } } },
       { params: { forge_view: '1' } },
       { headers: { 'Turbo-Frame' => 'person-record-localities' } }
     ].each do |options|
@@ -67,6 +66,39 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     get path
     expect(cache_status).to eq('HIT')
     expect(response.body).to eq(public_html)
+  end
+
+  it 'shares one document between a direct link and grids with different criteria' do
+    allow(People::BuildDetailPage).to receive(:call).and_call_original
+    other = create(:person, last_name: person.last_name)
+    create(:locality)
+    create(:locality)
+    get path
+    expect(cache_status).to eq('MISS')
+    html = response.body
+
+    [{}, { s: { names_last_name_eq: person.last_name }, sort: { '0' => { colId: 'id', sort: 'asc' } } }].each do |criteria|
+      get people_path(format: :json), params: { from: 0, to: 10, **criteria }
+      href = response.parsed_body.map { |row| row.fetch('name') }.find { |name| name.fetch('id') == person.id }.fetch('href')
+      navigation = Rack::Utils.parse_nested_query(URI.parse(href).query).fetch('navigation')
+
+      get href
+      expect(cache_status).to eq('HIT')
+      expect(response.body).to eq(html)
+
+      get href, params: { record_fragment: 'navigation' }, headers: { 'Turbo-Frame' => 'person-record-navigation' }
+      expect(cache_status).to eq('BYPASS')
+      expect(response.headers['Cache-Control']).to include('no-store')
+      link = Nokogiri::HTML.fragment(response.body).at_css('#person-record-navigation a[rel~="next"]')['href']
+      expect(link).to eq(next_person_path(person, navigation:))
+      get link
+      expect(response).to redirect_to(person_path(other, navigation:))
+
+      get href, params: { record_fragment: 'localities' }, headers: { 'Turbo-Frame' => 'person-record-localities' }
+      menu = Nokogiri::HTML.fragment(response.body)
+      expect(menu.at_css('input[name="return_to"]')['value']).to eq(href)
+    end
+    expect(People::BuildDetailPage).to have_received(:call).once
   end
 
   it 'shares one Person document across different locality selections' do

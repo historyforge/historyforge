@@ -13,11 +13,12 @@ function loadRecordFragment(frame) {
 }
 
 function loadSearchNavigation() {
-  const frame = document.getElementById('census-record-navigation')
+  const frame = document.querySelector('turbo-frame[data-record-fragment="navigation"]')
   if (!frame) return
 
   const explicit = new URLSearchParams(window.location.search).get('navigation[results]') === '1'
-  const saved = document.cookie.split(';').some(cookie => cookie.trim() === `${frame.dataset.searchHintCookie}=1`)
+  const hint = frame.dataset.searchHintCookie
+  const saved = hint && document.cookie.split(';').some(cookie => cookie.trim() === `${hint}=1`)
   if (explicit || saved) loadRecordFragment(frame)
 }
 
