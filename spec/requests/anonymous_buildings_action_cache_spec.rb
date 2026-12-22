@@ -65,6 +65,37 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(Nokogiri::HTML(response.body).at_css('#miniforge')).to be_present
   end
 
+  it 'shares a mapped document warmed by a filtered Building grid' do
+    allow(Buildings::BuildDetailPage).to receive(:call).and_call_original
+    building
+    other = create(:building, :reviewed, name: 'The Second Archive')
+    create(:building, :reviewed, name: 'The Museum')
+    get buildings_path(format: :json),
+        params: { from: 0, to: 10, s: { name_cont: 'Archive' }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
+    href = response.parsed_body.map { |row| row.fetch('street_address') }.find { |entry| entry.fetch('id') == building.id }.fetch('href')
+    navigation = Rack::Utils.parse_nested_query(URI.parse(href).query).fetch('navigation')
+
+    get href
+    expect(cache_status).to eq('MISS')
+    html = response.body
+    map = Nokogiri::HTML(html).at_css('#miniforge')
+    expect(JSON.parse(map['data-initial-state']).dig('search', 'params')).not_to have_key('navigation')
+    expect(Nokogiri::HTML(html).at_css('#building-record-navigation a[rel~="next"]')['href']).to eq(next_building_path(building))
+
+    get path
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(html)
+
+    get href, params: { record_fragment: 'navigation' }, headers: { 'Turbo-Frame' => 'building-record-navigation' }
+    expect(cache_status).to eq('BYPASS')
+    expect(response.headers['Cache-Control']).to include('no-store')
+    link = Nokogiri::HTML.fragment(response.body).at_css('#building-record-navigation a[rel~="next"]')['href']
+    expect(link).to eq(next_building_path(building, navigation:))
+    get link
+    expect(response).to redirect_to(building_path(other, navigation:))
+    expect(Buildings::BuildDetailPage).to have_received(:call).once
+  end
+
   it 'keeps JSON, filters, Forge, locality fragments and signed-in views dynamic' do
     get path
     expect(cache_status).to eq('MISS')
@@ -82,7 +113,6 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     [
       { params: { people: '1910' } },
       { params: { forge_view: '1' } },
-      { params: { navigation: { results: '1' } } },
       { headers: { 'Turbo-Frame' => 'any-frame' } }
     ].each do |options|
       get path, **options

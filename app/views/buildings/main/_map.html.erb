@@ -15,6 +15,7 @@
     </div>
   <% end %>
 <% else %>
-  <% initial_state = page.map_state.merge(search: { params: params }) %>
+  <% map_params = @public_detail_document ? params.except(:navigation) : params %>
+  <% initial_state = page.map_state.merge(search: { params: map_params }) %>
   <%= tag.div id: 'miniforge', data: { initial_state: initial_state } %>
 <% end %>

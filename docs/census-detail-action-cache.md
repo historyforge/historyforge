@@ -18,13 +18,13 @@ Bump `HTML_CACHE_VERSION` in `CensusRecords::DetailPageCache` in the same PR as 
 
 ## People detail pages
 
-The same switch covers canonical anonymous Person HTML. Signed-in requests, search navigation, Turbo Frames and query strings use live rendering. Visitors with different locality selections share the full document. The People header loads the locality label and options from a live fragment when the site offers a choice of localities. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.
+The same switch covers canonical anonymous Person HTML. Canonical links and links carrying only grid navigation share the same document. A live navigation frame keeps the grid filters and sort on Previous and Next. Signed-in requests, saved search sessions without explicit grid criteria, Turbo Frames, and other query parameters use live rendering. Visitors with different locality selections share the full document. The People header loads the locality label and options from a live fragment when the site offers a choice of localities. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.
 
 Committed changes to Person data, census households, publication settings, linked buildings, and media invalidate affected pages. `people:recalculate_birth_years` expires a Person page when it successfully writes a changed estimate. Use `bin/rails people_detail_cache:expire` to purge all Person pages and clear the Person cache's suspension after storage recovers. Bump `People::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
 
 ## Building detail pages
 
-The same switch covers canonical anonymous Building HTML. The browser map and crawler links have separate entries. JSON, the Forge gallery, filters, search navigation, Turbo Frames, and locality sessions use live rendering. A warm hit rechecks the building's review status and the current publication settings. Check `X-HistoryForge-Buildings-Cache` for the delivery status.
+The same switch covers canonical anonymous Building HTML. The browser map and crawler links have separate entries. Grid navigation shares that HTML and loads the previous and next links separately. JSON, the Forge gallery, map filters, saved search sessions without explicit grid criteria, Turbo Frames, and locality sessions use live rendering. A warm hit rechecks the building's review status and the current publication settings. Check `X-HistoryForge-Buildings-Cache` for the delivery status.
 
 Census edits invalidate the building at the old and new address links and any split or combination pages that can show those residents. Media links and edits expire associated pages. Building, address, locality, and map-overlay writes use an installation-wide generation because those changes can affect nearby maps, navigation, and history links.
 

@@ -51,7 +51,8 @@ module People
 
     # Renders the HTML detail page for a readable Person. The versioned API serves JSON.
     def show
-      no_store if detail_locality_fragment? || user_signed_in?
+      fragment = request.query_parameters['record_fragment']
+      no_store if fragment || user_signed_in?
       prepare_detail_cache
       return if render_cached_detail
 
@@ -60,9 +61,13 @@ module People
       authorize! :read, @person
       respond_to do |format|
         format.html do
-          return render_locality_fragment if detail_locality_fragment?
+          case fragment
+          when 'localities' then return render_locality_fragment
+          when 'navigation' then return render_navigation_fragment
+          end
 
-          navigation = search_navigation_context unless params[:forge_view] == '1'
+          @public_detail_document = @detail_cache&.ready?
+          navigation = search_navigation_context unless @public_detail_document || params[:forge_view] == '1'
           page = BuildDetailPage.call(
             person: @person,
             census_readable: method(:census_record_readable?),
@@ -70,7 +75,6 @@ module People
             url_options: url_options.except(:_recall),
             navigation:
           )
-          @public_detail_document = @detail_cache&.ready?
           request.session_options[:skip] = true if @public_detail_document
           locals = { page: }
           render :show, locals: locals unless render_detail_cache_miss(locals:)
@@ -147,8 +151,18 @@ module People
     end
 
     def render_locality_fragment
+      navigation = explicit_grid_navigation(*NAVIGATION_FILTERS)
       render partial: 'layouts/person_locality_menu',
-             locals: { localities: LocalityPicker.entries, active_locality: Current.locality_id, return_path: person_path(@person) }
+             locals: { localities: LocalityPicker.entries, active_locality: Current.locality_id,
+                       return_path: person_path(@person, navigation:) }
+    end
+
+    def render_navigation_fragment
+      navigation = search_navigation_context
+      render partial: 'layouts/detail_navigation_frame',
+             locals: { frame_id: 'person-record-navigation',
+                       previous_path: previous_person_path(@person, navigation:),
+                       next_path: next_person_path(@person, navigation:) }
     end
 
     def load_people_search

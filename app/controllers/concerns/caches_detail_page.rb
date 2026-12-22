@@ -57,26 +57,21 @@ module CachesDetailPage
   def canonical_public_detail_request?(path:, formats:)
     return false if user_signed_in? || !flash.empty?
     return false unless request.get? && !request.headers['Turbo-Frame']
-    return false unless request.query_parameters.empty? && request.request_parameters.empty?
+    query = request.query_parameters
+    return false unless query.except('navigation').empty? && request.request_parameters.empty?
     return false unless params[:id].to_s.match?(/\A[1-9][0-9]*\z/) && request.path_info == path
 
-    request.negotiate_mime(formats) == Mime[:html] && !search_navigation_context
+    return false unless request.negotiate_mime(formats) == Mime[:html]
+
+    # Grid criteria belong to the live navigation frame, separate from the document.
+    return explicit_grid_navigation(*self.class::NAVIGATION_FILTERS).present? if query.key?('navigation')
+
+    !search_navigation_context
   end
 
   # @return [Array] Request values that can change absolute and localized links.
   def detail_cache_context
     [request.base_url, request.script_name, I18n.locale, ENV['BASE_URL']]
-  end
-
-  def detail_locality_fragment?
-    request.query_parameters['record_fragment'] == 'localities'
-  end
-
-  # Render the interactive locality menu after the caller authorizes the record.
-  # @param return_path [String] The canonical path for the locality form's redirect.
-  def render_detail_locality_fragment(return_path)
-    @record_return_path = return_path
-    render partial: 'layouts/detail_localities_frame'
   end
 
   def detail_page_caching_enabled?

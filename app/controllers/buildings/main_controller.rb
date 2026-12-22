@@ -84,7 +84,8 @@ module Buildings
 
     # Serves HTML and two JSON views for the Forge: building details and the photograph gallery.
     def show
-      no_store if detail_locality_fragment? || user_signed_in?
+      fragment = request.query_parameters['record_fragment']
+      no_store if fragment || user_signed_in?
       prepare_detail_cache
       return if render_cached_detail
 
@@ -92,7 +93,10 @@ module Buildings
       authorize_action
       respond_to do |format|
         format.html do
-          return render_detail_locality_fragment(building_path(@building)) if detail_locality_fragment?
+          case fragment
+          when 'localities' then return render_locality_fragment
+          when 'navigation' then return render_navigation_fragment
+          end
 
           @public_detail_document = @detail_cache&.ready?
           request.session_options[:skip] = true if @public_detail_document
@@ -204,6 +208,20 @@ module Buildings
       Rails.logger.info("Buildings detail cache status=#{status}")
     end
 
+    def render_locality_fragment
+      navigation = explicit_grid_navigation(*NAVIGATION_FILTERS)
+      @record_return_path = building_path(@building, navigation:)
+      render partial: 'layouts/detail_localities_frame'
+    end
+
+    def render_navigation_fragment
+      navigation = search_navigation_context
+      render partial: 'layouts/detail_navigation_frame',
+             locals: { frame_id: 'building-record-navigation',
+                       previous_path: previous_building_path(@building, navigation:),
+                       next_path: next_building_path(@building, navigation:) }
+    end
+
     def resource_class
       Building
     end
@@ -226,7 +244,8 @@ module Buildings
     def detail_page
       BuildDetailPage.call(
         building: @building, user: current_user, ability: current_ability, people_visible: can_people?,
-        map_locality_id: Current.locality_id, url_options: url_options.except(:_recall), navigation: search_navigation_context,
+        map_locality_id: Current.locality_id, url_options: url_options.except(:_recall),
+        navigation: (@public_detail_document ? nil : search_navigation_context),
         **detail_filters
       )
     end
