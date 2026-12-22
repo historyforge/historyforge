@@ -8,6 +8,19 @@
 
 Today, changing a record page can require tracing grid callbacks, saved searches, Forge response formats, locality loading and cache state across several controllers and concerns. We want a developer adding a source to a Person page to start with `People::MainController#show`, follow `People::BuildDetailPage` to the evidence and view, and see which edits expire that evidence. They should be able to leave search restoration, map requests and cache recovery alone.
 
+### Option C · A hybrid backend for frontend (BFF)
+
+**Organize Rails pages around resources, frontend endpoints around their consumers, and shared services around application rules.** HistoryForge remains one Rails application. AgGrid and the Forge each have a backend tailored to their UI within that application. Both can call the same Ruby services as the HTML controllers. There is no need for a separate deployment or an HTTP hop between controllers.
+
+The grid is how readers browse a collection. Visiting `/people` is still the RESTful People index. The browser makes several requests over the course of that visit, each with a distinct job.
+
+1. **Open the list.** `People::MainController#index` authorizes browsing, restores the reader’s search and column preferences, and renders the HTML page with the configuration AgGrid needs to start.
+2. **Load rows.** `People::GridController` authorizes the request, translates AgGrid’s requested range and sort into a search, and returns rows with record links. Scrolling should never replay index redirects or rewrite the remembered search.
+3. **Use the results.** Navigation and CSV export apply the same visibility, filters and ordering to the full result set. They do not need AgGrid’s row format or current page. A different grid widget should leave those rules intact.
+4. **Open a record.** `People::MainController#show` renders the full HTML detail. When the Forge opens that person in a dialog, `Forge::PeopleController#show` uses the same authorized evidence with the embed’s layout and controls.
+
+Apply this division to Buildings and Census too. Keep Census’s distinct landing and filtered HTML search URLs. Each entry point checks access independently. Share the rules for which records match and who can read them. Keep the response shape local to each consumer.
+
 ### One record, two readers
 
 Imagine two anonymous readers opening the same reviewed 1910 Census record. One came from a search for Smith households ordered by street. The other followed a link from a family history site. Both can read the same historical document. Their next steps may be different.
@@ -23,10 +36,12 @@ The distinction to carry through every slice is whether a value changes **what t
 
 | When changing… | Start here |
 | --- | --- |
-| The ordinary HTML record or its editing forms | The resource’s `MainController`. Keep conventional CRUD together. Follow the page builder, view model and template for historical content. |
+| The HTML collection, record or editing forms | The resource’s `MainController`. Keep `index`, `show`, `new`, `create`, `edit`, `update` and `destroy` together. Restore searches on HTML list visits. |
 | The map, an embedded record or a gallery | `Forge` controllers and views. Reuse authorized evidence and content partials where they match. Give the embed its own layout and actions. |
-| Results, columns, saved searches, row JSON or downloads | The resource’s `SearchesController` and search services. The grid defines the criteria a result link carries. |
-| Previous, Next or Return to search | Navigation links and directional actions. Use the grid’s criteria and ordering. Let the grid restore a bare return. |
+| AgGrid rows, column changes and refinements | The resource’s `GridController` and grid translator. Use shared criteria when building result links. |
+| Search semantics and historical evidence | Resource search services and page builders. Keep UI-specific request parsing and serialization at the edges. |
+| CSV downloads | The resource’s `ExportsController` and existing verification and CSV services. |
+| Previous, Next or Return to search | The resource’s `NavigationController`. Let the HTML index restore a bare return. |
 | The locality menu | The application header and one picker endpoint. |
 | Whether a document can be shared | Explicit request and access rules for that resource. Keep genuine differences between Census, Buildings and People visible. |
 | How shared HTML is served or expired | One Rails delivery path for HTTP behavior, resource caches for identity and dependencies, invalidation services for committed writes. |
@@ -73,7 +88,9 @@ Carry a validated local return destination, including explicit navigation. Retur
 
 Verify switching localities, revisiting via browser history, and returning to filtered results. Check a single-locality site. A locality-scoped Building map must stay live. Check that two visitors sharing a Person or Census document see their own selections.
 
-## 2 · Finish separating internal JSON
+## 2 · Finish separating detail JSON and Forge requests
+
+Inventory AgGrid callers here and move them in slice 4. Keep the HTML index in place throughout.
 
 Inventory remaining .json, Accept-header and generated URL callers in Rails views, JavaScript, forms and tests. Record each consumer and destination in the child PR. Migrate callers with their endpoint. Remove unused detail serializers from controller paths and retire legacy Forge query dispatch once callers have moved. Keep serializers still used elsewhere.
 
@@ -91,13 +108,16 @@ Preserve generation capture before loading data, current publication and record 
 
 Verify cache enabled and disabled, cold and warm requests, two visitors, linked evidence edits, withdrawn review, disabled schedule, anonymous flash and failed population. Confirm a hit skips expensive page construction. Compare the existing Census benchmark on the same fixture before and after using a disposable test database. Update docs/census-detail-action-cache.md. Leave recovery policy for slice 6.
 
-## 4 · Separate grids and directional actions
+## 4 · Keep the RESTful index and extract the AgGrid backend
 
-Move index/search, grid JSON, columns, restoration and CSV into each resource’s SearchesController. Move previous and next into explicit NavigationControllers if still mixed into MainController. Keep existing helpers and paths. Keep shared search construction in services and the existing SearchNavigationNeighbors query.
+Work one resource at a time. Split the following steps into child PRs when useful.
 
-Decouple SearchResultNavigation from AdvancedRestoreSearch. Directional endpoints should not acquire a columns action or grid restoration callbacks. Preserve People and Buildings historical search keys currently derived from MainController.name and Census schedule-specific keys. Test with preferences and searches saved before the move. Update redirects relying on action: :index and check template lookup, authorization and CSV challenges.
+1. Keep HTML `index` and Census HTML `search` in `MainController`, including restoration, page configuration and existing bookmark behavior. Extract shared search construction into services. Preserve the People and Buildings search keys derived from `MainController.name` and Census schedule-specific keys across all callers.
+2. Route AgGrid row requests, column updates and applicable refinement and value lookups to `GridController`. Update endpoint URLs in the page configuration and JavaScript together. Check actual callers before assigning shared Census metadata to a frontend. Keep the existing grid translators. Make column redirects point explicitly to the HTML list.
+3. Move `previous`, `next` and `return_to_search` into `NavigationController`. Separate directional actions, index restoration and column updates currently coupled through `SearchResultNavigation` and `AdvancedRestoreSearch`. Retain `SearchNavigationNeighbors`. Preserve the existing public paths and helpers.
+4. Route the list CSV challenge and verified download to `ExportsController`. Preserve GET and POST behavior, retry URLs, permission checks and the full authorized result set. Keep summary exports in their existing workflow.
 
-Verify unfiltered and sorted grids, saved columns, explicit and remembered criteria, CSV, Census legacy redirects and schedule visibility, plus the navigation workflows from slice 0.
+Verify HTML index routing and restoration with pre-existing searches and columns. Load multiple blocks of filtered, sorted rows. Confirm row requests leave saved preferences intact and a column change survives a reload. Compare grid order with Next and the full CSV across a block boundary. Exercise direct grid requests with restricted access, Census legacy redirects and schedule visibility, plus the navigation workflows from slice 0.
 
 ## 5 · Extract secondary workflows selectively
 
