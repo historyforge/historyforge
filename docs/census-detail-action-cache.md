@@ -16,6 +16,21 @@ The key includes the installation, canonical route, Census HTML cache version, U
 
 Bump `HTML_CACHE_VERSION` in `CensusRecords::DetailPageCache` in the same PR as a code change that makes previously rendered anonymous Census detail HTML stale. Check the detail templates, field definitions, helpers, translations, shared layout, and fingerprinted asset URLs the page includes. Deploys with the same version can reuse unexpired HTML.
 
+## Why the cache negotiates the response format
+
+A cache hit returns the stored HTML before the action reaches `respond_to`. To serve the same representation as a live request, the cache calls `request.negotiate_mime` with the action's supported formats and requires the result to equal `Mime[:html]`. People offers HTML. Census and Buildings offer HTML and JSON. A wildcard request lets Rails choose the first format offered by the action, which is HTML for all three.
+
+`request.format` gives the first MIME type in Rails' request preferences. `request.format.html?` tests that single type. Rails also treats MIME names containing `html` as HTML for this predicate, which includes Turbo Stream. These are the results for a readable detail record.
+
+| Accept header | `request.format.html?` | People detail | Census or Building detail |
+| --- | --- | --- | --- |
+| `text/html` | true | HTML | HTML |
+| `*/*` | false | HTML | HTML |
+| `application/json, text/html;q=0.8` | false | HTML | JSON |
+| `text/vnd.turbo-stream.html` | true | 406 | 406 |
+
+In the mixed request, the browser ranks JSON first and accepts HTML as a fallback. A predicate on the first type would miss an eligible People page. For a Turbo Stream request, that predicate could let a warm HTML hit bypass the action's 406 response. Negotiating the format before the cache read preserves both behaviors.
+
 ## People detail pages
 
 The same switch covers canonical anonymous Person HTML. Direct links, explicit HTML URLs, and links carrying grid navigation share the same document. A live navigation frame keeps the grid filters and sort on Previous and Next. Bare links leave remembered filters for the Previous and Next routes to read on click. Signed-in requests, live fragments, Forge embeds, and explicit locality selections use live rendering. Visitors with different locality selections share the full document. The People header loads the locality label and options from a live fragment when the site offers a choice of localities. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.
