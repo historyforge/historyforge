@@ -42,9 +42,10 @@ RSpec.describe 'Search result navigation', type: :request do
     expect_navigation_redirect(following, building_path(earlier, navigation: context))
     expect_navigation_redirect(previous, building_path(later, navigation: context))
     follow_redirect!
-    expect_navigation_redirect(navigation_links.first, building_path(later, navigation: context))
+    expect_navigation_redirect(navigation_links.first, building_path(earlier, navigation: context))
+    expect(flash[:notice]).to be_nil
     follow_redirect!
-    expect(response.body).to include('reached the beginning of your search results')
+    expect_navigation_redirect(navigation_links.last, building_path(later, navigation: context))
   end
 
   it 'skips unreadable neighbors when a signed-in reader navigates between buildings' do
@@ -90,9 +91,10 @@ RSpec.describe 'Search result navigation', type: :request do
     expect(response).to have_http_status(:ok)
     previous, following = navigation_links
     expect_navigation_redirect(previous, building_path(buildings[3], navigation:))
-    expect_navigation_redirect(following, building_path(buildings[4], navigation:))
+    expect_navigation_redirect(following, building_path(buildings[0], navigation:))
+    expect(flash[:notice]).to be_nil
     follow_redirect!
-    expect(response.body).to include('reached the end of your search results')
+    expect_navigation_redirect(navigation_links.first, building_path(buildings[4], navigation:))
 
     get next_building_path(buildings[5], navigation:)
     expect(response).to have_http_status(:see_other)
@@ -147,6 +149,22 @@ RSpec.describe 'Search result navigation', type: :request do
     expect_navigation_redirect(navigation_links.last, person_path(second, navigation:))
     expect(response.headers['Cache-Control']).to include('no-store')
     expect(response.headers['X-Robots-Tag']).to include('noindex')
+
+    follow_redirect!
+    expect_navigation_redirect(navigation_links.last, person_path(first, navigation:))
+    follow_redirect!
+    expect_navigation_redirect(navigation_links.first, person_path(second, navigation:))
+  end
+
+  it 'keeps navigation on the current record when it is the only result' do
+    person = create(:person, last_name: 'Smith')
+    create(:person, last_name: 'Jones')
+    navigation = { results: '1', s: { names_last_name_eq: 'Smith' } }
+
+    expect_navigation_redirect(previous_person_path(person, navigation:), person_path(person, navigation:))
+    expect(flash[:notice]).to be_nil
+    expect_navigation_redirect(next_person_path(person, navigation:), person_path(person, navigation:))
+    expect(flash[:notice]).to be_nil
   end
 
   it 'preserves saved person criteria when redirecting to the next detail' do
@@ -171,13 +189,27 @@ RSpec.describe 'Search result navigation', type: :request do
     expect(response).to redirect_to(root_path)
   end
 
+  it 'navigates the default People and Buildings lists from direct record links' do
+    people = create_list(:person, 2)
+    buildings = create_list(:building, 2, :reviewed)
+    create(:building)
+
+    [people, buildings].each do |first, other|
+      get polymorphic_path(first)
+      previous, following = navigation_links
+      expect_navigation_redirect(following, polymorphic_path(other))
+      expect_navigation_redirect(previous, polymorphic_path(other))
+      expect(flash[:notice]).to be_nil
+    end
+  end
+
   it 'looks up neighbors only after a human reader follows a directional link' do
     navigation = { results: '1', sort: { '0' => { colId: 'id', sort: 'asc' } } }
     records = [create(:person), create(:building, :reviewed)]
     expect(SearchNavigationNeighbors).not_to receive(:new)
     records.each do |record|
       get polymorphic_path(record)
-      expect(navigation_links).to eq([nil, nil])
+      expect(navigation_links).to all(be_present)
       get polymorphic_path(record, navigation:)
       expect(navigation_links).to all(be_present)
       links = Nokogiri::HTML(response.body).css('a[rel~="prev"], a[rel~="next"]')
@@ -188,7 +220,7 @@ RSpec.describe 'Search result navigation', type: :request do
       headers = { 'User-Agent' => 'Googlebot' }
       get polymorphic_path(record, navigation:), headers: headers
       expect(response).to have_http_status(:ok)
-      expect(navigation_links).to eq([nil, nil])
+      expect(navigation_links).to all(be_present)
       get previous, headers: headers
       expect(response).to have_http_status(:not_found)
     end
@@ -227,6 +259,12 @@ RSpec.describe 'Search result navigation', type: :request do
     expect_navigation_redirect(following, census_record_path(year: 1910, id: youngest.id, navigation: context))
     get_census_navigation URI.parse(response.location).request_uri
     expect_navigation_redirect(navigation_links.first, row.fetch('href'))
+
+    get_census_navigation census_record_path(year: 1910, id: youngest.id, navigation: context)
+    expect_navigation_redirect(navigation_links.last, census_record_path(year: 1910, id: oldest.id, navigation: context))
+    expect(flash[:notice]).to be_nil
+    get_census_navigation URI.parse(response.location).request_uri
+    expect_navigation_redirect(navigation_links.first, census_record_path(year: 1910, id: youngest.id, navigation: context))
   end
 
   it 'skips unreviewed Census neighbors for a signed-in reader' do

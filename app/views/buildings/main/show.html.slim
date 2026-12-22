@@ -27,7 +27,7 @@ div.mb-3.clearfix.d-flex.justify-content-between
     = render 'merge_modal', building:, btn_class:
     = link_to 'View All', buildings_path, class: btn_class
 
-- if page.navigation
+- if page.navigation || !forge_view?
   = previous_nav_link(previous_building_path(building.id, navigation: page.navigation))
   = next_nav_link(next_building_path(building.id, navigation: page.navigation))
 

@@ -1,3 +1,5 @@
+const navigationFallbacks = new WeakMap()
+
 function loadRecordFragment(frame) {
   if (!frame || frame.hasAttribute('src')) return
 
@@ -17,7 +19,12 @@ function loadSearchNavigation() {
 
   const explicit = new URLSearchParams(window.location.search).get('navigation[results]') === '1'
   const saved = document.cookie.split(';').some(cookie => cookie.trim() === `${frame.dataset.searchHintCookie}=1`)
-  if (explicit || saved) loadRecordFragment(frame)
+  if (explicit || saved) {
+    if (!frame.hasAttribute('src')) {
+      navigationFallbacks.set(frame, [...frame.childNodes].map(node => node.cloneNode(true)))
+    }
+    loadRecordFragment(frame)
+  }
 }
 
 document.addEventListener('turbo:load', loadSearchNavigation)
@@ -26,11 +33,13 @@ document.addEventListener('show.bs.dropdown', event => {
   loadRecordFragment(event.target.parentElement.querySelector('#census-record-localities'))
 })
 
-// Keep the same empty placeholders in Turbo's history snapshots as in the public HTML.
+// Restore the public placeholders and default links in Turbo history snapshots.
 document.addEventListener('turbo:before-cache', () => {
   document.querySelectorAll('turbo-frame[data-record-fragment]').forEach(frame => {
+    if (!frame.hasAttribute('src')) return
+
     frame.removeAttribute('src')
     frame.removeAttribute('complete')
-    frame.replaceChildren()
+    frame.replaceChildren(...(navigationFallbacks.get(frame) || []))
   })
 })
