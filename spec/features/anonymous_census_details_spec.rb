@@ -63,6 +63,10 @@ RSpec.describe 'Anonymous census record details' do
     navigation_frame = 'turbo-frame#census-record-navigation[src*="record_fragment=navigation"][target="_top"]'
     search = census_search_path(year: 1910, results: '1', s: { last_name_eq: 'Smith' })
 
+    visit first_path
+    within('turbo-frame#census-record-navigation:not([src])') { click_link 'Prev' }
+    expect(page).to have_current_path(census_record_path(year: 1910, id: fallback.id))
+
     visit census_search_path(year: 1910, s: { last_name_eq: 'Jones' })
     expect(page).to have_css(%(#grid a[href^="#{census_record_path(year: 1910, id: fallback.id)}?"]))
 

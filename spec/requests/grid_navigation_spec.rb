@@ -189,13 +189,27 @@ RSpec.describe 'Search result navigation', type: :request do
     expect(response).to redirect_to(root_path)
   end
 
+  it 'navigates the default People and Buildings lists from direct record links' do
+    people = create_list(:person, 2)
+    buildings = create_list(:building, 2, :reviewed)
+    create(:building)
+
+    [people, buildings].each do |first, other|
+      get polymorphic_path(first)
+      previous, following = navigation_links
+      expect_navigation_redirect(following, polymorphic_path(other))
+      expect_navigation_redirect(previous, polymorphic_path(other))
+      expect(flash[:notice]).to be_nil
+    end
+  end
+
   it 'looks up neighbors only after a human reader follows a directional link' do
     navigation = { results: '1', sort: { '0' => { colId: 'id', sort: 'asc' } } }
     records = [create(:person), create(:building, :reviewed)]
     expect(SearchNavigationNeighbors).not_to receive(:new)
     records.each do |record|
       get polymorphic_path(record)
-      expect(navigation_links).to eq([nil, nil])
+      expect(navigation_links).to all(be_present)
       get polymorphic_path(record, navigation:)
       expect(navigation_links).to all(be_present)
       links = Nokogiri::HTML(response.body).css('a[rel~="prev"], a[rel~="next"]')
@@ -206,7 +220,7 @@ RSpec.describe 'Search result navigation', type: :request do
       headers = { 'User-Agent' => 'Googlebot' }
       get polymorphic_path(record, navigation:), headers: headers
       expect(response).to have_http_status(:ok)
-      expect(navigation_links).to eq([nil, nil])
+      expect(navigation_links).to all(be_present)
       get previous, headers: headers
       expect(response).to have_http_status(:not_found)
     end
@@ -248,7 +262,7 @@ RSpec.describe 'Search result navigation', type: :request do
 
     get_census_navigation census_record_path(year: 1910, id: youngest.id, navigation: context)
     expect_navigation_redirect(navigation_links.last, census_record_path(year: 1910, id: oldest.id, navigation: context))
-    expect(flash[:census_navigation_notice]).to be_nil
+    expect(flash[:notice]).to be_nil
     get_census_navigation URI.parse(response.location).request_uri
     expect_navigation_redirect(navigation_links.first, census_record_path(year: 1910, id: youngest.id, navigation: context))
   end

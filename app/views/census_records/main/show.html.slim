@@ -18,7 +18,9 @@
 - if page.public_document?
   - content_for :pills do
     turbo-frame#census-record-navigation target="_top" data-record-fragment="navigation" data-search-hint-cookie=navigation_hint_cookie
-- elsif (search = page.navigation&.search)
+      = render 'navigation_links', record_id: record.id, search: nil
+- elsif !forge_view?
+  - search = page.navigation&.search
   = previous_nav_link(previous_census_record_path(**census_route_options, id: record.id, navigation: search))
   = next_nav_link(next_census_record_path(**census_route_options, id: record.id, navigation: search))
 

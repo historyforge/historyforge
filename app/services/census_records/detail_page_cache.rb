@@ -5,7 +5,7 @@ module CensusRecords
   class DetailPageCache
     # Bump when a code change makes cached anonymous Census detail HTML stale,
     # including changes to the shared layout or fingerprinted assets it references.
-    HTML_CACHE_VERSION = 2
+    HTML_CACHE_VERSION = 3
     HTML_RETENTION = 1.week
     FAILURE_KEY = '__census_detail_cache_invalidation_failed'
     PUBLIC_SETTINGS = (CensusYears::YEARS.map { |year| "enabled_public_#{year}" } +

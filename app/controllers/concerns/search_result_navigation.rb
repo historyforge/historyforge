@@ -44,21 +44,13 @@ module SearchResultNavigation
     record = resource_class.find(params[:id])
     authorize! :read, record
     navigation = search_navigation_context
-    unless navigation
-      set_navigation_notice('Open a record from the results list to use Previous and Next.')
-      return redirect_to navigation_detail_path(record.id), status: :see_other
-    end
-
-    neighbors = navigation_search(navigation).adjacent_record_ids(record.id)
+    neighbors = navigation_search(navigation || {}).adjacent_record_ids(record.id)
     unless neighbors
-      return redirect_to grid_results_path(**navigation), status: :see_other,
+      return redirect_to grid_results_path(**(navigation || {})), status: :see_other,
                          notice: 'This record is no longer in your search results.'
     end
 
     redirect_to navigation_detail_path(neighbors.fetch(neighbor_key), navigation:), status: :see_other
   end
 
-  def set_navigation_notice(message)
-    flash[:notice] = message
-  end
 end
