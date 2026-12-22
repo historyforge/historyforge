@@ -58,7 +58,7 @@ module People
     # @param asset [Photograph, Audio, Video, Narrative] The saved or touched item.
     def self.media_changed(asset)
       ActiveRecord.after_all_transactions_commit do
-        DetailPageCache.invalidate { DetailPageCache.expire_records(asset.people.ids) }
+        DetailPageCache.invalidate { DetailPageCache.expire_records(asset.people.scope.ids) }
       end
     end
   end
