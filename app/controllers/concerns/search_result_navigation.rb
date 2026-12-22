@@ -11,14 +11,14 @@ module SearchResultNavigation
     prepend_before_action :protect_navigation_response, only: %i[previous next]
   end
 
-  # Follows the previous result, or returns to the current record at the beginning.
+  # Follows the previous result, wrapping from the first result to the last.
   def previous
-    follow_search_result(:previous_id, 'beginning')
+    follow_search_result(:previous_id)
   end
 
-  # Follows the next result, or returns to the current record at the end.
+  # Follows the next result, wrapping from the last result to the first.
   def next
-    follow_search_result(:next_id, 'end')
+    follow_search_result(:next_id)
   end
 
   private
@@ -40,7 +40,7 @@ module SearchResultNavigation
     context.merge(results: '1')
   end
 
-  def follow_search_result(neighbor_key, edge)
+  def follow_search_result(neighbor_key)
     record = resource_class.find(params[:id])
     authorize! :read, record
     navigation = search_navigation_context
@@ -55,9 +55,7 @@ module SearchResultNavigation
                          notice: 'This record is no longer in your search results.'
     end
 
-    destination = neighbors[neighbor_key]
-    set_navigation_notice("You've reached the #{edge} of your search results.") unless destination
-    redirect_to navigation_detail_path(destination || record.id, navigation:), status: :see_other
+    redirect_to navigation_detail_path(neighbors.fetch(neighbor_key), navigation:), status: :see_other
   end
 
   def set_navigation_notice(message)

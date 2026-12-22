@@ -88,6 +88,10 @@ RSpec.describe 'Anonymous census record details' do
 
     page.go_forward
     expect(page).to have_current_path(second_path, ignore_query: true)
+    within(navigation_frame) { click_link 'Next' }
+    expect(page).to have_current_path(first_path, ignore_query: true)
+    within(navigation_frame) { click_link 'Prev' }
+    expect(page).to have_current_path(second_path, ignore_query: true)
     within(navigation_frame) { click_link 'Return to search' }
     expect(page).to have_css(%(#grid a[href^="#{first_path}?"]))
     expect(page).to have_no_css(%(#grid a[href^="#{census_record_path(year: 1910, id: fallback.id)}?"]))

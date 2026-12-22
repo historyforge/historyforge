@@ -13,8 +13,8 @@ class SearchNavigationNeighbors
   end
 
   # @param record_id [Integer] The record currently being viewed.
-  # @return [Hash, nil] Adjacent IDs, with nil at either edge. If the current row
-  #   is outside the search, returns nil.
+  # @return [Hash, nil] Adjacent IDs, wrapping at the ends of the result set.
+  #   If the current row is outside the search, returns nil.
   def call(record_id)
     candidates.klass.with_connection do |connection|
       connection.select_one(navigation_sql(record_id), 'Search navigation')&.symbolize_keys
@@ -42,8 +42,8 @@ class SearchNavigationNeighbors
     # across them and uses syntax supported by PostgreSQL versions before 12.
     <<~SQL
       WITH candidates AS (#{candidate_sql}), anchor AS (#{anchor.to_sql})
-      SELECT (#{neighbor_query(orders.map(&:reverse))}) AS previous_id,
-             (#{neighbor_query(orders)}) AS next_id
+      SELECT #{neighbor_query(orders.map(&:reverse))} AS previous_id,
+             #{neighbor_query(orders)} AS next_id
       FROM anchor
     SQL
   end
@@ -66,14 +66,17 @@ class SearchNavigationNeighbors
     end
   end
 
-  # Both directions stop at one row. They share a scan of just the ID and sort keys.
+  # Prefer the nearest row in this direction. At an edge, take the first row
+  # in the same ordering to wrap to the opposite end of the filtered results.
   def neighbor_query(orderings)
     rows = Arel::Table.new(:candidates)
     anchor = Arel::Table.new(:anchor)
     terms = orderings.each_with_index.map do |order, index|
       [rows["sort_#{index}"], anchor["sort_#{index}"], order]
     end
-    rows.project(rows[:id]).where(after_anchor(terms)).order(*orders_on(rows, orderings)).take(1).to_sql
+    endpoint = rows.project(rows[:id]).order(*orders_on(rows, orderings)).take(1)
+    neighbor = endpoint.clone.where(after_anchor(terms))
+    "COALESCE((#{neighbor.to_sql}), (#{endpoint.to_sql}))"
   end
 
   def after_anchor(terms)

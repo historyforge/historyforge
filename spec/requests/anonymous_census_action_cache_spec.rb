@@ -121,18 +121,17 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(CensusRecords::LoadDetailEvidence).to have_received(:call).once
   end
 
-  it 'shows a boundary notice once without storing it in the shared document' do
+  it 'keeps a notice about missing search criteria out of the shared document' do
     get path
     expect(cache_status).to eq('MISS')
     public_html = response.body
 
-    navigation = { results: '1' }
-    get next_census_record_path(year: 1910, id: record.id, navigation:)
-    expect(response).to redirect_to(census_record_path(year: 1910, id: record.id, navigation:))
+    get next_census_record_path(year: 1910, id: record.id)
+    expect(response).to redirect_to(path)
     follow_redirect!
     expect(cache_status).to eq('BYPASS')
     expect(response.headers['Cache-Control']).to include('no-store')
-    expect(document.at_css('#alerts').text).to include('reached the end of your search results')
+    expect(document.at_css('#alerts').text).to include('Start a search to navigate between results.')
 
     get path
     expect(cache_status).to eq('HIT')

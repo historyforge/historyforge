@@ -42,9 +42,10 @@ RSpec.describe 'Search result navigation', type: :request do
     expect_navigation_redirect(following, building_path(earlier, navigation: context))
     expect_navigation_redirect(previous, building_path(later, navigation: context))
     follow_redirect!
-    expect_navigation_redirect(navigation_links.first, building_path(later, navigation: context))
+    expect_navigation_redirect(navigation_links.first, building_path(earlier, navigation: context))
+    expect(flash[:notice]).to be_nil
     follow_redirect!
-    expect(response.body).to include('reached the beginning of your search results')
+    expect_navigation_redirect(navigation_links.last, building_path(later, navigation: context))
   end
 
   it 'skips unreadable neighbors when a signed-in reader navigates between buildings' do
@@ -90,9 +91,10 @@ RSpec.describe 'Search result navigation', type: :request do
     expect(response).to have_http_status(:ok)
     previous, following = navigation_links
     expect_navigation_redirect(previous, building_path(buildings[3], navigation:))
-    expect_navigation_redirect(following, building_path(buildings[4], navigation:))
+    expect_navigation_redirect(following, building_path(buildings[0], navigation:))
+    expect(flash[:notice]).to be_nil
     follow_redirect!
-    expect(response.body).to include('reached the end of your search results')
+    expect_navigation_redirect(navigation_links.first, building_path(buildings[4], navigation:))
 
     get next_building_path(buildings[5], navigation:)
     expect(response).to have_http_status(:see_other)
@@ -147,6 +149,22 @@ RSpec.describe 'Search result navigation', type: :request do
     expect_navigation_redirect(navigation_links.last, person_path(second, navigation:))
     expect(response.headers['Cache-Control']).to include('no-store')
     expect(response.headers['X-Robots-Tag']).to include('noindex')
+
+    follow_redirect!
+    expect_navigation_redirect(navigation_links.last, person_path(first, navigation:))
+    follow_redirect!
+    expect_navigation_redirect(navigation_links.first, person_path(second, navigation:))
+  end
+
+  it 'keeps navigation on the current record when it is the only result' do
+    person = create(:person, last_name: 'Smith')
+    create(:person, last_name: 'Jones')
+    navigation = { results: '1', s: { names_last_name_eq: 'Smith' } }
+
+    expect_navigation_redirect(previous_person_path(person, navigation:), person_path(person, navigation:))
+    expect(flash[:notice]).to be_nil
+    expect_navigation_redirect(next_person_path(person, navigation:), person_path(person, navigation:))
+    expect(flash[:notice]).to be_nil
   end
 
   it 'preserves saved person criteria when redirecting to the next detail' do
@@ -227,6 +245,12 @@ RSpec.describe 'Search result navigation', type: :request do
     expect_navigation_redirect(following, census_record_path(year: 1910, id: youngest.id, navigation: context))
     get_census_navigation URI.parse(response.location).request_uri
     expect_navigation_redirect(navigation_links.first, row.fetch('href'))
+
+    get_census_navigation census_record_path(year: 1910, id: youngest.id, navigation: context)
+    expect_navigation_redirect(navigation_links.last, census_record_path(year: 1910, id: oldest.id, navigation: context))
+    expect(flash[:census_navigation_notice]).to be_nil
+    get_census_navigation URI.parse(response.location).request_uri
+    expect_navigation_redirect(navigation_links.first, census_record_path(year: 1910, id: youngest.id, navigation: context))
   end
 
   it 'skips unreviewed Census neighbors for a signed-in reader' do
