@@ -14,11 +14,6 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     Nokogiri::HTML(response.body)
   end
 
-  def get_fragment(fragment, url = path, **params)
-    get url, params: params.merge(record_fragment: fragment),
-             headers: { 'Turbo-Frame' => "census-record-#{fragment}" }
-  end
-
   CensusYears.each do |year|
     it "renders the #{year} historical record in the initial HTML" do
       attributes = { locality: create(:locality), first_name: 'Abigail', last_name: 'Brown', family_id: '1',
@@ -44,9 +39,10 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     expect(response).to have_http_status(:ok)
     html = document
     navigation = html.at_css('nav[aria-label="Record navigation"][data-record-navigation]')
-    localities = html.at_css('turbo-frame#census-record-localities')
+    localities = html.at_css('li[data-locality-picker] turbo-frame#header-locality-picker')
     expect(navigation).to be_present
     expect(localities).to be_present
+    expect(localities['loading']).to eq('lazy')
     expect(localities['src']).to be_nil
     expect(html.at_css('h1').text).to eq('Brown, Mabel')
     expect(URI.parse(html.at_css('link[rel="canonical"]')['href']).request_uri).to eq(path)
@@ -71,16 +67,18 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     expect(response.headers['Set-Cookie']).to be_nil
   end
 
-  it 'uses the same public document and private fragment for wildcard Accept headers' do
+  it 'serves the public document and private picker for wildcard Accept headers' do
+    create(:locality)
     get path
     public_html = response.body
 
     get path, headers: { 'Accept' => '*/*' }
     expect(response.body).to eq(public_html)
 
-    get path, params: { record_fragment: 'localities' }, headers: { 'Accept' => '*/*' }
+    get picker_localities_path(return_to: path), headers: { 'Accept' => '*/*' }
+    expect(response).to have_http_status(:ok)
     expect(response.headers['Cache-Control']).to include('no-store')
-    expect(document.at_css('turbo-frame#census-record-localities form')).to be_present
+    expect(document.at_css('turbo-frame#header-locality-picker form')).to be_present
     expect(document.at_css('h1')).to be_nil
   end
 
@@ -130,30 +128,32 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
 
   it 'returns private locality controls with an ordinary PUT form and session-aware label' do
     selected = create(:locality)
-    allow_any_instance_of(CensusRecords::FragmentsController).to receive(:allow_forgery_protection).and_return(true)
     allow_any_instance_of(LocalitiesController).to receive(:allow_forgery_protection).and_return(true)
-    get_fragment 'localities'
+    return_path = census_record_path(year: 1910, id: record.id, navigation: { results: '1', s: filter, sort: })
+    picker_path = picker_localities_path(return_to: return_path)
+    headers = { 'Turbo-Frame' => 'header-locality-picker' }
+    get picker_path, headers: headers
 
     expect(response).to have_http_status(:ok)
-    expect(response.headers['Cache-Control']).to include('no-store')
-    frame = document.at_css('turbo-frame#census-record-localities')
+    expect(response.headers['Cache-Control']).to include('private', 'no-store')
+    frame = document.at_css('turbo-frame#header-locality-picker')
     expect(frame['target']).to eq('_top')
     form = frame.at_css("form[method='post'][action='#{set_locality_path(selected)}']")
     params = form.css('input[type="hidden"]').to_h { |input| [input['name'], input['value']] }
-    expect(params).to include('_method' => 'put', 'return_to' => path)
+    expect(params).to include('_method' => 'put', 'return_to' => return_path)
     expect(params['authenticity_token']).to be_present
 
     post(form['action'], params:)
     expect(response).to have_http_status(:see_other)
-    expect(response).to redirect_to(path)
+    expect(response).to redirect_to(return_path)
 
-    get_fragment 'localities'
-    frame = document.at_css('turbo-frame#census-record-localities')
+    get picker_path, headers: headers
+    frame = document.at_css('turbo-frame#header-locality-picker')
     expect(frame.at_css('[aria-current=true]').text.strip).to eq("#{selected.short_name} (current)")
     expect(frame.at_css("form[action='#{reset_localities_path}']")).to be_present
   end
 
-  it 'applies record and census year authorization to locality controls and navigation' do
+  it 'applies record and census year authorization to details and navigation' do
     unreviewed = create(:census1910_record)
     disabled_year = create(:census1920_record, reviewed_at: Time.current)
     allow(Setting).to receive(:can_view_public?).and_call_original
@@ -162,10 +162,7 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     [unreviewed, disabled_year].each do |inaccessible|
       year = inaccessible.year
       id = inaccessible.id
-      get_fragment 'localities', census_record_path(year:, id:)
-      expect(response).to redirect_to(root_path)
-
-      [previous_census_record_path(year:, id:), return_to_search_census_record_path(year:, id:),
+      [census_record_path(year:, id:), previous_census_record_path(year:, id:), return_to_search_census_record_path(year:, id:),
        next_census_record_path(year:, id:)].each do |url|
         get url
         expect(response).to redirect_to(root_path)

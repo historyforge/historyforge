@@ -24,33 +24,37 @@ RSpec.describe 'Anonymous census record details' do
     locality = create(:locality)
     other_locality = create(:locality)
     record = create(:census1910_record, locality:, reviewed_at: Time.current)
-    record_path = census_record_path(year: 1910, id: record.id)
+    navigation = { results: '1', s: { last_name_eq: record.last_name } }
+    record_path = census_record_path(year: 1910, id: record.id, navigation:)
+    picker = 'turbo-frame#header-locality-picker'
+    label = 'li[data-locality-picker] a[data-locality-picker-label]'
 
     visit record_path
 
     expect(page).to have_css("h1", text: record.first_name)
     expect(page).to have_content('Census Scope')
     expect(page).to have_css('nav[aria-label="Record navigation"][data-record-navigation]', visible: :all)
-    expect(page).to have_css('turbo-frame#census-record-localities:not([src])', visible: :all)
-    expect(page).to have_no_button(other_locality.short_name, visible: :all)
+    expect(page).to have_css("#{picker}[src][loading='lazy']", visible: :all)
     status = page.evaluate_async_script(<<~JS)
       const done = arguments[0]
       fetch(window.location.pathname).then(response => done(response.headers.get('X-HistoryForge-Census-Cache')))
     JS
     expect(status).to eq('HIT')
+    expect(page).to have_no_css("#{picker} form", visible: :all)
 
     page.execute_script("document.querySelector('h1').setAttribute('data-before-locality-submit', '')")
     click_link 'Localities', exact: true
-    within('turbo-frame#census-record-localities[src*="record_fragment=localities"]') do
+    within(picker) do
       click_button other_locality.short_name, exact: true
     end
 
     expect(page).to have_no_css('h1[data-before-locality-submit]')
     expect(page).to have_current_path(record_path)
     expect(page).to have_css("h1", text: record.first_name)
-    click_link 'Localities', exact: true
-    expect(page).to have_css('turbo-frame#census-record-localities [aria-current="true"]',
+    find(label).click
+    expect(page).to have_css("#{picker} [aria-current='true']",
                             text: "#{other_locality.short_name} (current)")
+    expect(page).to have_css(label, text: other_locality.short_name, exact_text: true)
   end
 
   scenario 'keeps explicit grid criteria through record navigation and browser history', :js do

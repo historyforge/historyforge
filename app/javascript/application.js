@@ -6,7 +6,7 @@ import './js/census_form'
 import './passkeys'
 
 import '@hotwired/turbo-rails'
-import './js/record_locality_fragments'
+import './js/locality_picker'
 import './js/record_navigation'
 
 import './controllers'

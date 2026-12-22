@@ -1,0 +1,14 @@
+- localities = LocalityPicker.entries
+- if localities.length > 1
+  - summary_return_path = summary_locality_return_path if respond_to?(:summary_locality_return_path)
+  - active_locality = summary_return_path ? summary_locality_id : Current.locality_id unless @public_detail_document
+  li.nav-item.dropdown data-locality-picker=""
+    a.dropdown-toggle.nav-link data-bs-toggle="dropdown" data-locality-picker-label="" href="#"
+      = localities.assoc(active_locality)&.last || 'Localities'
+    .dropdown-menu
+      - if @public_detail_document
+        - loading = content_for?(:eager_locality_picker) ? 'eager' : 'lazy'
+        turbo-frame#header-locality-picker.d-block target="_top" loading=loading data-locality-picker-url=picker_localities_path
+      - else
+        - locality_return = { return_to: summary_return_path || request.fullpath }
+        = render 'layouts/locality_options', localities:, active_locality:, locality_return:, show_selected: false, summary_return_path:

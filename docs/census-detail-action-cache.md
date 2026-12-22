@@ -1,6 +1,6 @@
 # Anonymous detail-page action caches
 
-The cache stores the complete public HTML document in Rails FileStore. A hit skips the show template and application layout. The full record includes Previous, Return to search, and Next. The locality frame loads independently.
+The cache stores the complete public HTML document in Rails FileStore. A hit skips the show template and application layout. The full record includes Previous, Return to search, and Next. The application header loads the locality picker from a private, uncached endpoint.
 
 The [Rails action-caching gem](https://github.com/rails/actionpack-action_caching) supports full HTML caching and an uncached layout option. HistoryForge uses a controller-level equivalent to bind both reads and writes to the same write-time generations, independently check record access and suspend cache delivery after invalidation failures.
 
@@ -11,7 +11,7 @@ The [Rails action-caching gem](https://github.com/rails/actionpack-action_cachin
 - **Hit.** Rails routes the request, checks the session and captures the cache generations. A primary settings query checks year access and the suspension marker. A primary-key query selects only the Census ID and review timestamp. The action returns the cached HTML after both access checks pass. It skips loading Census models, peers, linked people or buildings, addresses and localities. The response uses `Cache-Control: no-store` so browser and proxy copies cannot bypass Rails' access checks.
 - **Miss.** The show action loads and authorizes the Census row and uses the existing template and layout. It writes the completed HTML after successful rendering. The captured generations are used for the write even if a concurrent edit advances them, so later requests reject the old version. Concurrent cold renders may duplicate work. A late write can cause another miss for a freshly rendered page.
 - **HEAD.** A warm HEAD request uses the same cached document and access checks as GET. Rack omits the response body. A cold HEAD follows live rendering without writing HTML or generation markers.
-- **Bypass.** Authenticated requests, non-HTML requests, live fragments, Forge embeds, and explicit locality selections use live rendering. The canonical, slugged, and explicit HTML routes share the same document. Authorization failures, redirects, missing records and unsuccessful renders produce no cache entry.
+- **Bypass.** Authenticated requests, non-HTML requests, Forge embeds, and explicit locality selections use live rendering. The canonical, slugged, and explicit HTML routes share the same document. Authorization failures, redirects, missing records and unsuccessful renders produce no cache entry.
 
 The key includes the installation, canonical route, Census HTML cache version, URL origin, mount path and locale. The generation markers are independent of the HTML version. Committed changes to the record, household peers, linked data and global layout dependencies expire the affected generations. Settings that change the shared Data menu, analytics or person visibility expire all years. See the [dependency graph and write audit](census-detail-invalidation.md).
 
@@ -29,21 +29,21 @@ Census and Building detail actions can serve HTML and JSON at the same URL. The 
 | `*/*` | false | HTML | HTML |
 | `application/json, text/html;q=0.8` | false | HTML | JSON |
 
-The fragment routes also use Rails' MIME negotiation to preserve format selection on existing record URLs. Census uses the same test before the action to decide whether to load the visitor's locality.
+Census uses Rails' MIME negotiation before the action to decide whether to load the visitor's locality.
 
-Forge serves embedded People, Census, and photograph detail at dedicated `/forge` URLs with their own layout. These views share record content with the public detail views and render live. The locality fragment returns the visitor's current menu on the full record page.
+Forge serves embedded People, Census, and photograph detail at dedicated `/forge` URLs with their own layout. These views share record content with the public detail views and render live. The shared header picker returns the visitor's menu without loading the record. It opens the full record after a locality change and keeps explicit grid criteria in the return URL.
 
 People, Building, and Census detail pages share one navigation bar. The cached HTML links to the three navigation routes. The browser copies explicit grid filters and sort from the record URL when present. Previous and Next look up the adjacent record on click and use the remembered search for bare links. Return to search sends explicit criteria to the grid, or opens the grid normally so its search restoration can run.
 
 ## People detail pages
 
-The same switch covers canonical anonymous Person HTML. Direct links, explicit HTML URLs, and links carrying grid navigation share the same document. Signed-in requests, locality fragments, Forge embeds, and explicit locality selections use live rendering. Visitors with different locality selections share the full document. The People header loads the locality label and options from a live fragment when the site offers a choice of localities. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.
+The same switch covers canonical anonymous Person HTML. Direct links, explicit HTML URLs, and links carrying grid navigation share the same document. Signed-in requests, Forge embeds, and explicit locality selections use live rendering. Visitors with different locality selections share the full document. On sites with more than one locality, cached People pages load the current label and menu on entry. Cached Census and Building pages load the menu when the dropdown opens. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.
 
 Committed changes to Person data, census households, publication settings, linked buildings, and media invalidate affected pages. `people:recalculate_birth_years` expires a Person page when it successfully writes a changed estimate. Use `bin/rails people_detail_cache:expire` to purge all Person pages and clear the Person cache's suspension after storage recovers. Bump `People::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
 
 ## Building detail pages
 
-The same switch covers canonical anonymous Building HTML. The browser map and crawler links have separate entries. Explicit HTML URLs and grid links share that HTML. JSON, the Forge gallery, census-resident filters, locality fragments, and locality-scoped maps use live rendering. A warm hit rechecks the building's review status and the current publication settings. Check `X-HistoryForge-Buildings-Cache` for the delivery status.
+The same switch covers canonical anonymous Building HTML. The browser map and crawler links have separate entries. Explicit HTML URLs and grid links share that HTML. JSON, the Forge gallery, census-resident filters, and locality-scoped maps use live rendering. A warm hit rechecks the building's review status and the current publication settings. Check `X-HistoryForge-Buildings-Cache` for the delivery status.
 
 Census edits invalidate the building at the old and new address links and any split or combination pages that can show those residents. Media links and edits expire associated pages. Building, address, locality, and map-overlay writes use an installation-wide generation because those changes can affect nearby maps, navigation, and history links.
 
@@ -59,7 +59,7 @@ Use `bin/rails buildings_detail_cache:expire` to expire all Building pages and c
 
 Cache timing depends on callback completion. A visitor request already in flight can complete on the state it observed before a concurrent edit, and there is a short interval between commit and after-commit invalidation. The direct access checks close that interval for year visibility and the requested record's review status. Callback-free changes to dependent records still require an explicit purge. All production writers must share the same cache directory. If PostgreSQL cannot record a cache suspension, the invalidating operation reports the failure to Rails and needs operator attention.
 
-An Nginx-served HTML cache would need independently enforced public access checks and a coordinated way to retire files before it can bypass Rails. It would also need a routing policy for signed-in users, filtered requests and live fragments. Rails FileStore serializes cache entries and does not expose them as static HTML files.
+An Nginx-served HTML cache would need independently enforced public access checks and a coordinated way to retire files before it can bypass Rails. It would also need a routing policy for signed-in users, filtered requests and the locality picker. Rails FileStore serializes cache entries and does not expose them as static HTML files.
 
 ## Local development
 
