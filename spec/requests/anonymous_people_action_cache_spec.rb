@@ -43,21 +43,16 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(People::BuildDetailPage).to have_received(:call).once
   end
 
-  it 'bypasses the shared document for Forge, Turbo frames, and locality fragments' do
+  it 'bypasses the shared document for Forge and locality fragments' do
     get path
     expect(cache_status).to eq('MISS')
     public_html = response.body
 
-    [
-      { params: { forge_view: '1' } },
-      { headers: { 'Turbo-Frame' => 'person-record-localities' } }
-    ].each do |options|
-      get path, **options
-      expect(response).to have_http_status(:ok)
-      expect(cache_status).to eq('BYPASS'), "expected #{options.inspect} to bypass"
-    end
+    get path, params: { forge_view: '1' }
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('BYPASS')
 
-    get path, params: { record_fragment: 'localities' }
+    get path, params: { record_fragment: 'localities' }, headers: { 'Turbo-Frame' => 'person-record-localities' }
     expect(response).to have_http_status(:ok)
     expect(cache_status).to eq('BYPASS')
     expect(response.headers['Cache-Control']).to include('no-store')

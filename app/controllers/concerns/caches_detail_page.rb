@@ -56,7 +56,7 @@ module CachesDetailPage
   # @return [Boolean] Whether this request can share a complete anonymous HTML document.
   def cacheable_html_detail_request?(formats:)
     return false if user_signed_in? || !flash.empty?
-    return false unless request.get? && !turbo_frame_request?
+    return false unless request.get?
     # People and Building routes allow IDs that the cache cannot safely normalize.
     return false unless request.path_parameters[:id].to_s.match?(/\A[1-9][0-9]*\z/)
 
