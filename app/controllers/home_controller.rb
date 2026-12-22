@@ -29,19 +29,10 @@ class HomeController < ApplicationController
     render json: @names
   end
 
+  # Returns address suggestions for the home-page autocomplete.
   def search_buildings
-    @buildings = Building.joins(:addresses).includes(:addresses).ransack(street_address_cont: params[:term]).result
-    @buildings = @buildings.limit(10) unless params[:unpaged]
-    if params[:unpaged] && params[:term].size > 3
-      @names = PgSearch::Document.ransack(content_cont: params[:term])
-                                 .result.includes(searchable: { building: :addresses })
-                                 .map(&:searchable)
-                                 .map(&:building)
-                                 .compact
-                                 .uniq
-      @buildings = @buildings.to_a.concat(@names)
-    end
-    render json: @buildings.map { |b| { url: url_for(b), id: b.id, name: b.full_street_address, lat: b.latitude, lon: b.longitude } }
+    buildings = Building.joins(:addresses).includes(:addresses).ransack(street_address_cont: params[:term]).result.limit(10)
+    render json: buildings.map { |b| { url: url_for(b), id: b.id, name: b.full_street_address, lat: b.latitude, lon: b.longitude } }
   end
 
   private

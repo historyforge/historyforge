@@ -19,17 +19,16 @@ Bump `HTML_CACHE_VERSION` in `CensusRecords::DetailPageCache` in the same PR as 
 
 ## How the response format selects the cache path
 
-Census and Building detail actions can serve HTML and JSON at the same URL. The client can select JSON with a `.json` suffix or an `Accept: application/json` header. People serves HTML at its ordinary detail URL. Each main detail action uses `respond_to` to choose its representation and consults the shared document cache inside the HTML branch. Forge has dedicated Building and gallery JSON URLs. The public APIs have their own paths under `/api/v1`.
+People, Building, and Census detail actions serve HTML. Each main detail action uses `respond_to` before consulting the document cache. A request that accepts HTML can use a cached document. JSON-only detail requests receive HTTP 406. Forge has dedicated Building and gallery JSON URLs, and the public APIs have their own paths under `/api/v1`.
 
 `request.format` gives the first MIME type in Rails' request preferences. `respond_to` also takes the formats offered by the action into account.
 
-| Accept header on a suffixless detail URL | `request.format.html?` | People detail | Census or Building detail |
-| --- | --- | --- | --- |
-| `text/html` | true | HTML | HTML |
-| `*/*` | false | HTML | HTML |
-| `application/json, text/html;q=0.8` | false | HTML | JSON |
-
-Census uses Rails' MIME negotiation before the action to decide whether to load the visitor's locality.
+| Accept header on a suffixless detail URL | Detail response |
+| --- | --- |
+| `text/html` | HTML |
+| `*/*` | HTML |
+| `application/json, text/html;q=0.8` | HTML |
+| `application/json` | HTTP 406 |
 
 Forge serves embedded People, Census, and photograph detail at dedicated `/forge` URLs with their own layout. These views share record content with the public detail views and render live. The shared header picker returns the visitor's menu without loading the record. It opens the full record after a locality change and keeps explicit grid criteria in the return URL.
 

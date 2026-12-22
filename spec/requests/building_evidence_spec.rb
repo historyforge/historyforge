@@ -87,7 +87,7 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     residents = response.parsed_body.fetch('census_records').values.flatten
     expect(residents).to contain_exactly(a_hash_including('id' => state_record.id, 'jurisdiction' => 'us-ny', 'year' => 1910))
 
-    get building_path(building, format: :json), params: filters.except(:census)
+    get forge_building_path(building, format: :json), params: filters.except(:census)
     expect(response).to have_http_status(:ok)
     residents = response.parsed_body.fetch('census_records').values.flatten
     expect(residents).to contain_exactly(a_hash_including('id' => federal_record.id, 'jurisdiction' => 'us'))
@@ -96,8 +96,8 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
   it 'rejects an explicit unknown census ID even when its legacy year would be readable' do
     filters = { census: 'unknown-census', people: 1910 }
 
-    expect { get buildings_path(format: :json), params: filters }.to raise_error(ActiveRecord::RecordNotFound)
-    expect { get building_path(building, format: :json), params: filters }.to raise_error(ActiveRecord::RecordNotFound)
+    expect { get forge_buildings_path(format: :json), params: filters }.to raise_error(ActiveRecord::RecordNotFound)
+    expect { get forge_building_path(building, format: :json), params: filters }.to raise_error(ActiveRecord::RecordNotFound)
   end
 
   it 'applies the Forge people and peopleParams filters within readable evidence' do
@@ -236,7 +236,7 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     expect(census_links.map { |link| link['href'] }).to match_array(visible.map { |row| polymorphic_path(row) })
     expect(page.text).not_to include(*hidden.map(&:name)) if hidden.any?
 
-    get building_path(building, format: :json), params: params
+    get forge_building_path(building, format: :json), params: params
     expect(response).to have_http_status(:ok)
     payload = response.parsed_body
     expect(payload.keys).to contain_exactly(

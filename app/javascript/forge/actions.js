@@ -25,17 +25,6 @@ export const setCensus = (censusId) => (dispatch, getState) => {
   dispatch(load())
 }
 
-let searchTimeout
-export const searchTerm = (term) => async (dispatch) => {
-  clearTimeout(searchTimeout)
-  searchTimeout = setTimeout(() => {
-    dispatch({ type: 'FORGE_RESET' })
-    axios.get('/search/buildings.json', { params: { term, unpaged: true } }).then(json => {
-      dispatch({ type: 'BUILDING_LOADED', buildings: json.data })
-    })
-  }, term === '' ? 1000 : 200)
-}
-
 export const getBuildingsNearMe = ({ latitude, longitude }) => async (dispatch, getState) => {
   const near = `${latitude}+${longitude}`;
   const qs = buildParams(getState().search || {});

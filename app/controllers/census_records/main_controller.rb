@@ -20,7 +20,7 @@ module CensusRecords
     before_action :load_census_records, only: :columns
     before_action :restore_search, only: %i[index search], if: -> { request.format.html? }
 
-    respond_to :json, only: %i[index search show]
+    respond_to :json, only: %i[index search]
     respond_to :csv, only: %i[index search]
     respond_to :html
 
@@ -63,13 +63,12 @@ module CensusRecords
       index
     end
 
-    def advanced_search_filters; end
-
-    # Serves the historical document, or JSON for a readable record.
+    # Serves the authorized historical document. Unsupported formats return an
+    # empty 406 without fetching the record or accessing the detail cache.
+    # @return [void]
     def show
       respond_to do |format|
         format.html { render_html_detail }
-        format.json { render_uncached_detail { render_json_detail } }
         format.any { render_uncached_detail { head :not_acceptable } }
       end
     end
@@ -230,13 +229,8 @@ module CensusRecords
       end
     end
 
-    def render_json_detail
-      check_detail_access
-      return if performed?
-
-      render json: CensusRecordSerializer.new(readable_record).serializable_hash
-    end
-
+    # @return [CensusRecord] The record after checking the visitor's read permission.
+    # @raise [CanCan::AccessDenied] If the visitor cannot read the record.
     def readable_record
       resource_class.find(params[:id]).tap { |record| authorize! :read, record }
     end
@@ -284,12 +278,9 @@ module CensusRecords
       Rails.logger.info("Census detail cache status=#{status} year=#{year}")
     end
 
-    # The locality callback runs before respond_to. Match the detail action's
-    # negotiation so a public HTML document can skip loading locality state.
+    # @return [Boolean] Whether the request needs the visitor's locality selection.
     def use_locality_context?
-      return true unless action_name == 'show' && public_census_document?
-
-      request.negotiate_mime([Mime[:html], Mime[:json]]) != Mime[:html]
+      action_name != 'show' || !public_census_document?
     end
 
     def redirect_back_from_census_record

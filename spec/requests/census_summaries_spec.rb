@@ -51,8 +51,8 @@ RSpec.describe 'Census summaries', type: :request do
     expect(form.at_css('input[name="summary_rows[sex]"]')['value']).to eq('value:Female')
 
     filters = Rack::Utils.parse_nested_query(URI.parse(row_path).query)
-    get buildings_path(format: :json), params: { people: 1910, peopleParams: filters.fetch('s'),
-                                                 summary_rows: filters.fetch('summary_rows') }
+    get forge_buildings_path(format: :json), params: { people: 1910, peopleParams: filters.fetch('s'),
+                                                       summary_rows: filters.fetch('summary_rows') }
     expect(response.parsed_body.fetch('buildings').pluck('id')).to eq([included.id])
 
     download_csv census_summary_path(query.merge(format: :csv))
@@ -346,8 +346,8 @@ RSpec.describe 'Census summaries', type: :request do
     expect(response.parsed_body.map { |item| item.dig('name', 'id') }).to eq([record.id])
 
     filters = Rack::Utils.parse_nested_query(URI.parse(row).query)
-    get buildings_path(format: :json), params: { people: 1900, peopleParams: filters.fetch('s'),
-                                                 summary_rows: filters.fetch('summary_rows') }
+    get forge_buildings_path(format: :json), params: { people: 1900, peopleParams: filters.fetch('s'),
+                                                       summary_rows: filters.fetch('summary_rows') }
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body.fetch('buildings').pluck('id')).to eq([included.id])
     expect(response.parsed_body.dig('meta', 'info')).to eq('Found 1 person in 1 building.')

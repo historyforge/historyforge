@@ -171,16 +171,33 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(response.body).to eq(public_html)
   end
 
-  it 'keeps JSON, filters and signed-in views dynamic' do
+  it 'negotiates HTML when accepted and rejects JSON on a warm detail URL' do
     get path
     expect(cache_status).to eq('MISS')
+    public_html = response.body
 
     get path, headers: { 'Accept' => 'application/json, text/html;q=0.8' }
     expect(response).to have_http_status(:ok)
-    expect(response.media_type).to eq('application/json')
+    expect(response.media_type).to eq('text/html')
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(public_html)
+
+    get path, headers: { 'Accept' => 'application/json' }
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
     expect(cache_status).to eq('BYPASS')
 
     get building_path(building, format: :json), params: { view: 'photos' }
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+    expect(cache_status).to eq('BYPASS')
+  end
+
+  it 'keeps Forge JSON, filters and signed-in views dynamic' do
+    get path
+    expect(cache_status).to eq('MISS')
+
+    get forge_building_photos_path(building, format: :json)
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('application/json')
     expect(cache_status).to eq('BYPASS')
