@@ -143,15 +143,15 @@ class LocalitiesController < ApplicationController
     redirect_to path, status: :see_other
   end
 
-  # @return [String, nil] A local path with top-level locality selection removed,
-  #   so returning to the page cannot undo the change just made by the picker.
+  # @return [String, nil] A local path with locality slug overrides removed from
+  #   both the query and record navigation, or nil for an invalid return path.
   def locality_return_path
     path = params[:return_to]
     return unless path.is_a?(String) && path.start_with?('/') && !path.start_with?('//') && url_from(path)
 
     destination = URI.parse(path)
     query = URI.decode_www_form(destination.query.to_s)
-    return path unless query.reject! { |key, _| key == 'locality_slug' }
+    return path unless query.reject! { |key, _| %w[locality_slug navigation[locality_slug]].include?(key) }
 
     destination.query = URI.encode_www_form(query).presence
     destination.to_s
