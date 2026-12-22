@@ -99,9 +99,12 @@ module Buildings
     def new
       @building = Building.new
       @building.ensure_primary_address
+      prepare_history_form
     end
 
-    def edit; end
+    def edit
+      prepare_history_form
+    end
 
     def create
       @building = Building.new(created_by: current_user)
@@ -110,7 +113,7 @@ module Buildings
         redirect_to @building
       else
         @building.ensure_primary_address
-        render_form_with_errors(:new)
+        render_building_form_error(:new)
       end
     end
 
@@ -122,7 +125,7 @@ module Buildings
           format.html { redirect_to action: :show }
         end
       else
-        render_form_with_errors(:edit)
+        render_building_form_error(:edit)
       end
     end
 
@@ -141,7 +144,7 @@ module Buildings
         flash[:notice] = 'Building reviewed.'
         redirect_to @building
       else
-        render_form_with_errors(:new)
+        render_building_form_error(:new)
       end
     end
 
@@ -231,6 +234,19 @@ module Buildings
 
     def wants_to_review_building?
       params[:action] == 'review' || (params[:Review] && can?(:review, @building) && !@building.reviewed?)
+    end
+
+    # Builds editor state after assignment so failed submissions retain their fields.
+    def prepare_history_form
+      @history_form = HistoryForm.new(
+        building: @building, ability: current_ability, split_origin: @submitted_split,
+        combination_groups: @submitted_combinations, destination: @submitted_destination, revision: @submitted_revision
+      )
+    end
+
+    def render_building_form_error(action)
+      prepare_history_form
+      render_form_with_errors(action)
     end
 
     def save_building
