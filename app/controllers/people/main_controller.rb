@@ -3,6 +3,7 @@
 module People
   class MainController < ApplicationController
     include FastMemoize
+    include CachesDetailPage
     include SearchResultNavigation
     include RenderCsv
     include SqlInjectionProtection
@@ -46,6 +47,22 @@ module People
         }
       end
       render json: data
+    end
+
+    # Renders the HTML detail document after checking read access.
+    # Only ordinary anonymous HTML requests may use the shared document cache.
+    def show
+      no_store if user_signed_in?
+      prepare_detail_cache(full_document: standard_detail_document?)
+      return if render_cached_detail
+
+      # The Forge layout uses the model to offer an editor a link out of the frame.
+      @person = Person.find params[:id]
+      authorize! :read, @person
+      respond_to do |format|
+        format.html { render_html_detail }
+        format.any { head :not_acceptable }
+      end
     end
 
     def new
@@ -94,6 +111,40 @@ module People
     end
 
     private
+
+    def render_html_detail
+      render_detail_page do |public_document|
+        navigation = search_navigation_context unless public_document || params[:forge_view] == '1'
+        BuildDetailPage.call(
+          person: @person,
+          census_readable: method(:census_record_readable?),
+          ability: current_ability,
+          url_options: url_options.except(:_recall),
+          navigation:
+        )
+      end
+    end
+
+    # @return [Boolean] Whether the cache may satisfy this request's negotiated format.
+    def cacheable_detail_request?
+      cacheable_html_detail_request?(:html)
+    end
+
+    def capture_detail_cache(read_only:)
+      DetailPageCache.capture(id: request.path_parameters[:id], context: detail_cache_context, read_only:)
+    end
+
+    def detail_cache_suspended? = DetailPageCache.suspended?
+
+    # Apply the same record authorization as an uncached HTML request.
+    def authorize_cached_detail!
+      authorize! :read, Person.uncached { Person.find(params[:id]) }
+    end
+
+    def report_detail_cache(status)
+      response.set_header('X-HistoryForge-People-Cache', status)
+      Rails.logger.info("People detail cache status=#{status}")
+    end
 
     def load_people_search
       authorize! :read, Person

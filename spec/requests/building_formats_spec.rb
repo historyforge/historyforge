@@ -23,6 +23,17 @@ RSpec.describe 'Building response formats', type: :request do
     expect(response.parsed_body).not_to have_key('nearby')
   end
 
+  it 'serves Forge building details through the dedicated JSON endpoint' do
+    get building_path(building, format: :json)
+    payload = response.parsed_body
+
+    get forge_building_path(building, format: :json)
+
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq('application/json')
+    expect(response.parsed_body).to eq(payload)
+  end
+
   it 'preserves the Forge JSON field formatting when reading and updating a building' do
     address = build(:address, house_number: '16', prefix: 'N', name: 'Oak', suffix: 'St', city: 'Ithaca')
     building.update!(
@@ -56,6 +67,23 @@ RSpec.describe 'Building response formats', type: :request do
     payload = response.parsed_body
     expect(payload).to include('id' => building.id, 'photos' => [], 'nearby' => [])
     expect(payload).not_to have_key('census_records')
+
+    get forge_building_photos_path(building, format: :json)
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body).to eq(payload)
+  end
+
+  it 'preserves address responses on the legacy and dedicated Forge URLs' do
+    get address_building_path(building, format: :json)
+    expect(response).to have_http_status(:ok)
+    payload = response.parsed_body
+    expect(payload).to include('id' => building.id, 'address' => building.primary_street_address)
+
+    get forge_building_address_path(building, format: :json)
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body).to eq(payload)
   end
 
   it 'returns 406 for unsupported Accept headers' do
@@ -85,7 +113,7 @@ RSpec.describe 'Building response formats', type: :request do
     expect(households.fetch('1910').map { |household| household.pluck('id') }).to eq(earlier.map { |row| [row.id] })
     expect(households.fetch('1910').flatten.pluck('id').count).to eq(2)
 
-    get building_path(building, format: :json, people: '1920')
+    get forge_building_path(building, format: :json, people: '1920')
     expect(response.parsed_body.fetch('census_records').fetch('1920').flatten.pluck('id')).to eq([later.id])
   end
 end

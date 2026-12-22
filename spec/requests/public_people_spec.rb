@@ -71,7 +71,7 @@ RSpec.describe 'Public Person pages', type: :request do
 
   it 'uses a single Person description when a CMS layout also defines one' do
     person = create(:person, description: 'A public history profile.')
-    Cms::Page.create!(controller: 'People::DetailsController', action: 'show',
+    Cms::Page.create!(controller: 'People::MainController', action: 'show',
                      title: 'Profile layout', description: 'Generic profile description')
 
     get person_path(person)

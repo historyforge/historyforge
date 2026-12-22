@@ -3,6 +3,7 @@
 module Buildings
   class MainController < ApplicationController
     include FastMemoize
+    include CachesDetailPage
     include SearchResultNavigation
     include RenderCsv
     include SqlInjectionProtection
@@ -20,13 +21,13 @@ module Buildings
     NAVIGATION_FILTERS = %i[people census peopleParams peopleScope summary_rows near].freeze
 
     wrap_parameters format: []
-    respond_to :json, only: %i[index update]
+    respond_to :json, only: %i[index show update]
     respond_to :csv, only: :index
     respond_to :html
 
     skip_before_action :verify_authenticity_token, only: :autocomplete
-    before_action :load_building, only: %i[address edit update destroy review]
-    before_action :authorize_action, except: %i[previous next]
+    before_action :load_building, only: %i[edit update destroy review]
+    before_action :authorize_action, except: %i[show previous next]
     before_action :load_buildings, only: %i[index columns bulk_review]
     before_action :review_building, only: %i[update review]
 
@@ -42,22 +43,12 @@ module Buildings
           )
         end
         format.json do
-          if params[:from]
-            @search.expanded = true
-            navigation = grid_navigation_context(*NAVIGATION_FILTERS)
-            render json: BuildingGridTranslator.new(@search).row_data { |id| building_path(id, navigation:) }
-          else
-            photo_scope = Photograph.accessible_by(current_ability).joins(:file_attachment) if params[:photos] == '1'
-            query = ForgeQuery.new(@search, photo_scope: photo_scope, ability: current_ability)
-            render plain: query.to_json, content_type: 'application/json'
-          end
+          @search.expanded = true
+          navigation = grid_navigation_context(*NAVIGATION_FILTERS)
+          render json: BuildingGridTranslator.new(@search).row_data { |id| building_path(id, navigation:) }
         end
         format.any { head :not_acceptable }
       end
-    end
-
-    def address
-      render json: { id: @building.id, address: @building.primary_street_address }
     end
 
     def autocomplete
@@ -78,6 +69,21 @@ module Buildings
       authorize! :update, building if building.persisted?
       options = PredecessorOptions.new(building, current_ability, locality_id: params[:locality_id])
       render json: options.search(params[:term])
+    end
+
+    # Renders the authorized building document or standard JSON representation.
+    def show
+      no_store if user_signed_in?
+      prepare_detail_cache(full_document: standard_detail_document? && !filtered_detail?)
+      return if render_cached_detail
+
+      load_building
+      authorize_action
+      respond_to do |format|
+        format.html { render_detail_page { |public_document| detail_page(public_document:) } }
+        format.json { render json: BuildingSerializer.new(@building, evidence: detail_evidence(**detail_filters)) }
+        format.any { head :not_acceptable }
+      end
     end
 
     def new
@@ -105,11 +111,8 @@ module Buildings
       if save_building
         flash[:notice] = 'Building updated.'
         respond_to do |format|
-          format.json do
-            evidence = LoadEvidence.new(building: @building, user: current_user, ability: current_ability)
-            render json: BuildingSerializer.new(@building, evidence:)
-          end
-          format.html { redirect_to @building }
+          format.json { render json: BuildingSerializer.new(@building, evidence: detail_evidence) }
+          format.html { redirect_to action: :show }
         end
       else
         render_building_form_error(:edit)
@@ -153,6 +156,55 @@ module Buildings
     end
 
     private
+
+    def cacheable_detail_request?
+      return false if Current.locality_id
+
+      cacheable_html_detail_request?(:html, :json)
+    end
+
+    # A census or year selection changes the residents shown on the detail page.
+    # Other census criteria only apply once a census is selected.
+    def filtered_detail?
+      params.slice(:people, :census).permit(:people, :census).values.any?(&:present?)
+    end
+
+    # Browsers receive a map and crawlers receive nearby building links.
+    def capture_detail_cache(read_only:)
+      DetailPageCache.capture(id: request.path_parameters[:id], context: [*detail_cache_context, bot?], read_only:)
+    end
+
+    def detail_cache_suspended? = DetailPageCache.suspended?
+
+    # Check the requested building on the primary before returning stored HTML.
+    def authorize_cached_detail!
+      authorize! :read, Building.uncached { Building.find(params[:id]) }
+    end
+
+    def report_detail_cache(status)
+      response.set_header('X-HistoryForge-Buildings-Cache', status)
+      Rails.logger.info("Buildings detail cache status=#{status}")
+    end
+
+    def detail_filters
+      filters = params.permit(*SearchCriteria::CENSUS_PARAMETERS).to_h
+      search_criteria(filters).evidence_options
+    end
+
+    # @return [ShowViewModel] The building page for the current viewer and request.
+    def detail_page(public_document:)
+      filters = public_document ? {} : detail_filters
+      navigation = search_navigation_context unless public_document
+      BuildDetailPage.call(
+        building: @building, user: current_user, ability: current_ability, people_visible: can_people?,
+        map_locality_id: Current.locality_id, url_options: url_options.except(:_recall), navigation:, **filters
+      )
+    end
+
+    # @return [LoadEvidence] Census and related records scoped to the current viewer and filters.
+    def detail_evidence(**filters)
+      LoadEvidence.new(building: @building, user: current_user, ability: current_ability, **filters)
+    end
 
     def resource_class
       Building
@@ -243,18 +295,16 @@ module Buildings
     end
 
     def build_search(filters)
-      census = CensusFilters.new(filters, user: current_user, readable: method(:can_census?),
-                                 creator_scope: method(:creator_search_scope))
-      definition = census.definition
-      BuildingSearch.generate(
-        params: definition ? filters.merge(people: definition.year) : filters,
-        user: current_user, creator_scope: creator_search_scope(Building),
-        census_search: census.search(definition)
-      )
+      search_criteria(filters).buildings
+    end
+
+    def search_criteria(filters)
+      SearchCriteria.new(filters, user: current_user, readable: method(:can_census?),
+                         creator_scope: method(:creator_search_scope))
     end
 
     def search_params
-      grid_search_params(*CensusFilters::PARAMETERS, :near, :buildingParams, { buildingParams: {} })
+      grid_search_params(*SearchCriteria::GRID_PARAMETERS)
     end
   end
 end

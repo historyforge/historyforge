@@ -76,18 +76,11 @@ module CachesDetailPage
     request.negotiate_mime(formats.map { |format| Mime[format] }) == Mime[:html]
   end
 
-  # @return [String, nil] A live fragment served separately from the full page.
-  def detail_record_fragment
-    fragment = request.query_parameters['record_fragment']
-    fragment if %w[localities navigation].include?(fragment)
-  end
-
   # Forge embeds and explicit locality links use their own response or update
   # the session. A cache hit skips writing to the session.
-  # @param fragment [String, nil] A recognized live fragment for this record.
   # @return [Boolean] Whether this is the standard detail response.
-  def standard_detail_document?(fragment)
-    !fragment && params[:forge_view] != '1' && !params[:locality_slug]
+  def standard_detail_document?
+    params[:forge_view] != '1' && !params[:locality_slug]
   end
 
   # @return [Array] Request values that can change absolute and localized links.
@@ -96,8 +89,6 @@ module CachesDetailPage
   end
 
   def detail_page_caching_enabled?
-    return false unless ENV['HF_ACTION_CACHE'] == '1'
-
-    !Rails.env.development? || Rails.application.config.action_controller.perform_caching
+    DetailPages::Cache.enabled?
   end
 end

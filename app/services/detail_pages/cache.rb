@@ -5,6 +5,12 @@ module DetailPages
   class Cache
     WriteFailed = Class.new(StandardError)
 
+    # @return [Boolean] Whether this environment serves cached detail documents.
+    def self.enabled?
+      ENV['HF_ACTION_CACHE'] == '1' &&
+        (!Rails.env.development? || Rails.application.config.action_controller.perform_caching)
+    end
+
     # @param store [ActiveSupport::Cache::Store] Shared by rendering and invalidating processes.
     # @param retention [ActiveSupport::Duration] Lifetime of each HTML entry.
     def initialize(store:, retention:, logger:, log_label:)

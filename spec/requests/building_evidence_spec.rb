@@ -78,11 +78,11 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     resident(1910, 'Clara Federal', building: other_building)
 
     filters = { census: state.id, people: 1910, peopleParams: { first_name_eq: 'Clara' } }
-    get buildings_path(format: :json), params: filters
+    get forge_buildings_path(format: :json), params: filters
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body.fetch('buildings').pluck('id')).to eq([building.id])
 
-    get building_path(building, format: :json), params: filters
+    get forge_building_path(building, format: :json), params: filters
     expect(response).to have_http_status(:ok)
     residents = response.parsed_body.fetch('census_records').values.flatten
     expect(residents).to contain_exactly(a_hash_including('id' => state_record.id, 'jurisdiction' => 'us-ny', 'year' => 1910))
