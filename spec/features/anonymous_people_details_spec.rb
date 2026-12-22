@@ -43,7 +43,7 @@ RSpec.describe 'Anonymous Person detail pages' do
     expect(page).to have_css("#{menu} .dropdown-toggle", text: 'Localities', exact_text: true)
   end
 
-  scenario 'loads the grid navigation on a shared Person page', :js do
+  scenario 'uses grid navigation links on a shared Person page', :js do
     store = ActiveSupport::Cache::FileStore.new(@cache_directory)
     allow(Rails).to receive(:cache).and_return(store)
     person = create(:person, last_name: 'Smith')
@@ -60,19 +60,23 @@ RSpec.describe 'Anonymous Person detail pages' do
     ActiveSupport::Notifications.subscribed(capture, 'start_processing.action_controller') do
       visit person_path(person)
       visit person_path(person, navigation:)
-      within('turbo-frame#person-record-navigation[src*="record_fragment=navigation"]') do
+      within('nav[aria-label="Record navigation"][data-record-navigation]') do
         expect(page).to have_link('Next', href: next_person_path(person, navigation:))
         click_link 'Next', exact: true
       end
       expect(page).to have_current_path(person_path(neighbor, navigation:))
+      within('nav[aria-label="Record navigation"]') do
+        expect(page).to have_link('Previous', exact: true)
+        click_link 'Return to search', exact: true
+      end
+      expect(page).to have_current_path(people_path(navigation))
     end
 
     expect(requests).to include(
-      [person_path(person), 'navigation', 'person-record-navigation'],
       [next_person_path(person), nil, nil],
-      [person_path(neighbor), nil, nil]
+      [person_path(neighbor), nil, nil],
+      [return_to_search_person_path(neighbor), nil, nil]
     )
-    expect(requests.select { |_, fragment, frame| frame && !fragment }).to be_empty
+    expect(requests.map { |_, fragment, _| fragment }.compact).to all(eq('localities'))
   end
-
 end

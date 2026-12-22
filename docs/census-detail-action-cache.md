@@ -1,6 +1,6 @@
 # Anonymous detail-page action caches
 
-The cache stores the complete public HTML document in Rails FileStore. A hit skips the show template and application layout. The cached navigation frame includes Previous and Next for the default Census list. It loads the current search criteria when needed. The locality frame loads independently. A direct visitor receives the full historical record without JavaScript.
+The cache stores the complete public HTML document in Rails FileStore. A hit skips the show template and application layout. The full record includes Previous, Return to search, and Next. The locality frame loads independently.
 
 The [Rails action-caching gem](https://github.com/rails/actionpack-action_caching) supports full HTML caching and an uncached layout option. HistoryForge uses a controller-level equivalent to bind both reads and writes to the same write-time generations, independently check record access and suspend cache delivery after invalidation failures.
 
@@ -31,17 +31,19 @@ Census and Building detail actions can serve HTML and JSON at the same URL. The 
 
 The fragment routes also use Rails' MIME negotiation to preserve format selection on existing record URLs. Census uses the same test before the action to decide whether to load the visitor's locality.
 
-Forge serves embedded People, Census, and photograph detail at dedicated `/forge` URLs with their own layout. These views share record content with the public detail views and render live. The locality and navigation fragments belong to the full record page. They return only the visitor's menu or search links.
+Forge serves embedded People, Census, and photograph detail at dedicated `/forge` URLs with their own layout. These views share record content with the public detail views and render live. The locality fragment returns the visitor's current menu on the full record page.
+
+People, Building, and Census detail pages share one navigation bar. The cached HTML links to the three navigation routes. The browser copies explicit grid filters and sort from the record URL when present. Previous and Next look up the adjacent record on click and use the remembered search for bare links. Return to search sends explicit criteria to the grid, or opens the grid normally so its search restoration can run.
 
 ## People detail pages
 
-The same switch covers canonical anonymous Person HTML. Direct links, explicit HTML URLs, and links carrying grid navigation share the same document. A live navigation frame keeps the grid filters and sort on Previous and Next. Bare links leave remembered filters for the Previous and Next routes to read on click. Signed-in requests, live fragments, Forge embeds, and explicit locality selections use live rendering. Visitors with different locality selections share the full document. The People header loads the locality label and options from a live fragment when the site offers a choice of localities. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.
+The same switch covers canonical anonymous Person HTML. Direct links, explicit HTML URLs, and links carrying grid navigation share the same document. Signed-in requests, locality fragments, Forge embeds, and explicit locality selections use live rendering. Visitors with different locality selections share the full document. The People header loads the locality label and options from a live fragment when the site offers a choice of localities. A warm hit rechecks Person access and skips loading census evidence and rendering the layout. Check `X-HistoryForge-People-Cache` for the delivery status.
 
 Committed changes to Person data, census households, publication settings, linked buildings, and media invalidate affected pages. `people:recalculate_birth_years` expires a Person page when it successfully writes a changed estimate. Use `bin/rails people_detail_cache:expire` to purge all Person pages and clear the Person cache's suspension after storage recovers. Bump `People::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
 
 ## Building detail pages
 
-The same switch covers canonical anonymous Building HTML. The browser map and crawler links have separate entries. Explicit HTML URLs and grid links share that HTML. Grid links load Previous and Next separately. Bare links leave remembered filters for the Previous and Next routes to read on click. JSON, the Forge gallery, census-resident filters, live fragments, and locality-scoped maps use live rendering. A warm hit rechecks the building's review status and the current publication settings. Check `X-HistoryForge-Buildings-Cache` for the delivery status.
+The same switch covers canonical anonymous Building HTML. The browser map and crawler links have separate entries. Explicit HTML URLs and grid links share that HTML. JSON, the Forge gallery, census-resident filters, locality fragments, and locality-scoped maps use live rendering. A warm hit rechecks the building's review status and the current publication settings. Check `X-HistoryForge-Buildings-Cache` for the delivery status.
 
 Census edits invalidate the building at the old and new address links and any split or combination pages that can show those residents. Media links and edits expire associated pages. Building, address, locality, and map-overlay writes use an installation-wide generation because those changes can affect nearby maps, navigation, and history links.
 

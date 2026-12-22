@@ -124,13 +124,16 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
       expect(cache_status).to eq('HIT')
       expect(response.body).to eq(html)
 
-      get href, params: { record_fragment: 'navigation' }, headers: { 'Turbo-Frame' => 'person-record-navigation' }
-      expect(cache_status).to eq('BYPASS')
-      expect(response.headers['Cache-Control']).to include('no-store')
-      link = Nokogiri::HTML.fragment(response.body).at_css('#person-record-navigation a[rel~="next"]')['href']
-      expect(link).to eq(next_person_path(person, navigation:))
-      get link
+      nav = Nokogiri::HTML(html).at_css('nav[aria-label="Record navigation"][data-record-navigation]')
+      link = nav.at_css('a[rel~="next"]')['href']
+      expect(link).to eq(next_person_path(person))
+      get link, params: { navigation: }
       expect(response).to redirect_to(person_path(other, navigation:))
+
+      return_link = nav.css('a').find { |anchor| anchor.text.strip == 'Return to search' }['href']
+      expect(return_link).to eq("#{person_path(person)}/return_to_search")
+      get return_link, params: { navigation: }
+      expect(response).to redirect_to(people_path(navigation))
 
       get href, params: { record_fragment: 'localities' }, headers: { 'Turbo-Frame' => 'person-record-localities' }
       menu = Nokogiri::HTML.fragment(response.body)
@@ -154,11 +157,21 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     get path
     expect(cache_status).to eq('HIT')
     expect(response.body).to eq(public_html)
-    link = Nokogiri::HTML(response.body).at_css('#person-record-navigation a[rel~="next"]')['href']
+    nav = Nokogiri::HTML(response.body).at_css('nav[aria-label="Record navigation"]')
+    link = nav.at_css('a[rel~="next"]')['href']
     expect(link).to eq(next_person_path(person))
 
     get link
     expect(response).to redirect_to(person_path(last, navigation: criteria.merge(results: '1')))
+
+    return_link = nav.css('a').find { |anchor| anchor.text.strip == 'Return to search' }['href']
+    get return_link
+    expect(response).to redirect_to(people_path)
+    follow_redirect!
+    expect(response).to redirect_to(people_path(criteria))
+
+    get return_link, params: { navigation: { results: '1' } }
+    expect(response).to redirect_to(people_path(results: '1'))
   end
 
   it 'shares the normal document across unused query and request body parameters' do

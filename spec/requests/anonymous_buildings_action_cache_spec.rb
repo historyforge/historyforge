@@ -110,19 +110,21 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     html = response.body
     map = Nokogiri::HTML(html).at_css('#miniforge')
     expect(JSON.parse(map['data-initial-state'])).not_to have_key('search')
-    expect(Nokogiri::HTML(html).at_css('#building-record-navigation a[rel~="next"]')['href']).to eq(next_building_path(building))
 
     get path
     expect(cache_status).to eq('HIT')
     expect(response.body).to eq(html)
 
-    get href, params: { record_fragment: 'navigation' }, headers: { 'Turbo-Frame' => 'building-record-navigation' }
-    expect(cache_status).to eq('BYPASS')
-    expect(response.headers['Cache-Control']).to include('no-store')
-    link = Nokogiri::HTML.fragment(response.body).at_css('#building-record-navigation a[rel~="next"]')['href']
-    expect(link).to eq(next_building_path(building, navigation:))
-    get link
+    nav = Nokogiri::HTML(html).at_css('nav[aria-label="Record navigation"][data-record-navigation]')
+    link = nav.at_css('a[rel~="next"]')['href']
+    expect(link).to eq(next_building_path(building))
+    get link, params: { navigation: }
     expect(response).to redirect_to(building_path(other, navigation:))
+
+    return_link = nav.css('a').find { |anchor| anchor.text.strip == 'Return to search' }['href']
+    expect(return_link).to eq("#{building_path(building)}/return_to_search")
+    get return_link, params: { navigation: }
+    expect(response).to redirect_to(buildings_path(navigation))
     expect(Buildings::BuildDetailPage).to have_received(:call).once
   end
 
@@ -141,11 +143,21 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     get path
     expect(cache_status).to eq('HIT')
     expect(response.body).to eq(public_html)
-    link = Nokogiri::HTML(response.body).at_css('#building-record-navigation a[rel~="next"]')['href']
+    nav = Nokogiri::HTML(response.body).at_css('nav[aria-label="Record navigation"]')
+    link = nav.at_css('a[rel~="next"]')['href']
     expect(link).to eq(next_building_path(building))
 
     get link
     expect(response).to redirect_to(building_path(last, navigation: criteria.merge(results: '1')))
+
+    return_link = nav.css('a').find { |anchor| anchor.text.strip == 'Return to search' }['href']
+    get return_link
+    expect(response).to redirect_to(buildings_path)
+    follow_redirect!
+    expect(response).to redirect_to(buildings_path(criteria))
+
+    get return_link, params: { navigation: { results: '1' } }
+    expect(response).to redirect_to(buildings_path(results: '1'))
   end
 
   it 'keeps unused query parameters out of the cached map and document' do

@@ -32,22 +32,21 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
       expect(response).to have_http_status(:ok)
       expect(document.at_css('h1').text).to eq(CensusRecords::DisplayFields.new(census_record).name)
       expect(document.css('.card-header').map { |heading| heading.text.strip }).to include(a_string_ending_with('Census Scope'), 'Location')
-      expect(document.at_css('turbo-frame#census-record-navigation')['src']).to be_nil
+      expect(document.at_css('nav[aria-label="Record navigation"][data-record-navigation]')).to be_present
     end
   end
 
-  it 'renders stable public HTML across search, locality, flash, and explicit navigation state' do
+  it 'renders stable public HTML across saved search, locality, and flash state' do
     other_locality = create(:locality)
     allow_any_instance_of(CensusRecords::MainController).to receive(:allow_forgery_protection).and_return(true)
     get path
 
     expect(response).to have_http_status(:ok)
     html = document
-    navigation = html.at_css('turbo-frame#census-record-navigation')
+    navigation = html.at_css('nav[aria-label="Record navigation"][data-record-navigation]')
     localities = html.at_css('turbo-frame#census-record-localities')
     expect(navigation).to be_present
     expect(localities).to be_present
-    expect(navigation['src']).to be_nil
     expect(localities['src']).to be_nil
     expect(html.at_css('h1').text).to eq('Brown, Mabel')
     expect(URI.parse(html.at_css('link[rel="canonical"]')['href']).request_uri).to eq(path)
@@ -65,7 +64,7 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     allow_any_instance_of(CensusRecords::MainController).to receive(:allow_forgery_protection).and_return(true)
 
     expect(SearchNavigationNeighbors).not_to receive(:new)
-    get path, params: { navigation: { results: '1', s: filter, sort: } }
+    get path
 
     expect(response).to have_http_status(:ok)
     expect(response.body).to eq(fresh_body)
@@ -79,48 +78,54 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     get path, headers: { 'Accept' => '*/*' }
     expect(response.body).to eq(public_html)
 
-    get path, params: { record_fragment: 'navigation', navigation: { results: '1' } }, headers: { 'Accept' => '*/*' }
+    get path, params: { record_fragment: 'localities' }, headers: { 'Accept' => '*/*' }
     expect(response.headers['Cache-Control']).to include('no-store')
-    expect(document.at_css('turbo-frame#census-record-navigation a')).to be_present
+    expect(document.at_css('turbo-frame#census-record-localities form')).to be_present
     expect(document.at_css('h1')).to be_nil
   end
 
-  it 'uses default navigation when the frame has no usable criteria' do
-    get_fragment 'navigation'
+  it 'resolves the current search on click and gives explicit criteria precedence' do
+    year = 1910
+    return_path = return_to_search_census_record_path(year:, id: record.id)
+    landing_path = census_records_path(year:)
+    search_path = census_search_path(year:)
 
-    expect(response).to have_http_status(:ok)
+    get return_path
+    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(landing_path)
     expect(response.headers['Cache-Control']).to include('no-store')
-    frame = document.at_css('turbo-frame#census-record-navigation')
-    expect(frame['target']).to eq('_top')
-    expect(frame.at_css('a[rel~="next"]')['href']).to eq(next_census_record_path(year: 1910, id: record.id))
 
-    record
-    get census_search_path(year: 1910), params: { s: filter, sort: }
+    get search_path, params: { s: filter, sort: }
     expect(response).to have_http_status(:ok)
-    expect(cookies['hf_census_navigation_1910']).to eq('1')
-    expect(cookies['hf_census_navigation_1920']).to be_nil
+    expect(response.headers['Set-Cookie'].to_s).not_to include('hf_census_navigation')
 
-    expect(SearchNavigationNeighbors).not_to receive(:new)
-    get_fragment 'navigation', navigation: { s: { last_name_eq: 'Other' } }
-    frame = document.at_css('turbo-frame#census-record-navigation')
-    expect(URI.parse(frame.at_css('a[rel~="next"]')['href']).path).to eq(next_census_record_path(year: 1910, id: record.id))
-    return_link = frame.css('a').find { |link| link.text.strip == 'Return to search' }
-    expect(Rack::Utils.parse_nested_query(URI.parse(return_link['href']).query)).to include('s' => filter.stringify_keys)
+    get return_path, params: { navigation: { s: { last_name_eq: 'Other' } } }
+    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(landing_path)
+    follow_redirect!
+    expect(URI.parse(response.location).path).to eq(search_path)
+    criteria = Rack::Utils.parse_nested_query(URI.parse(response.location).query)
+    expect(criteria).to eq('s' => filter.stringify_keys, 'sort' => sort.deep_stringify_keys)
 
-    get_fragment 'navigation', navigation: { results: '1', s: { last_name_eq: 'Other' } }
-    frame = document.at_css('turbo-frame#census-record-navigation')
-    link = frame.at_css('a[rel~="next"]')
-    expect(Rack::Utils.parse_nested_query(URI.parse(link['href']).query).dig('navigation', 's')).to eq(
-      'last_name_eq' => 'Other'
-    )
+    get return_path, params: { navigation: { results: '1', s: { last_name_eq: 'Other' } } }
+    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(census_search_path(year:, results: '1', s: { last_name_eq: 'Other' }))
 
-    get_fragment 'navigation', navigation: { results: '1', scope: { invalid: '1' } }
-    expect(document.at_css('turbo-frame#census-record-navigation a[rel~="next"]')['href']).to eq(
-      next_census_record_path(year: 1910, id: record.id)
-    )
+    get search_path, params: { reset: '1' }
+    get return_path
+    expect(response).to redirect_to(landing_path)
+  end
 
-    get census_search_path(year: 1910), params: { reset: '1' }
-    expect(cookies['hf_census_navigation_1910']).to be_blank
+  it 'includes explicit navigation criteria in the links of an uncached record' do
+    allow(DetailPages::Cache).to receive(:enabled?).and_return(false)
+    get path, params: { navigation: { results: '1', s: filter, sort: } }
+
+    nav = document.at_css('nav[aria-label="Record navigation"]')
+    expect(nav.css('a').map { |link| link.text.strip }).to eq(['Previous', 'Return to search', 'Next'])
+    nav.css('a').each do |link|
+      query = Rack::Utils.parse_nested_query(URI.parse(link['href']).query)
+      expect(query.fetch('navigation')).to include('results' => '1', 's' => filter.stringify_keys)
+    end
   end
 
   it 'returns private locality controls with an ordinary PUT form and session-aware label' do
@@ -148,18 +153,23 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     expect(frame.at_css("form[action='#{reset_localities_path}']")).to be_present
   end
 
-  it 'applies the ordinary record and census year authorization to both fragments' do
+  it 'applies record and census year authorization to locality controls and navigation' do
     unreviewed = create(:census1910_record)
     disabled_year = create(:census1920_record, reviewed_at: Time.current)
     allow(Setting).to receive(:can_view_public?).and_call_original
     allow(Setting).to receive(:can_view_public?).with(1920).and_return(false)
 
-    %w[navigation localities].each do |fragment|
-      get_fragment fragment, census_record_path(year: 1910, id: unreviewed.id)
+    [unreviewed, disabled_year].each do |inaccessible|
+      year = inaccessible.year
+      id = inaccessible.id
+      get_fragment 'localities', census_record_path(year:, id:)
       expect(response).to redirect_to(root_path)
 
-      get_fragment fragment, census_record_path(year: 1920, id: disabled_year.id)
-      expect(response).to redirect_to(root_path)
+      [previous_census_record_path(year:, id:), return_to_search_census_record_path(year:, id:),
+       next_census_record_path(year:, id:)].each do |url|
+        get url
+        expect(response).to redirect_to(root_path)
+      end
     end
   end
 
@@ -197,12 +207,12 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     get forge_census_record_path(jurisdiction: 'us', year: record.year, id: record.id)
     expect(response).to have_http_status(:ok)
     expect(document.at_css('main.forge-embedded-record')).to be_present
-    expect(document.at_css('turbo-frame#census-record-navigation')).to be_nil
+    expect(document.at_css('nav[aria-label="Record navigation"]')).to be_nil
 
     sign_in create(:administrator)
     get path
     expect(response).to have_http_status(:ok)
     expect(document.at_css('.census-record-actions a:has(.fa-pencil)')).to be_present
-    expect(document.at_css('turbo-frame#census-record-navigation')).to be_nil
+    expect(document.at_css('nav[aria-label="Record navigation"]')).to be_present
   end
 end

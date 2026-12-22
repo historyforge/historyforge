@@ -1,8 +1,7 @@
 # frozen_string_literal: true
 
 module CensusRecords
-  # Answers the cached record's Turbo Frame requests for Previous/Next links
-  # and the locality menu using the current visitor's search and selection.
+  # Serves the visitor's locality menu for a readable Census record.
   class FragmentsController < RecordFragmentsController
     include CensusRoute
 
@@ -29,10 +28,6 @@ module CensusRecords
     def render_locality_fragment
       @record_return_path = census_record_path(**census_route_options, id: @record.id, navigation: explicit_grid_navigation(*NAVIGATION_FILTERS))
       render partial: 'layouts/detail_localities_frame'
-    end
-
-    def render_navigation_fragment
-      render partial: 'census_records/main/navigation_frame', locals: { record_id: @record.id, search: search_navigation_context }
     end
   end
 end

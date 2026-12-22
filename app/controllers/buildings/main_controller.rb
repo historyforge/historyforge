@@ -18,7 +18,7 @@ module Buildings
       review: :review,
       bulk_review: :review,
     }.freeze
-    NAVIGATION_FILTERS = %i[people census peopleParams peopleScope summary_rows near].freeze
+    NAVIGATION_FILTERS = %i[people census peopleParams peopleScope summary_rows near buildingParams].freeze
 
     wrap_parameters format: []
     respond_to :json, only: %i[index show update]
@@ -27,7 +27,7 @@ module Buildings
 
     skip_before_action :verify_authenticity_token, only: :autocomplete
     before_action :load_building, only: %i[edit update destroy review]
-    before_action :authorize_action, except: %i[show previous next]
+    before_action :authorize_action, except: %i[show previous return_to_search next]
     before_action :load_buildings, only: %i[index columns bulk_review]
     before_action :review_building, only: %i[update review]
 
@@ -204,10 +204,9 @@ module Buildings
     # @return [ShowViewModel] The building page for the current viewer and request.
     def detail_page(public_document:)
       filters = public_document ? {} : detail_filters
-      navigation = search_navigation_context unless public_document
       BuildDetailPage.call(
         building: @building, user: current_user, ability: current_ability, people_visible: can_people?,
-        map_locality_id: Current.locality_id, url_options: url_options.except(:_recall), navigation:, **filters
+        map_locality_id: Current.locality_id, url_options: url_options.except(:_recall), **filters
       )
     end
 

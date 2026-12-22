@@ -3,26 +3,19 @@
 module CensusRecords
   # Presents the full Census HTML document from a readable record and its authorized evidence.
   class ShowViewModel
-    # Explicit grid criteria for breadcrumbs and edit links, and the current search for previous and next.
-    Navigation = Data.define(:criteria, :search)
-
-    attr_reader :record, :fields, :source, :navigation, :title, :browser_title, :canonical_url, :reference_date,
+    attr_reader :record, :fields, :source, :title, :browser_title, :canonical_url, :reference_date,
                 :place, :fellows, :match_suggestions, :linked_person, :linked_building
 
     # @param record [CensusRecord] The record already authorized by the controller.
     # @param source [PublicRecord] The summary, citation, and canonical identity of that record.
     # @param evidence [LoadDetailEvidence::Result] Readable household and optional matching evidence.
-    # @param navigation [Navigation, nil] Private navigation context, absent for public documents.
     # @param ability [Ability] Determines which linked records the visitor may read.
     # @param people_visible [Boolean] Whether this request can link to People records.
-    # @param public_document [Boolean] Whether this is the anonymous full document.
     # @param publish_metadata [Boolean] Whether this response may include discovery metadata.
-    def initialize(record:, source:, evidence:, navigation:, ability:, people_visible:, public_document:, publish_metadata:)
+    def initialize(record:, source:, evidence:, ability:, people_visible:, publish_metadata:)
       @record = record
       @fields = DisplayFields.new(record)
       @source = source
-      @navigation = navigation
-      @public_document = public_document
       @publish_metadata = publish_metadata
 
       @title = fields.name.presence || 'Census record'
@@ -38,8 +31,6 @@ module CensusRecords
       building = record.building
       @linked_building = building if building && ability.can?(:read, building)
     end
-
-    def public_document? = @public_document
 
     def publish_metadata? = @publish_metadata
 

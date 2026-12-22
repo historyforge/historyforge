@@ -14,7 +14,7 @@ module CensusRoute
   end
 
   included do
-    helper_method :census_definition, :census_route_options, :year, :resource_class, :navigation_hint_cookie
+    helper_method :census_definition, :census_route_options, :year, :resource_class
   end
 
   # @return [CensusDefinition] The exact schedule selected by the URL.
@@ -45,10 +45,5 @@ module CensusRoute
   # @return [String] The session search key for this census grid.
   def search_key
     census_definition.year_in_words || census_definition.id
-  end
-
-  # @return [String] A browser-readable cookie name shared by the search and its record pages.
-  def navigation_hint_cookie
-    "hf_census_navigation_#{year}"
   end
 end

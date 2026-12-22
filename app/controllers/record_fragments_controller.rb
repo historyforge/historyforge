@@ -1,17 +1,14 @@
 # frozen_string_literal: true
 
-# Serves session-specific navigation and locality controls separately from
-# the cached record document at the same record URL.
+# Serves the visitor's locality menu at the same record URL as the cached document.
 class RecordFragmentsController < ApplicationController
   include RecordNavigationContext
 
-  FRAGMENTS = %w[navigation localities].freeze
-
   # @param request [ActionDispatch::Request] The candidate record request.
   # @param formats [Array<Mime::Type>] Formats the record URL offers.
-  # @return [Boolean] Whether this is an HTML request for a live fragment.
+  # @return [Boolean] Whether this is an HTML request for the locality menu.
   def self.matches_request?(request, formats:)
-    FRAGMENTS.include?(request.query_parameters['record_fragment']) && request.negotiate_mime(formats) == Mime[:html]
+    request.query_parameters['record_fragment'] == 'localities' && request.negotiate_mime(formats) == Mime[:html]
   end
 
   before_action :no_store, :report_fragment_bypass
@@ -22,13 +19,7 @@ class RecordFragmentsController < ApplicationController
     authorize! :read, @record
 
     respond_to do |format|
-      format.html do
-        case request.query_parameters['record_fragment']
-        when 'localities' then render_locality_fragment
-        when 'navigation' then render_navigation_fragment
-        else head :not_found
-        end
-      end
+      format.html { render_locality_fragment }
       format.any { head :not_acceptable }
     end
   end

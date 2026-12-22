@@ -214,6 +214,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'opens exactly the reviewed records with blank sex within the selected locality and page' do
+    allow(DetailPages::Cache).to receive(:enabled?).and_return(false)
     locality = create(:locality)
     attributes = { locality:, page_number: 3, reviewed_at: Time.current }
     blank = create(:census1910_record, **attributes, sex: nil)
@@ -242,17 +243,22 @@ RSpec.describe 'Census summaries', type: :request do
     get grid['data-results-url'], params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
     rows = response.parsed_body
     expect(rows.map { |record| record.dig('name', 'id') }).to contain_exactly(blank.id, whitespace.id)
-    get rows.first.dig('name', 'href'), params: { record_fragment: 'navigation' },
-                                      headers: { 'Turbo-Frame' => 'census-record-navigation' }
+    get rows.first.dig('name', 'href')
     expect(response).to have_http_status(:ok)
-    neighbor = Nokogiri::HTML(response.body).css('a').find { |candidate| candidate.text.strip == 'Next' }
-    expect(Rack::Utils.parse_nested_query(URI.parse(neighbor['href']).query).dig('navigation', 'summary_rows')).to eq(
+    navigation = Nokogiri::HTML(response.body).at_css('nav[aria-label="Record navigation"]')
+    neighbor = navigation.css('a').find { |candidate| candidate.text.strip == 'Next' }
+    get neighbor['href']
+    expect(response).to have_http_status(:see_other)
+    expect(URI.parse(response.location).path).to eq(census_record_path(year: 1910, id: rows.last.dig('name', 'id')))
+    expect(Rack::Utils.parse_nested_query(URI.parse(response.location).query).dig('navigation', 'summary_rows')).to eq(
       'sex' => 'blank'
     )
 
-    return_link = Nokogiri::HTML(response.body).css('a').find { |candidate| candidate.text.strip == 'Return to search' }
-    expect(Rack::Utils.parse_nested_query(URI.parse(return_link['href']).query)).to include('results' => '1')
+    return_link = navigation.css('a').find { |candidate| candidate.text.strip == 'Return to search' }
     get return_link['href']
+    expect(response).to have_http_status(:see_other)
+    expect(Rack::Utils.parse_nested_query(URI.parse(response.location).query)).to include('results' => '1')
+    follow_redirect!
     expect(response).to have_http_status(:ok)
     expect(response.body).to include('2 matching records')
 

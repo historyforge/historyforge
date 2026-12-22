@@ -67,24 +67,28 @@ RSpec.describe "buildings" do
     expect(page).to have_no_css('.ag-header-cell[col-id=city]')
   end
 
-  scenario "returning to Buildings loads rows for the restored filters", :js do
-    sign_in create(:administrator)
+  scenario "navigates between cached Buildings and returns to the filtered grid", :js do
+    allow(DetailPages::Cache).to receive(:enabled?).and_return(true)
+    allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
     matching = create(:building, :reviewed, addresses: [build(:address, name: "Foundry")])
+    second = create(:building, :reviewed, addresses: [build(:address, name: "Foundry")])
     other = create(:building, :reviewed, addresses: [build(:address, name: "Market")])
-    visit buildings_path(s: { street_address_cont: "Foundry" })
+    criteria = { s: { street_address_cont: "Foundry" }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
+    visit buildings_path(**criteria)
 
     matching_link = %Q(#grid a[href^="#{building_path(matching)}?"])
     other_link = %Q(#grid a[href^="#{building_path(other)}?"])
     find(matching_link).click
     expect(page).to have_current_path(building_path(matching), ignore_query: true)
-    expect(page).to have_link("View All", href: buildings_path)
-
-    within "#main-header" do
-      click_link "Data"
-      click_link "Buildings"
+    within('nav[aria-label="Record navigation"]') do
+      expect(page).to have_link('Next', href: next_building_path(matching, navigation: criteria.merge(results: '1')))
+      click_link 'Next'
     end
+    expect(page).to have_current_path(building_path(second), ignore_query: true)
+    within('nav[aria-label="Record navigation"]') { click_link 'Return to search' }
 
-    expect(page).to have_content("1 matching record")
+    expect(page).to have_current_path(buildings_path(**criteria, results: '1'))
+    expect(page).to have_content("2 matching records")
     expect(page).to have_css(matching_link)
     expect(page).to have_no_css(other_link)
   end

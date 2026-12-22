@@ -1,4 +1,5 @@
 - record = page.record
+- navigation = detail_navigation_params
 - set_page_title page.title
 - set_browser_title page.browser_title
 - content_for :head do
@@ -12,17 +13,15 @@
 - content_for :breadcrumb do
   nav aria-label="breadcrumb"
     ol.breadcrumb
-      li.breadcrumb-item= link_to record.year, census_grid_path(resource_class, page.navigation&.criteria)
+      li.breadcrumb-item= record.year
       li.breadcrumb-item= link_to page.fields.census_scope, path_to_census_sheet(record), class: 'float-right'
 
-- if page.public_document?
-  - content_for :pills do
-    turbo-frame#census-record-navigation target="_top" data-record-fragment="navigation" data-search-hint-cookie=navigation_hint_cookie
-      = render 'navigation_links', record_id: record.id, search: nil
-- else
-  - search = page.navigation&.search
-  = previous_nav_link(previous_census_record_path(**census_route_options, id: record.id, navigation: search))
-  = next_nav_link(next_census_record_path(**census_route_options, id: record.id, navigation: search))
+- record_route = census_route_options.merge(id: record.id, navigation:)
+- content_for :pills do
+  = render 'layouts/record_navigation',
+           previous_path: previous_census_record_path(**record_route),
+           return_path: return_to_search_census_record_path(**record_route),
+           next_path: next_census_record_path(**record_route)
 
 - btn_class = 'btn btn-sm btn-secondary'
 .mb-3.d-flex.flex-wrap.align-items-start.justify-content-between.gap-2
@@ -30,7 +29,7 @@
     - if can?(:create, Flag)
       = render 'shared/flag_it', item: record, item_class: btn_class
     - if can?(:update, record)
-      = link_to edit_polymorphic_path(record, navigation: page.navigation&.criteria), class: btn_class do
+      = link_to edit_polymorphic_path(record, navigation:), class: btn_class do
         i.fa.fa-pencil
         span.d-none.d-md-inline
           | &nbsp;Edit

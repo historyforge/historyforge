@@ -44,7 +44,8 @@ module AdvancedRestoreSearch
       user: current_user,
       session:,
       search_key:,
-      action: params[:action]
+      action: params[:action],
+      filters: self.class::NAVIGATION_FILTERS
     )
 
     if redirect_url

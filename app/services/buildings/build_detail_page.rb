@@ -6,7 +6,7 @@ module Buildings
     # @param building [Building] The record authorized by the caller.
     # @param user [User, nil] The current viewer, or nil for a guest.
     # @return [ShowViewModel] The building's detail page.
-    def self.call(building:, user:, ability:, people_visible:, map_locality_id:, url_options:, navigation:,
+    def self.call(building:, user:, ability:, people_visible:, map_locality_id:, url_options:,
                   year: nil, census_definition: nil, census_search: nil)
       evidence = LoadEvidence.new(building:, user:, ability:, year:, census_definition:, census_search:)
       unless user
@@ -15,7 +15,7 @@ module Buildings
       end
 
       ShowViewModel.new(building:, evidence:, public_evidence:, people_visible:, ability:, map_locality_id:,
-                        url_options:, navigation:)
+                        url_options:)
     end
   end
 end

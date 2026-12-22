@@ -29,17 +29,15 @@ module Forge
       authorize! :read, @forge_record
       criteria = explicit_grid_navigation(*CensusRoute::NAVIGATION_FILTERS)
       @forge_record_url = census_record_path(**census_route_options, id: @forge_record.id, navigation: criteria)
-      render :show, locals: { page: build_page(@forge_record, criteria) }
+      render :show, locals: { page: build_page(@forge_record) }
     end
 
     # @param record [CensusRecord] The authorized row to display.
-    # @param criteria [Hash, nil] Explicit navigation carried by the source link.
     # @return [CensusRecords::ShowViewModel]
-    def build_page(record, criteria)
-      navigation = ::CensusRecords::ShowViewModel::Navigation.new(criteria:, search: nil)
+    def build_page(record)
       ::CensusRecords::BuildDetailPage.call(
         record:, ability: current_ability, readable: method(:census_record_readable?),
-        people_visible: can_people?, public_document: false, navigation:, url_options: url_options.except(:_recall)
+        people_visible: can_people?, public_document: false, url_options: url_options.except(:_recall)
       ).page
     end
   end

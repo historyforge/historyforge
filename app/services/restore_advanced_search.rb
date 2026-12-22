@@ -2,10 +2,11 @@
 
 # Stores the last search and column preferences in the existing per-grid entry.
 class RestoreAdvancedSearch
-  SEARCH_KEYS = %i[s scope sort g summary_rows people near peopleParams peopleScope buildingParams].freeze
+  SEARCH_KEYS = %i[s scope sort g].freeze
 
-  def self.call(params:, user:, session:, search_key:, action:)
-    new(user:, session:, search_key:).restore(params:, action:)
+  # @param filters [Array<Symbol>] Additional search criteria supported by the grid.
+  def self.call(params:, user:, session:, search_key:, action:, filters:)
+    new(user:, session:, search_key:).restore(params:, action:, filters:)
   end
 
   def self.columns(user:, session:, search_key:)
@@ -22,18 +23,18 @@ class RestoreAdvancedSearch
     @search_key = search_key
   end
 
-  def restore(params:, action:)
+  def restore(params:, action:, filters:)
     if params[:reset]
       write { |stored| stored.slice(:f) }
       return { action: }
     end
     return if params[:results] == '1'
 
-    criteria = search_criteria(params)
+    criteria = search_criteria(params, filters)
     if criteria.present?
       write { |stored| stored.slice(:f).merge(criteria) }
     elsif !params.key?(:f)
-      saved = search_criteria(read)
+      saved = search_criteria(read, filters)
       return saved.symbolize_keys.merge(action:) if saved.present?
     end
     nil
@@ -55,8 +56,8 @@ class RestoreAdvancedSearch
 
   private
 
-  def search_criteria(params)
-    criteria = params.with_indifferent_access.slice(*SEARCH_KEYS).compact_blank
+  def search_criteria(params, filters)
+    criteria = params.with_indifferent_access.slice(*SEARCH_KEYS, *filters).compact_blank
     criteria.delete(:scope) if criteria[:scope] == 'on'
     criteria
   end

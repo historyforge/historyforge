@@ -111,14 +111,12 @@ module People
 
       @person = Person.find(params[:id])
       authorize! :read, @person
-      render_detail_page do |public_document|
-        navigation = search_navigation_context unless public_document
+      render_detail_page do
         BuildDetailPage.call(
           person: @person,
           census_readable: method(:census_record_readable?),
           ability: current_ability,
-          url_options: url_options.except(:_recall),
-          navigation:
+          url_options: url_options.except(:_recall)
         )
       end
     end

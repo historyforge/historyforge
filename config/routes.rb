@@ -23,6 +23,7 @@ Rails.application.routes.draw do
   concern :search_result_navigation do
     member do
       get :previous, format: false
+      get :return_to_search, format: false
       get :next, format: false
     end
   end
@@ -192,6 +193,7 @@ Rails.application.routes.draw do
       get 'census/:year/bulk/:id/edit', to: legacy_census_redirect.call(:edit_census_bulk_path)
       get 'census/:year/:id/edit', to: legacy_census_redirect.call(:edit_census_record_path)
       get 'census/:year/:id/previous', to: legacy_census_redirect.call(:previous_census_record_path), format: false
+      get 'census/:year/:id/return_to_search', to: legacy_census_redirect.call(:return_to_search_census_record_path), format: false
       get 'census/:year/:id/next', to: legacy_census_redirect.call(:next_census_record_path), format: false
       get 'census/:year/:id', to: legacy_census_redirect.call(:census_record_path)
     end

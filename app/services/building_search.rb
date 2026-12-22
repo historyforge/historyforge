@@ -62,6 +62,15 @@ class BuildingSearch < SearchQueryBuilder
 
   memoize :scoped
 
+  # @return [Integer] The grid's result count, including the limit on nearby searches.
+  def total_records
+    return super unless near
+
+    # The distance query selects Geocoder's aliases for ordering. Count its rows
+    # without using that projection as the argument to COUNT.
+    Building.unscoped.from(scoped, :nearby_buildings).count
+  end
+
   # Finds neighbors in the filtered grid, keeping the first row per building.
   # @param record_id [Integer] The current building's ID.
   # @return [Hash, nil] Adjacent building IDs with wraparound, or nil when the building is outside the results.

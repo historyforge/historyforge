@@ -100,6 +100,19 @@ RSpec.describe 'Search result navigation', type: :request do
     expect(response).to have_http_status(:see_other)
     expect(response).to redirect_to(buildings_path(**navigation))
     expect(flash[:notice]).to be_present
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include('5 matching records')
+
+    criteria = navigation.except(:results)
+    get buildings_path(**criteria)
+    expect(response).to have_http_status(:ok)
+    expect_navigation_redirect(next_building_path(buildings[4]), building_path(buildings[0], navigation:))
+    expect_navigation_redirect(return_to_search_building_path(buildings[4]), buildings_path)
+    follow_redirect!
+    expect(response).to redirect_to(buildings_path(**criteria))
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
   end
 
   it 'filters building neighbors by readable Census residents' do
@@ -151,7 +164,10 @@ RSpec.describe 'Search result navigation', type: :request do
     expect(response.headers['X-Robots-Tag']).to include('noindex')
 
     follow_redirect!
-    expect_navigation_redirect(navigation_links.last, person_path(first, navigation:))
+    following = navigation_links.last
+    get people_path(s: { names_last_name_eq: 'Another search' }, sort:)
+    expect(response).to have_http_status(:ok)
+    expect_navigation_redirect(following, person_path(first, navigation:))
     follow_redirect!
     expect_navigation_redirect(navigation_links.first, person_path(second, navigation:))
   end
@@ -207,6 +223,7 @@ RSpec.describe 'Search result navigation', type: :request do
     navigation = { results: '1', sort: { '0' => { colId: 'id', sort: 'asc' } } }
     records = [create(:person), create(:building, :reviewed)]
     expect(SearchNavigationNeighbors).not_to receive(:new)
+    expect(ExtractNavigationParams).not_to receive(:call)
     records.each do |record|
       get polymorphic_path(record)
       expect(navigation_links).to all(be_present)
@@ -226,9 +243,17 @@ RSpec.describe 'Search result navigation', type: :request do
     end
   end
 
-  def get_census_navigation(path, headers: {}, **params)
-    get path, params: params.merge(record_fragment: 'navigation'),
-              headers: headers.merge('Turbo-Frame' => 'census-record-navigation')
+  it 'uses a remembered sort even when the visitor has no saved filters' do
+    earlier = create(:building, :reviewed, name: 'Alpha')
+    later = create(:building, :reviewed, name: 'Bravo')
+    sort = { '0' => { colId: 'name', sort: 'desc' } }
+    get buildings_path(sort:)
+    expect(response).to have_http_status(:ok)
+
+    expect_navigation_redirect(return_to_search_building_path(later), buildings_path)
+    follow_redirect!
+    expect(response).to redirect_to(buildings_path(sort:))
+    expect_navigation_redirect(next_building_path(later), building_path(earlier, navigation: { results: '1', sort: }))
   end
 
   it 'keeps Census filters, scope, and sorting when moving between records' do
@@ -246,7 +271,7 @@ RSpec.describe 'Search result navigation', type: :request do
     row = response.parsed_body.sole.fetch('name')
     expect(row.fetch('id')).to eq(middle.id)
 
-    get_census_navigation row.fetch('href')
+    get row.fetch('href')
     expect(response).to have_http_status(:ok)
     previous, following = navigation_links
     paths = [
@@ -257,13 +282,13 @@ RSpec.describe 'Search result navigation', type: :request do
     context = Rack::Utils.parse_nested_query(URI.parse(row.fetch('href')).query).fetch('navigation')
     expect_navigation_redirect(previous, census_record_path(year: 1910, id: oldest.id, navigation: context))
     expect_navigation_redirect(following, census_record_path(year: 1910, id: youngest.id, navigation: context))
-    get_census_navigation URI.parse(response.location).request_uri
+    get URI.parse(response.location).request_uri
     expect_navigation_redirect(navigation_links.first, row.fetch('href'))
 
-    get_census_navigation census_record_path(year: 1910, id: youngest.id, navigation: context)
+    get census_record_path(year: 1910, id: youngest.id, navigation: context)
     expect_navigation_redirect(navigation_links.last, census_record_path(year: 1910, id: oldest.id, navigation: context))
     expect(flash[:notice]).to be_nil
-    get_census_navigation URI.parse(response.location).request_uri
+    get URI.parse(response.location).request_uri
     expect_navigation_redirect(navigation_links.first, census_record_path(year: 1910, id: youngest.id, navigation: context))
   end
 
@@ -290,7 +315,7 @@ RSpec.describe 'Search result navigation', type: :request do
     end
 
     ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
-      get_census_navigation census_record_path(year: 1920, id: middle.id, navigation:)
+      get census_record_path(year: 1920, id: middle.id, navigation:)
       expect(response).to have_http_status(:ok)
       expect(queries).to be_empty
       expect_navigation_redirect(navigation_links.last, census_record_path(year: 1920, id: last.id, navigation:))
@@ -340,8 +365,8 @@ RSpec.describe 'Search result navigation', type: :request do
     expect(response).to redirect_to(show_path)
     follow_redirect!
     following = navigation_links.last
-    breadcrumb = Nokogiri::HTML(response.body).at_css('nav[aria-label="breadcrumb"] a')['href']
-    expect(breadcrumb).to eq(view_all)
+    return_link = Nokogiri::HTML(response.body).at_css('nav[aria-label="Record navigation"] a[rel="nofollow"]')['href']
+    expect_navigation_redirect(return_link, census_search_path(year: 1910, **navigation.symbolize_keys))
     get following
     expect(response).to have_http_status(:see_other)
     expect(response).to redirect_to(census_search_path(year: 1910, **navigation.symbolize_keys))
@@ -361,7 +386,7 @@ RSpec.describe 'Search result navigation', type: :request do
     expect(rows.pluck('id')).to eq([missing_age, older, *tied, same_age].map(&:id))
 
     rows.each_with_index do |row, index|
-      get_census_navigation row.fetch('href')
+      get row.fetch('href')
       expect(response).to have_http_status(:ok)
       previous, following = navigation_links
       expect_navigation_redirect(previous, rows[index - 1].fetch('href')) if index.positive?
@@ -369,21 +394,21 @@ RSpec.describe 'Search result navigation', type: :request do
     end
   end
 
-  it 'serves a crawled Census record without looking up or rendering neighbors' do
+  it 'serves a crawled Census record without looking up neighbors' do
     reviewed_at = 1.day.ago
     first = create(:census1910_record, reviewed_at:, last_name: 'Brown')
     navigation = { results: '1', s: { last_name_eq: 'Brown' }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
     path = census_record_path(year: 1910, id: first.id, navigation:)
 
     expect(SearchNavigationNeighbors).not_to receive(:new)
-    get_census_navigation path
+    get path
     expect(navigation_links).to all(be_present)
     following = navigation_links.last
 
     headers = { 'User-Agent' => 'Googlebot' }
-    get_census_navigation path, headers: headers
+    get path, headers: headers
     expect(response).to have_http_status(:ok)
-    expect(navigation_links).to eq([nil, nil])
+    expect(navigation_links).to all(be_present)
     get following, headers: headers
     expect(response).to have_http_status(:not_found)
   end

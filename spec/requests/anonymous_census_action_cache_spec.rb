@@ -88,6 +88,14 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(URI.parse(document.at_css('link[rel="canonical"]')['href']).request_uri).to eq(path)
     expect(document.at_css('meta[name^="csrf-"], input[name="authenticity_token"]')).to be_nil
     expect(response.headers['Set-Cookie']).to be_nil
+    nav = document.at_css('nav[aria-label="Record navigation"][data-record-navigation]')
+    year = 1910
+    id = record.id
+    expect(nav.css('a').map { |link| [link.text.strip, link['href']] }).to eq([
+      ['Previous', previous_census_record_path(year:, id:)],
+      ['Return to search', return_to_search_census_record_path(year:, id:)],
+      ['Next', next_census_record_path(year:, id:)]
+    ])
     fresh = response.body
 
     put set_locality_path(other_locality)
@@ -125,7 +133,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     get path
     expect(cache_status).to eq('MISS')
     public_html = response.body
-    href = document.at_css('turbo-frame#census-record-navigation a[rel~="next"]')['href']
+    href = document.at_css('nav[aria-label="Record navigation"] a[rel~="next"]')['href']
 
     get href
     expect(response).to redirect_to(path)
@@ -164,7 +172,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(response).to have_http_status(:ok)
     expect(cache_status).to eq('BYPASS')
     expect(document.at_css('.census-record-actions a:has(.fa-pencil)')).to be_present
-    expect(document.at_css('turbo-frame#census-record-navigation')).to be_nil
+    expect(document.at_css('nav[aria-label="Record navigation"]')).to be_present
   end
 
   it 'bypasses fragments, JSON, and embeds' do
@@ -172,7 +180,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(cache_status).to eq('MISS')
 
     [
-      [path, { params: { record_fragment: 'navigation' }, headers: { 'Turbo-Frame' => 'census-record-navigation' } }],
+      [path, { params: { record_fragment: 'localities' }, headers: { 'Turbo-Frame' => 'census-record-localities' } }],
       ["#{path}.json", {}],
       [forge_census_record_path(jurisdiction: 'us', year: 1910, id: record.id), {}]
     ].each do |url, options|

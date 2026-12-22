@@ -17,8 +17,7 @@ module Forge
         person: @forge_record,
         census_readable: method(:census_record_readable?),
         ability: current_ability,
-        url_options: url_options.except(:_recall),
-        navigation: nil
+        url_options: url_options.except(:_recall)
       )
       render :show, locals: { page: }
     end

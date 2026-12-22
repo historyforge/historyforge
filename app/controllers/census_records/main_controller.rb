@@ -220,10 +220,9 @@ module CensusRecords
 
       record = readable_record
       render_detail_page(public_document: public_census_document?) do |public_document|
-        navigation = prepare_private_detail_navigation unless public_document
         document = BuildDetailPage.call(
           record:, ability: current_ability, readable: method(:census_record_readable?),
-          people_visible: can_people?, public_document:, navigation:,
+          people_visible: can_people?, public_document:,
           url_options: url_options.except(:_recall)
         )
         response.set_header('X-Robots-Tag', 'noindex, nofollow') unless document.indexable
@@ -291,26 +290,6 @@ module CensusRecords
       return true unless action_name == 'show' && public_census_document?
 
       request.negotiate_mime([Mime[:html], Mime[:json]]) != Mime[:html]
-    end
-
-    # Loads criteria carried from the census grid.
-    # @return [ShowViewModel::Navigation] Request navigation for the full document.
-    def prepare_private_detail_navigation
-      criteria = explicit_grid_navigation(*NAVIGATION_FILTERS)
-      search = search_navigation_context
-      ShowViewModel::Navigation.new(criteria:, search:)
-    end
-
-    # Publishes only a year-specific hint. The criteria stay in the Rails session.
-    def restore_search
-      super
-      return if user_signed_in?
-
-      if saved_grid_navigation
-        cookies[navigation_hint_cookie] = { value: '1', expires: 2.weeks.from_now, same_site: :lax }
-      elsif cookies[navigation_hint_cookie]
-        cookies.delete(navigation_hint_cookie)
-      end
     end
 
     def redirect_back_from_census_record

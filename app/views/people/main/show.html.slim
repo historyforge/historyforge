@@ -15,8 +15,6 @@
 - btn_class = 'btn btn-sm btn-secondary'
 - if user_signed_in?
   .mb-3.person-actions.d-flex.flex-wrap.gap-2
-    - if can_people? || can?(:read, Person)
-      = link_to 'View All', people_path, class: btn_class
     - if can?(:create, Flag)
       = render 'shared/flag_it', item: person, item_class: btn_class
     - if page.editable?
@@ -35,16 +33,12 @@
       = link_to 'Add Source/Narrative', new_person_narrative_path(person), class: btn_class
     - if can_carry_person?(person)
       = render 'traveling_links/action', person:, record: nil
-- elsif can_people? || can?(:read, Person)
-  - content_for :pills do
-    .text-right
-      = link_to 'View All', people_path, class: 'btn btn-light'
-- if @public_detail_document
-  - content_for :pills do
-    = render 'layouts/detail_navigation_frame', frame_id: 'person-record-navigation', previous_path: previous_person_path(person), next_path: next_person_path(person)
-- else
-  = previous_nav_link(previous_person_path(person.id, navigation: page.navigation))
-  = next_nav_link(next_person_path(person.id, navigation: page.navigation))
+- navigation = detail_navigation_params
+- content_for :pills do
+  = render 'layouts/record_navigation',
+           previous_path: previous_person_path(person, navigation:),
+           return_path: return_to_search_person_path(person, navigation:),
+           next_path: next_person_path(person, navigation:)
 
 = render 'people/main/record_content', page:
 
