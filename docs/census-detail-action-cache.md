@@ -18,20 +18,17 @@ Bump `HTML_CACHE_VERSION` in `CensusRecords::DetailPageCache` in the same PR as 
 
 ## Why the cache negotiates the response format
 
-A cache hit returns the stored HTML before the action reaches `respond_to`. To serve the same representation as a live request, the cache calls `request.negotiate_mime` with the action's supported formats and requires the result to equal `Mime[:html]`. People offers HTML. Census and Buildings offer HTML and JSON. A wildcard request lets Rails choose the first format offered by the action, which is HTML for all three.
+A cache hit returns before the action reaches `respond_to`. **The cache must agree with the action's response format.** Census and Building detail actions can serve HTML and JSON at the same URL. The client can select JSON with a `.json` suffix or an `Accept: application/json` header. Forge uses explicit Building JSON URLs. The documented public APIs also have dedicated paths under `/api/v1`. People serves HTML at its ordinary detail URL.
 
-`request.format` gives the first MIME type in Rails' request preferences. `request.format.html?` tests that single type. Rails also treats MIME names containing `html` as HTML for this predicate, which includes Turbo Stream. These are the results for a readable detail record.
+`request.format` gives the first MIME type in Rails' request preferences. The response depends on those preferences and the formats the action offers. The cache calls the same `request.negotiate_mime` as `respond_to` and uses a stored document only when Rails selects `Mime[:html]`.
 
-| Accept header | `request.format.html?` | People detail | Census or Building detail |
+| Accept header on a suffixless detail URL | `request.format.html?` | People detail | Census or Building detail |
 | --- | --- | --- | --- |
 | `text/html` | true | HTML | HTML |
 | `*/*` | false | HTML | HTML |
 | `application/json, text/html;q=0.8` | false | HTML | JSON |
-| `text/vnd.turbo-stream.html` | true | 406 | 406 |
 
-In the mixed request, the browser ranks JSON first and accepts HTML as a fallback. A predicate on the first type would miss an eligible People page. For a Turbo Stream request, that predicate could let a warm HTML hit bypass the action's 406 response. Negotiating the format before the cache read preserves both behaviors.
-
-For a typical browser request that prefers `text/html`, an exact `request.format == Mime[:html]` check would also work. That policy would send wildcard and HTML-fallback requests through live rendering. The current check lets those requests share the HTML cache too.
+On the mixed request, People falls back to HTML while Census and Buildings can send the preferred JSON. A cache that merely checks the URL could serve HTML instead of that JSON whenever the page was warm. An exact comparison with the request's first format would skip caching valid HTML responses for the wildcard and fallback cases. Using Rails' negotiation preserves the JSON response and caches those ordinary HTML responses too.
 
 ## People detail pages
 
