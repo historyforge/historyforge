@@ -7,10 +7,11 @@ module CachesDetailPage
 
   # Call before loading records or checking publication settings. The suspension
   # check also refreshes settings for controllers that authorize from a snapshot.
-  def prepare_detail_cache
+  # @param full_document [Boolean] Whether the action is serving its standard detail page.
+  def prepare_detail_cache(full_document: true)
     return unless detail_page_caching_enabled?
 
-    return report_detail_cache('BYPASS') unless cacheable_detail_request?
+    return report_detail_cache('BYPASS') unless full_document && cacheable_detail_request?
 
     no_store
     entry = capture_detail_cache
@@ -57,16 +58,23 @@ module CachesDetailPage
   def canonical_public_detail_request?(path:, formats:)
     return false if user_signed_in? || !flash.empty?
     return false unless request.get? && !request.headers['Turbo-Frame']
-    query = request.query_parameters
-    return false unless query.except('navigation').empty? && request.request_parameters.empty?
-    return false unless params[:id].to_s.match?(/\A[1-9][0-9]*\z/) && request.path_info == path
+    return false unless request.path_parameters[:id].to_s.match?(/\A[1-9][0-9]*\z/) && request.path_info == path
 
-    return false unless request.negotiate_mime(formats) == Mime[:html]
+    request.negotiate_mime(formats) == Mime[:html]
+  end
 
-    # Grid criteria belong to the live navigation frame, separate from the document.
-    return explicit_grid_navigation(*self.class::NAVIGATION_FILTERS).present? if query.key?('navigation')
+  # @return [String, nil] A live fragment served separately from the full page.
+  def detail_record_fragment
+    fragment = request.query_parameters['record_fragment']
+    fragment if %w[localities navigation].include?(fragment)
+  end
 
-    !search_navigation_context
+  # Forge embeds and explicit locality links use their own response or update
+  # the session. A cache hit skips writing to the session.
+  # @param fragment [String, nil] A recognized live fragment for this record.
+  # @return [Boolean] Whether this is the standard detail response.
+  def standard_detail_document?(fragment)
+    !fragment && params[:forge_view] != '1' && !params[:locality_slug]
   end
 
   # @return [Array] Request values that can change absolute and localized links.

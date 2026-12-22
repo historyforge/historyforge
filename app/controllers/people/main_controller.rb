@@ -51,9 +51,9 @@ module People
 
     # Renders the HTML detail page for a readable Person. The versioned API serves JSON.
     def show
-      fragment = request.query_parameters['record_fragment']
+      fragment = detail_record_fragment
       no_store if fragment || user_signed_in?
-      prepare_detail_cache
+      prepare_detail_cache(full_document: standard_detail_document?(fragment))
       return if render_cached_detail
 
       # The Forge layout uses the model to offer an editor a link out of the frame.
@@ -131,7 +131,7 @@ module People
     private
 
     def cacheable_detail_request?
-      canonical_public_detail_request?(path: person_path(params[:id]), formats: [Mime[:html]])
+      canonical_public_detail_request?(path: person_path(request.path_parameters[:id]), formats: [Mime[:html]])
     end
 
     def capture_detail_cache

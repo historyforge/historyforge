@@ -84,9 +84,9 @@ module Buildings
 
     # Serves HTML and two JSON views for the Forge: building details and the photograph gallery.
     def show
-      fragment = request.query_parameters['record_fragment']
+      fragment = detail_record_fragment
       no_store if fragment || user_signed_in?
-      prepare_detail_cache
+      prepare_detail_cache(full_document: standard_detail_document?(fragment) && !filtered_detail?)
       return if render_cached_detail
 
       load_building
@@ -188,7 +188,13 @@ module Buildings
     def cacheable_detail_request?
       return false if Current.locality_id
 
-      canonical_public_detail_request?(path: building_path(params[:id]), formats: [Mime[:html], Mime[:json]])
+      canonical_public_detail_request?(path: building_path(request.path_parameters[:id]), formats: [Mime[:html], Mime[:json]])
+    end
+
+    # A census or year selection changes the residents shown on the detail page.
+    # Other census criteria only apply once a census is selected.
+    def filtered_detail?
+      params.slice(:people, :census).permit(:people, :census).values.any?(&:present?)
     end
 
     # Browsers receive a map and crawlers receive nearby building links.
@@ -242,11 +248,11 @@ module Buildings
 
     # @return [ShowViewModel] The building page for the current viewer and request.
     def detail_page
+      filters = @public_detail_document ? {} : detail_filters
+      navigation = search_navigation_context unless @public_detail_document
       BuildDetailPage.call(
         building: @building, user: current_user, ability: current_ability, people_visible: can_people?,
-        map_locality_id: Current.locality_id, url_options: url_options.except(:_recall),
-        navigation: (@public_detail_document ? nil : search_navigation_context),
-        **detail_filters
+        map_locality_id: Current.locality_id, url_options: url_options.except(:_recall), navigation:, **filters
       )
     end
 

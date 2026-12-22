@@ -13,7 +13,6 @@ module CensusRecords
     include SqlInjectionProtection
 
     NAVIGATION_FILTERS = CensusRoute::NAVIGATION_FILTERS
-    RECORD_FRAGMENTS = %w[navigation localities].freeze
 
     prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? || request.format.csv? }
     prepend_before_action :check_access, except: :rebuild
@@ -259,10 +258,7 @@ module CensusRecords
     # These requests share the detail path so the existing Nginx detail limit covers them.
     # @return [String, nil] The requested fragment for an HTML detail request.
     def record_fragment
-      return unless html_record_request?
-
-      fragment = request.query_parameters['record_fragment']
-      fragment if RECORD_FRAGMENTS.include?(fragment)
+      detail_record_fragment if html_record_request?
     end
 
     # Identifies the full anonymous document. Forge and explicit locality URLs keep their behavior.
@@ -272,13 +268,11 @@ module CensusRecords
         !user_signed_in? && params[:forge_view] != '1' && !params.key?(:locality_slug)
     end
 
-    # The normal route and navigation-only links share a public document.
-    # @return [Boolean] Whether request state is safe to omit from the cache key.
+    # Public Census documents use one cache entry per canonical record URL.
     def cacheable_detail_request?
+      id = request.path_parameters[:id]
       public_census_document? && request.get? && !request.headers['Turbo-Frame'] &&
-        params[:format].nil? && params[:id].to_s.match?(/\A[1-9][0-9]*\z/) &&
-        request.path_info == census_record_path(**census_route_options, id: params[:id]) &&
-        (request.query_parameters.keys - ['navigation']).empty?
+        id.to_s.match?(/\A[1-9][0-9]*\z/) && request.path_info == census_record_path(**census_route_options, id:)
     end
 
     # @return [DetailPages::Cache::Entry] Snapshot for the canonical Census detail URL.

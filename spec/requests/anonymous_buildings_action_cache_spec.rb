@@ -79,7 +79,7 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(cache_status).to eq('MISS')
     html = response.body
     map = Nokogiri::HTML(html).at_css('#miniforge')
-    expect(JSON.parse(map['data-initial-state']).dig('search', 'params')).not_to have_key('navigation')
+    expect(JSON.parse(map['data-initial-state'])).not_to have_key('search')
     expect(Nokogiri::HTML(html).at_css('#building-record-navigation a[rel~="next"]')['href']).to eq(next_building_path(building))
 
     get path
@@ -94,6 +94,39 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     get link
     expect(response).to redirect_to(building_path(other, navigation:))
     expect(Buildings::BuildDetailPage).to have_received(:call).once
+  end
+
+  it 'reads remembered grid filters on click without bypassing the cached page' do
+    building
+    create(:building, :reviewed, name: 'The Second Archive')
+    last = create(:building, :reviewed, name: 'The Third Archive')
+    create(:building, :reviewed, name: 'The Museum')
+    criteria = { s: { name_cont: 'Archive' }, sort: { '0' => { colId: 'id', sort: 'desc' } } }
+
+    get path
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+
+    get buildings_path, params: criteria
+    get path
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(public_html)
+    link = Nokogiri::HTML(response.body).at_css('#building-record-navigation a[rel~="next"]')['href']
+    expect(link).to eq(next_building_path(building))
+
+    get link
+    expect(response).to redirect_to(building_path(last, navigation: criteria.merge(results: '1')))
+  end
+
+  it 'keeps unused query parameters out of the cached map and document' do
+    get path, params: { utm_source: 'grid', peopleParams: { last_name_eq: 'Unused' } }
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+    expect(public_html).not_to include('utm_source', 'Unused')
+
+    get path
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(public_html)
   end
 
   it 'keeps JSON, filters, Forge, locality fragments and signed-in views dynamic' do
