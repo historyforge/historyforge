@@ -3,7 +3,7 @@
 class BooleanInput < SimpleForm::Inputs::BooleanInput
   def input(wrapper_options={})
     if @builder.is_a?(FormViewBuilder)
-      value = @builder.display_value(attribute_name)
+      value = @builder.object.send(attribute_name)
       value == true ? 'Yes' : 'blank'
     else
       super

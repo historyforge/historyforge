@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module CensusRecords
-  # Formats recorded values for the read-only form, search output, and legacy JSON.
+  # Formats recorded values for household displays, search output, and legacy JSON.
   class DisplayFields
     YES_FIELDS = %w[foreign_born father_foreign_born mother_foreign_born can_read can_write can_speak_english unemployed
                     blind deaf_dumb has_radio lives_on_farm lives_on_3_acres can_read_write idiotic insane maimed

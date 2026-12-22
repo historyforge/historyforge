@@ -12,7 +12,7 @@ class CollectionRadioButtonsInput < SimpleForm::Inputs::CollectionRadioButtonsIn
   def view_input
     return unless @builder.is_a?(FormViewBuilder)
 
-    values = value
+    values = @builder.object.public_send(attribute_name)
 
     return 'blank' if values.blank?
 
@@ -26,11 +26,7 @@ class CollectionRadioButtonsInput < SimpleForm::Inputs::CollectionRadioButtonsIn
   end
 
   def value
-    @value ||= if @builder.is_a?(FormViewBuilder)
-                 @builder.display_value(attribute_name)
-               else
-                 @builder.object.public_send(attribute_name)
-               end
+    @value ||= @builder.object.public_send(attribute_name)
   end
 
   def collection
@@ -48,7 +44,7 @@ class CollectionRadioButtonsInput < SimpleForm::Inputs::CollectionRadioButtonsIn
     if options[:coded]
       code = item.downcase == item ? item.capitalize : item
       code = code.tr('_', ' ')
-      if attribute_name == :race && !@builder.is_a?(FormViewBuilder) && @builder.object.class.respond_to?(:translate_race_code)
+      if attribute_name == :race && @builder.object.class.respond_to?(:translate_race_code)
         code = @builder.object.class.translate_race_code(code)
       end
       label = translated_option item, code: options[:coded]
