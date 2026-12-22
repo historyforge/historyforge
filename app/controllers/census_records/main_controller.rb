@@ -45,7 +45,10 @@ module CensusRecords
           render action: :index
         end
         format.csv do
-          render_csv("census-records-#{year}", resource_class, path: census_search_path(**census_route_options, format: :csv)) do
+          render_csv(
+            "census-records-#{year}", resource_class, path: census_search_path(**census_route_options, format: :csv),
+            values_for: DisplayFields.method(:values)
+          ) do
             @search = build_census_search
           end
         end
@@ -81,7 +84,7 @@ module CensusRecords
             render_detail_document
           end
         end
-        format.json { render json: CensusRecordSerializer.new(@model.decorate).serializable_hash }
+        format.json { render json: CensusRecordSerializer.new(@model).serializable_hash }
         format.any { head :not_acceptable }
       end
     end
@@ -231,27 +234,20 @@ module CensusRecords
       # Even an existing session can expire normally while viewing public documents.
       request.session_options[:skip] = true if @public_census_document
 
-      page = build_detail_page
-      @record = page.fields # The shared Forge layout uses the current record for its exit link.
-      locals = { page: }
-      render :show, locals: locals unless render_detail_cache_miss(locals:)
-    end
-
-    # @return [ShowViewModel] The full detail page for the viewer, with authorized related data.
-    def build_detail_page
-      access = PublicAccess.new(census_definition)
-      publish_metadata = @public_census_document && access.readable?(@model)
-      response.set_header('X-Robots-Tag', 'noindex, nofollow') unless publish_metadata && access.indexable?
-
-      source = PublicRecord.new(@model, url_options: url_options.except(:_recall))
-      suggest_matches = @model.person_id.nil? && can?(:review, @model)
-      evidence = LoadDetailEvidence.call(record: @model, readable: method(:census_record_readable?), suggest_matches:)
       navigation = prepare_private_detail_navigation unless @public_census_document
-
-      ShowViewModel.new(
-        record: @model, source:, evidence:, navigation:, ability: current_ability, people_visible: can_people?,
-        public_document: @public_census_document, publish_metadata:
+      document = BuildDetailPage.call(
+        record: @model, ability: current_ability, readable: method(:census_record_readable?),
+        people_visible: can_people?, public_document: @public_census_document, navigation:,
+        url_options: url_options.except(:_recall)
       )
+      response.set_header('X-Robots-Tag', 'noindex, nofollow') unless document.indexable
+      page = document.page
+      # The shared Forge layout uses the current record for its exit link.
+      @record = page.record
+      locals = { page: }
+      return if render_detail_cache_miss(locals:)
+
+      render :show, locals:
     end
 
     # Match the show responder's HTML-first negotiation, including Accept: */*.

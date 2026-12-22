@@ -60,7 +60,8 @@ module ApplicationHelper
     render 'layouts/google_analytics', legacy_id:, measurement_id:
   end
 
-  # Renders form using readonly, display-friendly view.
+  # Renders the record's fields using read-only form inputs.
+  # @option options [#value] :display_fields Optional formatter for the displayed values.
   def view_for(record, options = {}, &)
     raise ArgumentError, 'Missing block' unless block_given?
 

@@ -15,23 +15,23 @@
         th Marriage
         th Occupation
     tbody
-      - records.each do |raw_row|
-        - row = raw_row.decorate
+      - records.each do |row|
+        - fields = CensusRecords::DisplayFields.new(row)
         tr
           - unless linked_household
             td= row.year
           td.text-nowrap
-            = link_to row.name, linked_household ? person_path(row.person_id) : row
+            = link_to fields.name, linked_household ? person_path(row.person_id) : row
           td= row.relation_to_head if row.year >= 1880
           td.text-nowrap
             - address = row.street_address
-            - building = raw_row.building if !linked_household && address.present?
+            - building = row.building if !linked_household && address.present?
             - if building && can?(:read, building)
               = link_to address, building
             - else
               = address
-          td= row.age
-          td= row.race
+          td= fields.age
+          td= fields.value(:race)
           td= row.pob
-          td= row.marital_status
+          td= fields.value(:marital_status)
           td= row.occupation

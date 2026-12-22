@@ -188,7 +188,7 @@ RSpec.describe 'people' do
       expect(page).to have_text('Linked household members in the 1910 census')
       expect(page).to have_text('New York')
       expect(page).to have_no_text('Private occupation')
-      find_link(relative_record.decorate.name, href: person_path(relative)).click
+      find_link(CensusRecords::DisplayFields.new(relative_record).name, href: person_path(relative)).click
     end
 
     expect(page).to have_current_path(person_path(relative))

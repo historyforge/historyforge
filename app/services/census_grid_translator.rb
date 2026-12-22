@@ -13,18 +13,12 @@ class CensusGridTranslator
   end
 
   def row_data
+    visible_columns = columns.intersection(search.all_fields) - SKIP_COLUMNS
     records.lazy.map do |record|
-      hash = { name: { name: record.name, reviewed: record.reviewed?, id: record.id } }
+      fields = CensusRecords::DisplayFields.new(record)
+      hash = { name: { name: fields.name, reviewed: record.reviewed?, id: record.id } }
       hash[:name][:href] = yield(record.id) if block_given?
-      columns.each do |column|
-        next if SKIP_COLUMNS.include?(column)
-
-        hash[column] = record.public_send(column)
-      rescue NoMethodError
-        # sometimes people manipulate URLs to include fields that don't exist
-        # we just ignore because it's not a symptom of anything wrong here just
-        # people being clever
-      end
+      visible_columns.each { |column| hash[column] = fields.value(column) }
       hash
     end
   end

@@ -1,10 +1,6 @@
 # frozen_string_literal: true
 
-# Performs three roles that might ought to be broken out into separate classes.
-# 1. Converts a hash of form parameters - filters, sorts, pagination - into an SQL query
-# 2. Converts the results of the query into AgGrid-friendly hash
-# 3. Converts the hash to a CSV string
-
+# Builds the Census search relation from the grid's filters, sort, and pagination.
 class CensusRecordSearch < SearchQueryBuilder
   PAGE_NUMBER_MAX = 10_000
   QUICK_FILTERS = { unhoused: 'No Building', unreviewed: 'Not Reviewed', unmatched: 'No Person' }.freeze
@@ -41,8 +37,9 @@ class CensusRecordSearch < SearchQueryBuilder
     (@s[:enum_dist_eq].present? || entity_class.year < 1880) && @s[:page_number_eq].present? && ([1850, 1860, 1870, 1950].include?(entity_class.year) || @s[:page_side_eq].present?)
   end
 
+  # @return [Enumerator::Lazy] Census rows in search order.
   def results
-    scoped.lazy.map(&:decorate)
+    scoped.lazy
   end
 
   memoize :results

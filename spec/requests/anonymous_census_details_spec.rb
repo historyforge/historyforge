@@ -30,7 +30,7 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
       get record_path
 
       expect(response).to have_http_status(:ok)
-      expect(document.at_css('h1').text).to eq(census_record.decorate.name)
+      expect(document.at_css('h1').text).to eq(CensusRecords::DisplayFields.new(census_record).name)
       expect(document.css('.card-header').map { |heading| heading.text.strip }).to include(a_string_ending_with('Census Scope'), 'Location')
       expect(document.at_css('turbo-frame#census-record-navigation')['src']).to be_nil
     end

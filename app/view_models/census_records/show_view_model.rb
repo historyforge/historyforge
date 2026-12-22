@@ -19,7 +19,7 @@ module CensusRecords
     # @param publish_metadata [Boolean] Whether this response may include discovery metadata.
     def initialize(record:, source:, evidence:, navigation:, ability:, people_visible:, public_document:, publish_metadata:)
       @record = record
-      @fields = record.decorate
+      @fields = DisplayFields.new(record)
       @source = source
       @navigation = navigation
       @public_document = public_document
@@ -29,13 +29,13 @@ module CensusRecords
       @browser_title = source.title
       @canonical_url = source.canonical_url
       @reference_date = source.definition.reference_date
-      @place = ["#{fields.county} County", fields.city, ("Ward #{fields.ward}" if fields.ward)].compact.join(', ')
-      @fellows = evidence.fellows.map(&:decorate)
+      @place = ["#{record.county} County", record.city, ("Ward #{record.ward}" if record.ward)].compact.join(', ')
+      @fellows = evidence.fellows.map { |fellow| DisplayFields.new(fellow) }
       @match_suggestions = evidence.match_suggestions
 
-      person = fields.person if people_visible && fields.person_id
+      person = record.person if people_visible && record.person_id
       @linked_person = person if person && ability.can?(:read, person)
-      building = fields.building
+      building = record.building
       @linked_building = building if building && ability.can?(:read, building)
     end
 

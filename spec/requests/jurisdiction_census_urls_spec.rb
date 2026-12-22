@@ -43,10 +43,10 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     expect(federal_path).to eq("/census/us/1910/#{same_id}")
 
     get "#{state_path}.json"
-    expect(response.parsed_body).to include('name' => state_record.decorate.name)
+    expect(response.parsed_body).to include('name' => CensusRecords::DisplayFields.new(state_record).name)
 
     get "#{federal_path}.json"
-    expect(response.parsed_body).to include('name' => record.decorate.name)
+    expect(response.parsed_body).to include('name' => CensusRecords::DisplayFields.new(record).name)
 
     get "/census/1910/#{same_id}"
     expect(response).to redirect_to(federal_path)
@@ -103,11 +103,11 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     record_path = "/census/1910/#{record.id}"
     get "#{record_path}.json"
     expect(response).to have_http_status(:ok)
-    expect(response.parsed_body).to include('name' => record.decorate.name, 'id' => record.id)
+    expect(response.parsed_body).to include('name' => CensusRecords::DisplayFields.new(record).name, 'id' => record.id)
 
     get record_path, headers: { 'Accept' => 'application/json' }
     expect(response).to have_http_status(:ok)
-    expect(response.parsed_body).to include('name' => record.decorate.name, 'id' => record.id)
+    expect(response.parsed_body).to include('name' => CensusRecords::DisplayFields.new(record).name, 'id' => record.id)
 
     sign_in create(:administrator)
     patch record_path, params: { census_record: { last_name: 'Updated' } }

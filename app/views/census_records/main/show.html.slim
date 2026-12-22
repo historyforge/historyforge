@@ -1,4 +1,4 @@
-- record = page.fields
+- record = page.record
 - set_page_title page.title
 - set_browser_title page.browser_title
 - content_for :head do
@@ -13,7 +13,7 @@
   nav aria-label="breadcrumb"
     ol.breadcrumb
       li.breadcrumb-item= link_to record.year, census_grid_path(resource_class, page.navigation&.criteria)
-      li.breadcrumb-item= link_to record.census_scope, path_to_census_sheet(record), class: 'float-right'
+      li.breadcrumb-item= link_to page.fields.census_scope, path_to_census_sheet(record), class: 'float-right'
 
 - if page.public_document?
   - content_for :pills do
@@ -41,8 +41,8 @@
             | &nbsp;Delete
       - if !record.reviewed? && can?(:review, record)
         = link_to 'Review', [:reviewed, record], class: 'btn btn-sm btn-danger', data: { turbo_method: :put, turbo_confirm: 'You are about to make this census record public.' }
-      - if can_carry_census_record?(page.record)
-        = render 'traveling_links/action', person: nil, record: page.record
+      - if can_carry_census_record?(record)
+        = render 'traveling_links/action', person: nil, record:
 
     - if can?(:create, CensusRecord)
       .add-another-form.ml-auto.d-flex.justify-content-right
@@ -51,14 +51,14 @@
           = submit_tag 'Add', class: 'btn btn-sm btn-primary'
 
 = render 'shared/flag_resolution', item: record
-- if forge_view? && can_carry_census_record?(page.record)
-  = render 'traveling_links/action', person: nil, record: page.record, form_class: 'mb-3'
+- if forge_view? && can_carry_census_record?(record)
+  = render 'traveling_links/action', person: nil, record:, form_class: 'mb-3'
 
 = render 'source', census: page.source
 
 .row
   .col-lg-6.col-md-12
-    = view_for record do |form|
+    = view_for record, display_fields: page.fields do |form|
       .form-horizontal
         .card.mb-3
           .card-header
@@ -77,7 +77,7 @@
             li.list-group-item
               .form-group.row
                 .col-6.col-form-label Census Scope
-                .col-6= record.census_scope
+                .col-6= page.fields.census_scope
             - if controller.year < 1940
               li.list-group-item
                 .form-group.row
@@ -110,7 +110,7 @@
             li.list-group-item
               .form-group.row
                 .col-6.col-form-label Locality in HistoryForge
-                .col-6= record.locality
+                .col-6= page.fields.locality
             - if controller.year >= 1870 && controller.year <= 1940
               li.list-group-item
                 .form-group.row
@@ -145,12 +145,12 @@
           tbody
             - page.fellows.each do |row|
               tr
-                td= link_to row.name, row
-                td= row.sex
+                td= link_to row.name, row.record
+                td= row.value(:sex)
                 td= row.age
                 - if record.year >= 1880
-                  td= row.relation_to_head
-                td= row.occupation
+                  td= row.record.relation_to_head
+                td= row.record.occupation
     - if page.suggest_matches?
       .card.mb-3
         .card-header
@@ -165,7 +165,7 @@
             p No person records suggested.
         - else
           section.list-group.list-group-flush aria-label="Person match suggestions"
-            = render partial: 'match_suggestion', collection: page.match_suggestions, as: :suggestion, locals: { record: }
+            = render partial: 'match_suggestion', collection: page.match_suggestions, as: :suggestion, locals: { record:, record_name: page.fields.name }
 
     - if can?(:review, CensusRecord)
       .alert.alert-info
@@ -174,5 +174,5 @@
         .alert.alert-info
           = "Reviewed by #{record.reviewed_by&.name || 'a kind soul'} on #{record.reviewed_at.to_formatted_s(:long)}"
 
-    = render 'shared/change_history', item: record
+    = render 'shared/change_history', item: record, label_for: ->(key) { key.to_s.humanize.titleize }
 

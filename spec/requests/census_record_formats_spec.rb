@@ -31,8 +31,8 @@ RSpec.describe 'Census record response formats', type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body).to eq(
-      'id' => record.id, 'name' => record.decorate.name, 'year' => 1880,
-      'occupation' => record.decorate.occupation, 'race' => 'White', 'sex' => 'Female',
+      'id' => record.id, 'name' => CensusRecords::DisplayFields.new(record).name, 'year' => 1880,
+      'occupation' => record.occupation, 'race' => 'White', 'sex' => 'Female',
       'age' => record.age, 'relation_to_head' => 'Head'
     )
   end

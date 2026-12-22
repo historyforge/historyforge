@@ -3,7 +3,7 @@
 class NumericInput < SimpleForm::Inputs::NumericInput
   def input(wrapper_options = nil)
     if @builder.is_a?(FormViewBuilder)
-      value = @builder.object.send(attribute_name)
+      value = @builder.display_value(attribute_name)
       html = value.to_s
       if value.blank?
         html = if @builder.object.year == 1950 && @builder.object.birth_month.present?

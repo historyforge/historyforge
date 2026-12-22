@@ -24,6 +24,15 @@ class FormViewBuilder < SimpleForm::FormBuilder
     wrapper_for(input).render input
   end
 
+  # @return [Object, nil] The read-only display value for a configured form field.
+  def display_value(attribute_name)
+    if (fields = options[:display_fields])
+      fields.value(attribute_name)
+    else
+      object.public_send(attribute_name)
+    end
+  end
+
   def wrapper_for(input)
     wrapper_name = case input.input_type
                    when :boolean then :horizontal_boolean
