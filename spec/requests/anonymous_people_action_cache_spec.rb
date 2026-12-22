@@ -43,6 +43,19 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(People::BuildDetailPage).to have_received(:call).once
   end
 
+  it 'uses the same record and cache key for a zero-padded decimal ID' do
+    record = create(:person, id: 80_018)
+    get person_path("0#{record.id}")
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('MISS')
+    expect(Nokogiri::HTML(response.body).at_css('h1').text).to eq(record.name)
+    public_html = response.body
+
+    get person_path(record)
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(public_html)
+  end
+
   it 'does not populate the document cache on a HEAD request' do
     head path
     expect(response).to have_http_status(:ok)

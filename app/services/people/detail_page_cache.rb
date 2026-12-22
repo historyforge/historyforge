@@ -13,13 +13,19 @@ module People
       DetailPages::PublicSettings.refresh(FAILURE_KEY)
     end
 
-    # @param id [Integer, String] The persisted Person ID.
+    # @param id [Integer, String] The Person ID as accepted by Active Record.
     # @param context [Array] URL origin, mount path, locale, and publication origin.
+    # @return [DetailPages::Cache::Entry, nil] The cache entry if the ID can be bound to a primary key.
     def self.capture(id:, context:)
-      key = [*namespace, 'html', HTML_CACHE_VERSION, Integer(id), context]
-      cache.capture(key:, generation_keys: [generation_key, generation_key(Integer(id))]) do
+      record_id = Person.type_for_attribute(Person.primary_key).serialize(id)
+      return unless record_id
+
+      key = [*namespace, 'html', HTML_CACHE_VERSION, record_id, context]
+      cache.capture(key:, generation_keys: [generation_key, generation_key(record_id)]) do
         DetailPages::PublicSettings.version
       end
+    rescue ActiveModel::RangeError
+      nil
     end
 
     # @param ids [Enumerable<Integer>] Person IDs whose pages are stale.
