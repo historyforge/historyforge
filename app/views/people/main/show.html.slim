@@ -1,5 +1,8 @@
 - person = page.person
 - set_page_title page.name
+- if @public_detail_document
+  - content_for :person_locality_menu do
+    = render 'layouts/person_locality_menu', localities: [], active_locality: nil, return_path: nil
 - content_for :head do
   link rel="canonical" href=page.canonical_url
 - unless user_signed_in?

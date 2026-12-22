@@ -51,7 +51,7 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     [
       { params: { navigation: { results: '1' } } },
       { params: { forge_view: '1' } },
-      { headers: { 'Turbo-Frame' => 'census-record-localities' } }
+      { headers: { 'Turbo-Frame' => 'person-record-localities' } }
     ].each do |options|
       get path, **options
       expect(response).to have_http_status(:ok)
@@ -62,11 +62,41 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(response).to have_http_status(:ok)
     expect(cache_status).to eq('BYPASS')
     expect(response.headers['Cache-Control']).to include('no-store')
-    expect(Nokogiri::HTML.fragment(response.body).at_css('turbo-frame#census-record-localities')).to be_present
+    expect(Nokogiri::HTML.fragment(response.body).at_css('turbo-frame#person-record-localities')).to be_present
 
     get path
     expect(cache_status).to eq('HIT')
     expect(response.body).to eq(public_html)
+  end
+
+  it 'shares one Person document across different locality selections' do
+    first_locality, second_locality = create_list(:locality, 2)
+
+    put set_locality_path(first_locality), params: { return_to: path }
+    get path
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+    menu = Nokogiri::HTML(public_html).at_css('#person-record-localities')
+    expect(menu.at_css('.dropdown-toggle').text).to eq('Localities')
+    expect(menu.css('form')).to be_empty
+
+    get path, params: { record_fragment: 'localities' }
+    expect(response.headers['Cache-Control']).to include('no-store')
+    expect(Nokogiri::HTML.fragment(response.body).at_css('.dropdown-toggle').text).to eq(first_locality.short_name)
+
+    open_session do |visitor|
+      visitor.put set_locality_path(second_locality), params: { return_to: path }
+      visitor.get path
+      expect(visitor.response.headers['X-HistoryForge-People-Cache']).to eq('HIT')
+      expect(visitor.response.body).to eq(public_html)
+
+      visitor.get path, params: { record_fragment: 'localities' }
+      expect(visitor.response.headers['Cache-Control']).to include('no-store')
+      menu = Nokogiri::HTML.fragment(visitor.response.body).at_css('#person-record-localities')
+      expect(menu.at_css('.dropdown-toggle').text).to eq(second_locality.short_name)
+      expect(menu.at_css('[aria-current="true"]').text).to include(second_locality.short_name)
+      expect(menu.at_css('input[name="return_to"]')['value']).to eq(path)
+    end
   end
 
   it 'caches negotiated HTML and bypasses an explicit format suffix' do

@@ -55,7 +55,7 @@ module CachesDetailPage
   # @param formats [Array<Mime::Type>] Formats offered by the action, in negotiation order.
   # @return [Boolean] Whether this request can share a complete anonymous HTML document.
   def canonical_public_detail_request?(path:, formats:)
-    return false if user_signed_in? || Current.locality_id || !flash.empty?
+    return false if user_signed_in? || !flash.empty?
     return false unless request.get? && !request.headers['Turbo-Frame']
     return false unless request.query_parameters.empty? && request.request_parameters.empty?
     return false unless params[:id].to_s.match?(/\A[1-9][0-9]*\z/) && request.path_info == path

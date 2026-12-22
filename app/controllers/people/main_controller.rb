@@ -152,8 +152,8 @@ module People
     end
 
     def render_locality_fragment
-      @record_return_path = person_path(@person)
-      render partial: 'layouts/detail_localities_frame'
+      render partial: 'layouts/person_locality_menu',
+             locals: { localities: LocalityPicker.entries, active_locality: Current.locality_id, return_path: person_path(@person) }
     end
 
     def load_people_search
