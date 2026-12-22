@@ -45,7 +45,7 @@ module SearchResultNavigation
     authorize! :read, record
     navigation = search_navigation_context
     unless navigation
-      set_navigation_notice('Start a search to navigate between results.')
+      set_navigation_notice('Open a record from the results list to use Previous and Next.')
       return redirect_to navigation_detail_path(record.id), status: :see_other
     end
 

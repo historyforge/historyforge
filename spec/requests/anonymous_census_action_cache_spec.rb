@@ -131,7 +131,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     follow_redirect!
     expect(cache_status).to eq('BYPASS')
     expect(response.headers['Cache-Control']).to include('no-store')
-    expect(document.at_css('#alerts').text).to include('Start a search to navigate between results.')
+    expect(document.at_css('#alerts').text).to include('Open a record from the results list to use Previous and Next.')
 
     get path
     expect(cache_status).to eq('HIT')
