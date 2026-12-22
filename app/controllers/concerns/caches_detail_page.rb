@@ -53,6 +53,9 @@ module CachesDetailPage
     true
   end
 
+  # A cache hit returns before respond_to, so use the same negotiation it uses.
+  # request.format.html? checks the first requested type and also accepts MIME
+  # types such as Turbo Stream. The cache serves only the negotiated HTML document.
   # @param formats [Array<Mime::Type>] Formats offered by the action, in negotiation order.
   # @return [Boolean] Whether this request can share a complete anonymous HTML document.
   def cacheable_html_detail_request?(formats:)
