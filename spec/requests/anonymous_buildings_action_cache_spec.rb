@@ -273,20 +273,16 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(response.body).to eq(public_html)
   end
 
-  it 'delivers anonymous flash on a live page without changing the cached HTML' do
-    get path
-    expect(cache_status).to eq('MISS')
-    public_html = response.body
+  it 'omits a guest notice from public HTML with caching on or off' do
+    [['1', 'MISS'], ['1', 'HIT'], ['0', nil]].each do |flag, status|
+      ENV['HF_ACTION_CACHE'] = flag
+      flash = ActionDispatch::Flash::FlashHash.new
+      flash.now[:notice] = 'A message for this visitor.'
+      get path, env: { ActionDispatch::Flash::KEY => flash }
 
-    flash = ActionDispatch::Flash::FlashHash.new
-    flash.now[:notice] = 'This notice is for this visitor.'
-    get path, env: { ActionDispatch::Flash::KEY => flash }
-    expect(cache_status).to eq('BYPASS')
-    expect(Nokogiri::HTML(response.body).at_css('#alerts').text).to include('This notice is for this visitor.')
-
-    get path
-    expect(cache_status).to eq('HIT')
-    expect(response.body).to eq(public_html)
+      expect(cache_status).to eq(status)
+      expect(response.body).not_to include('A message for this visitor.')
+    end
   end
 
   it 'rechecks review status even when a warm entry survives the change' do

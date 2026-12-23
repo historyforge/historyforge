@@ -258,19 +258,16 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     end
   end
 
-  it 'omits a guest notice both when populating and delivering public HTML' do
-    %w[MISS HIT].each do |status|
+  it 'omits a guest notice from public HTML with caching on or off' do
+    [['1', 'MISS'], ['1', 'HIT'], ['0', nil]].each do |flag, status|
+      ENV['HF_ACTION_CACHE'] = flag
       flash = ActionDispatch::Flash::FlashHash.new
       flash.now[:notice] = 'A message for this visitor.'
       get path, env: { ActionDispatch::Flash::KEY => flash }
 
       expect(cache_status).to eq(status)
-      expect(document.at_css('#alerts').text).to be_blank
+      expect(response.body).not_to include('A message for this visitor.')
     end
-
-    get path
-    expect(cache_status).to eq('HIT')
-    expect(document.at_css('#alerts').text).to be_blank
   end
 
   it 'shares the same cached document across slugged, explicit HTML, and canonical routes' do

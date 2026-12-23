@@ -271,21 +271,16 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(People::DetailPageCache).not_to have_received(:capture)
   end
 
-  it 'renders an anonymous flash without sharing it in the cached document' do
-    get path
-    expect(cache_status).to eq('MISS')
-    public_html = response.body
+  it 'omits a guest notice from public HTML with caching on or off' do
+    [['1', 'MISS'], ['1', 'HIT'], ['0', nil]].each do |flag, status|
+      ENV['HF_ACTION_CACHE'] = flag
+      flash = ActionDispatch::Flash::FlashHash.new
+      flash.now[:notice] = 'A message for this visitor.'
+      get path, env: { ActionDispatch::Flash::KEY => flash }
 
-    notice = 'This message is for the current visitor.'
-    flash = ActionDispatch::Flash::FlashHash.new
-    flash.now[:notice] = notice
-    get path, env: { ActionDispatch::Flash::KEY => flash }
-    expect(cache_status).to eq('BYPASS')
-    expect(Nokogiri::HTML(response.body).at_css('#alerts').text).to include(notice)
-
-    get path
-    expect(cache_status).to eq('HIT')
-    expect(response.body).to eq(public_html)
+      expect(cache_status).to eq(status)
+      expect(response.body).not_to include('A message for this visitor.')
+    end
   end
 
   it 'renders signed-in requests without reusing anonymous HTML' do

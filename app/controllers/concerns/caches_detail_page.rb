@@ -99,12 +99,10 @@ module CachesDetailPage
     Rails.logger.info("#{@detail_cache_family::LOG_LABEL} status=#{status}")
   end
 
-  # Explicit locality links write the session. Flash and editor controls are visitor-specific.
-  # @param show_guest_flash [Boolean] Whether a pending guest alert requires a personalized page.
+  # Explicit locality links write the session. Signed-in visitors get editor controls and alerts.
   # @return [Boolean] Whether to render the ordinary public document.
-  def public_detail_document?(show_guest_flash: true)
-    !params[:locality_slug] && !user_signed_in? && (request.get? || request.head?) &&
-      (!show_guest_flash || flash.empty?)
+  def public_detail_document?
+    !params.key?(:locality_slug) && !user_signed_in? && (request.get? || request.head?)
   end
 
   def detail_page_caching_enabled?

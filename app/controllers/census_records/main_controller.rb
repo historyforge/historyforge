@@ -227,12 +227,6 @@ module CensusRecords
       response.set_header('X-Robots-Tag', 'noindex, nofollow') if ENV['DISALLOW_INDEXING'] == 'true'
     end
 
-    # The anonymous Census document omits session alerts. An explicit locality
-    # selection needs live rendering so the session update is saved.
-    def public_detail_document?
-      !params.key?(:locality_slug) && super(show_guest_flash: false)
-    end
-
     # @return [DetailPages::Cache::Entry] Snapshot for the canonical Census detail URL.
     def capture_detail_cache(read_only:)
       publication = ENV.values_at('BASE_URL', 'APP_NAME', 'CENSUS_DATA_LICENSE_URL')
