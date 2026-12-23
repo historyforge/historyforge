@@ -69,6 +69,11 @@ RSpec.describe 'Record detail routes', type: :routing do
     )
   end
 
+  it 'routes standalone and bulk building review to the reviews controller' do
+    expect(put: review_building_path(27)).to route_to('buildings/reviews#create', id: '27')
+    expect(post: bulk_review_buildings_path).to route_to('buildings/reviews#bulk_create')
+  end
+
   it 'routes Building CSV requests separately from the HTML list' do
     expect(buildings_path(format: :csv)).to eq('/buildings.csv')
     expect(get: '/buildings.csv').to route_to('buildings/exports#index', format: 'csv')

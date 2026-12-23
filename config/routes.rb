@@ -113,10 +113,10 @@ Rails.application.routes.draw do
       get :autocomplete, to: 'buildings/autocomplete#index'
       get :advanced_search_filters, to: 'buildings/grid#advanced_search_filters'
       get :predecessor_options, to: 'buildings/predecessor_options#index'
-      post :bulk_review
+      post :bulk_review, to: 'buildings/reviews#bulk_create'
     end
     member do
-      put :review
+      put :review, to: 'buildings/reviews#create'
     end
     with_options(concerns: %i[reviewable]) do
       resources :narratives

@@ -5,6 +5,24 @@ require "rails_helper"
 RSpec.describe "buildings" do
   # TODO: merge a building
 
+  scenario 'publishes buildings through the Review buttons on both forms', driver: :rack_test do
+    sign_in create(:builder)
+    building = create(:building)
+    visit edit_building_path(building)
+    fill_in 'Name', with: 'Reviewed warehouse'
+    click_button 'Review'
+    expect(building.reload).to have_attributes(name: 'Reviewed warehouse', reviewed_at: be_present)
+
+    visit new_building_path
+    fill_in 'Name', with: 'New reviewed warehouse'
+    within('#building-addresses') do
+      fill_in 'No.', with: '123'
+      fill_in 'Street', with: 'Chamberlain'
+    end
+    click_button 'Review'
+    expect(Building.find_by!(name: 'New reviewed warehouse')).to be_reviewed
+  end
+
   scenario "search buildings" do
     locality = create(:locality)
     create(:building, :reviewed, locality:, addresses: [build(:address, house_number: "405", name: "Tioga", prefix: "N", suffix: "St")])
