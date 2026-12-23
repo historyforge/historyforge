@@ -10,12 +10,51 @@ RSpec.describe 'People search', type: :request do
     expect(response.body).to be_empty
   end
 
+  it 'returns 406 for a People index URL with a JSON extension' do
+    get people_path(format: :json)
+
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+  end
+
+  it 'enforces Person read authorization for rows and column changes' do
+    ability = Ability.new(nil)
+    ability.cannot :read, Person
+    allow_any_instance_of(People::GridController).to receive(:current_ability).and_return(ability)
+
+    get grid_people_path(format: :json)
+    expect(response).to redirect_to(root_path)
+
+    post columns_people_path, params: { f: %w[name birth_year] }
+    expect(response).to redirect_to(root_path)
+    expect(session[:searches]).to be_nil
+  end
+
+  it 'bounds grid requests to one block and preserves the requested sort across blocks' do
+    people = (1800..1902).map { |year| create(:person, birth_year: year) }
+    ids = people.reverse.map(&:id)
+    sort = { '0' => { colId: 'birth_year', sort: 'desc' } }
+
+    [
+      [{}, ids.first(100)],
+      [{ to: 2 }, ids.first(2)],
+      [{ from: 1, to: 1_000 }, ids.slice(1, 100)],
+      [{ from: 100 }, ids.drop(100)],
+      [{ from: 100, to: 99 }, []]
+    ].each do |range, expected_ids|
+      get grid_people_path(format: :json), params: { sort:, **range }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq(expected_ids)
+    end
+  end
+
   it 'follows the unfiltered grid order from its person links across pages' do
     youngest = create(:person, birth_year: 1900)
     middle = create(:person, birth_year: 1880)
     oldest = create(:person, birth_year: 1860)
 
-    get people_path(format: :json), params: { from: 1, to: 2, sort: { '0' => { colId: 'birth_year', sort: 'desc' } } }
+    get grid_people_path(format: :json), params: { from: 1, to: 2, sort: { '0' => { colId: 'birth_year', sort: 'desc' } } }
     expect(response).to have_http_status(:ok)
     row = response.parsed_body.sole.fetch('name')
     expect(row.fetch('id')).to eq(middle.id)
@@ -50,7 +89,7 @@ RSpec.describe 'People search', type: :request do
       { names_last_name_cont: 'TwAt' },
       { names_first_name_eq: 'AMELIA', names_last_name_eq: 'smith' }
     ].each do |filters|
-      get people_path(format: :json), params: { s: filters, from: 0, to: 100 }
+      get grid_people_path(format: :json), params: { s: filters, from: 0, to: 100 }
 
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([person.id])
@@ -63,7 +102,7 @@ RSpec.describe 'People search', type: :request do
     create(:person_name, person:, first_name: 'Amy', middle_name: 'Jo', last_name: 'Smith')
     primary_name = 'Atwater Jr, Amelia Jane Dr'
 
-    get people_path(format: :json), params: { s: { names_last_name_eq: 'atwater' }, from: 0, to: 100 }
+    get grid_people_path(format: :json), params: { s: { names_last_name_eq: 'atwater' }, from: 0, to: 100 }
 
     expect(response).to have_http_status(:ok)
     row = response.parsed_body.sole
@@ -71,7 +110,7 @@ RSpec.describe 'People search', type: :request do
     expect(row).not_to have_key('see_name')
 
     filters = { names_last_name_eq: 'smith' }
-    get people_path(format: :json), params: { s: filters, from: 0, to: 100 }
+    get grid_people_path(format: :json), params: { s: filters, from: 0, to: 100 }
 
     expect(response).to have_http_status(:ok)
     row = response.parsed_body.sole
@@ -91,7 +130,7 @@ RSpec.describe 'People search', type: :request do
     second_record = create(:census1910_record, person:, locality:)
     person_without_records = create(:person)
 
-    get people_path(format: :json), params: { f: %w[name locality_ids census1910], from: 0, to: 100 }
+    get grid_people_path(format: :json), params: { f: %w[name locality_ids census1910], from: 0, to: 100 }
 
     expect(response).to have_http_status(:ok)
     rows = response.parsed_body.index_by { |row| row.dig('name', 'id') }
@@ -117,7 +156,7 @@ RSpec.describe 'People search', type: :request do
     let!(:literal_blank) { create(:person, race: 'blank') }
 
     def matching_people(filters)
-      get people_path(format: :json), params: { s: filters, from: 0, to: 100 }
+      get grid_people_path(format: :json), params: { s: filters, from: 0, to: 100 }
 
       expect(response).to have_http_status(:ok)
       response.parsed_body.map { |row| row.dig('name', 'id') }
@@ -162,7 +201,7 @@ RSpec.describe 'People search', type: :request do
     alternate.update_columns(sortable_name: '3')
 
     filters = { s: { names_last_name_start: 'brown' } }
-    get people_path(format: :json), params: filters.merge(from: 0, to: 100)
+    get grid_people_path(format: :json), params: filters.merge(from: 0, to: 100)
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([earlier.id, later.id, longer.id])
     expect(response.parsed_body.map { |row| row.dig('name', 'name') }).to eq([
@@ -173,7 +212,7 @@ RSpec.describe 'People search', type: :request do
     expect(response.parsed_body.map { |row| row['see_name'] }).to eq(['Zimmer, Jenny', nil, nil])
 
     descending = filters.merge(sort: { '0' => { colId: 'name', sort: 'desc' } })
-    get people_path(format: :json), params: descending.merge(from: 0, to: 100)
+    get grid_people_path(format: :json), params: descending.merge(from: 0, to: 100)
     expect(response).to have_http_status(:ok)
     rows = response.parsed_body.map { |row| row.fetch('name') }
     expect(rows.pluck('id')).to eq([longer.id, later.id, earlier.id])

@@ -20,7 +20,7 @@ RSpec.describe 'Creator search', :versioning, type: :request do
   end
 
   def people_created_by(user, **date_filters)
-    get people_path(format: :json), params: { s: { creator_id: user.id, **date_filters }, from: 0, to: 100 }
+    get grid_people_path(format: :json), params: { s: { creator_id: user.id, **date_filters }, from: 0, to: 100 }
     expect(response).to have_http_status(:ok)
     response.parsed_body.map { |row| row.dig('name', 'id') }
   end
@@ -81,7 +81,7 @@ RSpec.describe 'Creator search', :versioning, type: :request do
       chips = Nokogiri::HTML(response.body).css('#attribute-filters [data-creator-filter-chip]')
       expect(chips.map(&:text)).to eq(['Created in the last 7 days'])
 
-      get people_path(format: :json), params: filters.merge(from: 0, to: 100)
+      get grid_people_path(format: :json), params: filters.merge(from: 0, to: 100)
       expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([recent.id])
     end
   end
