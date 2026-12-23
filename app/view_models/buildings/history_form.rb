@@ -14,11 +14,11 @@ module Buildings
     # Submitted fields take precedence over persisted values, including an explicitly blank selection.
     # @param building [Building] The building being edited.
     # @param ability [Ability] Determines which linked buildings may appear in the form.
-    # @param split_origin [Hash, nil] Submitted parent ID and effective year.
-    # @param combination_groups [Array<Hash>, nil] Submitted member IDs grouped by effective year.
-    # @param destination [Hash, nil] Submitted destination ID and effective year.
-    # @param revision [String, nil] Submitted version of the persisted relationships.
-    def initialize(building:, ability:, split_origin: nil, combination_groups: nil, destination: nil, revision: nil)
+    # @param submission [HistorySubmission, nil] The values to redisplay after a failed save.
+    def initialize(building:, ability:, submission: nil)
+      split_origin = submission&.split_origin
+      combination_groups = submission&.combinations
+      destination = submission&.destination
       picker = PredecessorOptions.new(building, ability)
       history = LoadHistory.new(building:, ability:)
       @outgoing_splits = history.outgoing.reject { |link| link.transition_type == 'combination' }
@@ -36,7 +36,7 @@ module Buildings
 
       return unless building.persisted?
 
-      @revision = revision || building.history_revision
+      @revision = submission&.revision || building.history_revision
       destination_id, combination_year = if destination
                                            destination.values_at(:building_id, :year)
                                          else

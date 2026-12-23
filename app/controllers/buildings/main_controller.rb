@@ -3,27 +3,17 @@
 module Buildings
   # Serves building pages, search results, and editor submissions.
   class MainController < ApplicationController
-    include FastMemoize
     include CachesDetailPage
     include AdvancedRestoreSearch
     include SqlInjectionProtection
 
-    AUTH_ACTIONS = {
-      new: :create,
-      create: :create,
-      edit: :update,
-      update: :update,
-      destroy: :destroy,
-    }.freeze
     NAVIGATION_FILTERS = SearchCriteria::NAVIGATION_FILTERS
 
     wrap_parameters format: []
 
-    before_action :load_building, only: %i[edit update destroy]
-    before_action :authorize_action, except: :show
-
     # Restores and configures the HTML Buildings list.
     def index
+      authorize! :read, Building
       return head :not_acceptable unless request.negotiate_mime([Mime[:html]]) == Mime[:html]
 
       filters = grid_search_params(*SearchCriteria::GRID_PARAMETERS).except(:from, :to)
@@ -48,16 +38,20 @@ module Buildings
     end
 
     def new
+      authorize! :create, Building
       @building = Building.new
       @building.ensure_primary_address
       prepare_history_form
     end
 
     def edit
+      @building = Building.find(params[:id])
+      authorize! :update, @building
       prepare_history_form
     end
 
     def create
+      authorize! :create, Building
       @building = Building.new(created_by: current_user)
       if save_building
         flash[:notice] = 'Building created.'
@@ -70,6 +64,8 @@ module Buildings
 
     # Saves edits and returns the updated building payload for the MiniForge map.
     def update
+      @building = Building.find(params[:id])
+      authorize! :update, @building
       if save_building
         flash[:notice] = 'Building updated.'
         respond_to do |format|
@@ -82,6 +78,8 @@ module Buildings
     end
 
     def destroy
+      @building = Building.find(params[:id])
+      authorize! :destroy, @building
       if @building.destroy
         flash[:notice] = 'Building deleted.'
         redirect_to action: :index
@@ -121,24 +119,9 @@ module Buildings
       Building
     end
 
-    def load_building
-      @building = Building.find params[:id]
-    end
-
-    def authorize_action
-      authorize! action_to_authorize || :read, @building || Building
-    end
-
-    def action_to_authorize
-      AUTH_ACTIONS[params[:action].to_sym]
-    end
-
     # Builds editor state after assignment so failed submissions retain their fields.
     def prepare_history_form
-      @history_form = HistoryForm.new(
-        building: @building, ability: current_ability, split_origin: @submitted_split,
-        combination_groups: @submitted_combinations, destination: @submitted_destination, revision: @submitted_revision
-      )
+      @history_form = HistoryForm.new(building: @building, ability: current_ability, submission: @submission)
     end
 
     def render_building_form_error(action)
@@ -153,23 +136,8 @@ module Buildings
         reviewer = current_user
       end
 
-      attributes = building_params
-      @submitted_split = attributes.delete(:split_origin)&.to_h&.symbolize_keys
-      @submitted_combinations = attributes.delete(:combinations)&.values&.map { |group| group.to_h.symbolize_keys }
-      @submitted_destination = attributes.delete(:combination_destination)&.to_h&.symbolize_keys
-      @submitted_revision = attributes.delete(:history_revision)
-
-      ids = Array(@submitted_combinations).flat_map { |group| Array(group[:building_ids]) }
-      if @submitted_split
-        ids << @submitted_split[:parent_id]
-        attributes = attributes.except(:parent_id, :hive_year)
-      else
-        ids << attributes[:parent_id]
-      end
-      ids << @submitted_destination[:building_id] if @submitted_destination
-      Building.where(id: ids.compact_blank).each { |record| authorize! :read, record }
-      Save.run(@building, attributes, split_origin: @submitted_split, combinations: @submitted_combinations,
-                                     combination_destination: @submitted_destination, history_revision: @submitted_revision, reviewer:)
+      @submission = HistorySubmission.new(building_params)
+      @submission.save(@building, ability: current_ability, reviewer:)
     end
 
     def building_params
