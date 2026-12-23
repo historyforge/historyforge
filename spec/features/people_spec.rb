@@ -368,6 +368,23 @@ RSpec.describe 'people' do
     end
   end
 
+  scenario 'preserves the Person forms when creation and editing fail validation', driver: :rack_test do
+    sign_in create(:administrator)
+    visit new_person_path
+    fill_in 'Last Name', with: 'Submitted Name'
+    within('form.new_person') { click_on 'Save' }
+    expect(page.status_code).to eq(422)
+    expect(page).to have_field('Last Name', with: 'Submitted Name')
+
+    person = create(:person)
+    visit edit_person_path(person)
+    fill_in 'First Name', with: ''
+    within('form.edit_person') { click_on 'Save' }
+    expect(page.status_code).to eq(422)
+    expect(find_field('First Name').value).to be_blank
+    expect(person.reload.first_name).to be_present
+  end
+
   scenario 'edit people' do
     sign_in create(:administrator)
     person = create(:person, death_year: 1940, is_death_year_estimated: false)
