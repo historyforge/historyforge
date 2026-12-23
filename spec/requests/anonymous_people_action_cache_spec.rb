@@ -119,7 +119,7 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     html = response.body
 
     [{}, { s: { names_last_name_eq: person.last_name }, sort: { '0' => { colId: 'id', sort: 'asc' } } }].each do |criteria|
-      get people_path(format: :json), params: { from: 0, to: 10, **criteria }
+      get grid_people_path(format: :json), params: { from: 0, to: 10, **criteria }
       href = response.parsed_body.map { |row| row.fetch('name') }.find { |name| name.fetch('id') == person.id }.fetch('href')
       navigation = Rack::Utils.parse_nested_query(URI.parse(href).query).fetch('navigation')
 

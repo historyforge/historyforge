@@ -255,7 +255,8 @@ Rails.application.routes.draw do
 
   resources :people, controller: 'people/main', concerns: :search_result_navigation do
     collection do
-      post :columns
+      get :grid, to: 'people/grid#index', defaults: { format: :json }, constraints: { format: /json/ }
+      post :columns, to: 'people/grid#columns'
       get :advanced_search_filters
       get :autocomplete
     end

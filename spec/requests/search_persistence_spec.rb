@@ -37,7 +37,7 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
       it "renders filter-only People links and pins each tab's grid and CSV to its displayed columns" do
         older = create(:person, birth_year: 1850)
         newer = create(:person, birth_year: 1900)
-        create(:person, birth_year: 1950)
+        outside_search = create(:person, birth_year: 1950)
         criteria = {
           s: { birth_year_in: %w[1850 1900] },
           sort: { '0' => { colId: 'birth_year', sort: 'desc' } }
@@ -49,6 +49,7 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
         expect(response).to have_http_status(:ok)
         results = grid_url(response)
         csv = csv_url(response)
+        expect(URI.parse(results).path).to eq(grid_people_path(format: :json))
         expect(query(results)).to include(JSON.parse(criteria.to_json).merge('f' => fields))
         expect(query(csv)).to include(JSON.parse(criteria.to_json).merge('f' => fields))
 
@@ -59,10 +60,16 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
 
         get results, params: { from: 0, to: 1 }, headers: { 'Accept' => 'application/json' }
         expect(response).to have_http_status(:ok)
-        expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([newer.id])
-        expect(response.parsed_body.first.fetch('birth_year')).to eq(1900)
+        first_row = response.parsed_body.sole
+        expect(first_row.dig('name', 'id')).to eq(newer.id)
+        expect(first_row.fetch('birth_year')).to eq(1900)
         get results, params: { from: 1, to: 2 }, headers: { 'Accept' => 'application/json' }
-        expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([older.id])
+        second_row = response.parsed_body.sole.fetch('name')
+        expect(second_row.fetch('id')).to eq(older.id)
+
+        navigation = query(first_row.dig('name', 'href')).fetch('navigation')
+        get next_person_path(newer, navigation:)
+        expect(response).to redirect_to(second_row.fetch('href'))
 
         download_csv csv
         expect(response).to have_http_status(:ok)
@@ -71,6 +78,9 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
           [anything, '1900', newer.id.to_s],
           [anything, '1850', older.id.to_s]
         ])
+
+        get grid_people_path(format: :json), params: { s: { birth_year_eq: '1950' }, f: ['name'] }
+        expect(response.parsed_body.sole.dig('name', 'id')).to eq(outside_search.id)
 
         get people_path
         expect(response).to have_http_status(:redirect)

@@ -3,6 +3,11 @@
 module GridSearchParameters
   private
 
+  # @return [Hash] URL criteria without display columns, reset, or row ranges.
+  def grid_results_query
+    request.query_parameters.except('f', 'reset', 'from', 'to')
+  end
+
   # Extracts permitted grid criteria, leaving routing and saved-search controls to the controller.
   # @param extra_filters [Array] Additional strong-parameters filters accepted by this grid.
   # @return [ActiveSupport::HashWithIndifferentAccess] Sanitized search criteria.

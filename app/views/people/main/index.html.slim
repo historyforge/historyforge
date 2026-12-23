@@ -6,4 +6,7 @@
     - choices[:photographed] = 'Photographed' if can?(:create, Person)
     = render 'shared/quick_filters', choices:, search: @search
 #grid-filters data-turbo-cache="false"= render 'shared/grid_filters', resource_class: Person
-= render 'shared/record_grid', columns: @translator.column_def, filters_url: File.join(request.path.sub(%r{/(unhoused|unreviewed|unmatched)$}, ""), "advanced_search_filters.json")
+= render 'shared/record_grid',
+         columns: @translator.column_def,
+         results_path: grid_people_path(format: :json),
+         filters_url: advanced_search_filters_people_path(format: :json)

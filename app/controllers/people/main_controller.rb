@@ -10,16 +10,14 @@ module People
 
     NAVIGATION_FILTERS = [].freeze
 
-    before_action :load_people_search, only: %i[index columns]
-
-    # Serves the authorized search as HTML, CSV, or JSON.
+    # Restores and configures the People list or serves its verified CSV.
     def index
-      @translator = PersonGridTranslator.new(@search)
+      authorize! :read, Person
+      @search = build_people_search(search_params)
       respond_to do |format|
-        format.html
-        format.json do
-          navigation = grid_navigation_context
-          render json: @translator.row_data { |id| person_path(id, navigation:) }
+        format.html do
+          @translator = PersonGridTranslator.new(@search)
+          render :index
         end
         format.csv do
           render_csv(
@@ -110,23 +108,17 @@ module People
 
     private
 
-    def load_people_search
-      authorize! :read, Person
-      @search = PersonSearch.generate(
-        params: search_params, user: current_user, creator_scope: creator_search_scope(Person)
-      )
+    def build_people_search(criteria)
+      PersonSearch.generate(params: criteria, user: current_user, creator_scope: creator_search_scope(Person))
     end
-
-    def navigation_search(navigation)
-      PersonSearch.generate(params: navigation, user: current_user, creator_scope: creator_search_scope(Person))
-    end
+    alias_method :navigation_search, :build_people_search
 
     def navigation_detail_path(id, navigation: nil)
       person_path(id, navigation:)
     end
 
     def search_params
-      grid_search_params
+      grid_search_params.except(:from, :to)
     end
 
     def resource_class

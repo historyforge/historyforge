@@ -24,10 +24,6 @@ module AdvancedRestoreSearch
     url_for(action: :index, only_path: true, **query)
   end
 
-  def grid_results_query
-    request.query_parameters.except('f', 'reset', 'from', 'to')
-  end
-
   def grid_search_params(...)
     super.tap { |search| search[:f] = @preferred_grid_columns if @preferred_grid_columns && !search.key?(:f) }
   end
