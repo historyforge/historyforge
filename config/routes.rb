@@ -97,7 +97,12 @@ Rails.application.routes.draw do
     resources :pages
   end
 
-  resources :buildings, controller: 'buildings/main', concerns: :search_result_navigation do
+  resources :buildings, controller: 'buildings/main' do
+    member do
+      get :previous, to: 'buildings/navigation#previous', format: false
+      get :return_to_search, to: 'buildings/navigation#return_to_search', format: false
+      get :next, to: 'buildings/navigation#next', format: false
+    end
     collection do
       get :grid, to: 'buildings/grid#index', defaults: { format: :json }, constraints: { format: /json/ }
       post :columns, to: 'buildings/grid#columns'

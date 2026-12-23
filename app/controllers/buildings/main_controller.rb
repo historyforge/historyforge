@@ -6,7 +6,6 @@ module Buildings
     include FastMemoize
     include CachesDetailPage
     include AdvancedRestoreSearch
-    include SearchResultNavigation
     include RenderCsv
     include SqlInjectionProtection
 
@@ -26,7 +25,7 @@ module Buildings
 
     skip_before_action :verify_authenticity_token, only: :autocomplete
     before_action :load_building, only: %i[edit update destroy review]
-    before_action :authorize_action, except: %i[show previous return_to_search next]
+    before_action :authorize_action, except: :show
     before_action :load_buildings, only: %i[index bulk_review]
     before_action :review_building, only: %i[update review]
 
@@ -180,14 +179,6 @@ module Buildings
 
     def resource_class
       Building
-    end
-
-    def navigation_search(navigation)
-      search_criteria(navigation).buildings(list_ability: current_ability).tap { |search| search.expanded = true }
-    end
-
-    def navigation_detail_path(id, navigation: nil)
-      building_path(id, navigation:)
     end
 
     def load_building

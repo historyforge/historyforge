@@ -12,11 +12,6 @@ module AdvancedRestoreSearch
 
   private
 
-  # @return [String] The grid path to revisit after updating column preferences.
-  def grid_results_path(**query)
-    url_for(action: :index, only_path: true, **query)
-  end
-
   def grid_search_params(...)
     super.tap { |search| search[:f] = @preferred_grid_columns if @preferred_grid_columns && !search.key?(:f) }
   end
