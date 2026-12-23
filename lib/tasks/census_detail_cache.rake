@@ -7,7 +7,7 @@ namespace :census_detail_cache do
     abort "Unsupported census year: #{year}" if year && !CensusYears::YEARS.map(&:to_s).include?(year)
 
     cache = CensusRecords::DetailPageCache
-    expired = year ? cache.expire_year(year:) : cache.expire_all(recover: true)
+    expired = year ? cache.expire_year(year:) : cache.expire_all
     abort 'Census detail cache expiration failed. See the application log.' unless expired
   end
 

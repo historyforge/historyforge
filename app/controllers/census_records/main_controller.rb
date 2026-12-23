@@ -256,11 +256,6 @@ module CensusRecords
       DetailPageCache.capture(year:, jurisdiction: census_definition.jurisdiction, id: params[:id], context:, read_only:)
     end
 
-    # @return [Boolean] Whether a durable invalidation failure suspends Census cache delivery.
-    def refresh_detail_cache_settings
-      DetailPageCache.refresh_public_settings
-    end
-
     # The primary key probe enforces record availability and review without
     # instantiating a Census row or allowing access after its review is withdrawn.
     def authorize_cached_detail!

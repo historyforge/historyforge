@@ -7,16 +7,9 @@ module CensusRecords
     # including changes to the shared layout or fingerprinted assets it references.
     HTML_CACHE_VERSION = 8
     HTML_RETENTION = 1.week
-    FAILURE_KEY = '__census_detail_cache_invalidation_failed'
     LOG_LABEL = 'Census detail cache'
 
     class << self
-      # Refreshes public layout and access settings from the primary database.
-      # @return [Boolean] Whether a store failure has suspended cache delivery.
-      def refresh_public_settings
-        DetailPages::PublicSettings.refresh(FAILURE_KEY)
-      end
-
       # @param year [Integer, String] A supported Census year.
       # @param id [Integer, String] The persisted record ID.
       # @param jurisdiction [String] The schedule jurisdiction in the canonical URL.
@@ -67,16 +60,15 @@ module CensusRecords
       end
 
       # Expires every canonical Census detail in this installation.
-      # @param recover [Boolean] Clear suspended-cache markers observed before a successful global expiration.
-      def expire_all(recover: false)
-        expire = -> { invalidate { cache.expire([generation_key]) } }
-        recover ? invalidation.recover(&expire) : expire.call
+      # @return [Boolean] Whether the installation-wide generation expired.
+      def expire_all
+        invalidate { cache.expire([generation_key]) }
       end
 
       # @yield Resolve and invalidate the affected generations after a write commits.
       # @return [Boolean] Whether invalidation completed.
       def invalidate(&)
-        invalidation.guard(&)
+        DetailPages::Invalidation.guard(log_label: LOG_LABEL, &)
       end
 
       private
@@ -85,10 +77,6 @@ module CensusRecords
         DetailPages::Cache.new(
           store: Rails.cache, retention: HTML_RETENTION, logger: Rails.logger, log_label: LOG_LABEL
         )
-      end
-
-      def invalidation
-        DetailPages::Invalidation.new(failure_key: FAILURE_KEY, logger: Rails.logger, log_label: LOG_LABEL)
       end
 
       def namespace

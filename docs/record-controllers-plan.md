@@ -102,13 +102,13 @@ Verify routing, negotiated formats, authorization, Forge dialogs and maps, grid 
 
 Start with People. Trace one hit, miss and bypass before extracting shared code. Decide the document from visitor and request facts. Today CachesDetailPage defaults public_document to cache readiness for People and Buildings. Census already makes an independent choice. Preserve intended flash, session, CSRF, metadata and locality behavior when caching is off or fails.
 
-Keep one explicit Rails delivery path for capture, access checks, read, render, successful write and reporting. Reuse DetailPages::Cache and the existing resource cache classes. Keep HTTP concerns out of storage. Avoid a new hierarchy of controller callbacks. Make the settings refresh explicit. RecordCache.suspended? currently refreshes visibility settings as a side effect.
+Keep one explicit Rails delivery path for capture, access checks, read, render, successful write and reporting. Reuse DetailPages::Cache and the existing resource cache classes. Keep HTTP concerns out of storage. Avoid a new hierarchy of controller callbacks. Refresh publication settings explicitly after generation capture and before applying access checks.
 
 Negotiate detail formats in the shared delivery path. For unsupported formats, return an empty 406 before loading the record or reporting a cache status. Preserve HTML when the Accept header also offers an unsupported format.
 
 Preserve generation capture before loading data, current publication and record checks on hits, and the inexpensive Census review probe. Respect filtered Building evidence, locality maps, nearby links for readers without JavaScript, and Census indexing headers. Keep signed-in responses private. Keep warm HEAD reads and cold HEAD non-population. Remove cache bookkeeping from unrelated endpoints where safe.
 
-Verify cache enabled and disabled, cold and warm requests, two visitors, linked evidence edits, withdrawn review, disabled schedule, anonymous flash and failed population. Confirm a hit skips expensive page construction. Compare the existing Census benchmark on the same fixture before and after using a disposable test database. Update docs/census-detail-action-cache.md. Leave recovery policy for slice 6.
+Verify cache enabled and disabled, cold and warm requests, two visitors, linked evidence edits, withdrawn review, disabled schedule, anonymous flash and failed population. Confirm a hit skips expensive page construction. Compare the existing Census benchmark on the same fixture before and after using a disposable test database. Update docs/census-detail-action-cache.md.
 
 ## 4 · Keep the RESTful index and extract the AgGrid backend
 
@@ -127,11 +127,11 @@ Group reviews and bulk reviews, person matching, and autocomplete by real caller
 
 Review each moved action’s authorization, permitted parameters, CSRF behavior, redirect and failure path. Exercise editor and reviewer workflows, bulk scope, Census save-as and Building history edits. Stop when the remaining controller is easy to follow. Avoid creating a controller for every helper.
 
-## 6 · Decide cache failure policy separately
+## 6 · Report invalidation failures after commit
 
-Distinguish failed HTML population from failed invalidation after a committed edit. Population already logs and serves the rendered page. A failed invalidation can leave readable stale HTML. A check on the requested record alone may miss withdrawn linked evidence.
+David pulled this decision forward into the Buildings increment of slice 3, before the Census delivery migration. Cache read and population failures serve live HTML. Failed invalidation logs the affected cache and the cause. The edit remains committed, and readable HTML may remain stale until a generation changes or the entry expires. Current publication settings and record access checks still run before cache hits.
 
-Trace one concrete example involving withdrawn linked evidence and inspect existing invalidation tests. Document the affected visitor, exposure window and available operational recovery. Bring David a recommendation before changing this policy. Keep the smallest safeguard justified by the evidence. Do not build a new recovery system for imagined filesystem failures. Preserve fresh visibility settings if suspension markers are removed. Update the purge and recovery documentation with the decision.
+Remove persistent suspension and leave old marker rows inert. Follow the [expiry and recovery steps](census-detail-action-cache.md#rollout-purging-and-recovery) when invalidation fails.
 
 ## Final review of #789
 

@@ -238,27 +238,27 @@ RSpec.describe 'Census detail page invalidation', type: :model do
     allow(Rails).to receive(:cache).and_return(cache_store)
   end
 
-  it 'suspends cached delivery for all workers after a FileStore invalidation failure' do
+  it 'logs the cache and error when a committed edit fails to invalidate it' do
     Dir.mktmpdir('census-failed-invalidation') do |directory|
       store = ActiveSupport::Cache::FileStore.new(directory)
       allow(Rails).to receive(:cache).and_return(store)
       record = create_record
+      original_generation = version(record)
       key = detail_cache.generation_keys(year: record.year, id: record.id).last
       allow(store).to receive(:write).and_call_original
       allow(store).to receive(:write).with(key, anything, expires_in: 2 * detail_cache::HTML_RETENTION)
         .and_raise(Errno::EACCES)
+      allow(Rails.logger).to receive(:error).and_call_original
 
       record.update!(notes: 'historical correction')
-      Setting.load
-      expect(detail_cache.refresh_public_settings).to be(true)
-      expect(detail_cache.expire_year(year: record.year)).to be(true)
-      expect(detail_cache.refresh_public_settings).to be(true)
-      expect(detail_cache.expire_all(recover: true)).to be(true)
-      expect(detail_cache.refresh_public_settings).to be(false)
+
+      expect(record.reload.notes).to eq('historical correction')
+      expect(version(record)).to eq(original_generation)
+      expect(Rails.logger).to have_received(:error)
+        .with('Census detail cache invalidation failed: Errno::EACCES: Permission denied')
     end
   ensure
     allow(Rails).to receive(:cache).and_return(cache_store)
-    Setting.where(key: detail_cache::FAILURE_KEY).delete_all
   end
 
   it 'expires pages that display a changed locality' do

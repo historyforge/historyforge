@@ -37,8 +37,7 @@ module CachesDetailPage
     no_store
     entry = capture_detail_cache(read_only: request.head?)
     return report_detail_cache('BYPASS') unless entry
-    cache_suspended = refresh_detail_cache_settings
-    return report_detail_cache('BYPASS') if cache_suspended
+    DetailPages::PublicSettings.refresh
     return report_detail_cache(request.head? ? 'BYPASS' : 'ERROR') unless entry.ready?
 
     @detail_cache = entry
@@ -96,11 +95,6 @@ module CachesDetailPage
   def capture_detail_cache(read_only:)
     context = [request.base_url, request.script_name, I18n.locale, ENV['BASE_URL']]
     @detail_cache_family.capture(id: request.path_parameters[:id], context:, read_only:)
-  end
-
-  # @return [Boolean] Whether delivery is suspended after refreshing visibility settings.
-  def refresh_detail_cache_settings
-    @detail_cache_family.refresh_public_settings
   end
 
   # Rechecks the same read permission as the live action against the current row.

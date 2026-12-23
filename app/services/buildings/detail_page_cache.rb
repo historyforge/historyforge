@@ -7,7 +7,6 @@ module Buildings
     HTML_CACHE_VERSION = 9
     RECORD_CLASS = Building
     NAMESPACE = 'buildings-public-detail'
-    FAILURE_KEY = '__buildings_detail_cache_invalidation_failed'
     LOG_LABEL = 'Buildings detail cache'
   end
 end

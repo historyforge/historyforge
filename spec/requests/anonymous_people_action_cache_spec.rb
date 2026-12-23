@@ -421,18 +421,4 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(cache_status).to eq('MISS')
     expect(response.body).to eq(public_html)
   end
-
-  it 'renders current content when a durable invalidation failure suspends a warm entry' do
-    get path
-    expect(cache_status).to eq('MISS')
-    expect(response.body).to include('A local historian.')
-
-    person.update_columns(description: '<p>A newly revised biography.</p>')
-    Setting.insert_all!([{ key: People::DetailPageCache::FAILURE_KEY, value: '1' }])
-    get path
-
-    expect(response).to have_http_status(:ok)
-    expect(cache_status).to eq('BYPASS')
-    expect(response.body).to include('A newly revised biography.')
-  end
 end

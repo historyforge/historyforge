@@ -7,7 +7,6 @@ module People
     HTML_CACHE_VERSION = 8
     RECORD_CLASS = Person
     NAMESPACE = 'people-public-detail'
-    FAILURE_KEY = '__people_detail_cache_invalidation_failed'
     LOG_LABEL = 'People detail cache'
   end
 end

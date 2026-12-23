@@ -6,13 +6,12 @@ module DetailPages
     KEYS = (CensusYears::YEARS.map { |year| "enabled_public_#{year}" } +
       %w[people_public document_page_title google_analytics]).freeze
 
-    # @return [Boolean] Whether the given cache family has been suspended.
-    def self.refresh(failure_key)
-      keys = [*KEYS, failure_key]
-      rows = Setting.uncached { Setting.where(key: keys).order(:id).to_a }
+    # Replace publication settings in the request snapshot with their current values.
+    # @return [Hash] The refreshed settings snapshot, including unrelated settings.
+    def self.refresh
+      rows = Setting.uncached { Setting.where(key: KEYS).order(:id).to_a }
       settings = rows.to_h { |setting| [setting.key, setting.cast_value] }
-      Current.settings = Current.settings.except(*keys).merge(settings.slice(*KEYS))
-      settings.key?(failure_key)
+      Current.settings = Current.settings.except(*KEYS).merge(settings)
     end
 
     # Identifies the freshly loaded settings used to authorize and render the HTML.

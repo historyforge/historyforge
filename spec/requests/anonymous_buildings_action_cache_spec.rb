@@ -370,17 +370,4 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(cache_status).to eq('MISS')
     expect(response.body).to include(author.name)
   end
-
-  it 'serves live HTML when durable invalidation failure suspends a warm entry' do
-    get path
-    expect(cache_status).to eq('MISS')
-
-    building.update_columns(name: 'Revised Archive Building')
-    Setting.insert_all!([{ key: Buildings::DetailPageCache::FAILURE_KEY, value: '1' }])
-    get path
-
-    expect(response).to have_http_status(:ok)
-    expect(cache_status).to eq('BYPASS')
-    expect(response.body).to include('Revised Archive Building')
-  end
 end
