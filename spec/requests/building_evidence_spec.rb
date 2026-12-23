@@ -171,6 +171,9 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     expect(response).to redirect_to(root_path)
 
     public_photo = photograph('Reviewed photograph', author:, date_year: '1910', reviewed_at: Time.current)
+    get photo_path(public_photo, style: 'quarter', device: 'desktop')
+    expect(response).to have_http_status(:redirect)
+    expect(URI.parse(response.location).path).to start_with('/rails/active_storage/representations/')
     page, payload = expect_evidence building, visible: []
     expect(page.text).to include('Reviewed photograph')
     expect(page.at_css("#photo_#{hidden_photo.id}")).to be_nil
