@@ -5,7 +5,9 @@ module DetailPages
   class RecordCache
     HTML_RETENTION = 1.week
 
-    def self.suspended?
+    # Refreshes the visibility and layout settings used by authorization and rendering.
+    # @return [Boolean] Whether an invalidation failure suspends this family's cache.
+    def self.refresh_public_settings
       PublicSettings.refresh(self::FAILURE_KEY)
     end
 

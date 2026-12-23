@@ -257,7 +257,7 @@ module CensusRecords
     end
 
     # @return [Boolean] Whether a durable invalidation failure suspends Census cache delivery.
-    def detail_cache_suspended?
+    def refresh_detail_cache_settings
       DetailPageCache.refresh_public_settings
     end
 

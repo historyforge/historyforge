@@ -49,12 +49,17 @@ module People
       render json: data
     end
 
-    # Renders the HTML detail document after checking read access.
-    # Only ordinary anonymous HTML requests may use the shared document cache.
+    # Serves the authorized HTML detail document. The page builder runs on live renders.
     def show
-      respond_to do |format|
-        format.html { render_html_detail }
-        format.any { render_uncached_detail { head :not_acceptable } }
+      serve_detail_page do
+        person = Person.find(params[:id])
+        authorize! :read, person
+        BuildDetailPage.call(
+          person:,
+          census_readable: method(:census_record_readable?),
+          ability: current_ability,
+          url_options: url_options.except(:_recall)
+        )
       end
     end
 
@@ -105,27 +110,11 @@ module People
 
     private
 
-    def render_html_detail
-      prepare_detail_cache(full_document: standard_detail_document?)
-      return if render_cached_detail
-
-      @person = Person.find(params[:id])
-      authorize! :read, @person
-      render_detail_page do
-        BuildDetailPage.call(
-          person: @person,
-          census_readable: method(:census_record_readable?),
-          ability: current_ability,
-          url_options: url_options.except(:_recall)
-        )
-      end
-    end
-
     def capture_detail_cache(read_only:)
       DetailPageCache.capture(id: request.path_parameters[:id], context: detail_cache_context, read_only:)
     end
 
-    def detail_cache_suspended? = DetailPageCache.suspended?
+    def refresh_detail_cache_settings = DetailPageCache.refresh_public_settings
 
     # Apply the same record authorization as an uncached HTML request.
     def authorize_cached_detail!

@@ -150,7 +150,7 @@ module Buildings
     private
 
     def render_html_detail
-      prepare_detail_cache(full_document: standard_detail_document? && !filtered_detail?)
+      prepare_detail_cache(cacheable: standard_detail_document? && !filtered_detail? && cacheable_detail_request?)
       return if render_cached_detail
 
       load_building
@@ -173,7 +173,7 @@ module Buildings
       DetailPageCache.capture(id: request.path_parameters[:id], context: [*detail_cache_context, bot?], read_only:)
     end
 
-    def detail_cache_suspended? = DetailPageCache.suspended?
+    def refresh_detail_cache_settings = DetailPageCache.refresh_public_settings
 
     # Check the requested building on the primary before returning stored HTML.
     def authorize_cached_detail!

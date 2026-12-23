@@ -5,19 +5,35 @@
 module CachesDetailPage
   private
 
+  # Serves an HTML detail document using the controller's cache and access rules.
+  # @yieldreturn [Object] The authorized page view model, built only for live renders.
+  def serve_detail_page
+    respond_to do |format|
+      format.html do
+        public_document = standard_detail_document? && cacheable_detail_request?
+        prepare_detail_cache(cacheable: public_document)
+        unless render_cached_detail
+          page = yield
+          render_detail_page(public_document:) { page }
+        end
+      end
+      format.any { head :not_acceptable }
+    end
+  end
+
   # Call inside the HTML responder before loading records or checking publication
-  # settings. The suspension check can refresh a controller's settings snapshot.
-  # @param full_document [Boolean] Whether the action is serving its standard detail page.
-  def prepare_detail_cache(full_document: true)
+  # settings. Capture generations before refreshing the settings used for the cache version.
+  # @param cacheable [Boolean] Whether the request can use shared HTML.
+  def prepare_detail_cache(cacheable: cacheable_detail_request?)
     no_store if user_signed_in?
     return unless detail_page_caching_enabled?
 
-    return report_detail_cache('BYPASS') unless full_document && cacheable_detail_request?
+    return report_detail_cache('BYPASS') unless cacheable
 
     no_store
     entry = capture_detail_cache(read_only: request.head?)
     return report_detail_cache('BYPASS') unless entry
-    return report_detail_cache('BYPASS') if detail_cache_suspended?
+    return report_detail_cache('BYPASS') if refresh_detail_cache_settings
     return report_detail_cache(request.head? ? 'BYPASS' : 'ERROR') unless entry.ready?
 
     @detail_cache = entry
