@@ -5,12 +5,11 @@ module People
     include FastMemoize
     include CachesDetailPage
     include AdvancedRestoreSearch
-    include RenderCsv
     include SqlInjectionProtection
 
     NAVIGATION_FILTERS = [].freeze
 
-    # Restores and configures the People list or serves its verified CSV.
+    # Restores and configures the HTML People list.
     def index
       authorize! :read, Person
       @search = PersonSearch.generate(
@@ -22,12 +21,6 @@ module People
         format.html do
           @translator = PersonGridTranslator.new(@search)
           render :index
-        end
-        format.csv do
-          render_csv(
-            'people', Person, path: download_people_csv_path, retry_path: people_path(format: :csv),
-            values_for: SearchFields.method(:values)
-          )
         end
         format.any { head :not_acceptable }
       end

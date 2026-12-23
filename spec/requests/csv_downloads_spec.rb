@@ -179,6 +179,50 @@ RSpec.describe 'CSV downloads', type: :request do
     ])
   end
 
+  it 'checks People read access before starting or generating an export' do
+    ability = Ability.new(nil)
+    ability.cannot :read, Person
+    allow_any_instance_of(People::ExportsController).to receive(:current_ability).and_return(ability)
+    expect(PersonSearch).not_to receive(:generate)
+
+    get people_path(format: :csv)
+    expect(response).to redirect_to(root_path)
+    post download_people_csv_path, params: { csv_recaptcha_token: csv_token }
+    expect(response).to redirect_to(root_path)
+  end
+
+  it 'carries People criteria through the challenge and retry without building a search' do
+    expect(PersonSearch).not_to receive(:generate)
+    criteria = { s: { names_last_name_eq: 'Smith' }, f: %w[name birth_year] }
+    get people_path(format: :csv, **criteria)
+
+    expect(response.headers['Cache-Control']).to include('no-store')
+    form = response.parsed_body.at_css('form[data-controller="csv-download"]')
+    expect(form['action']).to eq(download_people_csv_path(**criteria))
+
+    post form['action'], params: { csv_recaptcha_token: ['invalid'] }
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.css("a").map { |link| link["href"] }).to include(people_path(format: :csv, **criteria))
+  end
+
+  it 'keeps HTML and unsupported People formats separate from negotiated CSV' do
+    get people_path, headers: { 'Accept' => 'text/csv, text/html' }
+    expect(response.parsed_body.at_css('form[data-controller="csv-download"]')).to be_present
+
+    get people_path, params: { format: :csv }
+    expect(response.parsed_body.at_css('form[data-controller="csv-download"]')).to be_present
+
+    [{}, { 'Accept' => '*/*' }, { 'Accept' => 'text/html, text/csv' }].each do |headers|
+      get(people_path, headers:)
+      expect(response.parsed_body.at_css('#grid')).to be_present
+    end
+
+    get people_path(format: :html), headers: { 'Accept' => 'text/csv' }
+    expect(response.parsed_body.at_css('#grid')).to be_present
+    get people_path(format: :json), headers: { 'Accept' => 'text/csv' }
+    expect(response).to have_http_status(:not_acceptable)
+  end
+
   it 'challenges CSV negotiated through the Accept header' do
     get people_path, headers: { 'Accept' => 'text/plain, text/csv;q=0.9' }
 

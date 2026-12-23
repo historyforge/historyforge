@@ -17,6 +17,13 @@ RSpec.describe 'Record detail routes', type: :routing do
     end
   end
 
+  it 'routes People CSV requests separately from the HTML list' do
+    expect(get: people_path).to route_to('people/main#index')
+    expect(people_path(format: :csv)).to eq('/people.csv')
+    expect(get: '/people.csv').to route_to('people/exports#index', format: 'csv')
+    expect(post: download_people_csv_path).to route_to('people/exports#index', format: 'csv')
+  end
+
   it 'exposes the columns action only on controllers that own a column endpoint' do
     expect(People::MainController.action_methods).not_to include('columns')
     expect(People::NavigationController.action_methods).not_to include('columns')
