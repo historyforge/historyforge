@@ -266,8 +266,8 @@ Rails.application.routes.draw do
     collection do
       get :grid, to: 'people/grid#index', defaults: { format: :json }, constraints: { format: /json/ }
       post :columns, to: 'people/grid#columns'
-      get :advanced_search_filters
-      get :autocomplete
+      get :advanced_search_filters, to: 'people/grid#advanced_search_filters'
+      get :autocomplete, to: 'people/autocomplete#index'
     end
     resources :merges, only: %i[new create], controller: 'people/merges'
     with_options(concerns: %i[reviewable]) do

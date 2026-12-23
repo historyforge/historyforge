@@ -4,6 +4,8 @@ require 'rails_helper'
 
 RSpec.describe 'People search', type: :request do
   it 'returns 406 for a search URL with a Markdown extension' do
+    expect(PersonSearch).not_to receive(:generate)
+
     get people_path(format: :md)
 
     expect(response).to have_http_status(:not_acceptable)
@@ -17,12 +19,66 @@ RSpec.describe 'People search', type: :request do
     expect(response.body).to be_empty
   end
 
+  it 'renders the HTML grid when HTML is offered alongside an unsupported format' do
+    get people_path, headers: { 'Accept' => 'application/json, text/html' }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.at_css('#grid')['data-filters-url'])
+      .to eq(advanced_search_filters_people_path(format: :json))
+  end
+
+  it 'serves grid metadata without changing saved criteria or columns' do
+    post columns_people_path, params: { f: %w[name birth_year] }
+    get people_path, params: { s: { names_last_name_eq: 'Smith' } }
+    saved = session[:searches].deep_dup
+
+    get advanced_search_filters_people_path(format: :json), params: { s: { names_last_name_eq: 'Jones' } }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch('filters')).to include('name', 'names_last_name', 'race')
+    expect(session[:searches]).to eq(saved)
+  end
+
+  it 'suggests People by alternate name on the extensionless media URL' do
+    person = create(:person, first_name: 'Mabel', last_name: 'Smith', birth_year: 1890)
+    create(:person_name, person:, first_name: 'Mabel', last_name: 'Quillford')
+    headers = { 'Accept' => 'application/json' }
+
+    get autocomplete_people_path, params: { term: 'Quillford' }, headers: headers
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.sole).to eq(
+      'id' => person.id, 'name' => person.name, 'years' => person.years,
+      'birth_year' => person.birth_year, 'death_year' => person.death_year,
+      'see_names' => person.names.reload.map(&:name),
+      'sex' => person.sex
+    )
+
+    get autocomplete_people_path, params: { term: 'No Such Name' }, headers: headers
+    expect(response.parsed_body).to eq([])
+  end
+
+  it 'limits media autocomplete and checks Person read access' do
+    create_list(:person, 11, last_name: 'Quillford')
+    get autocomplete_people_path, params: { term: 'Quillford' }
+    expect(response.parsed_body.size).to eq(10)
+
+    ability = Ability.new(nil)
+    ability.cannot :read, Person
+    allow_any_instance_of(People::AutocompleteController).to receive(:current_ability).and_return(ability)
+    get autocomplete_people_path, params: { term: 'Quillford' }
+    expect(response).to redirect_to(root_path)
+  end
+
   it 'enforces Person read authorization for rows and column changes' do
     ability = Ability.new(nil)
     ability.cannot :read, Person
     allow_any_instance_of(People::GridController).to receive(:current_ability).and_return(ability)
 
     get grid_people_path(format: :json)
+    expect(response).to redirect_to(root_path)
+
+    get advanced_search_filters_people_path(format: :json)
     expect(response).to redirect_to(root_path)
 
     post columns_people_path, params: { f: %w[name birth_year] }

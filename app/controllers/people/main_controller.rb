@@ -2,7 +2,6 @@
 
 module People
   class MainController < ApplicationController
-    include FastMemoize
     include CachesDetailPage
     include AdvancedRestoreSearch
     include SqlInjectionProtection
@@ -11,37 +10,15 @@ module People
 
     # Restores and configures the HTML People list.
     def index
+      return head :not_acceptable unless request.negotiate_mime([Mime[:html]]) == Mime[:html]
+
       authorize! :read, Person
       @search = PersonSearch.generate(
         params: search_params,
         user: current_user,
         creator_scope: creator_search_scope(Person)
       )
-      respond_to do |format|
-        format.html do
-          @translator = PersonGridTranslator.new(@search)
-          render :index
-        end
-        format.any { head :not_acceptable }
-      end
-    end
-
-    def autocomplete
-      people = Person.name_fuzzy_matches(params[:term])
-                     .limit(10)
-                     .preload(:names)
-      data = people.map do |person|
-        {
-          id: person.id,
-          years: person.years,
-          birth_year: person.birth_year,
-          death_year: person.death_year,
-          name: person.name,
-          see_names: person.names.map(&:name),
-          sex: person.sex,
-        }
-      end
-      render json: data
+      @translator = PersonGridTranslator.new(@search)
     end
 
     # Serves the authorized HTML detail document. The page builder runs on live renders.
@@ -112,8 +89,6 @@ module People
     def resource_class
       Person
     end
-
-    helper_method :resource_class
 
     def resource_params
       params.require(:person).permit :first_name, :last_name, :middle_name, :ever_enslaved,

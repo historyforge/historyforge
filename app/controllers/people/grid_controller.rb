@@ -21,6 +21,11 @@ module People
       render json: PersonGridTranslator.new(search).row_data { |id| person_path(id, navigation:) }
     end
 
+    # Renders the filter metadata used by the People grid without restoring a search.
+    def advanced_search_filters
+      authorize! :read, Person
+    end
+
     # Updates the historical People column preference and returns to the HTML list.
     def columns
       authorize! :read, Person

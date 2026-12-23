@@ -6,8 +6,23 @@ RSpec.describe 'Record detail routes', type: :routing do
   it 'keeps standard People detail, grid, and edit routes in MainController' do
     expect(get: '/people/27').to route_to('people/main#show', id: '27')
     expect(get: '/people/new').to route_to('people/main#new')
-    expect(get: '/people/autocomplete').to route_to('people/main#autocomplete')
     expect(patch: '/people/27').to route_to('people/main#update', id: '27')
+  end
+
+  it 'keeps the People main controller to the seven REST actions' do
+    actions = People::MainController.action_methods - ApplicationController.action_methods
+    expect(actions).to contain_exactly(
+      'index', 'show', 'new', 'create', 'edit', 'update', 'destroy'
+    )
+  end
+
+  it 'routes the grid metadata and media autocomplete to their owning controllers' do
+    expect(advanced_search_filters_people_path(format: :json)).to eq('/people/advanced_search_filters.json')
+    expect(get: '/people/advanced_search_filters.json').to route_to(
+      'people/grid#advanced_search_filters', format: 'json'
+    )
+    expect(autocomplete_people_path).to eq('/people/autocomplete')
+    expect(get: '/people/autocomplete').to route_to('people/autocomplete#index')
   end
 
   it 'routes the existing People navigation URLs to NavigationController' do
