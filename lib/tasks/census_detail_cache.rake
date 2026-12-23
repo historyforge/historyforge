@@ -1,13 +1,25 @@
 # frozen_string_literal: true
 
 namespace :census_detail_cache do
-  desc 'Expire canonical Census detail documents (set YEAR to limit expiration to one year)'
+  desc 'Expire canonical Census detail documents (optionally set YEAR, or YEAR and JURISDICTION)'
   task expire: :environment do
     year = ENV['YEAR'].presence
-    abort "Unsupported census year: #{year}" if year && !CensusYears::YEARS.map(&:to_s).include?(year)
+    jurisdiction = ENV['JURISDICTION'].presence
+    abort 'Set YEAR when specifying JURISDICTION.' if jurisdiction && !year
 
     cache = CensusRecords::DetailPageCache
-    expired = year ? cache.expire_year(year:) : cache.expire_all
+    expired = if jurisdiction
+                definition = CensusRegistry.for_jurisdiction(jurisdiction, year)
+                abort "Unsupported census schedule: #{jurisdiction} #{year}" unless definition
+
+                cache.expire_schedule(definition:)
+              elsif year
+                abort "Unsupported census year: #{year}" if CensusRegistry.for_year(year).empty?
+
+                cache.expire_year(year:)
+              else
+                cache.expire_all
+              end
     abort 'Census detail cache expiration failed. See the application log.' unless expired
   end
 

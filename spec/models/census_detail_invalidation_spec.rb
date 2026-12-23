@@ -31,29 +31,65 @@ RSpec.describe 'Census detail page invalidation', type: :model do
   end
 
   def version(record)
-    detail_cache.version(year: record.class.year, id: record.id)
+    detail_cache.version(definition: record.census_definition, id: record.id)
   end
 
-  it 'expires only the selected records or years and preserves unrelated cache entries' do
-    version_for = ->(year, id) { detail_cache.version(year:, id:) }
-    first = version_for.call(1910, 1)
-    second = version_for.call(1910, 2)
-    third = version_for.call(1910, 3)
-    other_year = version_for.call(1920, 1)
+  it 'expires records, schedules, and years independently' do
+    federal = CensusRegistry.for_jurisdiction('us', 1910)
+    state = federal.with(id: 'us_ny_test_1910', jurisdiction: 'us-ny')
+    other_year = CensusRegistry.for_jurisdiction('us', 1920)
+    version_for = ->(definition, id) { detail_cache.version(definition:, id:) }
+    same_id_in_state = version_for.call(state, 1)
+    other_federal_record = version_for.call(federal, 3)
+    later_census = version_for.call(other_year, 1)
     cache_store.write('unrelated', 'keep')
 
-    detail_cache.expire_records(year: 1910, ids: [1, 2])
-    expect(version_for.call(1910, 1)).not_to eq(first)
-    expect(version_for.call(1910, 2)).not_to eq(second)
-    expect(version_for.call(1910, 3)).to eq(third)
+    expect { detail_cache.expire_records(definition: federal, ids: [1, 2]) }
+      .to change { version_for.call(federal, 1) }.and(change { version_for.call(federal, 2) })
+    expect(version_for.call(federal, 3)).to eq(other_federal_record)
+    expect(version_for.call(state, 1)).to eq(same_id_in_state)
 
-    detail_cache.expire_year(year: 1910)
-    expect(version_for.call(1910, 3)).not_to eq(third)
-    expect(version_for.call(1920, 1)).to eq(other_year)
+    expect { detail_cache.expire_schedule(definition: state) }
+      .to change { version_for.call(state, 1) }.and(change { version_for.call(state, 2) })
+    expect(version_for.call(federal, 3)).to eq(other_federal_record)
+
+    expect { detail_cache.expire_year(year: 1910) }
+      .to change { version_for.call(federal, 3) }.and(change { version_for.call(state, 1) })
+    expect(version_for.call(other_year, 1)).to eq(later_census)
 
     detail_cache.expire_all
-    expect(version_for.call(1920, 1)).not_to eq(other_year)
+    expect(version_for.call(other_year, 1)).not_to eq(later_census)
     expect(cache_store.read('unrelated')).to eq('keep')
+  end
+
+  context 'when two schedules share a year' do
+    before do
+      federal_1940 = Census1940Record.census_definition
+      state = federal_1940.with(id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910)
+      allow(CensusRegistry).to receive(:all).and_return([*CensusRegistry.all.excluding(federal_1940), state])
+      allow(CensusRegistry).to receive(:for_model).and_call_original
+      allow(CensusRegistry).to receive(:for_model).with(Census1940Record).and_return(state)
+    end
+
+    it 'expires an edited record and its household in the correct schedule' do
+      federal = create_record
+      state = create_record(:census1940_record, id: federal.id)
+      peer = create_record(:census1940_record)
+      original_federal = version(federal)
+
+      expect { state.update!(first_name: 'Corrected') }
+        .to change { version(state) }.and(change { version(peer) })
+      expect { state.expire_public_detail_page }.to change { version(state) }
+      expect(version(federal)).to eq(original_federal)
+    end
+
+    it 'expires linked Census documents in both schedules when the locality label changes' do
+      federal = create_record
+      state = create_record(:census1940_record, id: federal.id)
+
+      expect { @locality.update!(short_name: 'Corrected locality label') }
+        .to change { version(federal) }.and(change { version(state) })
+    end
   end
 
   it 'expires the record and its household only after a change commits' do
@@ -209,7 +245,7 @@ RSpec.describe 'Census detail page invalidation', type: :model do
     Dir.mktmpdir('census-in-flight') do |directory|
       allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::FileStore.new(directory))
       record = create_record(notes: 'old transcription')
-      attributes = { year: record.year, id: record.id, context: ['http://example.test', '', :en] }
+      attributes = { definition: record.census_definition, id: record.id, context: ['http://example.test', '', :en] }
       rendered = Queue.new
       resume = Queue.new
       late_writer = Thread.new do
@@ -244,7 +280,7 @@ RSpec.describe 'Census detail page invalidation', type: :model do
       allow(Rails).to receive(:cache).and_return(store)
       record = create_record
       original_generation = version(record)
-      key = detail_cache.generation_keys(year: record.year, id: record.id).last
+      key = detail_cache.generation_keys(definition: record.census_definition, id: record.id).last
       allow(store).to receive(:write).and_call_original
       allow(store).to receive(:write).with(key, anything, expires_in: 2 * detail_cache::HTML_RETENTION)
         .and_raise(Errno::EACCES)

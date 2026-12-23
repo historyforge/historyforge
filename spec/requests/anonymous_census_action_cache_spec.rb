@@ -50,14 +50,15 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(cache_status).not_to be_in(%w[HIT MISS])
   end
 
-  it 'reads an entry stored with the existing Census cache keys and version' do
+  it 'reads an entry stored using the canonical record and its generation keys' do
     base_url = ENV['BASE_URL']
     ENV['BASE_URL'] = 'https://publication.example'
     namespace = ['census-public-detail', ENV['BASE_URL']]
     record_path = path
-    generations = %w[installation-generation year-generation record-generation]
-    ['all', 1910, record_path].zip(generations).each do |scope, value|
-      store.write([*namespace, 'generation', scope], value)
+    generations = %w[installation-generation year-generation schedule-generation record-generation]
+    scopes = [['all'], [1910], ['schedule', record.census_definition.id], [record_path]]
+    scopes.zip(generations).each do |scope, value|
+      store.write([*namespace, 'generation', *scope], value)
     end
     context = ['http://www.example.com', '', I18n.locale, *ENV.values_at('BASE_URL', 'APP_NAME', 'CENSUS_DATA_LICENSE_URL')]
     key = [*namespace, record_path, 'html', CensusRecords::DetailPageCache::HTML_CACHE_VERSION, context]
@@ -339,13 +340,14 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     end
   end
 
-  it 'rebuilds the page after manual record, year, or installation expiration' do
+  it 'rebuilds the page after manual record, schedule, year, or installation expiration' do
     cache = CensusRecords::DetailPageCache
     get path
     expect(cache_status).to eq('MISS')
 
     [
-      -> { cache.expire_record(year: 1910, id: record.id) },
+      -> { cache.expire_record(definition: record.census_definition, id: record.id) },
+      -> { cache.expire_schedule(definition: record.census_definition) },
       -> { cache.expire_year(year: 1910) },
       -> { cache.expire_all }
     ].each do |expire|
@@ -359,7 +361,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
   end
 
   it 'serves the historical document when reading generation markers fails' do
-    key_arguments = CensusRecords::DetailPageCache.generation_keys(year: 1910, id: record.id)
+    key_arguments = CensusRecords::DetailPageCache.generation_keys(definition: record.census_definition, id: record.id)
     allow(store).to receive(:read_multi).and_call_original
     allow(store).to receive(:read_multi).with(*key_arguments).and_raise(IOError, 'Cache unavailable')
 
@@ -375,7 +377,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     get path
     expect(cache_status).to eq('MISS')
     original_html = response.body
-    record_key = cache.generation_keys(year: 1910, id: record.id).last
+    record_key = cache.generation_keys(definition: record.census_definition, id: record.id).last
     allow(store).to receive(:delete_multi).and_call_original
     allow(store).to receive(:delete_multi).with([record_key]).and_raise(IOError, 'Cache unavailable')
 

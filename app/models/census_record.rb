@@ -189,7 +189,8 @@ class CensusRecord < ApplicationRecord
   # Expires the public detail document. For callback-free writes, call after commit.
   # @return [void]
   def expire_public_detail_page
-    CensusRecords::DetailPageCache.expire_record(year:, id:)
+    definition = census_definition
+    CensusRecords::DetailPageCache.expire_record(definition:, id:) if definition
   end
 
   # @return [ActiveRecord::Relation] Household candidates before visibility checks.
