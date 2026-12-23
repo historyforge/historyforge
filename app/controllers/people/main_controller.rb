@@ -4,7 +4,7 @@ module People
   class MainController < ApplicationController
     include FastMemoize
     include CachesDetailPage
-    include SearchResultNavigation
+    include AdvancedRestoreSearch
     include RenderCsv
     include SqlInjectionProtection
 
@@ -13,7 +13,11 @@ module People
     # Restores and configures the People list or serves its verified CSV.
     def index
       authorize! :read, Person
-      @search = build_people_search(search_params)
+      @search = PersonSearch.generate(
+        params: search_params,
+        user: current_user,
+        creator_scope: creator_search_scope(Person)
+      )
       respond_to do |format|
         format.html do
           @translator = PersonGridTranslator.new(@search)
@@ -107,15 +111,6 @@ module People
     end
 
     private
-
-    def build_people_search(criteria)
-      PersonSearch.generate(params: criteria, user: current_user, creator_scope: creator_search_scope(Person))
-    end
-    alias_method :navigation_search, :build_people_search
-
-    def navigation_detail_path(id, navigation: nil)
-      person_path(id, navigation:)
-    end
 
     def search_params
       grid_search_params.except(:from, :to)

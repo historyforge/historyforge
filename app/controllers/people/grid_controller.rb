@@ -24,12 +24,12 @@ module People
     # Updates the historical People column preference and returns to the HTML list.
     def columns
       authorize! :read, Person
-      fields = Array(params.permit(f: [])[:f]).intersection(PersonSearch.new.all_fields)
-      fields = nil if params[:columns_action] == 'defaults'
-      RestoreAdvancedSearch.update_columns(fields:, user: current_user, session:, search_key: MainController.name)
-
-      query = grid_results_query.except('format').merge('results' => '1')
-      redirect_to "#{people_path}?#{query.to_query}", status: :see_other
+      save_grid_columns(
+        allowed_fields: PersonSearch.new.all_fields,
+        search_key: MainController.name,
+        html_path: people_path,
+        query: grid_results_query.except('format')
+      )
     end
 
     private

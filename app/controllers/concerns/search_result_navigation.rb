@@ -4,12 +4,11 @@
 module SearchResultNavigation
   extend ActiveSupport::Concern
 
-  include AdvancedRestoreSearch
+  include RecordNavigationContext
   include BotDetection
 
   included do
     prepend_before_action :protect_navigation_response, only: %i[previous return_to_search next]
-    helper_method :detail_navigation_params
   end
 
   # Follows the previous result, wrapping from the first result to the last.
@@ -21,8 +20,7 @@ module SearchResultNavigation
   def return_to_search
     readable_navigation_record
     navigation = explicit_grid_navigation(*self.class::NAVIGATION_FILTERS)
-    destination = navigation ? grid_results_path(**navigation) : restored_search_location(action: :index)
-    redirect_to destination, status: :see_other
+    redirect_to return_to_search_path(navigation), status: :see_other
   end
 
   # Follows the next result, wrapping from the last result to the first.
@@ -32,9 +30,9 @@ module SearchResultNavigation
 
   private
 
-  # @return [Hash, nil] Explicit criteria for personalized pages. Shared navigation uses bare links.
-  def detail_navigation_params
-    explicit_grid_navigation(*self.class::NAVIGATION_FILTERS) unless @public_detail_document
+  # @return [String] The grid URL, with explicit criteria when supplied.
+  def return_to_search_path(navigation)
+    grid_results_path(**(navigation || {}))
   end
 
   # @return [Hash, nil] Explicit grid criteria or the visitor's remembered search.

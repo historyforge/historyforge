@@ -10,13 +10,6 @@ module AdvancedRestoreSearch
     helper_method :grid_results_query
   end
 
-  def columns
-    fields = Array(params.permit(f: [])[:f]).intersection(@search.all_fields)
-    fields = nil if params[:columns_action] == 'defaults'
-    RestoreAdvancedSearch.update_columns(fields:, user: current_user, session:, search_key:)
-    redirect_to "#{grid_results_path}?#{grid_results_query.merge('results' => '1').to_query}", status: :see_other
-  end
-
   private
 
   # @return [String] The grid path to revisit after updating column preferences.

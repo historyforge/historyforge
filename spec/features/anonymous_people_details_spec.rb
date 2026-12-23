@@ -79,6 +79,14 @@ RSpec.describe 'Anonymous Person detail pages' do
       expect(page).to have_no_css('h1[data-before-locality-submit]')
       expect(page).to have_current_path(filtered_path)
       expect(page).to have_css(picker_label, exact_text: locality.short_name)
+      other_tab = open_new_window
+      within_window(other_tab) do
+        other_search = people_path(s: { names_last_name_eq: 'Other' })
+        visit other_search
+        expect(page).to have_current_path(other_search)
+        expect(page).to have_css('#grid')
+      end
+
       within('nav[aria-label="Record navigation"][data-record-navigation]') do
         expect(page).to have_link('Next', href: next_person_path(person, navigation:))
         click_link 'Next', exact: true
