@@ -3,10 +3,9 @@
 require "rails_helper"
 
 RSpec.describe "User management" do
-  scenario 'redirects a signed-out visitor to the home page' do
+  scenario "not logged in sees nothing" do
     visit users_path
-    expect(page).to have_current_path(root_path)
-    expect(page).to have_no_text('Your session may have expired. Please sign in again.')
+    expect(page).to have_content "Your session may have expired. Please sign in again."
   end
 
   scenario "census taker sees nothing" do

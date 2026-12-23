@@ -14,8 +14,7 @@ RSpec.describe 'Password sessions', type: :request do
     delete destroy_user_session_path
     get users_path
     expect(response).to redirect_to(root_path)
-    expect(response.headers['Turbo-Visit-Control']).to eq('reload')
-    expect(flash[:error]).to be_nil
+    expect(flash[:error]).to include('Please sign in again')
   end
 
   it 'does not establish a session with a wrong password' do

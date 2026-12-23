@@ -12,7 +12,7 @@ class ContactsController < ApplicationController
     @contact = Contact.new params.require(:contact).permit(:name, :email, :subject, :phone, :message, :organization, :how_heard)
     if check_captcha && @contact.save
       ContactMailer.contact_email(@contact).deliver_now
-      flash[:notice] = 'Thanks! Your message has been sent.' if user_signed_in?
+      flash[:notice] = "Thanks! Your message has been sent."
       redirect_to root_path
     else
       render_form_with_errors(:new)
