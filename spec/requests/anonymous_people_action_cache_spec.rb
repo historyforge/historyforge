@@ -319,9 +319,8 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
   end
 
   it 'refreshes a warm document when a narrative is attached and its rich text changes' do
-    building = create(:building, :reviewed)
     narrative = create(:narrative, created_by: create(:administrator), reviewed_at: Time.current,
-                       buildings: [building], story: 'A newly attached narrative.', sources: 'Local archives.')
+                       story: 'A newly attached narrative.', sources: 'Local archives.')
     get path
     expect(cache_status).to eq('MISS')
 
@@ -329,12 +328,49 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     get path
     expect(cache_status).to eq('MISS')
     expect(response.body).to include('A newly attached narrative.')
-    expect(Nokogiri::HTML(response.body).at_css("#narrative_#{narrative.id} a[href='#{building_path(building)}']")).to be_present
 
     narrative.update!(story: 'A revised narrative.')
     get path
     expect(cache_status).to eq('MISS')
     expect(response.body).to include('A revised narrative.')
+  end
+
+  it 'shows only readable buildings on Person narratives, including on a cache hit' do
+    reviewed = create(:building, :reviewed)
+    unreviewed = create(:building, reviewed_at: nil)
+    narrative = create(
+      :narrative,
+      created_by: create(:administrator),
+      reviewed_at: Time.current,
+      story: 'A narrative about both properties.',
+      sources: 'Local archives.',
+      people: [person],
+      buildings: [reviewed, unreviewed]
+    )
+    narrative_links = "#narrative_#{narrative.id} a"
+
+    %w[MISS HIT].each do |status|
+      get path
+      expect(response).to have_http_status(:ok)
+      expect(cache_status).to eq(status)
+      links = Nokogiri::HTML(response.body).css(narrative_links).map { |link| link['href'] }
+      expect(links).to contain_exactly(building_path(reviewed))
+    end
+
+    reviewed.update!(reviewed_at: nil)
+    get path
+    expect(cache_status).to eq('MISS')
+    expect(Nokogiri::HTML(response.body).css(narrative_links)).to be_empty
+
+    sign_in create(:administrator)
+    get path
+    expect(cache_status).to eq('BYPASS')
+    links = Nokogiri::HTML(response.body).css(narrative_links).map { |link| link['href'] }
+    expect(links).to include(
+      building_path(reviewed),
+      building_path(unreviewed),
+      edit_person_narrative_path(person, narrative)
+    )
   end
 
   it 'uses the current public census settings even with a warm cache generation' do
