@@ -20,22 +20,17 @@ module Buildings
       review: :review,
       bulk_review: :review,
     }.freeze
-    NAVIGATION_FILTERS = %i[people census peopleParams peopleScope summary_rows near buildingParams].freeze
+    NAVIGATION_FILTERS = SearchCriteria::NAVIGATION_FILTERS
 
     wrap_parameters format: []
 
     skip_before_action :verify_authenticity_token, only: :autocomplete
     before_action :load_building, only: %i[edit update destroy review]
     before_action :authorize_action, except: %i[show previous return_to_search next]
-    before_action :load_buildings, only: %i[index columns bulk_review]
+    before_action :load_buildings, only: %i[index bulk_review]
     before_action :review_building, only: %i[update review]
 
-    # Saves column preferences for the current grid.
-    def columns
-      save_grid_columns(allowed_fields: @search.all_fields, search_key:, html_path: grid_results_path)
-    end
-
-    # Serves the authorized search as HTML, CSV, or JSON.
+    # Serves the authorized search as HTML or CSV.
     def index
       respond_to do |format|
         format.html
@@ -45,11 +40,6 @@ module Buildings
             'buildings', Building, path: download_buildings_csv_path, retry_path: buildings_path(format: :csv),
             values_for: SearchFields.method(:values)
           )
-        end
-        format.json do
-          @search.expanded = true
-          navigation = grid_navigation_context(*NAVIGATION_FILTERS)
-          render json: BuildingGridTranslator.new(@search).row_data { |id| building_path(id, navigation:) }
         end
         format.any { head :not_acceptable }
       end
@@ -193,7 +183,7 @@ module Buildings
     end
 
     def navigation_search(navigation)
-      build_search(navigation).tap { |search| search.expanded = true }
+      search_criteria(navigation).buildings(list_ability: current_ability).tap { |search| search.expanded = true }
     end
 
     def navigation_detail_path(id, navigation: nil)
@@ -273,20 +263,17 @@ module Buildings
 
     def load_buildings
       authorize! :read, Building
-      @search = build_search(search_params)
-    end
-
-    def build_search(filters)
-      search_criteria(filters).buildings
+      filters = grid_search_params(*SearchCriteria::GRID_PARAMETERS)
+      @search = if action_name == 'bulk_review'
+                  search_criteria(filters).buildings
+                else
+                  search_criteria(filters.except(:from, :to)).buildings(list_ability: current_ability)
+                end
     end
 
     def search_criteria(filters)
       SearchCriteria.new(filters, user: current_user, readable: method(:can_census?),
                          creator_scope: method(:creator_search_scope))
-    end
-
-    def search_params
-      grid_search_params(*SearchCriteria::GRID_PARAMETERS)
     end
   end
 end

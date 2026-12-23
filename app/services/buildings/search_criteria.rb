@@ -4,6 +4,7 @@ module Buildings
   # Applies building and census filters consistently across the grid, detail page, and Forge.
   class SearchCriteria
     CENSUS_PARAMETERS = [:people, :census, :peopleScope, { peopleParams: {}, summary_rows: {} }, :peopleParams].freeze
+    NAVIGATION_FILTERS = %i[people census peopleParams peopleScope summary_rows near buildingParams].freeze
     GRID_PARAMETERS = [*CENSUS_PARAMETERS, :near, :buildingParams, { buildingParams: {} }].freeze
 
     # @param filters [Hash] Permitted search filters from the request.
@@ -24,11 +25,12 @@ module Buildings
     end
 
     # @return [BuildingSearch] A search scoped to the viewer and the selected census.
-    def buildings
+    # @param list_ability [Ability, nil] Applies record visibility and deduplication for the ordinary list.
+    def buildings(list_ability: nil)
       selected = definition
       BuildingSearch.generate(
         params: selected ? @filters.merge(people: selected.year) : @filters,
-        user: @user, creator_scope: @creator_scope.call(Building), census_search: search(selected)
+        user: @user, creator_scope: @creator_scope.call(Building), census_search: search(selected), list_ability:
       )
     end
 

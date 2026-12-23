@@ -14,7 +14,13 @@ RSpec.describe 'Locality-scoped search responses', type: :request do
       let(:path) do
         { people: '/people', buildings: '/buildings', census: '/census/us/1910' }.fetch(directory)
       end
-      let(:grid_path) { directory == :people ? grid_people_path(format: :json) : "#{path}.json" }
+      let(:grid_path) do
+        case directory
+        when :people then grid_people_path(format: :json)
+        when :buildings then grid_buildings_path(format: :json)
+        else "#{path}.json"
+        end
+      end
       let(:cell) { directory == :buildings ? 'street_address' : 'name' }
       let(:fields) { [directory == :buildings ? 'street_address' : 'name'] }
       let!(:first_record) { directory_record(directory, first_locality) }

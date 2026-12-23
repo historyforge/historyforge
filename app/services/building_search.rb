@@ -4,11 +4,12 @@ class BuildingSearch < SearchQueryBuilder
   attr_reader :num_residents, :near, :building_params
   attr_accessor :people, :expanded
 
-  def self.generate(params: {}, user: nil, creator_scope: nil, census_search: nil)
+  def self.generate(params: {}, user: nil, creator_scope: nil, census_search: nil, list_ability: nil)
     new(
       user:,
       creator_scope:,
       census_search:,
+      list_ability:,
       building_params: params[:buildingParams] && parse_params(params[:buildingParams]),
       scope: params[:scope] && params[:scope] != 'on' && params[:scope].to_sym,
       **params.slice(:s, :f, :g, :from, :to, :sort, :people, :near)
@@ -36,7 +37,11 @@ class BuildingSearch < SearchQueryBuilder
   def scoped
     active? && builder.left_outer_joins(:addresses)
 
-    if navigation
+    if @list_ability
+      builder.merge(Building.accessible_by(@list_ability))
+      # Multiple matching address rows must count as one building before pagination.
+      builder.group('buildings.id')
+    elsif navigation
       builder.merge(Building.accessible_by(Ability.new(user)))
     elsif !user
       builder.reviewed
@@ -50,7 +55,7 @@ class BuildingSearch < SearchQueryBuilder
 
     if from
       builder.offset(from) if from.positive?
-      builder.limit(to - from)
+      builder.limit(to - from) unless near
     end
 
     prepare_expanded_search if expanded
@@ -64,11 +69,10 @@ class BuildingSearch < SearchQueryBuilder
 
   # @return [Integer] The grid's result count, including the limit on nearby searches.
   def total_records
-    return super unless near
+    return super unless near || @list_ability
 
-    # The distance query selects Geocoder's aliases for ordering. Count its rows
-    # without using that projection as the argument to COUNT.
-    Building.unscoped.from(scoped, :nearby_buildings).count
+    # Count grouped buildings and distance projections as rows, preserving the nearby limit.
+    Building.unscoped.from(scoped, :matching_buildings).count
   end
 
   # Finds neighbors in the filtered grid, keeping the first row per building.
@@ -139,7 +143,9 @@ class BuildingSearch < SearchQueryBuilder
   def filter_by_distance
     coordinates = near.split('+').map(&:to_d)
     builder.near(coordinates)
-    builder.limit(5)
+    # A grid block can only slice the first five results in distance order.
+    limit = @list_ability && from ? [[to, 5].min - from, 0].max : 5
+    builder.limit(limit)
   end
 
   def prepare_expanded_search

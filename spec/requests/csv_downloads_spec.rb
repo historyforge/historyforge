@@ -164,7 +164,7 @@ RSpec.describe 'CSV downloads', type: :request do
     building = create(:building, :reviewed, year_earliest: 1890, year_earliest_circa: true)
     fields = %w[year_earliest street_address building_type stories]
 
-    get buildings_path(format: :json), params: { f: fields, from: 0, to: 10 }
+    get grid_buildings_path(format: :json), params: { f: fields, from: 0, to: 10 }
     expect(response).to have_http_status(:ok)
     row = response.parsed_body.sole
     expect(row).to include('year_earliest' => '1890 (ca.)', 'building_type' => 'Public', 'stories' => 1)

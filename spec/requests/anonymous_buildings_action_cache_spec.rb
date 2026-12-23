@@ -92,7 +92,7 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     building
     other = create(:building, :reviewed, name: 'The Second Archive')
     create(:building, :reviewed, name: 'The Museum')
-    get buildings_path(format: :json),
+    get grid_buildings_path(format: :json),
         params: { from: 0, to: 10, s: { name_cont: 'Archive' }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
     href = response.parsed_body.map { |row| row.fetch('street_address') }.find { |entry| entry.fetch('id') == building.id }.fetch('href')
     navigation = Rack::Utils.parse_nested_query(URI.parse(href).query).fetch('navigation')

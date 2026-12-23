@@ -7,4 +7,7 @@
     - choices[:uninvestigated] = 'Uninvestigated' if can?(:review, Building)
     = render 'shared/quick_filters', choices:, search: @search
 #grid-filters data-turbo-cache="false"= render 'shared/grid_filters', resource_class: Building
-= render 'shared/record_grid', columns: BuildingGridTranslator.new(@search).column_def, filters_url: '/buildings/advanced_search_filters.json'
+= render 'shared/record_grid',
+         columns: BuildingGridTranslator.new(@search).column_def,
+         results_path: grid_buildings_path(format: :json),
+         filters_url: advanced_search_filters_buildings_path(format: :json)
