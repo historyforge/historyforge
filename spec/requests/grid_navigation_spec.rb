@@ -100,10 +100,12 @@ RSpec.describe 'Search result navigation', type: :request do
     get next_building_path(buildings[5], navigation:)
     expect(response).to have_http_status(:see_other)
     expect(response).to redirect_to(buildings_path(**navigation))
-    expect(flash[:notice]).to be_present
     follow_redirect!
     expect(response).to have_http_status(:ok)
     expect(response.body).to include('5 matching records')
+    address = buildings[5].primary_street_address.squish
+    expect(response.parsed_body.at_css('#alerts .alert-text').text)
+      .to eq("You searched for nearby buildings. #{address} isn’t in those results.")
 
     criteria = navigation.except(:results)
     get buildings_path(**criteria)
@@ -182,6 +184,23 @@ RSpec.describe 'Search result navigation', type: :request do
     expect(flash[:notice]).to be_nil
     expect_navigation_redirect(next_person_path(person, navigation:), person_path(person, navigation:))
     expect(flash[:notice]).to be_nil
+  end
+
+  it 'explains why a bare Person link returns to the remembered search' do
+    create(:person, last_name: 'Smith')
+    outside = create(:person, first_name: 'Mary', last_name: 'Jones')
+    criteria = { s: { names_last_name_eq: 'Smith' } }
+    get people_path(**criteria)
+
+    get person_path(outside)
+    expect(response.parsed_body.at_css('#alerts').text).to be_blank
+    get navigation_links.last
+    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(people_path(**criteria, results: '1'))
+    follow_redirect!
+
+    expect(response.parsed_body.at_css('#alerts .alert-text').text)
+      .to eq('You searched for people with the last name Smith. Mary Jones isn’t in those results.')
   end
 
   it 'preserves saved person criteria when redirecting to the next detail' do
@@ -308,6 +327,22 @@ RSpec.describe 'Search result navigation', type: :request do
     expect_navigation_redirect(navigation_links.last, census_record_path(year: 1910, id: last.id, navigation:))
   end
 
+  it 'explains a Census search on the grid and escapes the filter value' do
+    record = create(:census1910_record, reviewed_at: Time.current)
+    surname = 'Smith <em>family</em>'
+    navigation = { results: '1', s: { last_name_eq: surname } }
+
+    get previous_census_record_path(year: 1910, id: record.id, navigation:)
+    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(census_search_path(year: 1910, **navigation))
+    follow_redirect!
+
+    notice = response.parsed_body.at_css('#alerts .alert-text')
+    expect(notice.text).to eq("You searched the 1910 US Federal Census for the last name #{surname}. " \
+                              "#{record.name} isn’t in those results.")
+    expect(notice.at_css('em')).to be_nil
+  end
+
   it 'uses portable PostgreSQL syntax for Census sheet navigation' do
     sheet = { reviewed_at: 1.day.ago, enum_dist: '171', page_number: 8, page_side: 'A' }
     _first, middle, last = create_list(:census1920_record, 3, **sheet)
@@ -375,6 +410,9 @@ RSpec.describe 'Search result navigation', type: :request do
     get following
     expect(response).to have_http_status(:see_other)
     expect(response).to redirect_to(census_search_path(year: 1910, **navigation.symbolize_keys))
+    follow_redirect!
+    expect(response.parsed_body.at_css('#alerts .alert-text').text)
+      .to eq("#{middle.reload.name} isn’t in the results for the filters shown below.")
   end
 
   it 'follows mixed Census sorting across blank values and tied rows' do
