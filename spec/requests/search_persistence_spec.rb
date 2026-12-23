@@ -25,6 +25,48 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
     expect(response).to have_http_status(:ok)
   end
 
+  it 'downloads every matching People row in grid order despite a supplied row range' do
+    locality = create(:locality)
+    people = (1800..1902).map do |year|
+      create(:person, last_name: 'Smith', birth_year: year, localities: [locality])
+    end
+    create(:person, last_name: 'Smith')
+    fields = %w[birth_year name]
+    apply_columns(columns_people_path, f: fields)
+    criteria = {
+      locality_slug: locality.slug,
+      s: { names_last_name_eq: 'Smith' },
+      sort: { '0' => { colId: 'birth_year', sort: 'desc' } }
+    }
+    get people_path, params: criteria
+    results = grid_url(response)
+    csv = csv_url(response)
+
+    grid_rows = [[0, 100], [100, 200]].flat_map do |from, to|
+      get results, params: { from:, to: }
+      expect(response).to have_http_status(:ok)
+      response.parsed_body
+    end
+    grid_ids = grid_rows.map { |row| row.dig('name', 'id') }
+    navigation = query(grid_rows[99].dig('name', 'href')).fetch('navigation')
+    get next_person_path(grid_ids[99], navigation:)
+    expect(response).to redirect_to(grid_rows[100].dig('name', 'href'))
+
+    download_csv csv, from: 100, to: 101
+    expect(response).to have_http_status(:ok)
+    rows = CSV.parse(response.body)
+    expect(rows.first).to eq((fields + ['id']).map { |field| Translator.label(Person, field) })
+    expect(rows.drop(1).map { |row| row.last.to_i }).to eq(grid_ids)
+    expect(grid_ids).to eq(people.reverse.map(&:id))
+    expect(session[:locality]).to eq(locality.id)
+
+    get people_path
+    expect(response).to have_http_status(:redirect)
+    expect(query(response.location)).to include(JSON.parse(criteria.except(:locality_slug).to_json))
+    follow_redirect!
+    expect(query(grid_url(response)).fetch('f')).to eq(fields)
+  end
+
   [false, true].each do |authenticated|
     context(authenticated ? 'signed in' : 'as a guest') do
       before do

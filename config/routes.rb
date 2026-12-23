@@ -253,6 +253,10 @@ Rails.application.routes.draw do
     end
   end
 
+  get 'people.:format', to: 'people/exports#index', constraints: { format: /csv/ }
+  get 'people', to: 'people/exports#index', format: false, as: nil,
+                constraints: ->(request) { request.negotiate_mime([Mime[:html], Mime[:csv]]) == Mime[:csv] }
+
   resources :people, controller: 'people/main' do
     member do
       get :previous, to: 'people/navigation#previous', format: false
@@ -273,7 +277,7 @@ Rails.application.routes.draw do
       resources :videos
     end
   end
-  post 'people/download.csv', to: 'people/main#index', as: :download_people_csv,
+  post 'people/download.csv', to: 'people/exports#index', as: :download_people_csv,
                              format: false, defaults: { format: 'csv' }
 
   resource :traveling_link, only: %i[create update destroy]
