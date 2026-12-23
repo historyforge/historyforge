@@ -175,6 +175,43 @@ RSpec.describe 'Search result navigation', type: :request do
     expect_navigation_redirect(navigation_links.first, person_path(second, navigation:))
   end
 
+  it 'uses the full People list for an explicit unfiltered link and restores a bare return' do
+    smith = create(:person, last_name: 'Smith')
+    jones = create(:person, last_name: 'Jones')
+    criteria = { s: { names_last_name_eq: 'Smith' } }
+    navigation = { results: '1' }
+    get people_path(**criteria)
+
+    expect_navigation_redirect(next_person_path(smith, navigation:), person_path(jones, navigation:))
+    expect_navigation_redirect(return_to_search_person_path(jones, navigation:), people_path(**navigation))
+    expect_navigation_redirect(return_to_search_person_path(jones), people_path)
+    follow_redirect!
+    expect(response).to redirect_to(people_path(**criteria))
+  end
+
+  it 'authorizes the Person before looking up neighbors' do
+    person = create(:person)
+    ability = Ability.new(nil)
+    ability.cannot :read, Person
+    allow_any_instance_of(People::NavigationController).to receive(:current_ability).and_return(ability)
+    expect(SearchNavigationNeighbors).not_to receive(:new)
+
+    get next_person_path(person)
+    expect(response).to redirect_to(root_path)
+  end
+
+  it 'rejects crawlers on all People navigation routes before finding the record' do
+    expect(Person).not_to receive(:find)
+
+    [previous_person_path(1), next_person_path(1), return_to_search_person_path(1)].each do |path|
+      get path, headers: { 'User-Agent' => 'Googlebot' }
+
+      expect(response).to have_http_status(:not_found)
+      expect(response.headers['Cache-Control']).to include('no-store')
+      expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
+    end
+  end
+
   it 'keeps navigation on the current record when it is the only result' do
     person = create(:person, last_name: 'Smith')
     create(:person, last_name: 'Jones')

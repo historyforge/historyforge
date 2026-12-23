@@ -6,6 +6,7 @@ module CensusRecords
   # Serves census records and grids and handles editing and review.
   class MainController < ApplicationController
     include FastMemoize
+    include AdvancedRestoreSearch
     include SearchResultNavigation
     include CensusRoute
     include CachesDetailPage
@@ -296,6 +297,11 @@ module CensusRecords
       else
         census_search_path(**query, **census_route_options)
       end
+    end
+
+    # A bare link returns to the schedule landing page so it can restore the search.
+    def return_to_search_path(navigation)
+      navigation ? super : restored_search_location(action: :index)
     end
 
     def navigation_search(navigation)

@@ -10,6 +10,13 @@ RSpec.describe 'Record detail routes', type: :routing do
     expect(patch: '/people/27').to route_to('people/main#update', id: '27')
   end
 
+  it 'routes the existing People navigation URLs to NavigationController' do
+    %w[previous return_to_search next].each do |action|
+      expect(get: "/people/27/#{action}").to route_to("people/navigation##{action}", id: '27')
+      expect(get: "/people/27/#{action}.json").not_to be_routable
+    end
+  end
+
   it 'keeps standard Building detail, grid, and edit routes in MainController' do
     expect(get: '/buildings/27').to route_to('buildings/main#show', id: '27')
     expect(get: '/buildings.json').to route_to('buildings/main#index', format: 'json')

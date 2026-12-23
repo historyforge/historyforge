@@ -253,7 +253,12 @@ Rails.application.routes.draw do
     end
   end
 
-  resources :people, controller: 'people/main', concerns: :search_result_navigation do
+  resources :people, controller: 'people/main' do
+    member do
+      get :previous, to: 'people/navigation#previous', format: false
+      get :return_to_search, to: 'people/navigation#return_to_search', format: false
+      get :next, to: 'people/navigation#next', format: false
+    end
     collection do
       get :grid, to: 'people/grid#index', defaults: { format: :json }, constraints: { format: /json/ }
       post :columns, to: 'people/grid#columns'

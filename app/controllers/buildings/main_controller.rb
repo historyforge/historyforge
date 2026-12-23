@@ -5,6 +5,7 @@ module Buildings
   class MainController < ApplicationController
     include FastMemoize
     include CachesDetailPage
+    include AdvancedRestoreSearch
     include SearchResultNavigation
     include RenderCsv
     include SqlInjectionProtection
