@@ -121,28 +121,38 @@ Work one resource at a time. Split the following steps into child PRs when usefu
 
 Verify HTML index routing and restoration with pre-existing searches and columns. Load multiple blocks of filtered, sorted rows. Confirm row requests leave saved preferences intact and a column change survives a reload. Compare grid order with Next and the full CSV across a block boundary. Exercise direct grid requests with restricted access, Census legacy redirects and schedule visibility, plus the navigation workflows from slice 0.
 
-### Remaining work after #797
+### Remaining controller work
 
-Slices 0–3 and 6 are complete. #797 completed steps 1–2 for People. Use the merged diff on #789 to cross off later work before starting a new session. Take the first unfinished row only. Each row is one proposed child PR. Keep David’s merge boundary between rows.
+Slices 0–3 and 6 are complete. People grid (#797), navigation (#798) and CSV (#799) are merged into #789. Finish People in one cleanup PR before starting Buildings. Check the merged integration branch at the start of each session and take only the first unfinished row. David merges each child PR before the next begins.
 
 | Order | Scope | What to verify before handoff |
 | --- | --- | --- |
-| 1 | People navigation | Follow the detailed contract below. |
-| 2 | People CSV | Move the GET challenge and POST download to `People::ExportsController`. Keep helpers, retry URL, verification, column order and Person read checks. Export every matching row in grid order even with a row range in the URL. |
-| 3 | Buildings grid | Follow #797. Keep HTML restoration and the existing preference key. Move rows and columns, preserve address deduplication, locality, map callers and the five-nearest limit. |
-| 4 | Buildings navigation | Apply the navigation contract with Building permissions and filters. Test duplicate addresses, locality, near searches and a sixth building outside the five results. |
-| 5 | Buildings CSV | Follow People CSV with Building fields. Check locality and reviewed visibility with two sessions. Compare row IDs and order with the full search, including nearby results. |
-| 6 | Census grid | Preserve HTML landing and search, legacy redirects and schedule keys. Trace row, refinement, recorded-value and metadata consumers. Test schedule access, locality, summary filters, and independent preferences across schedules. |
-| 7 | Census navigation | Apply the navigation contract with schedule access and canonical jurisdiction/year paths. Test summary results, sheet order, edit and failed save, and bare return to the correct schedule. |
-| 8 | Census CSV | Verify both existing list entry points, POST and retry destinations, schedule access, full order and field formatting. Leave summary exports alone. |
+| 1 | People cleanup | Follow the People cleanup handoff below. Leave the seven REST actions in Main. |
+| 2 | Buildings grid | Follow #797. Keep HTML restoration and the existing preference key. Move rows and columns, preserve address deduplication, locality, map callers and the five-nearest limit. |
+| 3 | Buildings navigation | Apply the navigation contract with Building permissions and filters. Test duplicate addresses, locality, near searches and a sixth building outside the five results. |
+| 4 | Buildings CSV | Follow #799 with Building fields. Preserve challenge, POST, retry and format negotiation. Check locality and reviewed visibility with two sessions. Compare row IDs and order with the full search, including nearby results. |
+| 5 | Census grid | Preserve HTML landing and search, legacy redirects and schedule keys. Trace row, refinement, recorded-value and metadata consumers. Test schedule access, locality, summary filters, and independent preferences across schedules. |
+| 6 | Census navigation | Apply the navigation contract with schedule access and canonical jurisdiction/year paths. Test summary results, sheet order, edit and failed save, and bare return to the correct schedule. |
+| 7 | Census CSV | Verify both existing list entry points, POST and retry destinations, schedule access, full order and field formatting. Leave summary exports alone. |
 
 For each grid, use the HTML page’s actual row URL. Test missing and oversized ranges, old saved columns, a column update and reload, and unchanged preferences after scrolling. With 103 matching rows and one excluded row, compare the two blocks, Next from row 100 to 101, and the verified CSV. Use a normal unrestricted search for this check.
 
-After these eight PRs, evaluate the secondary workflows in slice 5 by resource. Only extract workflows that simplify the remaining controller. Then perform the final integrated review. Slice 6 needs no additional implementation PR.
+After these seven PRs, evaluate remaining Buildings and Census workflows in slice 5. People autocomplete is covered by the cleanup below. Only extract workflows that simplify the remaining controller. Then perform the final integrated review. Slice 6 needs no additional implementation PR.
 
-### People navigation handoff · step 3
+### People cleanup handoff
 
-**Scope.** Move only the three member GET actions to `People::NavigationController`. Keep the existing helper names, URLs and `format: false` in `config/routes.rb`. Check route recognition in both directions. Keep HTML, CSV, editing and detail delivery where they are. Leave the grid row and column endpoints from #797 intact.
+Use People as the reference for the next two resources. Keep `index`, `show`, `new`, `create`, `edit`, `update` and `destroy` in `People::MainController`. Keep authorization, form setup, strong parameters, validation errors, detail delivery and saved preferences working. Leave Buildings, Census and cache versions alone.
+
+1. **HTML index.** Replace the single-format responder with an early HTML negotiation check before building the search. Preserve an empty 406 for unsupported formats and accept HTML when offered alongside an unsupported type. Use Rails implicit rendering for ordinary HTML. Keep `People::MainController.name` as the preference key, including for signed-in users. Preserve the CSV paths and negotiation from #799.
+2. **Grid filters.** Move the implicit `advanced_search_filters.json.jbuilder` endpoint and its template to `People::GridController`. Keep the existing URL, route helper and JSON contract. Check Person read access. Fetching metadata must leave the saved search and columns alone.
+3. **Media person lookup.** Move `/people/autocomplete` to a dedicated People autocomplete controller. Preserve the helper and extensionless URL, read access, fuzzy matching, ten-result limit, preloaded names and response fields. Use the route helper in the media form. The home page uses a different search endpoint. Leave it and the public API unchanged.
+4. **Remove dead code.** Trace concern dependencies, implicit template actions and view helpers. Remove unused includes and redundant helpers where safe. Keep the detail navigation helper and the form and grid helpers still in use. Avoid adding a new controller hierarchy.
+
+**Acceptance checks.** Verify route ownership and the URLs generated by the actual page. Test the grid filter controls and saved columns, mixed Accept headers, CSV challenge and retry, and the media form’s lookup and selection of a person with an alternate name. Test denied reads and the empty lookup result. Exercise new/edit forms and invalid submissions. Run affected request, routing, browser and JavaScript tests, then the full local checks. Report exact results and any gaps. Stop for David’s merge before Buildings.
+
+### Navigation reference · completed for People in #798
+
+**Scope for #798.** Move only the three member GET actions to `People::NavigationController`. Keep the existing helper names, URLs and `format: false` in `config/routes.rb`. Check route recognition in both directions. Keep HTML, CSV, editing and detail delivery where they are. Leave the grid row and column endpoints from #797 intact.
 
 **Separate the responsibilities.**
 
