@@ -30,6 +30,11 @@ module Buildings
     before_action :load_buildings, only: %i[index columns bulk_review]
     before_action :review_building, only: %i[update review]
 
+    # Saves column preferences for the current grid.
+    def columns
+      save_grid_columns(allowed_fields: @search.all_fields, search_key:, html_path: grid_results_path)
+    end
+
     # Serves the authorized search as HTML, CSV, or JSON.
     def index
       respond_to do |format|

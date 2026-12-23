@@ -30,6 +30,11 @@ module CensusRecords
       redirect_back_or_to(root_path)
     end
 
+    # Saves column preferences for the current grid.
+    def columns
+      save_grid_columns(allowed_fields: @search.all_fields, search_key:, html_path: grid_results_path)
+    end
+
     # Serves the landing page, JSON index, and verified CSV downloads.
     def index
       @page_title = page_title

@@ -17,6 +17,14 @@ RSpec.describe 'Record detail routes', type: :routing do
     end
   end
 
+  it 'exposes the columns action only on controllers that own a column endpoint' do
+    expect(People::MainController.action_methods).not_to include('columns')
+    expect(People::NavigationController.action_methods).not_to include('columns')
+    [People::GridController, Buildings::MainController, CensusRecords::MainController].each do |controller|
+      expect(controller.action_methods).to include('columns')
+    end
+  end
+
   it 'keeps standard Building detail, grid, and edit routes in MainController' do
     expect(get: '/buildings/27').to route_to('buildings/main#show', id: '27')
     expect(get: '/buildings.json').to route_to('buildings/main#index', format: 'json')
