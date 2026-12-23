@@ -15,14 +15,16 @@ module CensusRecords
       # lose the original household when Active Record replaces saved_changes.
       # @param record [CensusRecord] The row just saved, touched or destroyed.
       def census_changed(record)
-        year = record.year
+        definition = record.census_definition
+        return unless definition
+
         id = record.id
         household_states = peer_states(record)
         ActiveRecord.after_all_transactions_commit do
           DetailPageCache.invalidate do
-            model = CensusYears.class_for(year)
+            model = definition.model
             ids = household_states.flat_map { |state| FindFamilyMembers.readers_of(model:, attributes: state).ids }
-            DetailPageCache.expire_records(year:, ids: (ids << id).uniq)
+            DetailPageCache.expire_records(definition:, ids: (ids << id).uniq)
           end
         end
       end
@@ -37,9 +39,9 @@ module CensusRecords
 
         ActiveRecord.after_all_transactions_commit do
           DetailPageCache.invalidate do
-            CensusYears.each do |year|
-              CensusYears.class_for(year).reviewed.where(foreign_key => ids).in_batches do |batch|
-                DetailPageCache.expire_records(year:, ids: batch.ids)
+            CensusRegistry.all.each do |definition|
+              definition.model.reviewed.where(foreign_key => ids).in_batches do |batch|
+                DetailPageCache.expire_records(definition:, ids: batch.ids)
               end
             end
           end

@@ -253,7 +253,7 @@ module CensusRecords
     def capture_detail_cache(read_only:)
       publication = ENV.values_at('BASE_URL', 'APP_NAME', 'CENSUS_DATA_LICENSE_URL')
       context = [request.base_url, request.script_name, I18n.locale, *publication]
-      DetailPageCache.capture(year:, jurisdiction: census_definition.jurisdiction, id: params[:id], context:, read_only:)
+      DetailPageCache.capture(definition: census_definition, id: params[:id], context:, read_only:)
     end
 
     # The primary key probe enforces record availability and review without
