@@ -8,7 +8,6 @@ module Forge
     # The response can contain editor controls and always bypasses shared caching.
     def show
       no_store
-      response.set_header('X-HistoryForge-People-Cache', 'BYPASS') if DetailPages::Cache.enabled?
 
       @forge_record = Person.find(params[:id])
       authorize! :read, @forge_record

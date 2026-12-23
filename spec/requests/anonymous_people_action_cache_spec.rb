@@ -93,7 +93,8 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
 
     get forge_person_path(person)
     expect(response).to have_http_status(:ok)
-    expect(cache_status).to eq('BYPASS')
+    expect(cache_status).to be_nil
+    expect(response.headers['Cache-Control']).to include('no-store')
     expect(Nokogiri::HTML(response.body).at_css('main.forge-embedded-record')).to be_present
 
     get picker_localities_path(return_to: path), headers: { 'Turbo-Frame' => 'header-locality-picker' }
@@ -251,6 +252,25 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     end
   end
 
+  it 'returns an empty 406 without looking up the record or consulting its warm cache' do
+    get path
+    expect(cache_status).to eq('MISS')
+    allow(Person).to receive(:find).and_call_original
+    allow(People::DetailPageCache).to receive(:capture).and_call_original
+
+    get path, headers: { 'Accept' => 'application/json' }
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+    expect(cache_status).to be_nil
+
+    get person_path(person, format: :json), headers: { 'Accept' => 'text/html' }
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+    expect(cache_status).to be_nil
+    expect(Person).not_to have_received(:find)
+    expect(People::DetailPageCache).not_to have_received(:capture)
+  end
+
   it 'renders an anonymous flash without sharing it in the cached document' do
     get path
     expect(cache_status).to eq('MISS')
@@ -328,12 +348,40 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(response.body).not_to include('Census appearance')
   end
 
-  it 'leaves the ordinary HTML response in place when caching is disabled' do
+  it 'renders the same public document when caching is disabled' do
+    first_locality, = create_list(:locality, 2)
+    put set_locality_path(first_locality), params: { return_to: path }
+    get path
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+
     ENV['HF_ACTION_CACHE'] = '0'
     get path
 
     expect(response).to have_http_status(:ok)
     expect(cache_status).to be_nil
+    expect(response.body).to eq(public_html)
+    expect(response.headers['Set-Cookie']).to be_nil
+
+    get picker_localities_path(return_to: path)
+    selected = Nokogiri::HTML.fragment(response.body).at_css('[aria-current="true"]')
+    expect(selected['data-locality-label']).to eq(first_locality.short_name)
+  end
+
+  it 'returns the public document if HTML population fails' do
+    html_key = satisfy { |key| Array(key).first == People::DetailPageCache::NAMESPACE && key.include?('html') }
+    allow(store).to receive(:write).and_call_original
+    allow(store).to receive(:write).with(html_key, any_args).and_return(false)
+
+    get path
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('ERROR')
+    public_html = response.body
+
+    allow(store).to receive(:write).with(html_key, any_args).and_call_original
+    get path
+    expect(cache_status).to eq('MISS')
+    expect(response.body).to eq(public_html)
   end
 
   it 'renders current content when a durable invalidation failure suspends a warm entry' do
