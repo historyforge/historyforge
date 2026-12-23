@@ -66,6 +66,36 @@ RSpec.describe 'Search result navigation', type: :request do
     expect_navigation_redirect(following, building_path(later, navigation: context))
   end
 
+  it 'uses the Buildings index preference key for signed-in navigation and bare return' do
+    first = create(:building, :reviewed, name: 'Depot Alpha')
+    second = create(:building, :reviewed, name: 'Depot Bravo')
+    create(:building, :reviewed, name: 'Market')
+    user = create(:active_user)
+    sign_in user
+    criteria = { s: { name_start: 'Depot' }, sort: { '0' => { colId: 'name', sort: 'asc' } } }
+    user.search_params.create!(model: 'Buildings::MainController', params: criteria)
+
+    expect_navigation_redirect(next_building_path(first), building_path(second, navigation: criteria.merge(results: '1')))
+    expect_navigation_redirect(return_to_search_building_path(second), buildings_path)
+    follow_redirect!
+    expect(response).to redirect_to(buildings_path(**criteria))
+
+    navigation = { results: '1' }
+    expect_navigation_redirect(return_to_search_building_path(second, navigation:), buildings_path(**navigation))
+  end
+
+  it 'rejects crawlers on all Buildings navigation routes before loading a record' do
+    expect(Building).not_to receive(:find)
+    expect(ExtractNavigationParams).not_to receive(:call)
+
+    [previous_building_path(1), next_building_path(1), return_to_search_building_path(1)].each do |path|
+      get path, headers: { 'User-Agent' => 'Googlebot' }
+      expect(response).to have_http_status(:not_found)
+      expect(response.headers['Cache-Control']).to include('no-store')
+      expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
+    end
+  end
+
   it 'deduplicates buildings with multiple matching addresses' do
     street = { name: 'Cayuga', prefix: nil, suffix: 'St' }
     alpha = create(:building, :reviewed, name: 'Alpha', addresses: [

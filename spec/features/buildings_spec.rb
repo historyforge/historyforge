@@ -94,6 +94,13 @@ RSpec.describe "buildings" do
       visit search_path
       find(first_link).click
       expect(page).to have_current_path(first_path)
+      other_tab = open_new_window
+      within_window(other_tab) do
+        visit buildings_path(s: { street_address_cont: 'Market' })
+        expect(page).to have_css(other_link)
+        expect(page).to have_no_css(first_link)
+      end
+
       within(navigation_bar) { click_link 'Next', href: results_query }
       expect(page).to have_current_path(second_path)
       within(navigation_bar) { click_link 'Previous', href: results_query }

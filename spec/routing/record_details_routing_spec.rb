@@ -61,6 +61,13 @@ RSpec.describe 'Record detail routes', type: :routing do
     expect(patch: '/buildings/27.json').to route_to('buildings/main#update', id: '27', format: 'json')
   end
 
+  it 'routes the existing Buildings navigation URLs to NavigationController' do
+    %w[previous return_to_search next].each do |action|
+      expect(get: "/buildings/27/#{action}").to route_to("buildings/navigation##{action}", id: '27')
+      expect(get: "/buildings/27/#{action}.json").not_to be_routable
+    end
+  end
+
   it 'routes the Forge building reads to their own actions' do
     expect(get: '/forge/buildings.json').to route_to('forge/buildings#index', format: 'json')
     expect(get: '/forge/buildings/27.json').to route_to('forge/buildings#show', id: '27', format: 'json')
