@@ -44,7 +44,7 @@ Committed changes to Person data, census households, publication settings, linke
 
 ## Building detail pages
 
-Buildings uses the same HTML delivery path as People. The full public Building page uses the same layout with caching on or off. JavaScript mounts MiniForge in place of the nearby building links, which are available in the HTML for readers without JavaScript. Explicit HTML URLs, links from the grid, and different user agents can share one cache entry. A selected locality changes the map, and a Census selection can filter the residents shown. These pages render live, as do pages with flash, signed-in controls, or an explicit locality change. On public Building pages the locality menu loads when the dropdown opens.
+Buildings uses the same HTML delivery path as People. The full public Building page uses the same layout with caching on or off. JavaScript mounts MiniForge in place of the nearby building links. Readers without JavaScript and self-identified crawlers keep those links. The client skips the map bundle on MiniForge-only pages for recognized crawler user agents. Explicit HTML URLs, links from the grid, and different user agents can share one cache entry. A selected locality changes the map, and a Census selection can filter the residents shown. These pages render live, as do pages with flash, signed-in controls, or an explicit locality change. On public Building pages the locality menu loads when the dropdown opens.
 
 The shared delivery path returns an empty 406 for unsupported detail formats. Forge Building JSON and the gallery use their own endpoints. A warm HTML hit checks the building's current read permission and refreshes publication settings.
 
