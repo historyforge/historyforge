@@ -97,6 +97,10 @@ Rails.application.routes.draw do
     resources :pages
   end
 
+  get 'buildings.:format', to: 'buildings/exports#index', constraints: { format: /csv/ }
+  get 'buildings', to: 'buildings/exports#index', format: false, as: nil,
+                   constraints: ->(request) { request.negotiate_mime([Mime[:html], Mime[:csv]]) == Mime[:csv] }
+
   resources :buildings, controller: 'buildings/main' do
     member do
       get :previous, to: 'buildings/navigation#previous', format: false
@@ -139,7 +143,7 @@ Rails.application.routes.draw do
       get ':id-:slug', to: 'census_records#show', constraints: { slug: /[a-z0-9]+(?:-[a-z0-9]+)*/ }
     end
   end
-  post 'buildings/download.csv', to: 'buildings/main#index', as: :download_buildings_csv,
+  post 'buildings/download.csv', to: 'buildings/exports#index', as: :download_buildings_csv,
                                 format: false, defaults: { format: 'csv' }
 
   # Redirect browser pages before dispatch. Keep legacy grid JSON, service

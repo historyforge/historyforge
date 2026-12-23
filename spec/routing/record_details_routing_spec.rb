@@ -61,6 +61,12 @@ RSpec.describe 'Record detail routes', type: :routing do
     expect(patch: '/buildings/27.json').to route_to('buildings/main#update', id: '27', format: 'json')
   end
 
+  it 'routes Building CSV requests separately from the HTML list' do
+    expect(buildings_path(format: :csv)).to eq('/buildings.csv')
+    expect(get: '/buildings.csv').to route_to('buildings/exports#index', format: 'csv')
+    expect(post: download_buildings_csv_path).to route_to('buildings/exports#index', format: 'csv')
+  end
+
   it 'routes the existing Buildings navigation URLs to NavigationController' do
     %w[previous return_to_search next].each do |action|
       expect(get: "/buildings/27/#{action}").to route_to("buildings/navigation##{action}", id: '27')

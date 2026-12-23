@@ -54,12 +54,17 @@ RSpec.describe 'Census summaries', type: :request do
     map_criteria = { people: 1910, peopleParams: filters.fetch('s'), summary_rows: filters.fetch('summary_rows') }
     get buildings_path, params: map_criteria
     expect(response).to have_http_status(:ok)
-    get response.parsed_body.at_css('#grid')['data-results-url']
+    building_list = response.parsed_body
+    get building_list.at_css('#grid')['data-results-url']
     expect(response).to have_http_status(:ok)
     address = response.parsed_body.sole.fetch('street_address')
     expect(address.fetch('id')).to eq(included.id)
     href_query = Rack::Utils.parse_nested_query(URI.parse(address.fetch('href')).query)
     expect(href_query.fetch('navigation').fetch('summary_rows')).to eq(filters.fetch('summary_rows'))
+
+    download_csv building_list.at_css('[data-grid-csv]')['href']
+    expect(response).to have_http_status(:ok)
+    expect(CSV.parse(response.body).drop(1).map { |row| row.last.to_i }).to eq([included.id])
 
     get forge_buildings_path(format: :json), params: map_criteria
     expect(response.parsed_body.fetch('buildings').pluck('id')).to eq([included.id])

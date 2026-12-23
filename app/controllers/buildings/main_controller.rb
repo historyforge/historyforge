@@ -6,7 +6,6 @@ module Buildings
     include FastMemoize
     include CachesDetailPage
     include AdvancedRestoreSearch
-    include RenderCsv
     include SqlInjectionProtection
 
     AUTH_ACTIONS = {
@@ -26,22 +25,15 @@ module Buildings
     skip_before_action :verify_authenticity_token, only: :autocomplete
     before_action :load_building, only: %i[edit update destroy review]
     before_action :authorize_action, except: :show
-    before_action :load_buildings, only: %i[index bulk_review]
+    before_action :load_buildings, only: :bulk_review
     before_action :review_building, only: %i[update review]
 
-    # Serves the authorized search as HTML or CSV.
+    # Restores and configures the HTML Buildings list.
     def index
-      respond_to do |format|
-        format.html
-        format.csv do
-          @search.expanded = true
-          render_csv(
-            'buildings', Building, path: download_buildings_csv_path, retry_path: buildings_path(format: :csv),
-            values_for: SearchFields.method(:values)
-          )
-        end
-        format.any { head :not_acceptable }
-      end
+      return head :not_acceptable unless request.negotiate_mime([Mime[:html]]) == Mime[:html]
+
+      filters = grid_search_params(*SearchCriteria::GRID_PARAMETERS).except(:from, :to)
+      @search = search_criteria(filters).buildings(list_ability: current_ability)
     end
 
     def autocomplete
@@ -255,11 +247,7 @@ module Buildings
     def load_buildings
       authorize! :read, Building
       filters = grid_search_params(*SearchCriteria::GRID_PARAMETERS)
-      @search = if action_name == 'bulk_review'
-                  search_criteria(filters).buildings
-                else
-                  search_criteria(filters.except(:from, :to)).buildings(list_ability: current_ability)
-                end
+      @search = search_criteria(filters).buildings
     end
 
     def search_criteria(filters)

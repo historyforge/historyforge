@@ -179,6 +179,55 @@ RSpec.describe 'CSV downloads', type: :request do
     ])
   end
 
+  it 'checks Building read access before starting or generating an export' do
+    ability = Ability.new(nil)
+    ability.cannot :read, Building
+    allow_any_instance_of(Buildings::ExportsController).to receive(:current_ability).and_return(ability)
+    expect(Buildings::SearchCriteria).not_to receive(:new)
+
+    get buildings_path(format: :csv)
+    expect(response).to redirect_to(root_path)
+    post download_buildings_csv_path, params: { csv_recaptcha_token: csv_token }
+    expect(response).to redirect_to(root_path)
+  end
+
+  it 'carries Building criteria through the challenge and retry without generating an unverified export' do
+    expect(Buildings::SearchCriteria).not_to receive(:new)
+    criteria = { near: '42.44+-76.49', f: %w[year_earliest street_address] }
+    get buildings_path(format: :csv, **criteria)
+
+    expect(response.headers['Cache-Control']).to include('no-store')
+    expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
+    form = response.parsed_body.at_css('form[data-controller="csv-download"]')
+    expect(form['action']).to eq(download_buildings_csv_path(**criteria))
+
+    post download_buildings_csv_path(**criteria, csv_recaptcha_token: csv_token)
+    expect(response).to have_http_status(:unprocessable_content)
+    links = response.parsed_body.css('a').map { |link| link['href'] }
+    expect(links).to include(buildings_path(format: :csv, **criteria))
+  end
+
+  it 'keeps HTML and unsupported Buildings formats separate from negotiated CSV' do
+    get buildings_path, headers: { 'Accept' => 'text/csv, text/html' }
+    expect(response.parsed_body.at_css('form[data-controller="csv-download"]')).to be_present
+
+    get buildings_path, params: { format: :csv }
+    expect(response.parsed_body.at_css('form[data-controller="csv-download"]')).to be_present
+
+    ['*/*', 'text/html, text/csv', 'application/json, text/html'].each do |accept|
+      get buildings_path, headers: { 'Accept' => accept }
+      expect(response.parsed_body.at_css('#grid')).to be_present
+    end
+
+    get buildings_path(format: :html), headers: { 'Accept' => 'text/csv' }
+    expect(response.parsed_body.at_css('#grid')).to be_present
+
+    expect(Buildings::SearchCriteria).not_to receive(:new)
+    get buildings_path(format: :json), headers: { 'Accept' => 'text/csv' }
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+  end
+
   it 'checks People read access before starting or generating an export' do
     ability = Ability.new(nil)
     ability.cannot :read, Person
