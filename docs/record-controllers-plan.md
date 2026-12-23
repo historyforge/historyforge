@@ -106,7 +106,7 @@ Keep one explicit Rails delivery path for capture, access checks, read, render, 
 
 Negotiate detail formats in the shared delivery path. For unsupported formats, return an empty 406 before loading the record or reporting a cache status. Preserve HTML when the Accept header also offers an unsupported format.
 
-Preserve generation capture before loading data, current publication and record checks on hits, and the inexpensive Census review probe. Respect filtered Building evidence, locality maps, crawler variants and Census indexing headers. Keep signed-in responses private. Keep warm HEAD reads and cold HEAD non-population. Remove cache bookkeeping from unrelated endpoints where safe.
+Preserve generation capture before loading data, current publication and record checks on hits, and the inexpensive Census review probe. Respect filtered Building evidence, locality maps, nearby links for readers without JavaScript, and Census indexing headers. Keep signed-in responses private. Keep warm HEAD reads and cold HEAD non-population. Remove cache bookkeeping from unrelated endpoints where safe.
 
 Verify cache enabled and disabled, cold and warm requests, two visitors, linked evidence edits, withdrawn review, disabled schedule, anonymous flash and failed population. Confirm a hit skips expensive page construction. Compare the existing Census benchmark on the same fixture before and after using a disposable test database. Update docs/census-detail-action-cache.md. Leave recovery policy for slice 6.
 

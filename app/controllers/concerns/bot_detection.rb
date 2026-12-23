@@ -31,10 +31,6 @@ module BotDetection
     /bot/i
   ].freeze
 
-  included do
-    helper_method :bot?
-  end
-
   def bot?
     return false unless request.user_agent.present?
 

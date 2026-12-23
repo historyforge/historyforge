@@ -51,7 +51,7 @@ module People
 
     # Serves the authorized HTML detail document. The page builder runs on live renders.
     def show
-      serve_detail_page(cache: DetailPageCache, cache_header: 'X-HistoryForge-People-Cache') do
+      serve_detail_page(cache: DetailPageCache) do
         person = Person.find(params[:id])
         authorize! :read, person
         BuildDetailPage.call(

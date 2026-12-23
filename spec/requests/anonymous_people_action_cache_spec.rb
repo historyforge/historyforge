@@ -22,7 +22,7 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
   end
 
   def cache_status
-    response.headers['X-HistoryForge-People-Cache']
+    response.headers['X-HistoryForge-Detail-Cache']
   end
 
   it 'reuses the full public document without rebuilding the detail page or writing a session' do
@@ -212,7 +212,7 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     open_session do |visitor|
       visitor.put set_locality_path(second_locality), params: { return_to: path }
       visitor.get path
-      expect(visitor.response.headers['X-HistoryForge-People-Cache']).to eq('HIT')
+      expect(visitor.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
       expect(visitor.response.body).to eq(public_html)
 
       visitor.get picker_path

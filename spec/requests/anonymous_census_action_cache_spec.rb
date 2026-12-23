@@ -25,7 +25,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
   end
 
   def cache_status
-    response.headers['X-HistoryForge-Census-Cache']
+    response.headers['X-HistoryForge-Detail-Cache']
   end
 
   def document
@@ -123,7 +123,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     open_session do |other_visitor|
       other_visitor.put set_locality_path(record.locality)
       other_visitor.get path
-      expect(other_visitor.response.headers['X-HistoryForge-Census-Cache']).to eq('HIT')
+      expect(other_visitor.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
       expect(other_visitor.response.body).to eq(fresh)
 
       other_visitor.get picker_path, headers: headers

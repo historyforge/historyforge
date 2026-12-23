@@ -270,7 +270,7 @@ module CensusRecords
     end
 
     def report_detail_cache(status)
-      response.set_header('X-HistoryForge-Census-Cache', status)
+      response.set_header(CACHE_STATUS_HEADER, status)
       Rails.logger.info("Census detail cache status=#{status} year=#{year}")
     end
 

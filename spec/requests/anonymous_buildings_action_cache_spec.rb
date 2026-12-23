@@ -22,7 +22,7 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
   end
 
   def cache_status
-    response.headers['X-HistoryForge-Buildings-Cache']
+    response.headers['X-HistoryForge-Detail-Cache']
   end
 
   it 'shares the full document across the canonical and explicit HTML route' do
@@ -74,25 +74,17 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(response.body).to eq(public_html)
   end
 
-  it 'separates the interactive browser map from the crawler links' do
-    create(:building, :reviewed, locality: building.locality, lat: building.lat + 0.0001)
-    crawler = { 'User-Agent' => 'Googlebot' }
-
-    get path
+  it 'shares MiniForge initialization and nearby fallback links across user agents' do
+    nearby = create(:building, :reviewed, locality: building.locality, lat: building.lat + 0.0001)
+    get path, headers: { 'User-Agent' => 'Googlebot' }
     expect(cache_status).to eq('MISS')
-    expect(Nokogiri::HTML(response.body).at_css('#miniforge')).to be_present
-
-    get path, headers: crawler
-    expect(cache_status).to eq('MISS')
-    expect(Nokogiri::HTML(response.body).at_css('#building-list')).to be_present
-
-    get path, headers: crawler
-    expect(cache_status).to eq('HIT')
-    expect(Nokogiri::HTML(response.body).at_css('#miniforge')).to be_nil
+    public_html = response.body
+    mount = Nokogiri::HTML(public_html).at_css('#miniforge[data-initial-state]')
+    expect(mount.at_css("#building-list a[href='#{building_path(nearby)}']")).to be_present
 
     get path
     expect(cache_status).to eq('HIT')
-    expect(Nokogiri::HTML(response.body).at_css('#miniforge')).to be_present
+    expect(response.body).to eq(public_html)
   end
 
   it 'shares a mapped document warmed by a filtered Building grid' do
@@ -237,12 +229,12 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
 
     open_session do |visitor|
       visitor.get path
-      expect(visitor.response.headers['X-HistoryForge-Buildings-Cache']).to eq('HIT')
+      expect(visitor.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
       expect(visitor.response.body).to eq(public_html)
 
       visitor.put set_locality_path(other_locality), params: { return_to: path }
       visitor.follow_redirect!
-      expect(visitor.response.headers['X-HistoryForge-Buildings-Cache']).to eq('BYPASS')
+      expect(visitor.response.headers['X-HistoryForge-Detail-Cache']).to eq('BYPASS')
       expect(Buildings::BuildDetailPage).to have_received(:call).with(hash_including(map_locality_id: other_locality.id))
     end
     expect(session[:locality]).to eq(building.locality_id)

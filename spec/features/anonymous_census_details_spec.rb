@@ -37,7 +37,7 @@ RSpec.describe 'Anonymous census record details' do
     expect(page).to have_css("#{picker}[src][loading='lazy']", visible: :all)
     status = page.evaluate_async_script(<<~JS)
       const done = arguments[0]
-      fetch(window.location.pathname).then(response => done(response.headers.get('X-HistoryForge-Census-Cache')))
+      fetch(window.location.pathname).then(response => done(response.headers.get('X-HistoryForge-Detail-Cache')))
     JS
     expect(status).to eq('HIT')
     expect(page).to have_no_css("#{picker} form", visible: :all)

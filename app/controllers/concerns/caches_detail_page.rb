@@ -3,19 +3,17 @@
 # Negotiates and delivers full detail documents. The resource cache owns key
 # identity and invalidation. The controller builds the authorized live page.
 module CachesDetailPage
+  CACHE_STATUS_HEADER = 'X-HistoryForge-Detail-Cache'
+
   private
 
   # Serves an HTML detail document using the resource's cache and access rules.
   # @param cache [Class] The resource's record cache.
-  # @param cache_header [String] The response header for cache delivery status.
-  # @param variant [Array] Request values that select different public content.
   # @yieldreturn [Object] The authorized page view model, built only for live renders.
-  def serve_detail_page(cache:, cache_header:, variant: [])
+  def serve_detail_page(cache:)
     respond_to do |format|
       format.html do
         @detail_cache_family = cache
-        @detail_cache_header = cache_header
-        @detail_cache_variant = variant
         public_document = public_detail_document?
         prepare_detail_cache(cacheable: public_document)
         unless render_cached_detail
@@ -96,7 +94,7 @@ module CachesDetailPage
   end
 
   def capture_detail_cache(read_only:)
-    context = [request.base_url, request.script_name, I18n.locale, ENV['BASE_URL'], *@detail_cache_variant]
+    context = [request.base_url, request.script_name, I18n.locale, ENV['BASE_URL']]
     @detail_cache_family.capture(id: request.path_parameters[:id], context:, read_only:)
   end
 
@@ -111,7 +109,7 @@ module CachesDetailPage
   end
 
   def report_detail_cache(status)
-    response.set_header(@detail_cache_header, status)
+    response.set_header(CACHE_STATUS_HEADER, status)
     Rails.logger.info("#{@detail_cache_family::LOG_LABEL} status=#{status}")
   end
 
