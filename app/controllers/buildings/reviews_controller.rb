@@ -33,7 +33,7 @@ module Buildings
 
       failures = 0
       reviewed = 0
-      search.scoped.each do |building|
+      search.scoped.to_a.uniq(&:id).each do |building|
         next if building.reviewed?
 
         building.review!(current_user)

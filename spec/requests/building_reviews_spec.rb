@@ -45,6 +45,22 @@ RSpec.describe 'Building reviews', type: :request do
     expect(invalid.reload).not_to be_reviewed
   end
 
+  it 'reviews a building only once within the requested range when two addresses match' do
+    sign_in reviewer
+    first = create(:building, addresses: [
+      build(:address, name: 'Quincy', is_primary: true, house_number: '10'),
+      build(:address, name: 'Quincy', is_primary: false, house_number: '12'),
+    ])
+    second = create(:building, addresses: [build(:address, name: 'Quincy')])
+    sort = { '0' => { colId: 'id', sort: 'asc' } }
+
+    post bulk_review_buildings_path, params: { s: { street_name_eq: 'Quincy' }, sort:, from: 0, to: 2 }
+    follow_redirect!
+    expect(response.parsed_body.at_css('#alerts').text).to include('1 building marked as reviewed.')
+    expect(first.reload).to be_reviewed
+    expect(second.reload).not_to be_reviewed
+  end
+
   it 'requires review permission independently of edit permission' do
     sign_in reviewer
     ability = Ability.new(reviewer)
