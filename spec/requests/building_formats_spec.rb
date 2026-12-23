@@ -28,9 +28,16 @@ RSpec.describe 'Building response formats', type: :request do
     expect(response.body).to be_empty
   end
 
-  it 'serves grid rows on the building collection URL without pagination parameters' do
-    building
+  it 'returns 406 for the old collection JSON URL' do
     get buildings_path(format: :json)
+
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+  end
+
+  it 'serves grid rows on the Building grid URL without pagination parameters' do
+    building
+    get grid_buildings_path(format: :json)
 
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('application/json')

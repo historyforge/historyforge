@@ -182,11 +182,11 @@ RSpec.describe 'Creator search', :versioning, type: :request do
     create_person_as(creator, created_at: creation_date)
     sign_in_as(builder)
 
-    get buildings_path(format: :json), params: { s: { creator_id: builder.id }, from: 0, to: 100 }
+    get grid_buildings_path(format: :json), params: { s: { creator_id: builder.id }, from: 0, to: 100 }
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body.map { |row| row.dig('street_address', 'id') }).to eq([building.id])
 
-    get buildings_path(format: :json), params: { s: { creator_id: creator.id }, from: 0, to: 100 }
+    get grid_buildings_path(format: :json), params: { s: { creator_id: creator.id }, from: 0, to: 100 }
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body).to be_empty
 

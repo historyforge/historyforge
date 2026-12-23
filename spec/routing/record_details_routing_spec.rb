@@ -42,14 +42,20 @@ RSpec.describe 'Record detail routes', type: :routing do
   it 'exposes the columns action only on controllers that own a column endpoint' do
     expect(People::MainController.action_methods).not_to include('columns')
     expect(People::NavigationController.action_methods).not_to include('columns')
-    [People::GridController, Buildings::MainController, CensusRecords::MainController].each do |controller|
+    expect(Buildings::MainController.action_methods).not_to include('columns')
+    [People::GridController, Buildings::GridController, CensusRecords::MainController].each do |controller|
       expect(controller.action_methods).to include('columns')
     end
   end
 
   it 'keeps standard Building detail, grid, and edit routes in MainController' do
     expect(get: '/buildings/27').to route_to('buildings/main#show', id: '27')
-    expect(get: '/buildings.json').to route_to('buildings/main#index', format: 'json')
+    expect(get: '/buildings').to route_to('buildings/main#index')
+    expect(get: '/buildings/grid.json').to route_to('buildings/grid#index', format: 'json')
+    expect(post: '/buildings/columns').to route_to('buildings/grid#columns')
+    expect(get: '/buildings/advanced_search_filters.json').to route_to(
+      'buildings/grid#advanced_search_filters', format: 'json'
+    )
     expect(get: '/buildings/new').to route_to('buildings/main#new')
     expect(get: '/buildings/autocomplete').to route_to('buildings/main#autocomplete')
     expect(patch: '/buildings/27.json').to route_to('buildings/main#update', id: '27', format: 'json')

@@ -6,8 +6,6 @@ module People
     include GridSearchParameters
     include SqlInjectionProtection
 
-    MAX_ROWS = 100
-
     # @return [void] One block of rows in search order, without changing the saved search.
     def index
       authorize! :read, Person
@@ -35,16 +33,6 @@ module People
         html_path: people_path,
         query: grid_results_query.except('format')
       )
-    end
-
-    private
-
-    # @return [Hash] Search criteria with a nonnegative offset and an exclusive upper bound.
-    def row_parameters(criteria)
-      from = [criteria[:from].to_i, 0].max
-      block_end = from + MAX_ROWS
-      to = criteria[:to].presence&.to_i || block_end
-      criteria.merge(from:, to: to.clamp(from, block_end))
     end
   end
 end

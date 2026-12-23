@@ -30,7 +30,7 @@ RSpec.describe 'Search result navigation', type: :request do
     later = create(:building, :reviewed, name: 'Charlie')
     create(:building, name: 'Delta')
 
-    get buildings_path(format: :json), params: { from: 1, to: 2, sort: { '0' => { colId: 'name', sort: 'desc' } } }
+    get grid_buildings_path(format: :json), params: { from: 1, to: 2, sort: { '0' => { colId: 'name', sort: 'desc' } } }
     expect(response).to have_http_status(:ok)
     row = response.parsed_body.sole.fetch('street_address')
     expect(row.fetch('id')).to eq(middle.id)
@@ -55,7 +55,7 @@ RSpec.describe 'Search result navigation', type: :request do
     later = create(:building, :reviewed, name: 'Charlie')
     sign_in create(:active_user)
 
-    get buildings_path(format: :json), params: { from: 0, to: 1, sort: { '0' => { colId: 'name', sort: 'asc' } } }
+    get grid_buildings_path(format: :json), params: { from: 0, to: 1, sort: { '0' => { colId: 'name', sort: 'asc' } } }
     row = response.parsed_body.sole.fetch('street_address')
     expect(row.fetch('id')).to eq(earlier.id)
 

@@ -99,9 +99,10 @@ Rails.application.routes.draw do
 
   resources :buildings, controller: 'buildings/main', concerns: :search_result_navigation do
     collection do
-      post :columns
+      get :grid, to: 'buildings/grid#index', defaults: { format: :json }, constraints: { format: /json/ }
+      post :columns, to: 'buildings/grid#columns'
       get :autocomplete
-      get :advanced_search_filters
+      get :advanced_search_filters, to: 'buildings/grid#advanced_search_filters'
       get :predecessor_options
       post :bulk_review
     end
