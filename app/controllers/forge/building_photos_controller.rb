@@ -3,7 +3,8 @@
 module Forge
   # Serves the standalone building photo gallery and its nearby links.
   class BuildingPhotosController < BuildingResponsesController
-    before_action :limit_detail_caching, :load_readable_building
+    before_action :no_store, if: :user_signed_in?
+    before_action :load_readable_building
 
     # Scopes both photographs and nearby buildings to the viewer's read access.
     def show

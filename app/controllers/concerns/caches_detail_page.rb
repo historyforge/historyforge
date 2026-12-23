@@ -1,20 +1,26 @@
 # frozen_string_literal: true
 
-# Handles full HTML delivery for an anonymous detail action. The including
-# controller supplies request eligibility, cache identity, access, and reporting.
+# Negotiates and delivers full detail documents. The resource cache owns key
+# identity and invalidation. The controller builds the authorized live page.
 module CachesDetailPage
   private
 
-  # Serves an HTML detail document using the controller's cache and access rules.
+  # Serves an HTML detail document using the resource's cache and access rules.
+  # @param cache [Class] The resource's record cache.
+  # @param cache_header [String] The response header for cache delivery status.
+  # @param variant [Array] Request values that select different public content.
   # @yieldreturn [Object] The authorized page view model, built only for live renders.
-  def serve_detail_page
+  def serve_detail_page(cache:, cache_header:, variant: [])
     respond_to do |format|
       format.html do
-        public_document = standard_detail_document? && cacheable_detail_request?
+        @detail_cache_family = cache
+        @detail_cache_header = cache_header
+        @detail_cache_variant = variant
+        public_document = public_detail_document?
         prepare_detail_cache(cacheable: public_document)
         unless render_cached_detail
           page = yield
-          render_detail_page(public_document:) { page }
+          render_detail_page(public_document:, shared_navigation: public_document) { page }
         end
       end
       format.any { head :not_acceptable }
@@ -24,7 +30,7 @@ module CachesDetailPage
   # Call inside the HTML responder before loading records or checking publication
   # settings. Capture generations before refreshing the settings used for the cache version.
   # @param cacheable [Boolean] Whether the request can use shared HTML.
-  def prepare_detail_cache(cacheable: cacheable_detail_request?)
+  def prepare_detail_cache(cacheable:)
     no_store if user_signed_in?
     return unless detail_page_caching_enabled?
 
@@ -33,13 +39,14 @@ module CachesDetailPage
     no_store
     entry = capture_detail_cache(read_only: request.head?)
     return report_detail_cache('BYPASS') unless entry
-    return report_detail_cache('BYPASS') if refresh_detail_cache_settings
+    cache_suspended = refresh_detail_cache_settings
+    return report_detail_cache('BYPASS') if cache_suspended
     return report_detail_cache(request.head? ? 'BYPASS' : 'ERROR') unless entry.ready?
 
     @detail_cache = entry
   end
 
-  # Keeps non-HTML responses out of the cache and publishes their bypass status.
+  # Publishes the legacy Census bypass status until that action moves to serve_detail_page.
   def render_uncached_detail
     no_store if user_signed_in?
     report_detail_cache('BYPASS') if detail_page_caching_enabled?
@@ -70,11 +77,14 @@ module CachesDetailPage
   end
 
   # Renders the authorized full HTML document after a cache miss or bypass.
-  # @param public_document [Boolean, nil] Whether the layout uses public fragments.
-  # @yieldparam public_document [Boolean, nil] Whether the page can omit private navigation.
+  # @param public_document [Boolean] Whether the layout uses public fragments.
+  # @param shared_navigation [Boolean] Whether the browser adds search criteria to bare links.
+  #   Census defaults to using bare links only when rendering HTML for storage.
+  # @yieldparam public_document [Boolean] Whether the layout uses public fragments.
   # @yieldreturn [Object] The page view model supplied to the show template.
-  def render_detail_page(public_document: @detail_cache&.ready?)
+  def render_detail_page(public_document:, shared_navigation: @detail_cache&.ready?)
     @public_detail_document = public_document
+    @shared_detail_navigation = shared_navigation
     request.session_options[:skip] = true if public_document
     locals = { page: yield(public_document) }
     return render(:show, locals:) unless @detail_cache&.ready?
@@ -85,20 +95,30 @@ module CachesDetailPage
     render html: html.html_safe, layout: false
   end
 
-  # @return [Boolean] Whether this HTML request can use a shared document.
-  def cacheable_detail_request?
-    !user_signed_in? && flash.empty? && (request.get? || request.head?)
+  def capture_detail_cache(read_only:)
+    context = [request.base_url, request.script_name, I18n.locale, ENV['BASE_URL'], *@detail_cache_variant]
+    @detail_cache_family.capture(id: request.path_parameters[:id], context:, read_only:)
   end
 
-  # An explicit locality link changes the session, which a cache hit skips writing.
-  # @return [Boolean] Whether this is the standard detail response.
-  def standard_detail_document?
-    !params[:locality_slug]
+  # @return [Boolean] Whether delivery is suspended after refreshing visibility settings.
+  def refresh_detail_cache_settings
+    @detail_cache_family.refresh_public_settings
   end
 
-  # @return [Array] Request values that can change absolute and localized links.
-  def detail_cache_context
-    [request.base_url, request.script_name, I18n.locale, ENV['BASE_URL']]
+  # Rechecks the same read permission as the live action against the current row.
+  def authorize_cached_detail!
+    authorize! :read, resource_class.uncached { resource_class.find(params[:id]) }
+  end
+
+  def report_detail_cache(status)
+    response.set_header(@detail_cache_header, status)
+    Rails.logger.info("#{@detail_cache_family::LOG_LABEL} status=#{status}")
+  end
+
+  # Explicit locality links write the session. Flash and editor controls are visitor-specific.
+  # @return [Boolean] Whether to render the ordinary public document.
+  def public_detail_document?
+    !params[:locality_slug] && !user_signed_in? && flash.empty? && (request.get? || request.head?)
   end
 
   def detail_page_caching_enabled?

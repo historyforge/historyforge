@@ -32,9 +32,9 @@ module SearchResultNavigation
 
   private
 
-  # @return [Hash, nil] Explicit criteria for a live page. Cached HTML has bare links.
+  # @return [Hash, nil] Explicit criteria for personalized pages. Shared navigation uses bare links.
   def detail_navigation_params
-    explicit_grid_navigation(*self.class::NAVIGATION_FILTERS) unless @detail_cache&.ready?
+    explicit_grid_navigation(*self.class::NAVIGATION_FILTERS) unless @shared_detail_navigation
   end
 
   # @return [Hash, nil] Explicit grid criteria or the visitor's remembered search.

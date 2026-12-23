@@ -6,7 +6,7 @@ module Forge
     include GridSearchParameters
     include SqlInjectionProtection
 
-    before_action :limit_detail_caching, only: :show
+    before_action :no_store, only: :show, if: :user_signed_in?
     before_action :load_readable_building, only: %i[show address]
 
     # Returns map results, optionally restricted to buildings with readable photographs.

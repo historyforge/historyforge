@@ -319,8 +319,9 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
   end
 
   it 'refreshes a warm document when a narrative is attached and its rich text changes' do
+    building = create(:building, :reviewed)
     narrative = create(:narrative, created_by: create(:administrator), reviewed_at: Time.current,
-                       story: 'A newly attached narrative.', sources: 'Local archives.')
+                       buildings: [building], story: 'A newly attached narrative.', sources: 'Local archives.')
     get path
     expect(cache_status).to eq('MISS')
 
@@ -328,6 +329,7 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     get path
     expect(cache_status).to eq('MISS')
     expect(response.body).to include('A newly attached narrative.')
+    expect(Nokogiri::HTML(response.body).at_css("#narrative_#{narrative.id} a[href='#{building_path(building)}']")).to be_present
 
     narrative.update!(story: 'A revised narrative.')
     get path

@@ -17,8 +17,9 @@ RSpec.describe 'Search result navigation', type: :request do
     navigation_links.map { |link| URI.parse(link).path if link }
   end
 
-  def expect_navigation_redirect(link, destination)
-    get link
+  # A browser forwards the record URL's explicit criteria on shared pages.
+  def expect_navigation_redirect(link, destination, navigation: nil)
+    get link, params: (navigation ? { navigation: } : {})
     expect(response).to have_http_status(:see_other)
     expect(response).to redirect_to(destination)
   end
@@ -39,13 +40,13 @@ RSpec.describe 'Search result navigation', type: :request do
     previous, following = navigation_links
     expect(navigation_paths).to eq([previous_building_path(middle), next_building_path(middle)])
     context = Rack::Utils.parse_nested_query(URI.parse(row.fetch('href')).query).fetch('navigation')
-    expect_navigation_redirect(following, building_path(earlier, navigation: context))
-    expect_navigation_redirect(previous, building_path(later, navigation: context))
+    expect_navigation_redirect(following, building_path(earlier, navigation: context), navigation: context)
+    expect_navigation_redirect(previous, building_path(later, navigation: context), navigation: context)
     follow_redirect!
-    expect_navigation_redirect(navigation_links.first, building_path(earlier, navigation: context))
+    expect_navigation_redirect(navigation_links.first, building_path(earlier, navigation: context), navigation: context)
     expect(flash[:notice]).to be_nil
     follow_redirect!
-    expect_navigation_redirect(navigation_links.last, building_path(later, navigation: context))
+    expect_navigation_redirect(navigation_links.last, building_path(later, navigation: context), navigation: context)
   end
 
   it 'skips unreadable neighbors when a signed-in reader navigates between buildings' do
@@ -77,9 +78,9 @@ RSpec.describe 'Search result navigation', type: :request do
       navigation = { results: '1', s: { street_name_eq: 'Cayuga' }, sort: { '0' => { colId: column, sort: 'asc' } } }
       get building_path(alpha, navigation:)
       expect(response).to have_http_status(:ok)
-      expect_navigation_redirect(navigation_links.last, building_path(bravo, navigation:))
+      expect_navigation_redirect(navigation_links.last, building_path(bravo, navigation:), navigation:)
       follow_redirect!
-      expect_navigation_redirect(navigation_links.first, building_path(alpha, navigation:))
+      expect_navigation_redirect(navigation_links.first, building_path(alpha, navigation:), navigation:)
     end
   end
 
@@ -90,11 +91,11 @@ RSpec.describe 'Search result navigation', type: :request do
     get building_path(buildings[4], navigation:)
     expect(response).to have_http_status(:ok)
     previous, following = navigation_links
-    expect_navigation_redirect(previous, building_path(buildings[3], navigation:))
-    expect_navigation_redirect(following, building_path(buildings[0], navigation:))
+    expect_navigation_redirect(previous, building_path(buildings[3], navigation:), navigation:)
+    expect_navigation_redirect(following, building_path(buildings[0], navigation:), navigation:)
     expect(flash[:notice]).to be_nil
     follow_redirect!
-    expect_navigation_redirect(navigation_links.first, building_path(buildings[4], navigation:))
+    expect_navigation_redirect(navigation_links.first, building_path(buildings[4], navigation:), navigation:)
 
     get next_building_path(buildings[5], navigation:)
     expect(response).to have_http_status(:see_other)
@@ -125,7 +126,7 @@ RSpec.describe 'Search result navigation', type: :request do
 
     get building_path(first, navigation:)
     expect(response).to have_http_status(:ok)
-    expect_navigation_redirect(navigation_links.last, building_path(last, navigation:))
+    expect_navigation_redirect(navigation_links.last, building_path(last, navigation:), navigation:)
   end
 
   it 'uses the first matching name in each sort direction when a person appears more than once' do
@@ -139,10 +140,10 @@ RSpec.describe 'Search result navigation', type: :request do
       get person_path(middle, navigation:)
       expect(response).to have_http_status(:ok)
       previous, following = navigation_links
-      expect_navigation_redirect(previous, person_path(duplicate, navigation:))
-      expect_navigation_redirect(following, person_path(last, navigation:))
+      expect_navigation_redirect(previous, person_path(duplicate, navigation:), navigation:)
+      expect_navigation_redirect(following, person_path(last, navigation:), navigation:)
       follow_redirect!
-      expect_navigation_redirect(navigation_links.first, person_path(middle, navigation:))
+      expect_navigation_redirect(navigation_links.first, person_path(middle, navigation:), navigation:)
     end
   end
 

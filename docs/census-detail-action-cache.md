@@ -32,11 +32,11 @@ People, Building, and Census detail actions serve HTML. Each main detail action 
 
 Forge serves embedded People, Census, and photograph detail at dedicated `/forge` URLs with their own layout. These views share record content with the public detail views and render live. The shared header picker returns the visitor's menu without loading the record. It opens the full record after a locality change and keeps explicit grid criteria in the return URL.
 
-People, Building, and Census detail pages share one navigation bar. The cached HTML links to the three navigation routes. The browser copies explicit grid filters and sort from the record URL when present. Previous and Next look up the adjacent record on click and use the remembered search for bare links. Return to search sends explicit criteria to the grid, or opens the grid normally so its search restoration can run.
+People, Building, and Census detail pages share one navigation bar. Public People and Building pages use bare links to the three navigation routes even when caching is disabled. Cached Census pages also use bare links. The browser copies explicit grid filters and sort from the record URL when present. Previous and Next look up the adjacent record on click and use the remembered search for bare links. Return to search sends explicit criteria to the grid, or opens the grid normally so its search restoration can run.
 
 ## People detail pages
 
-The same switch covers canonical anonymous Person HTML. Direct links, explicit HTML URLs, and links carrying grid navigation share the cached document. People uses the public layout for anonymous requests without flash or an explicit locality change, even when caching is off or storage fails. The locality label and menu load separately on sites with more than one locality, so visitors with different selections can share the same HTML. When caching is off, Rails can still render links with the explicit search criteria. Cached Census and Building pages load the menu when the dropdown opens.
+The same switch covers canonical anonymous Person HTML. Direct links, explicit HTML URLs, and links carrying grid navigation share the cached document. People uses the public layout for anonymous requests without flash or an explicit locality change, even when caching is off or storage fails. The locality label and menu load separately on sites with more than one locality, so visitors with different selections can share the same HTML.
 
 The shared delivery path negotiates HTML before looking up the Person. It returns an empty 406 for unsupported formats. Check `X-HistoryForge-People-Cache` for HTML delivery status when the cache is enabled. A warm hit rechecks Person access with current publication settings and skips loading census evidence and rendering the layout. Signed-in requests, requests with flash, and explicit locality changes render live with the visitor's session. Forge embeds render independently with `Cache-Control: no-store`.
 
@@ -44,7 +44,9 @@ Committed changes to Person data, census households, publication settings, linke
 
 ## Building detail pages
 
-The same switch covers canonical anonymous Building HTML. The browser map and crawler links have separate entries. Explicit HTML URLs and grid links share that HTML. JSON, the Forge gallery, census-resident filters, and locality-scoped maps use live rendering. A warm hit rechecks the building's review status and the current publication settings. Check `X-HistoryForge-Buildings-Cache` for the delivery status.
+Buildings uses the same HTML delivery path as People. The full public Building page uses the same layout with caching on or off. Browsers see the interactive map and crawlers see nearby building links, with separate cache entries for those representations. Explicit HTML URLs and links from the grid can share those entries. A selected locality changes the map, and a Census selection can filter the residents shown. These pages render live, as do pages with flash, signed-in controls, or an explicit locality change. On public Building pages the locality menu loads when the dropdown opens.
+
+The shared delivery path returns an empty 406 for unsupported detail formats. Forge Building JSON and the gallery use their own endpoints. A warm HTML hit checks the building's current read permission and refreshes publication settings. Check `X-HistoryForge-Buildings-Cache` for HTML delivery status when caching is enabled.
 
 Census edits invalidate the building at the old and new address links and any split or combination pages that can show those residents. Media links and edits expire associated pages. Building, address, locality, and map-overlay writes use an installation-wide generation because those changes can affect nearby maps, navigation, and history links.
 

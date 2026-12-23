@@ -69,11 +69,24 @@ module Buildings
       render json: options.search(params[:term])
     end
 
-    # Renders the authorized building document. Unsupported formats bypass the HTML cache.
+    # Builds the authorized HTML page with the requested map and resident evidence.
     def show
-      respond_to do |format|
-        format.html { render_html_detail }
-        format.any { render_uncached_detail { head :not_acceptable } }
+      serve_detail_page(
+        cache: DetailPageCache,
+        cache_header: 'X-HistoryForge-Buildings-Cache',
+        variant: [bot?]
+      ) do
+        building = Building.find(params[:id])
+        authorize! :read, building
+        BuildDetailPage.call(
+          building:,
+          user: current_user,
+          ability: current_ability,
+          people_visible: can_people?,
+          map_locality_id: Current.locality_id,
+          url_options: url_options.except(:_recall),
+          **detail_filters
+        )
       end
     end
 
@@ -149,17 +162,9 @@ module Buildings
 
     private
 
-    def render_html_detail
-      prepare_detail_cache(cacheable: standard_detail_document? && !filtered_detail? && cacheable_detail_request?)
-      return if render_cached_detail
-
-      load_building
-      authorize! :read, @building
-      render_detail_page { |public_document| detail_page(public_document:) }
-    end
-
-    def cacheable_detail_request?
-      !Current.locality_id && super
+    # Selected localities change the map. Census filters change the residents shown.
+    def public_detail_document?
+      super && !Current.locality_id && !filtered_detail?
     end
 
     # A census or year selection changes the residents shown on the detail page.
@@ -168,35 +173,12 @@ module Buildings
       params.slice(:people, :census).permit(:people, :census).values.any?(&:present?)
     end
 
-    # Browsers receive a map and crawlers receive nearby building links.
-    def capture_detail_cache(read_only:)
-      DetailPageCache.capture(id: request.path_parameters[:id], context: [*detail_cache_context, bot?], read_only:)
-    end
-
-    def refresh_detail_cache_settings = DetailPageCache.refresh_public_settings
-
-    # Check the requested building on the primary before returning stored HTML.
-    def authorize_cached_detail!
-      authorize! :read, Building.uncached { Building.find(params[:id]) }
-    end
-
-    def report_detail_cache(status)
-      response.set_header('X-HistoryForge-Buildings-Cache', status)
-      Rails.logger.info("Buildings detail cache status=#{status}")
-    end
-
+    # @return [Hash] Keyword options for loading Census evidence when a schedule is selected.
     def detail_filters
+      return {} unless filtered_detail?
+
       filters = params.permit(*SearchCriteria::CENSUS_PARAMETERS).to_h
       search_criteria(filters).evidence_options
-    end
-
-    # @return [ShowViewModel] The building page for the current viewer and request.
-    def detail_page(public_document:)
-      filters = public_document ? {} : detail_filters
-      BuildDetailPage.call(
-        building: @building, user: current_user, ability: current_ability, people_visible: can_people?,
-        map_locality_id: Current.locality_id, url_options: url_options.except(:_recall), **filters
-      )
     end
 
     # @return [LoadEvidence] Unfiltered building evidence scoped to the editor's read access.

@@ -67,30 +67,61 @@ RSpec.describe "buildings" do
     expect(page).to have_no_css('.ag-header-cell[col-id=city]')
   end
 
-  scenario "navigates between cached Buildings and returns to the filtered grid", :js do
-    allow(DetailPages::Cache).to receive(:enabled?).and_return(true)
-    allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
-    matching = create(:building, :reviewed, addresses: [build(:address, name: "Foundry")])
-    second = create(:building, :reviewed, addresses: [build(:address, name: "Foundry")])
-    other = create(:building, :reviewed, addresses: [build(:address, name: "Market")])
-    criteria = { s: { street_address_cont: "Foundry" }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
-    visit buildings_path(**criteria)
+  [true, false].each do |cache_enabled|
+    scenario "keeps Building search criteria through navigation and locality changes with caching #{cache_enabled ? 'on' : 'off'}", :js do
+      allow(DetailPages::Cache).to receive(:enabled?).and_return(cache_enabled)
+      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+      locality, other_locality = create_list(:locality, 2)
+      first = create(:building, :reviewed, locality:, addresses: [build(:address, name: 'Foundry')])
+      other = create(:building, :reviewed, locality: other_locality, addresses: [build(:address, name: 'Market')])
+      second = create(:building, :reviewed, locality:, addresses: [build(:address, name: 'Foundry')])
+      overlay = MapOverlay.create!(name: 'Market Street Atlas', year_depicted: 1888, active: true,
+                                  url: 'https://maps.historyforge.net/mosaics/wms/185', localities: [other_locality])
+      navigation = { results: '1', s: { street_address_cont: 'Foundry' }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
+      search_path = buildings_path(**navigation)
+      first_path = building_path(first, navigation:)
+      second_path = building_path(second, navigation:)
+      first_link = %(#grid a[href^="#{building_path(first)}?"])
+      other_link = %(#grid a[href^="#{building_path(other)}?"])
+      navigation_bar = 'nav[aria-label="Record navigation"][data-record-navigation]'
+      results_query = /navigation%5Bresults%5D=1/
+      picker = 'li[data-locality-picker]'
+      picker_label = "#{picker} a[data-locality-picker-label]"
+      map_options = '#miniforge-controls select option'
 
-    matching_link = %Q(#grid a[href^="#{building_path(matching)}?"])
-    other_link = %Q(#grid a[href^="#{building_path(other)}?"])
-    find(matching_link).click
-    expect(page).to have_current_path(building_path(matching), ignore_query: true)
-    within('nav[aria-label="Record navigation"]') do
-      expect(page).to have_link('Next', href: next_building_path(matching, navigation: criteria.merge(results: '1')))
-      click_link 'Next'
+      visit building_path(first)
+      expect(page).to have_css(map_options, text: overlay.name, visible: :all)
+      visit search_path
+      find(first_link).click
+      expect(page).to have_current_path(first_path)
+      within(navigation_bar) { click_link 'Next', href: results_query }
+      expect(page).to have_current_path(second_path)
+      within(navigation_bar) { click_link 'Previous', href: results_query }
+      expect(page).to have_current_path(first_path)
+
+      within(picker) do
+        click_link 'Localities', exact: true
+        click_button locality.short_name, exact: true
+      end
+      expect(page).to have_current_path(first_path)
+      expect(page).to have_css(picker_label, exact_text: locality.short_name)
+      expect(page).to have_css('#miniforge .leaflet-container')
+      expect(page).to have_no_css(map_options, text: overlay.name, visible: :all)
+
+      within(picker) do
+        click_link locality.short_name, exact: true
+        click_button 'Show All', exact: true
+      end
+      expect(page).to have_current_path(first_path)
+      expect(page).to have_css(picker_label, exact_text: 'Localities')
+      expect(page).to have_css(map_options, text: overlay.name, visible: :all)
+      within(navigation_bar) { click_link 'Return to search', href: results_query }
+
+      expect(page).to have_current_path(search_path)
+      expect(page).to have_content('2 matching records')
+      expect(page).to have_css(first_link)
+      expect(page).to have_no_css(other_link)
     end
-    expect(page).to have_current_path(building_path(second), ignore_query: true)
-    within('nav[aria-label="Record navigation"]') { click_link 'Return to search' }
-
-    expect(page).to have_current_path(buildings_path(**criteria, results: '1'))
-    expect(page).to have_content("2 matching records")
-    expect(page).to have_css(matching_link)
-    expect(page).to have_no_css(other_link)
   end
 
   scenario "clearing a historical MiniForge overlay keeps the street map and building marker", :js do

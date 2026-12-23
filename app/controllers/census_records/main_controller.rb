@@ -209,7 +209,7 @@ module CensusRecords
     private
 
     def render_html_detail
-      prepare_detail_cache
+      prepare_detail_cache(cacheable: cacheable_detail_request?)
       check_detail_access
       return if performed? || render_cached_detail
 

@@ -51,7 +51,7 @@ module People
 
     # Serves the authorized HTML detail document. The page builder runs on live renders.
     def show
-      serve_detail_page do
+      serve_detail_page(cache: DetailPageCache, cache_header: 'X-HistoryForge-People-Cache') do
         person = Person.find(params[:id])
         authorize! :read, person
         BuildDetailPage.call(
@@ -109,22 +109,6 @@ module People
     end
 
     private
-
-    def capture_detail_cache(read_only:)
-      DetailPageCache.capture(id: request.path_parameters[:id], context: detail_cache_context, read_only:)
-    end
-
-    def refresh_detail_cache_settings = DetailPageCache.refresh_public_settings
-
-    # Apply the same record authorization as an uncached HTML request.
-    def authorize_cached_detail!
-      authorize! :read, Person.uncached { Person.find(params[:id]) }
-    end
-
-    def report_detail_cache(status)
-      response.set_header('X-HistoryForge-People-Cache', status)
-      Rails.logger.info("People detail cache status=#{status}")
-    end
 
     def load_people_search
       authorize! :read, Person
