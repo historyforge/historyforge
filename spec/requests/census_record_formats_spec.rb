@@ -26,36 +26,36 @@ RSpec.describe 'Census record response formats', type: :request do
     expect(response.media_type).to eq('text/html')
   end
 
-  it 'serves the public census representation at the JSON detail URL' do
-    get census_record_path(year: 1880, id: record.id, format: :json)
-
-    expect(response).to have_http_status(:ok)
-    expect(response.parsed_body).to eq(
-      'id' => record.id, 'name' => CensusRecords::DisplayFields.new(record).name, 'year' => 1880,
-      'occupation' => record.occupation, 'race' => 'White', 'sex' => 'Female',
-      'age' => record.age, 'relation_to_head' => 'Head'
-    )
-  end
-
-  it 'negotiates JSON using the Accept header' do
-    get census_record_path(year: 1880, id: record.id), headers: { 'Accept' => 'application/json' }
-
-    expect(response).to have_http_status(:ok)
-    expect(response.media_type).to eq('application/json')
-    expect(response.parsed_body).to include('id' => record.id)
-  end
-
-  it 'returns 406 for unsupported formats' do
-    get census_record_path(year: 1880, id: record.id), headers: { 'Accept' => 'application/xml' }
+  it 'returns an empty 406 for a detail URL with a JSON extension, even when HTML is accepted' do
+    get census_record_path(year: 1880, id: record.id, format: :json), headers: { 'Accept' => 'text/html' }
 
     expect(response).to have_http_status(:not_acceptable)
     expect(response.body).to be_empty
   end
 
+  it 'returns an empty 406 for non-HTML Accept headers regardless of record availability' do
+    %w[application/json application/xml].each do |format|
+      get census_record_path(year: 1880, id: record.id + 1_000_000), headers: { 'Accept' => format }
+
+      expect(response).to have_http_status(:not_acceptable)
+      expect(response.body).to be_empty
+    end
+  end
+
+  it 'serves HTML when the client accepts JSON and HTML' do
+    get census_record_path(year: 1880, id: record.id),
+        headers: { 'Accept' => 'application/json, text/html;q=0.8' }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq('text/html')
+    expect(Nokogiri::HTML(response.body).at_css('h1').text).to eq('Brown, Beatrice')
+  end
+
   it 'does not expose unreviewed records to anonymous callers' do
     record.update!(reviewed_at: nil)
 
-    get census_record_path(year: 1880, id: record.id, format: :json)
+    get census_record_path(year: 1880, id: record.id),
+        headers: { 'Accept' => 'application/json, text/html;q=0.8' }
 
     expect(response).to redirect_to(root_path)
   end
@@ -65,10 +65,9 @@ RSpec.describe 'Census record response formats', type: :request do
                                             first_name: 'Abigail', last_name: 'Brown', family_id: '1',
                                             page_number: 1, line_number: 1)
 
-    get census_record_path(year: 1850, id: older_record.id, format: :json)
+    get census_record_path(year: 1850, id: older_record.id)
 
     expect(response).to have_http_status(:ok)
-    expect(response.parsed_body).to include('id' => older_record.id, 'year' => 1850)
-    expect(response.parsed_body).not_to have_key('relation_to_head')
+    expect(Nokogiri::HTML(response.body).at_css('h1').text).to eq('Brown, Abigail')
   end
 end

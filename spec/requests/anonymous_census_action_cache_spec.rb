@@ -186,7 +186,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(document.at_css('nav[aria-label="Record navigation"]')).to be_present
   end
 
-  it 'keeps the shared picker outside the Census cache and bypasses JSON and embeds' do
+  it 'keeps the shared picker and Forge embed outside the Census detail cache' do
     get path
     expect(cache_status).to eq('MISS')
 
@@ -194,14 +194,9 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(response).to have_http_status(:ok)
     expect(cache_status).to be_nil
 
-    [
-      "#{path}.json",
-      forge_census_record_path(jurisdiction: 'us', year: 1910, id: record.id)
-    ].each do |url|
-      get url
-      expect(response).to have_http_status(:ok)
-      expect(cache_status).to eq('BYPASS'), "expected #{url} to bypass"
-    end
+    get forge_census_record_path(jurisdiction: 'us', year: 1910, id: record.id)
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('BYPASS')
   end
 
   it 'uses a warm Census cache entry for HEAD and still checks review access' do
@@ -220,17 +215,24 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(response.body).to be_empty
   end
 
-  it 'serves negotiated JSON at the same URL as a warm HTML page' do
+  it 'rejects JSON without populating or using the shared HTML cache' do
+    get "#{path}.json"
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+    expect(cache_status).to eq('BYPASS')
+
     get path, headers: { 'Accept' => '*/*' }
     expect(cache_status).to eq('MISS')
     public_html = response.body
 
-    get path, headers: { 'Accept' => 'application/json, text/html;q=0.8' }
+    get path, headers: { 'Accept' => 'application/json' }
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
     expect(cache_status).to eq('BYPASS')
-    expect(response.media_type).to eq('application/json')
-    expect(response.parsed_body).to include('id' => record.id)
 
-    get path, headers: { 'Accept' => 'text/html' }
+    get path, headers: { 'Accept' => 'application/json, text/html;q=0.8' }
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq('text/html')
     expect(cache_status).to eq('HIT')
     expect(response.body).to eq(public_html)
   end

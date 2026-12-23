@@ -12,10 +12,10 @@ RSpec.describe 'Record detail routes', type: :routing do
 
   it 'keeps standard Building detail, grid, and edit routes in MainController' do
     expect(get: '/buildings/27').to route_to('buildings/main#show', id: '27')
-    expect(get: '/buildings/27.json').to route_to('buildings/main#show', id: '27', format: 'json')
+    expect(get: '/buildings.json').to route_to('buildings/main#index', format: 'json')
     expect(get: '/buildings/new').to route_to('buildings/main#new')
     expect(get: '/buildings/autocomplete').to route_to('buildings/main#autocomplete')
-    expect(patch: '/buildings/27').to route_to('buildings/main#update', id: '27')
+    expect(patch: '/buildings/27.json').to route_to('buildings/main#update', id: '27', format: 'json')
   end
 
   it 'routes the Forge building reads to their own actions' do
@@ -32,5 +32,14 @@ RSpec.describe 'Record detail routes', type: :routing do
       'census_records/main#show', **record, slug: 'historical-record'
     )
     expect(patch: '/census/us/1910/27').to route_to('census_records/main#update', **record)
+  end
+
+  it 'routes Census filter metadata separately from the grid and HTML detail' do
+    expect(get: '/census/us/1910/advanced_search_filters.json').to route_to(
+      'census_records/search_filters#show', jurisdiction: 'us', year: '1910', format: 'json'
+    )
+    expect(get: '/census/us/1910/search.json').to route_to(
+      'census_records/main#search', jurisdiction: 'us', year: '1910', format: 'json'
+    )
   end
 end

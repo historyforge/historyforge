@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 module Buildings
+  # Serves building pages, search results, and editor submissions.
   class MainController < ApplicationController
     include FastMemoize
     include CachesDetailPage
@@ -21,9 +22,6 @@ module Buildings
     NAVIGATION_FILTERS = %i[people census peopleParams peopleScope summary_rows near buildingParams].freeze
 
     wrap_parameters format: []
-    respond_to :json, only: %i[index show update]
-    respond_to :csv, only: :index
-    respond_to :html
 
     skip_before_action :verify_authenticity_token, only: :autocomplete
     before_action :load_building, only: %i[edit update destroy review]
@@ -71,11 +69,10 @@ module Buildings
       render json: options.search(params[:term])
     end
 
-    # Renders the authorized building document or standard JSON representation.
+    # Renders the authorized building document. Unsupported formats bypass the HTML cache.
     def show
       respond_to do |format|
         format.html { render_html_detail }
-        format.json { render_uncached_detail { render_json_detail } }
         format.any { render_uncached_detail { head :not_acceptable } }
       end
     end
@@ -101,6 +98,7 @@ module Buildings
       end
     end
 
+    # Saves edits and returns the updated building payload for the MiniForge map.
     def update
       if save_building
         flash[:notice] = 'Building updated.'
@@ -155,18 +153,9 @@ module Buildings
       prepare_detail_cache(full_document: standard_detail_document? && !filtered_detail?)
       return if render_cached_detail
 
-      load_readable_building
-      render_detail_page { |public_document| detail_page(public_document:) }
-    end
-
-    def render_json_detail
-      load_readable_building
-      render json: BuildingSerializer.new(@building, evidence: detail_evidence(**detail_filters))
-    end
-
-    def load_readable_building
       load_building
       authorize! :read, @building
+      render_detail_page { |public_document| detail_page(public_document:) }
     end
 
     def cacheable_detail_request?
@@ -210,9 +199,9 @@ module Buildings
       )
     end
 
-    # @return [LoadEvidence] Census and related records scoped to the current viewer and filters.
-    def detail_evidence(**filters)
-      LoadEvidence.new(building: @building, user: current_user, ability: current_ability, **filters)
+    # @return [LoadEvidence] Unfiltered building evidence scoped to the editor's read access.
+    def detail_evidence
+      LoadEvidence.new(building: @building, user: current_user, ability: current_ability)
     end
 
     def resource_class

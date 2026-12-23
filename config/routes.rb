@@ -80,7 +80,7 @@ Rails.application.routes.draw do
   concern :census_directory do
     collection do
       post :columns
-      get :advanced_search_filters
+      get :advanced_search_filters, to: 'census_records/search_filters#show'
       get :building_autocomplete
       get :autocomplete
       post :bulk_review
@@ -97,14 +97,7 @@ Rails.application.routes.draw do
     resources :pages
   end
 
-  # Older Forge clients use the building collection URL without grid pagination.
-  legacy_forge_index = ->(request) do
-    !request.params[:from] && request.negotiate_mime([Mime[:html], Mime[:csv], Mime[:json]]) == Mime[:json]
-  end
-  constraints legacy_forge_index do
-    get 'buildings', to: 'forge/buildings#index'
-  end
-  resources :buildings, controller: 'buildings/main', except: :show, concerns: :search_result_navigation do
+  resources :buildings, controller: 'buildings/main', concerns: :search_result_navigation do
     collection do
       post :columns
       get :autocomplete
@@ -114,7 +107,6 @@ Rails.application.routes.draw do
     end
     member do
       put :review
-      get :address, to: 'forge/buildings#address'
     end
     with_options(concerns: %i[reviewable]) do
       resources :narratives
@@ -124,14 +116,6 @@ Rails.application.routes.draw do
     end
     resources :merges, only: %i[new create], controller: 'buildings/merges'
   end
-  # Honor the old gallery URL while Forge switches to its own JSON routes.
-  legacy_building_gallery = ->(request) do
-    request.params[:view] == 'photos' && request.negotiate_mime([Mime[:html], Mime[:json]]) == Mime[:json]
-  end
-  constraints legacy_building_gallery do
-    get 'buildings/:id', to: 'forge/building_photos#show'
-  end
-  resources :buildings, only: :show, controller: 'buildings/main'
   scope 'forge/buildings', defaults: { format: :json }, constraints: { id: /\d+/, format: /json/ } do
     get '/', to: 'forge/buildings#index', as: :forge_buildings
     get ':id', to: 'forge/buildings#show', as: :forge_building
@@ -152,8 +136,8 @@ Rails.application.routes.draw do
   post 'buildings/download.csv', to: 'buildings/main#index', as: :download_buildings_csv,
                                 format: false, defaults: { format: 'csv' }
 
-  # Redirect browser pages before dispatch. Keep the same paths routable below
-  # for existing JSON clients, service endpoints, and outstanding form submissions.
+  # Redirect browser pages before dispatch. Keep legacy grid JSON, service
+  # endpoints, and outstanding form submissions routable below.
   legacy_html = ->(request) { request.negotiate_mime([Mime[:html], Mime[:json]]) == Mime[:html] }
   legacy_census_redirect = ->(destination) do
     redirect(status: :moved_permanently) do |params, request|
@@ -184,6 +168,8 @@ Rails.application.routes.draw do
       get 'census/:year/:id/previous', to: legacy_census_redirect.call(:previous_census_record_path), format: false
       get 'census/:year/:id/return_to_search', to: legacy_census_redirect.call(:return_to_search_census_record_path), format: false
       get 'census/:year/:id/next', to: legacy_census_redirect.call(:next_census_record_path), format: false
+    end
+    constraints ->(request) { request.negotiate_mime([Mime[:html]]) == Mime[:html] } do
       get 'census/:year/:id', to: legacy_census_redirect.call(:census_record_path)
     end
 

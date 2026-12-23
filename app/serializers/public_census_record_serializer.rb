@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
-# The versioned public representation. The census page's legacy JSON shape
-# remains available to its existing callers through CensusRecordSerializer.
+# The detailed Census representation served by the versioned public API.
 class PublicCensusRecordSerializer < CensusRecordIndexSerializer
   def serializable_hash
     super.merge(
