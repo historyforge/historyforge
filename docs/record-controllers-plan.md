@@ -76,7 +76,7 @@ Review the actual pushed changes after Sol finishes. The earlier push at 857bd0b
 - Return to search uses the originating grid with its criteria. Translate nested navigation into the grid’s query shape and preserve results=1 for an explicit search. A bare return must allow normal restoration. RestoreAdvancedSearch skips restoration for results=1. Check Census landing versus search paths.
 - Check remembered criteria against RestoreAdvancedSearch, ExtractNavigationParams and each grid’s allowed keys. Exercise sort alone, nearby Buildings and Census summary results. Do not silently turn column preferences into filters.
 - Keep wraparound, unreadable-neighbor exclusion, single-result behavior, and a sensible return when the current row leaves the result set. Preserve explicit criteria through Census edit and failed save.
-- Remove obsolete navigation fragments, hint cookies and snapshot code once unused. Keep locality working. Check Forge record dialogs and opening the full record. Refresh cached HTML versions when markup or referenced assets change.
+- Remove obsolete navigation fragments, hint cookies and snapshot code once unused. Keep locality working. Check Forge record dialogs and opening the full record. Defer HTML version changes to the final review of #789.
 
 Review gate: run grid_navigation, search_persistence, the three anonymous action-cache suites, anonymous Census and People browser specs, and forge_spec. Include a Buildings browser check. Verify links and destinations rather than asserting that a frame exists. Run the affected JavaScript tests. Review the diff before starting child PRs.
 
@@ -100,7 +100,7 @@ Verify routing, negotiated formats, authorization, Forge dialogs and maps, grid 
 
 ## 3 · Separate page choice from cache delivery
 
-Start with People. Trace one hit, miss and bypass before extracting shared code. Decide the document from visitor and request facts. Today CachesDetailPage defaults public_document to cache readiness for People and Buildings. Census already makes an independent choice. Preserve intended flash, session, CSRF, metadata and locality behavior when caching is off or fails.
+Start with People. Trace one hit, miss and bypass before extracting shared code. Decide the document from visitor and request facts. All three shared public documents omit flash messages regardless of cache availability. Keep notices on the grid, home and sign-in pages. Preserve intended flash, session, CSRF, metadata and locality behavior when caching is off or fails.
 
 Keep one explicit Rails delivery path for capture, access checks, read, render, successful write and reporting. Reuse DetailPages::Cache and the existing resource cache classes. Keep HTTP concerns out of storage. Avoid a new hierarchy of controller callbacks. Refresh publication settings explicitly after generation capture and before applying access checks.
 
@@ -121,6 +121,45 @@ Work one resource at a time. Split the following steps into child PRs when usefu
 
 Verify HTML index routing and restoration with pre-existing searches and columns. Load multiple blocks of filtered, sorted rows. Confirm row requests leave saved preferences intact and a column change survives a reload. Compare grid order with Next and the full CSV across a block boundary. Exercise direct grid requests with restricted access, Census legacy redirects and schedule visibility, plus the navigation workflows from slice 0.
 
+### Remaining work after #797
+
+Slices 0–3 and 6 are complete. #797 completed steps 1–2 for People. Use the merged diff on #789 to cross off later work before starting a new session. Take the first unfinished row only. Each row is one proposed child PR. Keep David’s merge boundary between rows.
+
+| Order | Scope | What to verify before handoff |
+| --- | --- | --- |
+| 1 | People navigation | Follow the detailed contract below. |
+| 2 | People CSV | Move the GET challenge and POST download to `People::ExportsController`. Keep helpers, retry URL, verification, column order and Person read checks. Export every matching row in grid order even with a row range in the URL. |
+| 3 | Buildings grid | Follow #797. Keep HTML restoration and the existing preference key. Move rows and columns, preserve address deduplication, locality, map callers and the five-nearest limit. |
+| 4 | Buildings navigation | Apply the navigation contract with Building permissions and filters. Test duplicate addresses, locality, near searches and a sixth building outside the five results. |
+| 5 | Buildings CSV | Follow People CSV with Building fields. Check locality and reviewed visibility with two sessions. Compare row IDs and order with the full search, including nearby results. |
+| 6 | Census grid | Preserve HTML landing and search, legacy redirects and schedule keys. Trace row, refinement, recorded-value and metadata consumers. Test schedule access, locality, summary filters, and independent preferences across schedules. |
+| 7 | Census navigation | Apply the navigation contract with schedule access and canonical jurisdiction/year paths. Test summary results, sheet order, edit and failed save, and bare return to the correct schedule. |
+| 8 | Census CSV | Verify both existing list entry points, POST and retry destinations, schedule access, full order and field formatting. Leave summary exports alone. |
+
+For each grid, use the HTML page’s actual row URL. Test missing and oversized ranges, old saved columns, a column update and reload, and unchanged preferences after scrolling. With 103 matching rows and one excluded row, compare the two blocks, Next from row 100 to 101, and the verified CSV. Use a normal unrestricted search for this check.
+
+After these eight PRs, evaluate the secondary workflows in slice 5 by resource. Only extract workflows that simplify the remaining controller. Then perform the final integrated review. Slice 6 needs no additional implementation PR.
+
+### People navigation handoff · step 3
+
+**Scope.** Move only the three member GET actions to `People::NavigationController`. Keep the existing helper names, URLs and `format: false` in `config/routes.rb`. Check route recognition in both directions. Keep HTML, CSV, editing and detail delivery where they are. Leave the grid row and column endpoints from #797 intact.
+
+**Separate the responsibilities.**
+
+- Trace `SearchResultNavigation` → `AdvancedRestoreSearch` → `RecordNavigationContext` before editing. Navigation should not install the HTML index restoration callback or a columns action. Keep restoration on the list. Preserve the existing Buildings and Census routes and behavior while they still share these modules.
+- Keep `detail_navigation_params` available to the show template without putting the three actions back on Main. Shared documents have bare links. The existing browser code forwards explicit URL criteria. Opening a detail should run no neighbor query or navigation request.
+- Use `People::MainController.name` for both the anonymous session and signed-in search lookup. Use the existing `ExtractNavigationParams`, `PersonSearch.generate` with the current user and creator scope, and `SearchNavigationNeighbors`. Keep columns and block ranges out of navigation. Do not duplicate the ordering query.
+- Authorize the current Person before resolving destinations. Preserve bot rejection, no-store and noindex/nofollow. Build destinations with `person_path` and `people_path`. A controller-relative index redirect now points at the wrong controller.
+
+**Acceptance checks.** Test the actual links and redirect locations.
+
+1. From a sorted Smith grid open a Person, change the saved search in another tab, and follow Next, Previous and Return. The original criteria win, including explicit unfiltered `results=1`. Return flattens the criteria onto the grid URL. Check browser back and forward.
+2. For a bare link check guest and signed-in remembered searches, sort alone, then default order without a remembered search. Bare Return goes to the HTML list without forcing `results=1`, so normal restoration runs. Preserve locality and saved columns.
+3. Check wraparound, one result, hidden records and denied access. A bare Mary Jones link outside a remembered Smith search redirects with 303 to the Smith grid and shows the #796 notice there. Successful navigation has no notice. Leave flashes elsewhere alone.
+4. Verify bot requests get 404 before neighbor lookup. Check headers and that each redirect preserves the correct context. Exercise the three record families when changing shared concerns.
+
+Run the request specs for grid navigation, People search, search persistence, locality exports and anonymous detail caches, plus the anonymous People browser spec. Run the slice 0 checks for shared navigation changes and the full local checks before handoff. Report actual results and any skipped workflows.
+
 ## 5 · Extract secondary workflows selectively
 
 Group reviews and bulk reviews, person matching, and autocomplete by real callers. Move photo delivery out of Buildings::MainController if still present. Check who uses Census rebuild before moving it. Leave routine CRUD together. Keep form preparation and validation errors working. Extract complex Building history submission logic into a service where it simplifies the controller.
@@ -136,6 +175,6 @@ Remove persistent suspension and leave old marker rows inert. Follow the [expiry
 ## Final review of #789
 
 - Review the combined diff against master. Confirm no unfinished child PR is required for the branch to work.
-- Run bin/check, the project JavaScript tests and Brakeman on the integrated head. Report actual results, omissions and benchmark comparison. Confirm cache version changes cover the final HTML and assets.
+- Run bin/check, the project JavaScript tests and Brakeman on the integrated head. Report actual results, omissions and benchmark comparison. Compare the three HTML cache versions with master. Each final version on #789 should be exactly one higher than its counterpart on master. Do this once before release.
 - Walk through anonymous and signed-in searches across all three resources, explicit and bare links, two tabs, browser history, locality changes, Forge dialogs, an edit and a review withdrawal. Check the public API and canonical HTML routes.
 - Summarize remaining tradeoffs for David. He decides whether to merge #789 into master.
