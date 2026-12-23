@@ -9,17 +9,20 @@ module CachesDetailPage
 
   # Serves an HTML detail document using the resource's cache and access rules.
   # @param cache [Class] The resource's record cache.
+  # @param check_access [#call, nil] A schedule-level check after settings refresh.
+  #   If it sends a response, delivery ends before reading HTML or building a page.
+  # @yieldparam public_document [Boolean] Whether the page is the shared public document.
   # @yieldreturn [Object] The authorized page view model, built only for live renders.
-  def serve_detail_page(cache:)
+  def serve_detail_page(cache:, check_access: nil)
     respond_to do |format|
       format.html do
         @detail_cache_family = cache
         public_document = public_detail_document?
         prepare_detail_cache(cacheable: public_document)
-        unless render_cached_detail
-          page = yield
-          render_detail_page(public_document:, shared_navigation: public_document) { page }
-        end
+        check_access&.call
+        next if performed? || render_cached_detail
+
+        render_detail_page(yield(public_document), public_document:)
       end
       format.any { head :not_acceptable }
     end
@@ -41,13 +44,6 @@ module CachesDetailPage
     return report_detail_cache(request.head? ? 'BYPASS' : 'ERROR') unless entry.ready?
 
     @detail_cache = entry
-  end
-
-  # Publishes the legacy Census bypass status until that action moves to serve_detail_page.
-  def render_uncached_detail
-    no_store if user_signed_in?
-    report_detail_cache('BYPASS') if detail_page_caching_enabled?
-    yield
   end
 
   # Call before loading the show action's record and evidence.
@@ -74,16 +70,12 @@ module CachesDetailPage
   end
 
   # Renders the authorized full HTML document after a cache miss or bypass.
+  # @param page [Object] View model supplied to the show template.
   # @param public_document [Boolean] Whether the layout uses public fragments.
-  # @param shared_navigation [Boolean] Whether the browser adds search criteria to bare links.
-  #   Census defaults to using bare links only when rendering HTML for storage.
-  # @yieldparam public_document [Boolean] Whether the layout uses public fragments.
-  # @yieldreturn [Object] The page view model supplied to the show template.
-  def render_detail_page(public_document:, shared_navigation: @detail_cache&.ready?)
+  def render_detail_page(page, public_document:)
     @public_detail_document = public_document
-    @shared_detail_navigation = shared_navigation
     request.session_options[:skip] = true if public_document
-    locals = { page: yield(public_document) }
+    locals = { page: }
     return render(:show, locals:) unless @detail_cache&.ready?
 
     html = render_to_string(action: :show, layout: 'application', locals:)
@@ -108,9 +100,11 @@ module CachesDetailPage
   end
 
   # Explicit locality links write the session. Flash and editor controls are visitor-specific.
+  # @param show_guest_flash [Boolean] Whether a pending guest alert requires a personalized page.
   # @return [Boolean] Whether to render the ordinary public document.
-  def public_detail_document?
-    !params[:locality_slug] && !user_signed_in? && flash.empty? && (request.get? || request.head?)
+  def public_detail_document?(show_guest_flash: true)
+    !params[:locality_slug] && !user_signed_in? && (request.get? || request.head?) &&
+      (!show_guest_flash || flash.empty?)
   end
 
   def detail_page_caching_enabled?

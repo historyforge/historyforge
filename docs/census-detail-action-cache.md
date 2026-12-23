@@ -11,7 +11,7 @@ The [Rails action-caching gem](https://github.com/rails/actionpack-action_cachin
 - **Hit.** Rails routes the request, checks the session and captures the cache generations. A primary settings query refreshes publication settings, including year access. A primary-key query selects only the Census ID and review timestamp. The action returns the cached HTML after both access checks pass. It skips loading Census models, peers, linked people or buildings, addresses and localities. The response uses `Cache-Control: no-store` so browser and proxy copies cannot bypass Rails' access checks.
 - **Miss.** The show action loads and authorizes the Census row and uses the existing template and layout. It writes the completed HTML after successful rendering. The captured generations are used for the write even if a concurrent edit advances them, so later requests reject the old version. Concurrent cold renders may duplicate work. A late write can cause another miss for a freshly rendered page.
 - **HEAD.** A warm HEAD request uses the same cached document and access checks as GET. Rack omits the response body. A cold HEAD follows live rendering without writing HTML or generation markers.
-- **Bypass.** Authenticated requests, non-HTML requests, Forge embeds, and explicit locality selections use live rendering. The canonical, slugged, and explicit HTML routes share the same document. Authorization failures, redirects, missing records and unsuccessful renders produce no cache entry.
+- **Bypass.** Authenticated requests and explicit locality selections render live. The public Census layout omits session alerts. Forge embeds have separate endpoints. The canonical, slugged, and explicit HTML routes share the same public document. Authorization failures, redirects, missing records and unsuccessful renders produce no cache entry.
 
 The key includes the installation, canonical route, Census HTML cache version, URL origin, mount path and locale. Each document captures four generations for its installation, year, schedule, and record. Committed changes to the record, household peers, linked data and global layout dependencies expire the affected generations. Settings that change the shared Data menu, analytics or person visibility expire all years. See the [dependency graph and write audit](census-detail-invalidation.md).
 
@@ -19,7 +19,7 @@ Bump `HTML_CACHE_VERSION` in `CensusRecords::DetailPageCache` in the same PR as 
 
 ## How the response format selects the cache path
 
-People, Building, and Census detail actions serve HTML. Each main detail action uses `respond_to` before consulting the document cache. A request that accepts HTML can use a cached document. JSON-only detail requests receive HTTP 406. Forge has dedicated Building and gallery JSON URLs, and the public APIs have their own paths under `/api/v1`.
+People, Building, and Census detail actions use `serve_detail_page` to negotiate HTML and deliver the document. Unsupported formats receive an empty HTTP 406 before record lookup or cache reporting. Forge has dedicated Building and gallery JSON URLs, and the public APIs have their own paths under `/api/v1`.
 
 `request.format` gives the first MIME type in Rails' request preferences. `respond_to` also takes the formats offered by the action into account.
 
@@ -32,7 +32,7 @@ People, Building, and Census detail actions serve HTML. Each main detail action 
 
 Forge serves embedded People, Census, and photograph detail at dedicated `/forge` URLs with their own layout. These views share record content with the public detail views and render live. The shared header picker returns the visitor's menu without loading the record. It opens the full record after a locality change and keeps explicit grid criteria in the return URL.
 
-People, Building, and Census detail pages share one navigation bar. Public People and Building pages use bare links to the three navigation routes even when caching is disabled. Cached Census pages also use bare links. The browser copies explicit grid filters and sort from the record URL when present. Previous and Next look up the adjacent record on click and use the remembered search for bare links. Return to search sends explicit criteria to the grid, or opens the grid normally so its search restoration can run.
+People, Building, and Census detail pages share one navigation bar. Public documents use bare links to the three navigation routes even when caching is disabled. The browser copies explicit grid filters and sort from the record URL when present. Previous and Next look up the adjacent record on click and use the remembered search for bare links. Return to search sends explicit criteria to the grid, or opens the grid normally so its search restoration can run.
 
 ## People detail pages
 

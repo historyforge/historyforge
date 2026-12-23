@@ -279,18 +279,22 @@ RSpec.describe 'Search result navigation', type: :request do
       previous_census_record_path(year: 1910, id: middle.id),
       next_census_record_path(year: 1910, id: middle.id)
     ]
-    expect(navigation_paths).to eq(paths)
+    expect(navigation_links).to eq(paths)
     context = Rack::Utils.parse_nested_query(URI.parse(row.fetch('href')).query).fetch('navigation')
-    expect_navigation_redirect(previous, census_record_path(year: 1910, id: oldest.id, navigation: context))
-    expect_navigation_redirect(following, census_record_path(year: 1910, id: youngest.id, navigation: context))
+    expect_navigation_redirect(previous, census_record_path(year: 1910, id: oldest.id, navigation: context),
+                               navigation: context)
+    expect_navigation_redirect(following, census_record_path(year: 1910, id: youngest.id, navigation: context),
+                               navigation: context)
     get URI.parse(response.location).request_uri
-    expect_navigation_redirect(navigation_links.first, row.fetch('href'))
+    expect_navigation_redirect(navigation_links.first, row.fetch('href'), navigation: context)
 
     get census_record_path(year: 1910, id: youngest.id, navigation: context)
-    expect_navigation_redirect(navigation_links.last, census_record_path(year: 1910, id: oldest.id, navigation: context))
+    expect_navigation_redirect(navigation_links.last, census_record_path(year: 1910, id: oldest.id, navigation: context),
+                               navigation: context)
     expect(flash[:notice]).to be_nil
     get URI.parse(response.location).request_uri
-    expect_navigation_redirect(navigation_links.first, census_record_path(year: 1910, id: youngest.id, navigation: context))
+    expect_navigation_redirect(navigation_links.first, census_record_path(year: 1910, id: youngest.id, navigation: context),
+                               navigation: context)
   end
 
   it 'skips unreviewed Census neighbors for a signed-in reader' do
@@ -319,7 +323,7 @@ RSpec.describe 'Search result navigation', type: :request do
       get census_record_path(year: 1920, id: middle.id, navigation:)
       expect(response).to have_http_status(:ok)
       expect(queries).to be_empty
-      expect_navigation_redirect(navigation_links.last, census_record_path(year: 1920, id: last.id, navigation:))
+      expect_navigation_redirect(navigation_links.last, census_record_path(year: 1920, id: last.id, navigation:), navigation:)
     end
 
     expect(queries.sole).to match(/\bWITH candidates AS\s*\(/i)
@@ -390,8 +394,9 @@ RSpec.describe 'Search result navigation', type: :request do
       get row.fetch('href')
       expect(response).to have_http_status(:ok)
       previous, following = navigation_links
-      expect_navigation_redirect(previous, rows[index - 1].fetch('href')) if index.positive?
-      expect_navigation_redirect(following, rows[index + 1].fetch('href')) if index + 1 < rows.size
+      navigation = Rack::Utils.parse_nested_query(URI.parse(row.fetch('href')).query).fetch('navigation')
+      expect_navigation_redirect(previous, rows[index - 1].fetch('href'), navigation:) if index.positive?
+      expect_navigation_redirect(following, rows[index + 1].fetch('href'), navigation:) if index + 1 < rows.size
     end
   end
 
@@ -403,13 +408,14 @@ RSpec.describe 'Search result navigation', type: :request do
 
     expect(SearchNavigationNeighbors).not_to receive(:new)
     get path
-    expect(navigation_links).to all(be_present)
-    following = navigation_links.last
+    previous = previous_census_record_path(year: 1910, id: first.id)
+    following = next_census_record_path(year: 1910, id: first.id)
+    expect(navigation_links).to eq([previous, following])
 
     headers = { 'User-Agent' => 'Googlebot' }
     get path, headers: headers
     expect(response).to have_http_status(:ok)
-    expect(navigation_links).to all(be_present)
+    expect(navigation_links).to eq([previous, following])
     get following, headers: headers
     expect(response).to have_http_status(:not_found)
   end

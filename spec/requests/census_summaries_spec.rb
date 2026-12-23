@@ -243,11 +243,13 @@ RSpec.describe 'Census summaries', type: :request do
     get grid['data-results-url'], params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
     rows = response.parsed_body
     expect(rows.map { |record| record.dig('name', 'id') }).to contain_exactly(blank.id, whitespace.id)
-    get rows.first.dig('name', 'href')
+    detail_url = rows.first.dig('name', 'href')
+    criteria = Rack::Utils.parse_nested_query(URI.parse(detail_url).query).fetch('navigation')
+    get detail_url
     expect(response).to have_http_status(:ok)
     navigation = Nokogiri::HTML(response.body).at_css('nav[aria-label="Record navigation"]')
     neighbor = navigation.css('a').find { |candidate| candidate.text.strip == 'Next' }
-    get neighbor['href']
+    get neighbor['href'], params: { navigation: criteria }
     expect(response).to have_http_status(:see_other)
     expect(URI.parse(response.location).path).to eq(census_record_path(year: 1910, id: rows.last.dig('name', 'id')))
     expect(Rack::Utils.parse_nested_query(URI.parse(response.location).query).dig('navigation', 'summary_rows')).to eq(
@@ -255,7 +257,7 @@ RSpec.describe 'Census summaries', type: :request do
     )
 
     return_link = navigation.css('a').find { |candidate| candidate.text.strip == 'Return to search' }
-    get return_link['href']
+    get return_link['href'], params: { navigation: criteria }
     expect(response).to have_http_status(:see_other)
     expect(Rack::Utils.parse_nested_query(URI.parse(response.location).query)).to include('results' => '1')
     follow_redirect!

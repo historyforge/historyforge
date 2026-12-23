@@ -114,16 +114,17 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     expect(response).to redirect_to(landing_path)
   end
 
-  it 'includes explicit navigation criteria in the links of an uncached record' do
+  it 'renders bare navigation links for an uncached public record with explicit criteria' do
     allow(DetailPages::Cache).to receive(:enabled?).and_return(false)
     get path, params: { navigation: { results: '1', s: filter, sort: } }
 
     nav = document.at_css('nav[aria-label="Record navigation"]')
     expect(nav.css('a').map { |link| link.text.strip }).to eq(['Previous', 'Return to search', 'Next'])
-    nav.css('a').each do |link|
-      query = Rack::Utils.parse_nested_query(URI.parse(link['href']).query)
-      expect(query.fetch('navigation')).to include('results' => '1', 's' => filter.stringify_keys)
-    end
+    expect(nav.css('a').map { |link| link['href'] }).to eq([
+      previous_census_record_path(year: 1910, id: record.id),
+      return_to_search_census_record_path(year: 1910, id: record.id),
+      next_census_record_path(year: 1910, id: record.id)
+    ])
   end
 
   it 'returns private locality controls with an ordinary PUT form and session-aware label' do

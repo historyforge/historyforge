@@ -6,7 +6,7 @@ require 'tmpdir'
 RSpec.describe 'Anonymous census record details' do
   around do |example|
     cache_flag = ENV['HF_ACTION_CACHE']
-    ENV['HF_ACTION_CACHE'] = '1'
+    ENV['HF_ACTION_CACHE'] = example.metadata.fetch(:detail_cache, '1')
     Dir.mktmpdir('census-browser-cache') do |directory|
       @detail_cache_directory = directory
       example.run
@@ -110,5 +110,23 @@ RSpec.describe 'Anonymous census record details' do
     end
     expect(page).to have_css(%(#grid a[href^="#{census_record_path(year: 1910, id: fallback.id)}?"]))
     expect(page).to have_no_css(%(#grid a[href^="#{first_path}?"]))
+  end
+
+  scenario 'forwards explicit grid criteria with the detail cache disabled', :js, detail_cache: '0' do
+    locality = create(:locality)
+    first = create(:census1910_record, locality:, last_name: 'Smith', line_number: 1, reviewed_at: Time.current)
+    create(:census1910_record, locality:, last_name: 'Jones', line_number: 2, reviewed_at: Time.current)
+    second = create(:census1910_record, locality:, last_name: 'Smith', line_number: 3, reviewed_at: Time.current)
+    first_path = census_record_path(year: 1910, id: first.id)
+    second_path = census_record_path(year: 1910, id: second.id)
+    navigation = { results: '1', s: { last_name_eq: 'Smith' }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
+
+    visit census_record_path(year: 1910, id: first.id, navigation:)
+
+    navigation_bar = 'nav[aria-label="Record navigation"][data-record-navigation]'
+    within(navigation_bar) { click_link 'Next' }
+    expect(page).to have_current_path(second_path, ignore_query: true)
+    within(navigation_bar) { click_link 'Next' }
+    expect(page).to have_current_path(first_path, ignore_query: true)
   end
 end
