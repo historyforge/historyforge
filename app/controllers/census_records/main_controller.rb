@@ -20,10 +20,6 @@ module CensusRecords
     before_action :load_census_records, only: :columns
     before_action :restore_search, only: %i[index search], if: -> { request.format.html? }
 
-    respond_to :json, only: %i[index search]
-    respond_to :csv, only: %i[index search]
-    respond_to :html
-
     def rebuild
       authorize! :manage, :all
       CensusYears.each do |year|

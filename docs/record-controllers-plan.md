@@ -104,6 +104,8 @@ Start with People. Trace one hit, miss and bypass before extracting shared code.
 
 Keep one explicit Rails delivery path for capture, access checks, read, render, successful write and reporting. Reuse DetailPages::Cache and the existing resource cache classes. Keep HTTP concerns out of storage. Avoid a new hierarchy of controller callbacks. Make the settings refresh explicit. RecordCache.suspended? currently refreshes visibility settings as a side effect.
 
+Negotiate detail formats in the shared delivery path. For unsupported formats, return an empty 406 before loading the record or reporting a cache status. Preserve HTML when the Accept header also offers an unsupported format.
+
 Preserve generation capture before loading data, current publication and record checks on hits, and the inexpensive Census review probe. Respect filtered Building evidence, locality maps, crawler variants and Census indexing headers. Keep signed-in responses private. Keep warm HEAD reads and cold HEAD non-population. Remove cache bookkeeping from unrelated endpoints where safe.
 
 Verify cache enabled and disabled, cold and warm requests, two visitors, linked evidence edits, withdrawn review, disabled schedule, anonymous flash and failed population. Confirm a hit skips expensive page construction. Compare the existing Census benchmark on the same fixture before and after using a disposable test database. Update docs/census-detail-action-cache.md. Leave recovery policy for slice 6.
@@ -113,7 +115,7 @@ Verify cache enabled and disabled, cold and warm requests, two visitors, linked 
 Work one resource at a time. Split the following steps into child PRs when useful.
 
 1. Keep HTML `index` and Census HTML `search` in `MainController`, including restoration, page configuration and existing bookmark behavior. Extract shared search construction into services. Preserve the People and Buildings search keys derived from `MainController.name` and Census schedule-specific keys across all callers.
-2. Route AgGrid row requests, column updates and applicable refinement and value lookups to `GridController`. Update endpoint URLs in the page configuration and JavaScript together. Check actual callers before assigning shared Census metadata to a frontend. Keep the existing grid translators. Make column redirects point explicitly to the HTML list.
+2. Route AgGrid row requests, column updates and applicable refinement and value lookups to `GridController`. Update endpoint URLs in the page configuration and JavaScript together. Check actual callers before assigning shared Census metadata to a frontend. Keep the existing grid translators. Make column redirects point explicitly to the HTML list. Bound row requests for People, Buildings, and Census, including requests without a pagination range.
 3. Move `previous`, `next` and `return_to_search` into `NavigationController`. Separate directional actions, index restoration and column updates currently coupled through `SearchResultNavigation` and `AdvancedRestoreSearch`. Retain `SearchNavigationNeighbors`. Preserve the existing public paths and helpers.
 4. Route the list CSV challenge and verified download to `ExportsController`. Preserve GET and POST behavior, retry URLs, permission checks and the full authorized result set. Keep summary exports in their existing workflow.
 

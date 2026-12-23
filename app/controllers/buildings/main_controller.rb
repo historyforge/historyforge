@@ -22,9 +22,6 @@ module Buildings
     NAVIGATION_FILTERS = %i[people census peopleParams peopleScope summary_rows near buildingParams].freeze
 
     wrap_parameters format: []
-    respond_to :json, only: %i[index update]
-    respond_to :csv, only: :index
-    respond_to :html
 
     skip_before_action :verify_authenticity_token, only: :autocomplete
     before_action :load_building, only: %i[edit update destroy review]
