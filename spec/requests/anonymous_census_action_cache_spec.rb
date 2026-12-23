@@ -40,14 +40,18 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     events
   end
 
-  it 'renders the public page with the cache disabled' do
-    ENV.delete('HF_ACTION_CACHE')
+  it 'renders the same public page with the cache disabled' do
+    navigation = { results: '1', s: { last_name_eq: 'Brown' } }
+    get path, params: { navigation: }
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
 
-    get path
+    ENV.delete('HF_ACTION_CACHE')
+    get path, params: { navigation: }
 
     expect(response).to have_http_status(:ok)
-    expect(document.at_css('h1').text).to eq('Brown, Mabel')
-    expect(cache_status).not_to be_in(%w[HIT MISS])
+    expect(cache_status).to be_nil
+    expect(response.body).to eq(public_html)
   end
 
   it 'reads an entry stored using the canonical record and its generation keys' do
@@ -197,7 +201,8 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
 
     get forge_census_record_path(jurisdiction: 'us', year: 1910, id: record.id)
     expect(response).to have_http_status(:ok)
-    expect(cache_status).to eq('BYPASS')
+    expect(cache_status).to be_nil
+    expect(response.headers['Cache-Control']).to include('no-store')
   end
 
   it 'uses a warm Census cache entry for HEAD and still checks review access' do
@@ -216,26 +221,53 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(response.body).to be_empty
   end
 
-  it 'rejects JSON without populating or using the shared HTML cache' do
-    get "#{path}.json"
-    expect(response).to have_http_status(:not_acceptable)
-    expect(response.body).to be_empty
-    expect(cache_status).to eq('BYPASS')
-
+  it 'returns an empty 406 without looking up the record or consulting its warm cache' do
     get path, headers: { 'Accept' => '*/*' }
     expect(cache_status).to eq('MISS')
     public_html = response.body
+    allow(Census1910Record).to receive(:find).and_call_original
+    allow(CensusRecords::DetailPageCache).to receive(:capture).and_call_original
+
+    get "#{path}.json", headers: { 'Accept' => 'text/html' }
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+    expect(cache_status).to be_nil
 
     get path, headers: { 'Accept' => 'application/json' }
     expect(response).to have_http_status(:not_acceptable)
     expect(response.body).to be_empty
-    expect(cache_status).to eq('BYPASS')
+    expect(cache_status).to be_nil
+    expect(Census1910Record).not_to have_received(:find)
+    expect(CensusRecords::DetailPageCache).not_to have_received(:capture)
 
     get path, headers: { 'Accept' => 'application/json, text/html;q=0.8' }
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('text/html')
     expect(cache_status).to eq('HIT')
     expect(response.body).to eq(public_html)
+  end
+
+  it 'sets the installation robots header on both cache misses and hits' do
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with('DISALLOW_INDEXING').and_return('true')
+
+    %w[MISS HIT].each do |status|
+      get path
+      expect(cache_status).to eq(status)
+      expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
+    end
+  end
+
+  it 'omits a guest notice from public HTML with caching on or off' do
+    [['1', 'MISS'], ['1', 'HIT'], ['0', nil]].each do |flag, status|
+      ENV['HF_ACTION_CACHE'] = flag
+      flash = ActionDispatch::Flash::FlashHash.new
+      flash.now[:notice] = 'A message for this visitor.'
+      get path, env: { ActionDispatch::Flash::KEY => flash }
+
+      expect(cache_status).to eq(status)
+      expect(response.body).not_to include('A message for this visitor.')
+    end
   end
 
   it 'shares the same cached document across slugged, explicit HTML, and canonical routes' do

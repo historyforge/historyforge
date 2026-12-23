@@ -36,7 +36,8 @@ RSpec.describe 'Header locality picker' do
     expect(response).to have_http_status(:ok)
 
     return_link = response.parsed_body.at_css('nav[aria-label="Record navigation"] a[rel="nofollow"]')
-    get return_link['href']
+    criteria = request.query_parameters.fetch('navigation')
+    get return_link['href'], params: { navigation: criteria }
     expect(response).to redirect_to(census_search_path(year: 1910, **navigation))
     follow_redirect!
 
@@ -59,7 +60,8 @@ RSpec.describe 'Header locality picker' do
     follow_redirect!
 
     return_link = response.parsed_body.at_css('nav[aria-label="Record navigation"] a[rel="nofollow"]')
-    get return_link['href']
+    criteria = request.query_parameters.fetch('navigation')
+    get return_link['href'], params: { navigation: criteria }
     expect(response).to redirect_to(census_search_path(year: 1910, **navigation))
     follow_redirect!
 

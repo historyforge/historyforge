@@ -63,9 +63,19 @@ module CensusRecords
     # empty 406 without fetching the record or accessing the detail cache.
     # @return [void]
     def show
-      respond_to do |format|
-        format.html { render_html_detail }
-        format.any { render_uncached_detail { head :not_acceptable } }
+      serve_detail_page(cache: DetailPageCache, check_access: method(:check_detail_access)) do |public_document|
+        record = resource_class.find(params[:id])
+        authorize! :read, record
+        document = BuildDetailPage.call(
+          record:,
+          ability: current_ability,
+          readable: method(:census_record_readable?),
+          people_visible: can_people?,
+          public_document:,
+          url_options: url_options.except(:_recall)
+        )
+        response.set_header('X-Robots-Tag', 'noindex, nofollow') unless document.indexable
+        document.page
       end
     end
 
@@ -208,45 +218,13 @@ module CensusRecords
 
     private
 
-    def render_html_detail
-      prepare_detail_cache(cacheable: cacheable_detail_request?)
-      check_detail_access
-      return if performed? || render_cached_detail
-
-      record = readable_record
-      render_detail_page(public_document: public_census_document?) do |public_document|
-        document = BuildDetailPage.call(
-          record:, ability: current_ability, readable: method(:census_record_readable?),
-          people_visible: can_people?, public_document:,
-          url_options: url_options.except(:_recall)
-        )
-        response.set_header('X-Robots-Tag', 'noindex, nofollow') unless document.indexable
-        document.page
-      end
-    end
-
-    # @return [CensusRecord] The record after checking the visitor's read permission.
-    # @raise [CanCan::AccessDenied] If the visitor cannot read the record.
-    def readable_record
-      resource_class.find(params[:id]).tap { |record| authorize! :read, record }
-    end
-
+    # Checks schedule visibility before live or cached delivery and preserves
+    # the installation-wide robots policy on cache hits.
     def check_detail_access
       check_access
       return if performed?
 
       response.set_header('X-Robots-Tag', 'noindex, nofollow') if ENV['DISALLOW_INDEXING'] == 'true'
-    end
-
-    # Identifies the full anonymous document. An explicit locality selection uses the session.
-    # @return [Boolean]
-    def public_census_document?
-      !user_signed_in? && !params.key?(:locality_slug)
-    end
-
-    # Census routes validate the record ID. Public HTML aliases share its cache entry.
-    def cacheable_detail_request?
-      public_census_document? && (request.get? || request.head?)
     end
 
     # @return [DetailPages::Cache::Entry] Snapshot for the canonical Census detail URL.
@@ -264,14 +242,9 @@ module CensusRecords
       raise CanCan::AccessDenied unless access.last
     end
 
-    def report_detail_cache(status)
-      response.set_header(CACHE_STATUS_HEADER, status)
-      Rails.logger.info("Census detail cache status=#{status} year=#{year}")
-    end
-
     # @return [Boolean] Whether the request needs the visitor's locality selection.
     def use_locality_context?
-      action_name != 'show' || !public_census_document?
+      action_name != 'show' || !public_detail_document?
     end
 
     def redirect_back_from_census_record

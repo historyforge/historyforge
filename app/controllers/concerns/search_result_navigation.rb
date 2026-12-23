@@ -34,7 +34,7 @@ module SearchResultNavigation
 
   # @return [Hash, nil] Explicit criteria for personalized pages. Shared navigation uses bare links.
   def detail_navigation_params
-    explicit_grid_navigation(*self.class::NAVIGATION_FILTERS) unless @shared_detail_navigation
+    explicit_grid_navigation(*self.class::NAVIGATION_FILTERS) unless @public_detail_document
   end
 
   # @return [Hash, nil] Explicit grid criteria or the visitor's remembered search.
@@ -63,8 +63,8 @@ module SearchResultNavigation
     navigation = search_navigation_context
     neighbors = navigation_search(navigation || {}).adjacent_record_ids(record.id)
     unless neighbors
-      return redirect_to grid_results_path(**(navigation || {})), status: :see_other,
-                         notice: 'This record is no longer in your search results.'
+      notice = SearchResultNotice.call(record:, navigation:)
+      return redirect_to grid_results_path(**(navigation || {})), status: :see_other, notice:
     end
 
     redirect_to navigation_detail_path(neighbors.fetch(neighbor_key), navigation:), status: :see_other
