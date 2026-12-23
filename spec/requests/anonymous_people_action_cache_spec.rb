@@ -22,7 +22,7 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
   end
 
   def cache_status
-    response.headers['X-HistoryForge-People-Cache']
+    response.headers['X-HistoryForge-Detail-Cache']
   end
 
   it 'reuses the full public document without rebuilding the detail page or writing a session' do
@@ -212,7 +212,7 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     open_session do |visitor|
       visitor.put set_locality_path(second_locality), params: { return_to: path }
       visitor.get path
-      expect(visitor.response.headers['X-HistoryForge-People-Cache']).to eq('HIT')
+      expect(visitor.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
       expect(visitor.response.body).to eq(public_html)
 
       visitor.get picker_path
@@ -335,6 +335,44 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(response.body).to include('A revised narrative.')
   end
 
+  it 'shows only readable buildings on Person narratives, including on a cache hit' do
+    reviewed = create(:building, :reviewed)
+    unreviewed = create(:building, reviewed_at: nil)
+    narrative = create(
+      :narrative,
+      created_by: create(:administrator),
+      reviewed_at: Time.current,
+      story: 'A narrative about both properties.',
+      sources: 'Local archives.',
+      people: [person],
+      buildings: [reviewed, unreviewed]
+    )
+    narrative_links = "#narrative_#{narrative.id} a"
+
+    %w[MISS HIT].each do |status|
+      get path
+      expect(response).to have_http_status(:ok)
+      expect(cache_status).to eq(status)
+      links = Nokogiri::HTML(response.body).css(narrative_links).map { |link| link['href'] }
+      expect(links).to contain_exactly(building_path(reviewed))
+    end
+
+    reviewed.update!(reviewed_at: nil)
+    get path
+    expect(cache_status).to eq('MISS')
+    expect(Nokogiri::HTML(response.body).css(narrative_links)).to be_empty
+
+    sign_in create(:administrator)
+    get path
+    expect(cache_status).to eq('BYPASS')
+    links = Nokogiri::HTML(response.body).css(narrative_links).map { |link| link['href'] }
+    expect(links).to include(
+      building_path(reviewed),
+      building_path(unreviewed),
+      edit_person_narrative_path(person, narrative)
+    )
+  end
+
   it 'uses the current public census settings even with a warm cache generation' do
     create(:census1910_record, person:, age: 30, reviewed_at: Time.current)
     get path
@@ -382,19 +420,5 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     get path
     expect(cache_status).to eq('MISS')
     expect(response.body).to eq(public_html)
-  end
-
-  it 'renders current content when a durable invalidation failure suspends a warm entry' do
-    get path
-    expect(cache_status).to eq('MISS')
-    expect(response.body).to include('A local historian.')
-
-    person.update_columns(description: '<p>A newly revised biography.</p>')
-    Setting.insert_all!([{ key: People::DetailPageCache::FAILURE_KEY, value: '1' }])
-    get path
-
-    expect(response).to have_http_status(:ok)
-    expect(cache_status).to eq('BYPASS')
-    expect(response.body).to include('A newly revised biography.')
   end
 end

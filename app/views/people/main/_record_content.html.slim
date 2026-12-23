@@ -44,7 +44,7 @@
 
 .person-associated-content
   = render 'media/display_on_associated_record', item: person, photos: page.photos, audios: page.audios, videos: page.videos, compact: true, photo_columns: page.photo_columns
-  = render 'people/main/associated_narratives', narratives: page.narratives
+  = render 'people/main/associated_narratives', narratives: page.narratives, person:
 
 - possible_matches = page.possible_unmatched_records
 - if possible_matches.any?

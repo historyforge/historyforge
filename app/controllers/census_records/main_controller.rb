@@ -209,7 +209,7 @@ module CensusRecords
     private
 
     def render_html_detail
-      prepare_detail_cache
+      prepare_detail_cache(cacheable: cacheable_detail_request?)
       check_detail_access
       return if performed? || render_cached_detail
 
@@ -256,11 +256,6 @@ module CensusRecords
       DetailPageCache.capture(year:, jurisdiction: census_definition.jurisdiction, id: params[:id], context:, read_only:)
     end
 
-    # @return [Boolean] Whether a durable invalidation failure suspends Census cache delivery.
-    def refresh_detail_cache_settings
-      DetailPageCache.refresh_public_settings
-    end
-
     # The primary key probe enforces record availability and review without
     # instantiating a Census row or allowing access after its review is withdrawn.
     def authorize_cached_detail!
@@ -270,7 +265,7 @@ module CensusRecords
     end
 
     def report_detail_cache(status)
-      response.set_header('X-HistoryForge-Census-Cache', status)
+      response.set_header(CACHE_STATUS_HEADER, status)
       Rails.logger.info("Census detail cache status=#{status} year=#{year}")
     end
 

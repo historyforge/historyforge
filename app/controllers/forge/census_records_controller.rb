@@ -12,7 +12,7 @@ module Forge
     def show
       no_store
       response.set_header('X-Robots-Tag', 'noindex, nofollow')
-      response.set_header('X-HistoryForge-Census-Cache', 'BYPASS') if DetailPages::Cache.enabled?
+      response.set_header(CachesDetailPage::CACHE_STATUS_HEADER, 'BYPASS') if DetailPages::Cache.enabled?
       respond_to do |format|
         format.html { render_record }
         format.any { head :not_acceptable }

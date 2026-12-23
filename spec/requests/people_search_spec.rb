@@ -26,16 +26,16 @@ RSpec.describe 'People search', type: :request do
     previous = page.at_css('a:has(.fa-chevron-left)')['href']
     following = page.at_css('a:has(.fa-chevron-right)')['href']
     navigation = Rack::Utils.parse_nested_query(URI.parse(row.fetch('href')).query).fetch('navigation')
-    expect(URI.parse(previous).path).to eq(previous_person_path(middle))
-    expect(URI.parse(following).path).to eq(next_person_path(middle))
+    expect(previous).to eq(previous_person_path(middle))
+    expect(following).to eq(next_person_path(middle))
 
-    get previous
+    get previous, params: { navigation: }
     expect(response).to redirect_to(person_path(youngest, navigation:))
-    get following
+    get following, params: { navigation: }
     expect(response).to redirect_to(person_path(oldest, navigation:))
     follow_redirect!
     page = Nokogiri::HTML(response.body)
-    get page.at_css('a:has(.fa-chevron-left)')['href']
+    get page.at_css('a:has(.fa-chevron-left)')['href'], params: { navigation: }
     expect(response).to redirect_to(row.fetch('href'))
   end
 
@@ -178,12 +178,14 @@ RSpec.describe 'People search', type: :request do
     rows = response.parsed_body.map { |row| row.fetch('name') }
     expect(rows.pluck('id')).to eq([longer.id, later.id, earlier.id])
 
-    get rows.second.fetch('href')
+    detail_path = rows.second.fetch('href')
+    navigation = Rack::Utils.parse_nested_query(URI.parse(detail_path).query).fetch('navigation')
+    get detail_path
     expect(response).to have_http_status(:ok)
     page = Nokogiri::HTML(response.body)
-    get page.at_css('a:has(.fa-chevron-left)')['href']
+    get page.at_css('a:has(.fa-chevron-left)')['href'], params: { navigation: }
     expect(response).to redirect_to(rows.first.fetch('href'))
-    get page.at_css('a:has(.fa-chevron-right)')['href']
+    get page.at_css('a:has(.fa-chevron-right)')['href'], params: { navigation: }
     expect(response).to redirect_to(rows.last.fetch('href'))
 
     get people_path, params: descending

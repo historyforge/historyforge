@@ -50,7 +50,9 @@ module DetailPages
       if @store.is_a?(ActiveSupport::Cache::FileStore)
         # FileStore deletion can report a missing file when storage is inaccessible.
         keys.each do |key|
-          raise WriteFailed unless @store.write(key, SecureRandom.uuid, expires_in: 2 * @retention)
+          unless @store.write(key, SecureRandom.uuid, expires_in: 2 * @retention)
+            raise WriteFailed, 'Could not replace a FileStore generation marker'
+          end
         end
       else
         @store.delete_multi(keys)

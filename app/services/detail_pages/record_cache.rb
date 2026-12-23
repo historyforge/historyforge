@@ -1,15 +1,9 @@
 # frozen_string_literal: true
 
 module DetailPages
-  # Generations and durable recovery for cache families keyed by record ID.
+  # Cache keys and generations for detail documents keyed by record ID.
   class RecordCache
     HTML_RETENTION = 1.week
-
-    # Refreshes the visibility and layout settings used by authorization and rendering.
-    # @return [Boolean] Whether an invalidation failure suspends this family's cache.
-    def self.refresh_public_settings
-      PublicSettings.refresh(self::FAILURE_KEY)
-    end
 
     # @param id [Integer, String] The ID as accepted by the model primary key type.
     # @param context [Array] URL origin, mount path, locale, and publication origin.
@@ -38,25 +32,19 @@ module DetailPages
       end
     end
 
-    # @param recover [Boolean] Clear observed suspensions after successful expiration.
-    def self.expire_all(recover: false)
-      expire = -> { invalidate { cache.expire([generation_key]) } }
-      recover ? invalidation.recover(&expire) : expire.call
+    # @return [Boolean] Whether the installation-wide generation expired.
+    def self.expire_all
+      invalidate { cache.expire([generation_key]) }
     end
 
     def self.invalidate(&)
-      invalidation.guard(&)
+      Invalidation.guard(log_label: self::LOG_LABEL, &)
     end
 
     def self.cache
       Cache.new(store: Rails.cache, retention: HTML_RETENTION, logger: Rails.logger, log_label: self::LOG_LABEL)
     end
     private_class_method :cache
-
-    def self.invalidation
-      Invalidation.new(failure_key: self::FAILURE_KEY, logger: Rails.logger, log_label: self::LOG_LABEL)
-    end
-    private_class_method :invalidation
 
     def self.namespace
       database = ApplicationRecord.connection_db_config

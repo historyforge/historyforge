@@ -22,7 +22,7 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
   end
 
   def cache_status
-    response.headers['X-HistoryForge-Buildings-Cache']
+    response.headers['X-HistoryForge-Detail-Cache']
   end
 
   it 'shares the full document across the canonical and explicit HTML route' do
@@ -74,25 +74,17 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(response.body).to eq(public_html)
   end
 
-  it 'separates the interactive browser map from the crawler links' do
-    create(:building, :reviewed, locality: building.locality, lat: building.lat + 0.0001)
-    crawler = { 'User-Agent' => 'Googlebot' }
-
-    get path
+  it 'shares MiniForge initialization and nearby fallback links across user agents' do
+    nearby = create(:building, :reviewed, locality: building.locality, lat: building.lat + 0.0001)
+    get path, headers: { 'User-Agent' => 'Googlebot' }
     expect(cache_status).to eq('MISS')
-    expect(Nokogiri::HTML(response.body).at_css('#miniforge')).to be_present
-
-    get path, headers: crawler
-    expect(cache_status).to eq('MISS')
-    expect(Nokogiri::HTML(response.body).at_css('#building-list')).to be_present
-
-    get path, headers: crawler
-    expect(cache_status).to eq('HIT')
-    expect(Nokogiri::HTML(response.body).at_css('#miniforge')).to be_nil
+    public_html = response.body
+    mount = Nokogiri::HTML(public_html).at_css('#miniforge[data-initial-state]')
+    expect(mount.at_css("#building-list a[href='#{building_path(nearby)}']")).to be_present
 
     get path
     expect(cache_status).to eq('HIT')
-    expect(Nokogiri::HTML(response.body).at_css('#miniforge')).to be_present
+    expect(response.body).to eq(public_html)
   end
 
   it 'shares a mapped document warmed by a filtered Building grid' do
@@ -182,15 +174,20 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(cache_status).to eq('HIT')
     expect(response.body).to eq(public_html)
 
+    allow(Building).to receive(:find).and_call_original
+    allow(Buildings::DetailPageCache).to receive(:capture).and_call_original
+
     get path, headers: { 'Accept' => 'application/json' }
     expect(response).to have_http_status(:not_acceptable)
     expect(response.body).to be_empty
-    expect(cache_status).to eq('BYPASS')
+    expect(cache_status).to be_nil
 
     get building_path(building, format: :json), params: { view: 'photos' }
     expect(response).to have_http_status(:not_acceptable)
     expect(response.body).to be_empty
-    expect(cache_status).to eq('BYPASS')
+    expect(cache_status).to be_nil
+    expect(Building).not_to have_received(:find)
+    expect(Buildings::DetailPageCache).not_to have_received(:capture)
   end
 
   it 'keeps Forge JSON, filters and signed-in views dynamic' do
@@ -200,7 +197,7 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     get forge_building_photos_path(building, format: :json)
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('application/json')
-    expect(cache_status).to eq('BYPASS')
+    expect(cache_status).to be_nil
 
     get path, params: { people: '1910' }
     expect(response).to have_http_status(:ok)
@@ -213,21 +210,83 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(response.headers['Cache-Control']).to include('no-store')
   end
 
-  it 'renders a locality-scoped map live even when the default page is cached' do
-    create(:locality)
+  it 'keeps an explicit locality selection and its scoped map private to the visitor' do
+    other_locality = create(:locality)
     allow(Buildings::BuildDetailPage).to receive(:call).and_call_original
 
     get path
     expect(cache_status).to eq('MISS')
+    public_html = response.body
     picker = Nokogiri::HTML(response.body).at_css('li[data-locality-picker] turbo-frame#header-locality-picker')
     expect(picker['loading']).to eq('lazy')
     expect(picker.css('form')).to be_empty
 
-    put set_locality_path(building.locality), params: { return_to: path }
-    follow_redirect!
+    get path, params: { locality_slug: building.locality.slug }
     expect(response).to have_http_status(:ok)
     expect(cache_status).to eq('BYPASS')
+    expect(session[:locality]).to eq(building.locality_id)
     expect(Buildings::BuildDetailPage).to have_received(:call).with(hash_including(map_locality_id: building.locality_id))
+
+    open_session do |visitor|
+      visitor.get path
+      expect(visitor.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
+      expect(visitor.response.body).to eq(public_html)
+
+      visitor.put set_locality_path(other_locality), params: { return_to: path }
+      visitor.follow_redirect!
+      expect(visitor.response.headers['X-HistoryForge-Detail-Cache']).to eq('BYPASS')
+      expect(Buildings::BuildDetailPage).to have_received(:call).with(hash_including(map_locality_id: other_locality.id))
+    end
+    expect(session[:locality]).to eq(building.locality_id)
+  end
+
+  it 'renders the same public map and bare links with caching disabled' do
+    create(:locality)
+    navigation = { results: '1', s: { name_cont: 'Archive' } }
+    get building_path(building, navigation:)
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+
+    ENV['HF_ACTION_CACHE'] = '0'
+    get building_path(building, navigation:)
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to be_nil
+    expect(response.body).to eq(public_html)
+    expect(response.headers['Set-Cookie']).to be_nil
+  end
+
+  it 'delivers the public document if the cache write fails' do
+    html_key = satisfy do |key|
+      Array(key).first == Buildings::DetailPageCache::NAMESPACE && key.include?('html')
+    end
+    allow(store).to receive(:write).and_call_original
+    allow(store).to receive(:write).with(html_key, any_args).and_return(false)
+
+    get path
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('ERROR')
+    public_html = response.body
+
+    allow(store).to receive(:write).with(html_key, any_args).and_call_original
+    get path
+    expect(cache_status).to eq('MISS')
+    expect(response.body).to eq(public_html)
+  end
+
+  it 'delivers anonymous flash on a live page without changing the cached HTML' do
+    get path
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+
+    flash = ActionDispatch::Flash::FlashHash.new
+    flash.now[:notice] = 'This notice is for this visitor.'
+    get path, env: { ActionDispatch::Flash::KEY => flash }
+    expect(cache_status).to eq('BYPASS')
+    expect(Nokogiri::HTML(response.body).at_css('#alerts').text).to include('This notice is for this visitor.')
+
+    get path
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(public_html)
   end
 
   it 'rechecks review status even when a warm entry survives the change' do
@@ -310,18 +369,5 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     get path
     expect(cache_status).to eq('MISS')
     expect(response.body).to include(author.name)
-  end
-
-  it 'serves live HTML when durable invalidation failure suspends a warm entry' do
-    get path
-    expect(cache_status).to eq('MISS')
-
-    building.update_columns(name: 'Revised Archive Building')
-    Setting.insert_all!([{ key: Buildings::DetailPageCache::FAILURE_KEY, value: '1' }])
-    get path
-
-    expect(response).to have_http_status(:ok)
-    expect(cache_status).to eq('BYPASS')
-    expect(response.body).to include('Revised Archive Building')
   end
 end

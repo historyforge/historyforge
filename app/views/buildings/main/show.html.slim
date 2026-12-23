@@ -147,7 +147,7 @@ div.mb-3.clearfix.d-flex.justify-content-between
       - else
         .list-group.list-group-flush
           - narratives.each do |narrative|
-            = render 'narratives/narrative', narrative:
+            = render 'narratives/narrative', narrative:, parent: building
 
     - page.census_households.each do |year, households|
       section id="building-census-#{year}" aria-label="#{year} census households"

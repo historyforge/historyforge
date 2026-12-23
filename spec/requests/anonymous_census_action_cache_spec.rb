@@ -25,7 +25,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
   end
 
   def cache_status
-    response.headers['X-HistoryForge-Census-Cache']
+    response.headers['X-HistoryForge-Detail-Cache']
   end
 
   def document
@@ -123,7 +123,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     open_session do |other_visitor|
       other_visitor.put set_locality_path(record.locality)
       other_visitor.get path
-      expect(other_visitor.response.headers['X-HistoryForge-Census-Cache']).to eq('HIT')
+      expect(other_visitor.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
       expect(other_visitor.response.body).to eq(fresh)
 
       other_visitor.get picker_path, headers: headers
@@ -370,16 +370,26 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(document.at_css('h1').text).to eq('Brown, Mabel')
   end
 
-  it 'bypasses a warm page when a durable invalidation failure is recorded' do
+  it 'keeps serving warm HTML after failed invalidation until its generation expires' do
+    cache = CensusRecords::DetailPageCache
     get path
     expect(cache_status).to eq('MISS')
-    record.update_columns(notes: 'A freshly corrected transcription')
-    Setting.insert_all!([{ key: CensusRecords::DetailPageCache::FAILURE_KEY, value: '1' }])
+    original_html = response.body
+    record_key = cache.generation_keys(year: 1910, id: record.id).last
+    allow(store).to receive(:delete_multi).and_call_original
+    allow(store).to receive(:delete_multi).with([record_key]).and_raise(IOError, 'Cache unavailable')
 
+    record.update!(notes: 'A freshly corrected transcription')
     get path
 
     expect(response).to have_http_status(:ok)
-    expect(cache_status).to eq('BYPASS')
+    expect(cache_status).to eq('HIT')
+    expect(response.body).to eq(original_html)
+
+    expect(cache.expire_year(year: 1910)).to be(true)
+    get path
+
+    expect(cache_status).to eq('MISS')
     expect(response.body).to include('A freshly corrected transcription')
   end
 
