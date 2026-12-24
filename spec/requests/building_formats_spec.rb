@@ -60,7 +60,7 @@ RSpec.describe 'Building response formats', type: :request do
     expect(payload).to include(
       'id' => building.id, 'year_earliest' => '1848 (ca.)', 'year_latest' => '',
       'street_address' => '16 N Oak St Ithaca', 'building_type_ids' => [1, 3], 'type' => 'Public/Residence',
-      'frame' => 'Wood', 'lining' => 'Brick', 'architects' => 'William Henry Miller, Jane Smith',
+      'frame' => 'Wood', 'lining' => 'Brick', 'architects' => 'Jane Smith, William Henry Miller',
     )
     expect(payload.fetch('stories')).to be(2)
 

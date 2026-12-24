@@ -23,7 +23,8 @@ module Buildings
 
     def year_latest = year_phrase(@building.year_latest, @building.year_latest_circa)
 
-    def architects = @building.architects&.map(&:name)&.join(', ')
+    # @return [String] Full names sorted as in the building summary, or an empty string if uncredited.
+    def architects = @building.architects.map(&:name).sort.join(', ')
 
     def lining = @building.lining_type&.name&.capitalize
 
