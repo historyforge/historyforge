@@ -1,19 +1,37 @@
-#!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "$0")/.."
-if [ "${1:-}" = --publish ]; then
-  shift
-  repository=$(ruby -rjson -e 'puts JSON.parse(File.read(ENV.fetch("DEPLOY_CONFIG", "config/deploy.json"))).fetch("image")')
-  output=$(mktemp)
-  trap 'rm -f "$output"' EXIT
-  bin/image-publish "$repository" | tee "$output"
-  release=$(tail -n 1 "$output")
-  ruby script/deploy.rb "$release" "$@"
-  exit
-fi
-if [ "$#" -eq 0 ]; then
-  echo 'Usage: bin/deploy IMAGE@sha256:DIGEST [--keep-demo-running] [INSTALLATION ...]' >&2
-  echo 'Or: bin/deploy --publish [--keep-demo-running] [INSTALLATION ...] to reuse or publish the current commit, then deploy.' >&2
-  exit 1
-fi
-exec ruby script/deploy.rb "$@"
+#!/usr/bin/env ruby
+require 'optparse'
+require 'open3'
+require 'rbconfig'
+require_relative '../script/ghcr_release'
+
+Dir.chdir(File.expand_path('..', __dir__))
+revision = nil
+demo_option = []
+options = OptionParser.new do |parser|
+  parser.banner = 'Usage: bin/deploy [--revision REVISION | IMAGE@sha256:DIGEST] [--keep-demo-running] [INSTALLATION ...]'
+  parser.on('--revision REVISION', 'Deploy an existing release for a local Git revision') { |value| revision = value }
+  parser.on('--keep-demo-running', 'Leave selected demo installations running') { demo_option = ['--keep-demo-running'] }
+end
+
+begin
+  options.parse!
+  if ARGV.first&.include?('@')
+    abort 'Choose either a revision or an explicit image digest.' if revision
+    release = ARGV.shift
+  else
+    revision ||= 'HEAD'
+    sha, diagnostics, status = Open3.capture3('git', '-c', 'core.warnAmbiguousRefs=true',
+                                               'rev-parse', '--verify', '--end-of-options', "#{revision}^{commit}")
+    unless status.success? && diagnostics.empty? && GhcrRelease::REVISION.match?(sha.strip)
+      abort "Cannot resolve #{revision.inspect} to an unambiguous local commit."
+    end
+
+    config = JSON.parse(File.read(ENV.fetch('DEPLOY_CONFIG', 'config/deploy.json')))
+    image = GhcrRelease.new(config.fetch('image'), sha.strip)
+    release = image.resolve
+    abort "No published release for #{image.tagged_image}. Check the Publish application image workflow." unless release
+  end
+  exec RbConfig.ruby, 'script/deploy.rb', release, *demo_option, *ARGV
+rescue OptionParser::ParseError, GhcrRelease::Error, SystemCallError, JSON::ParserError, KeyError => e
+  abort e.message
+end
