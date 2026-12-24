@@ -96,4 +96,40 @@ RSpec.describe Buildings::Save do
     expect(building.combined_from.pluck(:id, :combined_year))
       .to contain_exactly([first.id, 1920], [second.id, 1920])
   end
+
+  context 'when a legacy locality year makes address history invalid' do
+    let(:address) { building.address }
+
+    before do
+      locality.update_column(:year_street_renumber, 1499)
+      address.update!(house_number: '17', name: 'Mill', prefix: 'E', suffix: 'St')
+      building.addresses.create!(house_number: '117', name: 'Mill', prefix: 'E', suffix: 'St')
+      create(:census1910_record, locality:, building:, street_house_number: '17',
+                                 street_name: 'Mill', street_prefix: 'E', street_suffix: 'St')
+    end
+
+    it 'returns the address validation error and rolls back an ordinary edit' do
+      original_name = building.name
+
+      expect(described_class.run(building, { name: 'Uncommitted name' })).to be(false)
+
+      expect(building.errors[:base]).to include('Year must be in 1500..2100')
+      expect(Building.find(building.id).name).to eq(original_name)
+      expect(address.reload.year).to be_nil
+    end
+
+    it 'rolls back ordinary attributes and both history links from a history edit' do
+      original_name = building.name
+      saved = described_class.run(building, { name: 'Uncommitted name' },
+                                  split_origin: { parent_id: first.id, year: 1911 },
+                                  combinations: [{ building_ids: [second.id], year: 1930 }],
+                                  history_revision: building.history_revision)
+
+      expect(saved).to be(false)
+      expect(building.errors[:base]).to include('Year must be in 1500..2100')
+      expect(Building.find(building.id)).to have_attributes(name: original_name, parent_id: nil, hive_year: nil)
+      expect(second.reload).to have_attributes(combined_into_id: nil, combined_year: nil)
+      expect(address.reload.year).to be_nil
+    end
+  end
 end

@@ -23,6 +23,8 @@
 # frozen_string_literal: true
 
 class Address < ApplicationRecord
+  YEAR_RANGE = (1500..2100).freeze
+
   belongs_to :building
 
   after_save -> { DetailPages::SharedDependencies.address_changed(self) }
@@ -39,7 +41,7 @@ class Address < ApplicationRecord
   alias_attribute :street_prefix, :prefix
   alias_attribute :street_suffix, :suffix
 
-  validates :year, numericality: { minimum: 1500, maximum: 2100, allow_nil: true }
+  validates :year, numericality: { only_integer: true, in: YEAR_RANGE, allow_nil: true }
 
   ransacker :street_address, formatter: proc { |v| v.downcase } do |parent|
     Arel::Nodes::NamedFunction.new('LOWER',

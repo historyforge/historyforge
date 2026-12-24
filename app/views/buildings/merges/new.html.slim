@@ -12,34 +12,7 @@ p.lead You propose to merge building ##{@source.id} #{@source.name} into buildin
       dt Address
       dd= @source.full_street_address
 
-    - @source.residents.each do |row|
-      .card.mb-3
-        .card-header #{row.year} Census Record
-        .card-body
-          = table do
-            tbody
-              tr
-                th Name
-                td= row.name
-              tr
-                th Address
-                td= row.street_address
-              tr
-                th Age in #{row.year - 1}
-                td= row.age
-              - if row.respond_to?(:marital_status)
-                tr
-                  th Marital Status
-                  td= row.marital_status
-              tr
-                th Occupation
-                td= row.occupation
-              tr
-                th Relation to Head
-                td= row.relation_to_head
-              tr
-                th Link
-                td= link_to 'View', row
+    = render 'census_records', records: @census_records.fetch(@source.id, [])
 
   .col-6
     h3 Merge Target
@@ -49,33 +22,7 @@ p.lead You propose to merge building ##{@source.id} #{@source.name} into buildin
       dd= @target.id
       dt Address
       dd= @target.full_street_address
-    - @target.residents.each do |row|
-      .card.mb-3
-        .card-header #{row.year} Census Record
-        .card-body
-          = table do
-            tbody
-              tr
-                th Name
-                td= row.name
-              tr
-                th Address
-                td= row.street_address
-              tr
-                th Age in #{row.year - 1}
-                td= row.age
-              tr
-                th Marital Status
-                td= row.marital_status
-              tr
-                th Occupation
-                td= row.occupation
-              tr
-                th Relation to Head
-                td= row.relation_to_head
-              tr
-                th Link
-                td= link_to 'View', row
+    = render 'census_records', records: @census_records.fetch(@target.id, [])
 
 .card-footer
   = form_with url: building_merges_url(@target), data: { remote: false } do |form|

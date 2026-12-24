@@ -1,0 +1,29 @@
+- records.each do |row|
+  .card.mb-3
+    .card-header #{row.year} Census Record
+    .card-body
+      = table do
+        tbody
+          tr
+            th Name
+            td= row.name
+          tr
+            th Address
+            td= row.street_address
+          tr
+            th Age in #{row.year - 1}
+            td= row.age
+          - if row.respond_to?(:marital_status)
+            tr
+              th Marital Status
+              td= row.marital_status
+          tr
+            th Occupation
+            td= row.occupation
+          - if row.respond_to?(:relation_to_head)
+            tr
+              th Relation to Head
+              td= row.relation_to_head
+          tr
+            th Link
+            td= link_to 'View', row

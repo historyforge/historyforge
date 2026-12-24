@@ -26,6 +26,8 @@
 class Locality < ApplicationRecord
   acts_as_list
   validates :name, :short_name, presence: true, uniqueness: true
+  # Address histories use this value as the effective year of a renumbered address.
+  validates :year_street_renumber, numericality: { only_integer: true, in: Address::YEAR_RANGE, allow_nil: true }
   before_validation :set_slug
   after_commit -> { LocalityPicker.refresh }, on: %i[create update destroy]
   after_create -> { People::DetailPageDependencies.expire_all }

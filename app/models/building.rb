@@ -106,7 +106,8 @@ class Building < ApplicationRecord
 
   before_validation :check_locality
   validates :name, presence: true, length: { maximum: 255 }
-  validates :year_earliest, :year_latest, numericality: { minimum: 1500, maximum: 2100, allow_nil: true }
+  validates :year_earliest, :year_latest,
+            numericality: { only_integer: true, in: BuildingHistory::YEAR_RANGE, allow_nil: true }
   validate :validate_primary_address
   validates :addresses, length: { minimum: 1, too_short: " - a building must have at least one." }
 

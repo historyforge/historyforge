@@ -2,12 +2,13 @@
 
 module Buildings
   module Save
-    # Saves edits and history changes together, rolling back stale or invalid submissions.
+    # Saves edits, transitions, and generated address history together.
+    # @return [Boolean] Whether the save succeeded. Validation failures are added to the building.
     def self.run(building, attributes, split_origin: nil, combinations: nil, combination_destination: nil,
                  history_revision: nil)
       history_changes = split_origin || combinations || combination_destination
-      if history_changes
-        Building.transaction(requires_new: true) do
+      Building.transaction(requires_new: true) do
+        if history_changes
           Building.lock_history
           if building.persisted?
             building.reload(lock: 'FOR NO KEY UPDATE')
@@ -27,12 +28,12 @@ module Buildings
           else
             building.save!
           end
-          true
+        else
+          building.update!(attributes)
         end
-      else
-        building.update!(attributes)
-      end.tap do |saved|
-        BuildAddressHistory.new(building).perform if saved
+
+        BuildAddressHistory.new(building).perform
+        true
       end
     rescue ActiveRecord::RecordInvalid => error
       unless error.record.equal?(building)

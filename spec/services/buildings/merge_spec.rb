@@ -17,19 +17,41 @@ module Buildings
     end
 
     it 'rolls back transfers and restores the source if address history fails' do
-      resident = create(:census1910_record, building: source)
+      locality.update_column(:year_street_renumber, 1499)
       address = source.address
+      address.update!(house_number: '17', name: 'Mill', prefix: 'E', suffix: 'St')
+      target.address.update!(house_number: '117', name: 'Mill', prefix: 'E', suffix: 'St')
+      resident = create(:census1910_record, locality:, building: source, street_house_number: '17',
+                                           street_name: 'Mill', street_prefix: 'E', street_suffix: 'St')
+      audio = Audio.create!(caption: 'Source recording', created_by: create(:user), buildings: [source])
       incoming = split(create(:building, locality:), source, 1911)
       outgoing = split(source, create(:building, locality:), nil)
-      history = instance_double(BuildAddressHistory, perform: false)
-      allow(BuildAddressHistory).to receive(:new).with(target).and_return(history)
 
-      expect { run_interaction }.to raise_error(ActiveRecord::RecordNotSaved)
+      expect { run_interaction }.to raise_error(ActiveRecord::RecordInvalid) do |error|
+        expect(error.record).to eq(address)
+        expect(error.record.errors.of_kind?(:year, :in)).to be(true)
+      end
       expect(Building.exists?(source.id)).to be true
       expect(resident.reload.building_id).to eq(source.id)
-      expect(address.reload).to have_attributes(building_id: source.id, is_primary: true)
+      expect(address.reload).to have_attributes(building_id: source.id, is_primary: true, year: nil)
       expect(source.reload).to have_attributes(parent: incoming.predecessor, hive_year: 1911)
       expect(outgoing.successor.reload.parent).to eq(source)
+      expect(audio.reload.building_ids).to eq([source.id])
+      expect(target.reload.audit_logs).to be_empty
+    end
+
+    it 'retains both annotations and buildings when the same map layer has different text' do
+      overlay = MapOverlay.create!(name: 'Street Atlas')
+      source_note = source.annotations.create!(map_overlay: overlay, annotation_text: 'Source text')
+      target_note = target.annotations.create!(map_overlay: overlay, annotation_text: 'Target text')
+
+      expect { run_interaction }.to raise_error(Merge::TransitionConflict, /conflicting annotations.*Street Atlas/i)
+
+      expect(source.reload.annotations).to contain_exactly(source_note)
+      expect(target.reload.annotations).to contain_exactly(target_note)
+      expect(source_note.reload.annotation_text).to eq('Source text')
+      expect(target_note.reload.annotation_text).to eq('Target text')
+      expect(target.audit_logs).to be_empty
     end
 
     def split(earlier, later, year)
@@ -142,8 +164,9 @@ module Buildings
       end
 
       it 'sets the correct year on the target address' do
-        expect(target.address.year).to eq(locality.year_street_renumber)
-        expect(target.addresses.length).to eq(2)
+        persisted = Building.find(target.id)
+        expect(persisted.address.year).to eq(locality.year_street_renumber)
+        expect(persisted.addresses.pluck(:house_number)).to contain_exactly('17', '117')
       end
     end
   end
