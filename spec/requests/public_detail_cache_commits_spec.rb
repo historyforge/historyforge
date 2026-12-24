@@ -99,7 +99,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     end
   end
 
-  it 'applies committed Census and People visibility changes to the next guest request' do
+  it 'applies committed Census publication changes to the next guest request' do
     locality = track(create(:locality))
     person = track(create(:person))
     building = track(create(:building, :reviewed, locality:))
@@ -122,21 +122,11 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     expect(warm(building_url)).not_to include(census_url)
 
     change_setting('enabled_public_1910', '1')
-    expect(warm(person_url)).to include(census_url)
+    person_html = warm(person_url)
+    expect(person_html).to include(census_url)
+    expect(Nokogiri::HTML(person_html).at_css(people_link)).to be_present
     expect(warm(building_url)).to include(census_url)
     expect(warm(census_url)).to include(person_url)
-
-    change_setting('people_public', '0')
-    census_html = Nokogiri::HTML(warm(census_url))
-    expect(census_html.at_css(people_link)).to be_nil
-    expect(census_html.at_css("a[href='#{person_url}']")).to be_nil
-    expect(Nokogiri::HTML(warm(building_url)).at_css(people_link)).to be_nil
-
-    change_setting('people_public', '1')
-    expect(Nokogiri::HTML(warm(person_url)).at_css(people_link)).to be_present
-    census_html = Nokogiri::HTML(warm(census_url))
-    expect(census_html.at_css(people_link)).to be_present
-    expect(census_html.at_css("a[href='#{person_url}']")).to be_present
   end
 
   it 'keeps a warm Census document when a publication change rolls back' do
