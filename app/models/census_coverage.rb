@@ -24,12 +24,15 @@
 
 class CensusCoverage < ApplicationRecord
   TARGET_BASES = ['Published population', 'Schedule count', 'Estimate'].freeze
+  MAX_EXPECTED_RECORDS = 2_147_483_647
 
   belongs_to :locality, inverse_of: :census_coverages
   belongs_to :verified_by, class_name: 'User', optional: true
 
   validates :census_year, inclusion: { in: CensusYears::YEARS }, uniqueness: { scope: :locality_id }
-  validates :expected_records, numericality: { only_integer: true, greater_than: 0 }
+  validates :expected_records, numericality: {
+    only_integer: true, greater_than: 0, less_than_or_equal_to: MAX_EXPECTED_RECORDS
+  }
   validates :target_basis, inclusion: { in: TARGET_BASES }
   validates :source, presence: true
   validates :verification_note, presence: true, if: :verified_complete?

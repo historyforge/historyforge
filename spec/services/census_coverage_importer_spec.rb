@@ -8,7 +8,7 @@ RSpec.describe CensusCoverageImporter do
 
   def with_csv(*rows)
     Tempfile.create(['census-coverage', '.csv']) do |file|
-      file.write(CSV.generate_line(described_class::HEADERS))
+      file.write(CSV.generate_line(%w[locality_slug census_year expected_records target_basis source scope_note]))
       rows.each { |row| file.write(CSV.generate_line(row)) }
       file.flush
       yield described_class.new(file.path)
@@ -43,5 +43,14 @@ RSpec.describe CensusCoverageImporter do
       expect { importer.import(apply: true) }.to raise_error(ArgumentError, /Row 2:.*Source/)
       expect(CensusCoverage.count).to eq(0)
     end
+  end
+
+  it 'rejects an oversized population count during preview as well as import' do
+    row = [locality.slug, 1910, 2_147_483_648, 'Published population', '1910 Census, Table 1']
+    with_csv(row) do |importer|
+      expect { importer.import }.to raise_error(ArgumentError, /Row 2:.*Expected records/)
+      expect { importer.import(apply: true) }.to raise_error(ArgumentError, /Row 2:.*Expected records/)
+    end
+    expect(CensusCoverage.count).to eq(0)
   end
 end
