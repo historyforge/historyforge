@@ -317,7 +317,9 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     locality = track(create(:locality))
     parent = track(create(:building, :reviewed, locality:, name: 'Old Mill'))
     child = track(create(:building, :reviewed, locality:, parent:, hive_year: 1920, lat: 42.6, lon: -76.4))
-    track(create(:census1910_record, locality:, building: parent, reviewed_at: Time.current))
+    # With only one Census year populated, publication creates a Person after commit.
+    row = track(create(:census1910_record, locality:, building: parent, reviewed_at: Time.current))
+    track(Person.find(row.reload.person_id))
 
     expect(warm(building_path(child))).to include('predecessor called Old Mill')
     parent.update!(name: 'Orchard Mill')
