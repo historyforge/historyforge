@@ -86,10 +86,6 @@ module People
       grid_search_params.except(:from, :to)
     end
 
-    def resource_class
-      Person
-    end
-
     def resource_params
       params.require(:person).permit :first_name, :last_name, :middle_name, :ever_enslaved,
                                      :sex, :race, :name_prefix, :name_suffix,

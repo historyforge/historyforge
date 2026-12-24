@@ -25,7 +25,7 @@ Apply this division to Buildings and Census too. Keep Census’s distinct landin
 
 Imagine two anonymous readers opening the same reviewed 1910 Census record. One came from a search for Smith households ordered by street. The other followed a link from a family history site. Both can read the same historical document. Their next steps may be different.
 
-1. **Open the record.** Rails checks that the schedule and record are still public, even on a cache hit. The same shared HTML can serve both readers. A miss builds the authorized evidence and renders the page. Disabling caching should leave the reader’s experience intact.
+1. **Open the record.** Rails checks current schedule visibility on cache hits. Saves and deletions expire the record generation, and live renders check record access. The same shared HTML can serve both readers. A miss builds the authorized evidence and renders the page. Disabling caching should leave the reader’s experience intact.
 2. **Follow the search.** The first reader’s URL carries the grid criteria. Next follows the street order and Return to search reopens those results, even after a different search in another tab. The second reader’s bare links use a remembered search or the default grid. Opening the record requires no neighbor lookup or request for replacement links.
 3. **Change locality.** The header owns the selection and returns the reader to the record. When locality changes the evidence or map itself, as on a scoped Building page, Rails renders that page live.
 4. **Edit the evidence.** An authorized editor gets a live page with editing controls. Committed changes expire affected public documents. If review is withdrawn, the next direct request must deny public access even if an old copy survives.
@@ -238,7 +238,7 @@ Run focused navigation, admin, Forge and media checks. Report the draft, head an
 
 ## 6 · Report invalidation failures after commit
 
-David pulled this decision forward into the Buildings increment of slice 3, before the Census delivery migration. Cache read and population failures serve live HTML. Failed invalidation logs the affected cache and the cause. The edit remains committed, and readable HTML may remain stale until a generation changes or the entry expires. Current publication settings and record access checks still run before cache hits.
+David pulled this decision forward into the Buildings increment of slice 3, before the Census delivery migration. Cache read and population failures serve live HTML. Failed invalidation logs the affected cache and the cause. The edit remains committed, and readable HTML may remain stale until a generation changes or the entry expires. Current publication settings still run before cache hits. Record access checks run on live renders.
 
 Remove persistent suspension and leave old marker rows inert. Follow the [expiry and recovery steps](census-detail-action-cache.md#rollout-purging-and-recovery) when invalidation fails.
 

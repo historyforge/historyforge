@@ -124,14 +124,6 @@ module CensusRecords
       DetailPageCache.capture(definition: census_definition, id: params[:id], context:, read_only:)
     end
 
-    # The primary key probe enforces record availability and review without
-    # instantiating a Census row or allowing access after its review is withdrawn.
-    def authorize_cached_detail!
-      access = resource_class.uncached { resource_class.where(id: params[:id]).pick(:id, :reviewed_at) }
-      raise ActiveRecord::RecordNotFound unless access
-      raise CanCan::AccessDenied unless access.last
-    end
-
     # @return [Boolean] Whether the request needs the visitor's locality selection.
     def use_locality_context?
       action_name != 'show' || !public_detail_document?

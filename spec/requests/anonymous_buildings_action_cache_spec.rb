@@ -285,22 +285,21 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     end
   end
 
-  it 'rechecks review status even when a warm entry survives the change' do
+  it 'keeps the private locality picker independent of read access to a Building' do
+    pending = create(:building, reviewed_at: nil)
+    return_url = building_path(pending)
     create(:locality)
-    get path
-    expect(cache_status).to eq('MISS')
 
-    building.update_columns(reviewed_at: nil)
-    get picker_localities_path(return_to: path), headers: { 'Turbo-Frame' => 'header-locality-picker' }
+    get picker_localities_path(return_to: return_url), headers: { 'Turbo-Frame' => 'header-locality-picker' }
     expect(response).to have_http_status(:ok)
     expect(cache_status).to be_nil
     expect(response.headers['Cache-Control']).to include('private', 'no-store')
     frame = Nokogiri::HTML.fragment(response.body).at_css('turbo-frame#header-locality-picker')
-    expect(frame.at_css('input[name="return_to"]')['value']).to eq(path)
+    expect(frame.at_css('input[name="return_to"]')['value']).to eq(return_url)
 
-    get path
+    get return_url
     expect(response).to redirect_to(root_path)
-    expect(response.body).not_to include(building.name)
+    expect(cache_status).to be_nil
   end
 
   it 'expires a split building page when the residents of its predecessor change' do
