@@ -112,6 +112,7 @@ RSpec.describe 'CSV downloads', type: :request do
       '/census/summary/1910.csv?facet=race' => '/census/us/1910/summary.csv?facet=race'
     }.each do |legacy, current|
       get legacy
+      follow_redirect! if response.redirect?
       expect(response).to have_http_status(:ok)
       expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
       form = Nokogiri::HTML(response.body).at_css('form[data-controller="csv-download"]')

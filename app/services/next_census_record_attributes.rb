@@ -16,7 +16,20 @@ class NextCensusRecordAttributes
                    family_id building_id last_name institution institution_type institution_name]
   }.freeze
 
+  CHOICES = [
+    ['In this family', 'family'],
+    ['In this dwelling', 'dwelling'],
+    ['On the same street', 'street'],
+    ['On this page', 'page'],
+    ['In this enumeration district', 'enumeration']
+  ].freeze
+
   PREFILL_FIELDS = (ALWAYS_FIELDS + AFTER_SAVED_FIELDS.values.flatten + %i[page_number page_side line_number]).uniq.freeze
+
+  # @return [Boolean] Whether the submitted continuation is a supported choice.
+  def self.supports?(choice)
+    AFTER_SAVED_FIELDS.key?(choice)
+  end
 
   def self.call(record, action)
     new(record, action).call

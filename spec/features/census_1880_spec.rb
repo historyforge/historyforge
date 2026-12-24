@@ -85,6 +85,34 @@ RSpec.describe "1880 US Census" do
     expect(record.reload.person).to be_present
   end
 
+  scenario 'retries an edit and opens the next prefilled sheet after saving', :js do
+    transcriber = create(:census_taker)
+    sign_in transcriber
+    attributes = { locality: create(:locality), first_name: 'Beatrice', last_name: 'Brown',
+                   family_id: '1', page_number: 1, page_side: 'B', relation_to_head: 'Head',
+                   sex: 'F', race: 'W', enum_dist: '1' }
+    record = create(:census1880_record, **attributes, line_number: 100, created_by: transcriber)
+    visit edit_census_record_path(year: 1880, id: record.id)
+
+    fill_in 'Last Name', with: 'Browne'
+    fill_in 'Age', with: '-2'
+    select 'In this family', from: 'then'
+    find('button[form="edit_census_record"]').click
+    expect(page).to have_text('must be greater than or equal to -1')
+    expect(page).to have_field('Last Name', with: 'Browne')
+    expect(page).to have_select('then', selected: 'In this family')
+    expect(record.reload.last_name).to eq('Brown')
+
+    fill_in 'Age', with: '32'
+    find('button[form="edit_census_record"]').click
+    expect(page).to have_current_path(new_census_record_path(year: 1880), ignore_query: true)
+    expect(page).to have_field('Last Name', with: 'Browne')
+    expect(page).to have_field('Page', with: '2')
+    expect(find_field('Side').value).to eq('A')
+    expect(page).to have_field('Line', with: '1')
+    expect(record.reload.last_name).to eq('Browne')
+  end
+
   scenario "record life cycle", :js do
     user = create(:census_taker)
     user.add_role Role.find_by(name: "reviewer")
@@ -185,5 +213,11 @@ RSpec.describe "1880 US Census" do
       click_on "Review"
     end
     expect(page).to have_content "Reviewed by #{user.login} on"
+
+    select 'In this family', from: 'continuation'
+    expect { click_button 'Add another' }.not_to change(Census1880Record, :count)
+    expect(page).to have_current_path(new_census_record_path(year: 1880), ignore_query: true)
+    expect(page).to have_field('Last Name', with: 'Roundpants')
+    expect(page).to have_field('Line', with: '2')
   end
 end

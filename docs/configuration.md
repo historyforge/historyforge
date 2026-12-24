@@ -90,9 +90,11 @@ The Forge itself is an interactive JavaScript map. Its map view offers little
 standalone content for a search result; the individual record pages are more
 useful destinations. The bundled `robots.txt` excludes Forge views, filtered
 census searches under `/census/search/`, and summaries under `/census/summary/`.
-Year landing pages and individual census records remain crawlable. Existing
-filtered search pages, CSV downloads, and summary links redirect with their
-original query strings.
+Bare year pages and individual census records remain crawlable. Filtered year
+and search URLs render directly with `X-Robots-Tag: noindex`. Legacy Census URLs
+preserve their original query strings when redirecting to the corresponding
+jurisdiction-aware URL. List CSV challenges and downloads use
+`X-Robots-Tag: noindex, nofollow`.
 
 ### Public sitemaps
 

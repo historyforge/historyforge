@@ -25,7 +25,8 @@ RSpec.describe 'Census saved searches' do
       expect(page).to have_no_link('Different jurisdiction')
       click_link "#{source} search"
 
-      expect(page).to have_current_path('/census/us/1910/search', ignore_query: true)
+      destination = source == 'Legacy' ? census_records_path(year: 1910) : census_search_path(year: 1910)
+      expect(page).to have_current_path(destination, ignore_query: true)
       expect(page).to have_text('2 matching records')
       within '#grid' do
         expect(page).to have_text('RegistryReplayZed')

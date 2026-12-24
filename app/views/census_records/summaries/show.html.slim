@@ -66,7 +66,7 @@
       = link_to '', census_summary_path(@report.link_params.except(:scope).symbolize_keys), class: 'btn-close', aria: { label: "Remove #{scope_label} filter" }
 - if @report.search.summary_rows.any?
   - content_for :summary_row_filters do
-    = render 'census_records/shared/summary_row_filters', search: @report.search, query: @report.link_params.except(:summary_rows).merge(action: :show)
+    = render 'census_records/shared/summary_row_filters', search: @report.search, path_helper: :census_summary_path, query: @report.link_params.except(:summary_rows).symbolize_keys
 div data-controller="summary-filters" data-action="turbo:before-cache@document->summary-filters#disconnect" data-filters=@report.search_params.fetch(:s, {}).to_json data-filters-url=advanced_search_filters_census_records_path(**census_route_options, format: :json)
   = render 'shared/search_filters', search: @report.search, search_url: census_summary_path(**census_route_options), columns_url: nil, resource_class: resource_class
 
