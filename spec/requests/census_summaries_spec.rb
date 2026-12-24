@@ -296,7 +296,8 @@ RSpec.describe 'Census summaries', type: :request do
     html = Nokogiri::HTML(response.body)
     { 'Black' => [black.id], 'Afghan' => [afghan.id], 'Unknown' => [unknown.id, legacy_unknown.id] }.each do |label, ids|
       link = html.at_css("a[aria-label='View records for #{label}']")['href']
-      get link, params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
+      get link
+      get response.parsed_body.at_css('#grid')['data-results-url']
 
       expect(response.parsed_body.map { |record| record.dig('name', 'id') }).to match_array(ids)
     end
@@ -311,8 +312,8 @@ RSpec.describe 'Census summaries', type: :request do
     filters = response.parsed_body.fetch('filters')
     %w[sex race].each do |field|
       expect(filters.fetch(field).fetch('choices')).to include(['Left blank', 'blank'])
-      get census_records_path(year: 1910, format: :json), params: { s: { "#{field}_in" => ['blank'] } }
-      expect(response.parsed_body.pluck('id')).to eq([blank.id])
+      get grid_census_records_path(year: 1910, format: :json), params: { s: { "#{field}_in" => ['blank'] } }
+      expect(response.parsed_body.pluck('name').pluck('id')).to eq([blank.id])
     end
   end
 
@@ -557,7 +558,8 @@ RSpec.describe 'Census summaries', type: :request do
 
     expect(html.at_css('a[aria-label="View records for 5 - 9"]')).to be_nil
     link = html.at_css('a[aria-label="View records for 1 - 4"]')['href']
-    get link, params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
+    get link
+    get response.parsed_body.at_css('#grid')['data-results-url']
     expect(response.parsed_body.map { |record| record.dig('name', 'id') }).to contain_exactly(one_year_old.id, twelve_months_old.id)
   end
 
@@ -634,7 +636,8 @@ RSpec.describe 'Census summaries', type: :request do
     expect(totals).to eq('Included in chart' => '3', 'Blank' => '1', 'Outside the chart range' => '1', 'Matching records' => '5')
 
     link = html.at_css('a[aria-label="View records for Outside the chart range"]')['href']
-    get link, params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
+    get link
+    get response.parsed_body.at_css('#grid')['data-results-url']
     expect(response.parsed_body.map { |record| record.dig('name', 'id') }).to eq([outlier.id])
   end
 

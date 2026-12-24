@@ -70,11 +70,13 @@ RSpec.describe 'Census crawl routes', type: :request do
     expect(warnings).to be_empty
   end
 
-  it 'serves the filtered legacy machine-readable index at the existing year URL' do
-    get '/census/1910.json?s%5Blast_name_cont%5D=Brown'
+  it 'returns 406 on former collection JSON URLs' do
+    ['/census/1910.json', '/census/us/1910.json', '/census/us/1910/search.json'].each do |path|
+      get path, params: { s: { last_name_cont: 'Brown' } }
 
-    expect(response).to have_http_status(:ok)
-    expect(response.media_type).to eq('application/json')
+      expect(response).to have_http_status(:not_acceptable)
+      expect(response.body).to be_empty
+    end
   end
 
   it 'serves individual records with and without query parameters' do

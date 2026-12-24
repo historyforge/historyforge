@@ -5,6 +5,7 @@ module CensusRoute
   extend ActiveSupport::Concern
 
   NAVIGATION_FILTERS = %i[summary_rows facet split_by chart_mode order locality_slug].freeze
+  GRID_PARAMETERS = [:facet, :split_by, :chart_mode, :order, :locality_slug, { summary_rows: {} }].freeze
   SEARCH_QUERY_KEYS = (%i[s scope from to f g sort results] + NAVIGATION_FILTERS).map(&:to_s).freeze
 
   # @param query [Hash] The incoming query parameters on a census landing page.

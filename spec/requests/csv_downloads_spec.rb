@@ -45,7 +45,7 @@ RSpec.describe 'CSV downloads', type: :request do
                     last_name: 'Harris', age: 2, age_months: 3, sex: 'F', attended_school: 1)
     fields = %w[name age sex attended_school]
 
-    get census_search_path(year: 1900, format: :json), params: { f: fields, from: 0, to: 10 }
+    get grid_census_records_path(year: 1900, format: :json), params: { f: fields, from: 0, to: 10 }
     expect(response).to have_http_status(:ok)
     row = response.parsed_body.sole
     expect(row.fetch('name')).to include('name' => 'Harris, Mabel', 'id' => record.id)

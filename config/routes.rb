@@ -79,7 +79,7 @@ Rails.application.routes.draw do
 
   concern :census_directory do
     collection do
-      post :columns
+      post :columns, to: 'census_records/grid#columns'
       get :advanced_search_filters, to: 'census_records/search_filters#show'
       get :building_autocomplete
       get :autocomplete
@@ -146,8 +146,7 @@ Rails.application.routes.draw do
   post 'buildings/download.csv', to: 'buildings/exports#index', as: :download_buildings_csv,
                                 format: false, defaults: { format: 'csv' }
 
-  # Redirect browser pages before dispatch. Keep legacy grid JSON, service
-  # endpoints, and outstanding form submissions routable below.
+  # Redirect legacy browser pages before service endpoints and form submissions.
   legacy_html = ->(request) { request.negotiate_mime([Mime[:html], Mime[:json]]) == Mime[:html] }
   legacy_census_redirect = ->(destination) do
     redirect(status: :moved_permanently) do |params, request|
@@ -194,6 +193,8 @@ Rails.application.routes.draw do
 
   scope 'census/:jurisdiction/:year', defaults: { jurisdiction: CensusRegistry::FEDERAL_JURISDICTION },
                                     constraints: { jurisdiction: /[a-z0-9]+(?:-[a-z0-9]+)*/, year: /\d{4}/, id: census_record_id } do
+    get 'grid', to: 'census_records/grid#index', as: :grid_census_records,
+                defaults: { format: :json }, constraints: { format: /json/ }
     get 'search', to: 'census_records/main#search', as: :census_search
     get 'summary', to: 'census_records/summaries#show', as: :census_summary
     post 'search.csv', to: 'census_records/main#search', format: false, defaults: { format: 'csv' }

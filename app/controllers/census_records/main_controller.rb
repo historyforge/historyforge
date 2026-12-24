@@ -5,7 +5,6 @@ require 'csv'
 module CensusRecords
   # Serves census records and grids and handles editing and review.
   class MainController < ApplicationController
-    include FastMemoize
     include AdvancedRestoreSearch
     include SearchResultNavigation
     include CensusRoute
@@ -18,7 +17,6 @@ module CensusRecords
     prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? || request.format.csv? }
     prepend_before_action :check_access, except: %i[rebuild show]
     prepend_around_action :load_settings
-    before_action :load_census_records, only: :columns
     before_action :restore_search, only: %i[index search], if: -> { request.format.html? }
 
     def rebuild
@@ -30,12 +28,7 @@ module CensusRecords
       redirect_back_or_to(root_path)
     end
 
-    # Saves column preferences for the current grid.
-    def columns
-      save_grid_columns(allowed_fields: @search.all_fields, search_key:, html_path: grid_results_path)
-    end
-
-    # Serves the landing page, JSON index, and verified CSV downloads.
+    # Serves the HTML landing page and verified CSV downloads.
     def index
       @page_title = page_title
       authorize! :read, resource_class
@@ -51,10 +44,6 @@ module CensusRecords
           ) do
             @search = build_census_search
           end
-        end
-        format.json do
-          load_census_grid
-          render_json
         end
         format.any { head :not_acceptable }
       end
@@ -372,7 +361,7 @@ module CensusRecords
     end
 
     def search_params
-      grid_search_params(:facet, :split_by, :chart_mode, :order, :locality_slug, summary_rows: {})
+      grid_search_params(*CensusRoute::GRID_PARAMETERS)
     end
 
     def bulk_update_search_token
@@ -387,14 +376,14 @@ module CensusRecords
 
     def load_census_records
       authorize! :read, resource_class
-      @search = build_census_search
+      @search = build_census_search(search_params)
     end
 
     # Builds a search for a request that has already been authorized to read the census year.
     # @return [CensusRecordSearch]
-    def build_census_search
+    def build_census_search(criteria = search_params.except(:from, :to))
       CensusRecordSearch.generate(
-        params: search_params, definition: census_definition, user: current_user, creator_scope: creator_search_scope(resource_class)
+        params: criteria, definition: census_definition, user: current_user, creator_scope: creator_search_scope(resource_class)
       )
     end
 
@@ -402,25 +391,6 @@ module CensusRecords
       @search = build_census_search
       @translator = CensusGridTranslator.new(@search)
     end
-
-    def render_json
-      if params[:query_values].is_a?(String)
-        render json: @search.query_values(params[:query_values], params[:term].to_s.strip)
-      elsif params[:refine] == '1'
-        render json: @search.refinement_counts
-      elsif params[:from]
-        navigation = grid_navigation_context(*NAVIGATION_FILTERS)
-        render json: @translator.row_data { |id| census_record_path(**census_route_options, id:, navigation:) }
-      else
-        render json: @search.results.map { |record| CensusRecordSerializer.new(record).serializable_hash }.to_a
-      end
-    end
-
-    def census_record_search_class
-      "CensusRecord#{year}Search".safe_constantize
-    end
-
-    memoize :census_record_search_class
 
     def page_title
       "#{year} US Census Records"
