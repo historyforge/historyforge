@@ -4,6 +4,7 @@ require 'rails_helper'
 
 RSpec.describe 'Creator search', :versioning, type: :request do
   include ActiveSupport::Testing::TimeHelpers
+  include CensusPublicationSettings
 
   let(:creator) { create(:census_taker) }
   let(:other_creator) { create(:census_taker) }
@@ -122,8 +123,7 @@ RSpec.describe 'Creator search', :versioning, type: :request do
   end
 
   it 'shows recent creations and links to searches for the signed-in creator' do
-    allow(Setting).to receive(:can_view_private?).and_call_original
-    allow(Setting).to receive(:can_view_private?).with(1910).and_return(true)
+    set_census_publication(1910, public: false, private: true)
     person = create_person_as(creator, created_at: creation_date)
     other_person = create_person_as(other_creator, created_at: creation_date)
     building = create(:building, created_by: creator, created_at: creation_date + 1.day)

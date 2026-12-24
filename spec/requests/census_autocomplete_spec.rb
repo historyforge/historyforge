@@ -4,6 +4,7 @@ require 'rails_helper'
 
 RSpec.describe 'Census transcription autocomplete', type: :request do
   include Devise::Test::IntegrationHelpers
+  include CensusPublicationSettings
 
   it 'ignores internal columns and non-scalar field names before querying recorded values' do
     path = autocomplete_census_records_path(year: 1920)
@@ -16,6 +17,7 @@ RSpec.describe 'Census transcription autocomplete', type: :request do
   end
 
   it 'returns recorded attribute values from readable rows' do
+    set_census_publication(1920, public: true, private: false)
     viewer = create(:active_user)
     sign_in viewer
     create(:census1920_record, city: 'South Hill', reviewed_at: Time.current)
@@ -48,6 +50,7 @@ RSpec.describe 'Census transcription autocomplete', type: :request do
   end
 
   it 'lets transcribers reuse a draft building created by another census taker' do
+    set_census_publication(1910, public: true, private: false)
     creator, transcriber = create_list(:census_taker, 2)
     editor = create(:active_user)
     editor.add_role(Role.find_by(name: 'editor'))
@@ -117,8 +120,7 @@ RSpec.describe 'Census transcription autocomplete', type: :request do
   end
 
   it 'checks schedule visibility before invoking either suggestion service' do
-    allow(Setting).to receive(:can_view_public?).and_call_original
-    allow(Setting).to receive(:can_view_public?).with(1880).and_return(false)
+    set_census_publication(1880, public: false, private: false)
     expect(AttributeAutocomplete).not_to receive(:new)
     expect(Buildings::PossibleMatches).not_to receive(:perform)
 
@@ -126,5 +128,80 @@ RSpec.describe 'Census transcription autocomplete', type: :request do
     expect(response).to redirect_to(root_path)
     get building_autocomplete_census_records_path(year: 1880), params: { street: 'Tioga' }
     expect(response).to redirect_to(root_path)
+  end
+
+  it 'offers drafts to transcribers in a private schedule and denies both endpoints when disabled' do
+    author, transcriber = create_list(:census_taker, 2)
+    locality = create(:locality)
+    building = create(:building, locality:, created_by: author,
+                                 addresses: [build(:address, house_number: '8', name: 'Quarry')])
+    create(:census1920_record, created_by: author, locality:, building:, occupation: 'Bookbinder')
+    suggestions = [
+      [autocomplete_census_records_path(year: 1920), { attribute: 'occupation', term: 'Book' }, ['Bookbinder']],
+      [building_autocomplete_census_records_path(year: 1920), { locality_id: locality.id, street: 'Quarry' },
+       [a_hash_including('id' => building.id)]],
+    ]
+
+    set_census_publication(1920, public: false, private: true)
+    suggestions.each do |path, params|
+      get path, params: params
+      expect(response).to redirect_to(root_path)
+    end
+
+    sign_in transcriber
+    suggestions.each do |path, params, expected|
+      get path, params: params
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to match(expected)
+    end
+
+    set_census_publication(1920, public: false, private: false)
+    suggestions.each do |path, params|
+      get path, params: params
+      expect(response).to redirect_to(root_path)
+    end
+  end
+
+  it 'labels a candidate using all its addresses for the chosen year' do
+    set_census_publication(1880, public: true)
+    locality = create(:locality)
+    building = create(:building, :reviewed, locality:, addresses: [
+      build(:address, house_number: '405', name: 'Quarry', prefix: nil, suffix: 'Rd'),
+      build(:address, house_number: '405', name: 'Tioga', prefix: nil, suffix: 'St', year: 1910, is_primary: false)
+    ])
+
+    get building_autocomplete_census_records_path(year: 1880),
+        params: { locality_id: locality.id, street: 'Tioga', house: '405' }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.sole).to include('id' => building.id, 'name' => '405 Quarry Rd Ithaca')
+  end
+
+  it 'labels a future-only candidate and the linked edit option with its earliest recorded address' do
+    set_census_publication(1910, public: true)
+    transcriber = create(:census_taker)
+    locality = create(:locality)
+    building = create(:building, locality:, addresses: [
+      build(:address, house_number: '410', name: 'Quarry', prefix: nil, suffix: 'Rd', year: 1940),
+      build(:address, house_number: '405', name: 'Quarry', prefix: nil, suffix: 'Rd', year: 1920, is_primary: false),
+      build(:address, house_number: '407', name: 'Quarry', prefix: nil, suffix: 'Rd', year: 1920, is_primary: false)
+    ])
+    record = create(:census1910_record, locality:, building:, created_by: transcriber, street_name: 'Quarry',
+                                        street_house_number: '405', street_suffix: 'Rd')
+    sign_in transcriber
+
+    get building_autocomplete_census_records_path(year: 1910),
+        params: { locality_id: locality.id, street: record.street_name, house: record.street_house_number }
+
+    label = '405 Quarry Rd Ithaca (as of 1920)'
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.sole).to include('id' => building.id, 'name' => label)
+
+    get edit_census_record_path(year: 1910, id: record.id)
+
+    expect(response).to have_http_status(:ok)
+    selected = response.parsed_body.at_css('#building_id option[selected]')
+    expect(selected['value']).to eq(building.id.to_s)
+    expect(selected.text).to eq(label)
   end
 end

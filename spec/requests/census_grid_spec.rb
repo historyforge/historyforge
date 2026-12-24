@@ -6,6 +6,7 @@ require 'csv'
 RSpec.describe 'Census grid', type: :request do
   include CensusRegistryFixture
   include Devise::Test::IntegrationHelpers
+  include CensusPublicationSettings
   include_context 'CSV download verification'
 
   def query(url)
@@ -19,6 +20,7 @@ RSpec.describe 'Census grid', type: :request do
   end
 
   it 'applies detail row permissions to rows, refinements, value suggestions, and CSV' do
+    set_census_publication(1910, public: true, private: false)
     viewer = create(:active_user)
     reviewed = create(:census1910_record, occupation: 'Bookbinder', reviewed_at: Time.current)
     own = create(:census1910_record, occupation: 'Bookkeeper', created_by: viewer)
@@ -98,8 +100,7 @@ RSpec.describe 'Census grid', type: :request do
   end
 
   it 'checks schedule visibility before building a search for rows, values or columns' do
-    allow(Setting).to receive(:can_view_public?).and_call_original
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(false)
+    set_census_publication(1910, public: false, private: false)
     expect(CensusRecordSearch).not_to receive(:generate)
 
     get grid_census_records_path(year: 1910, format: :json)
@@ -108,6 +109,45 @@ RSpec.describe 'Census grid', type: :request do
     expect(response).to redirect_to(root_path)
     post columns_census_records_path(year: 1910), params: { f: ['name'] }
     expect(response).to redirect_to(root_path)
+  end
+
+  it 'applies public, private, and disabled publication to the list and its emitted grid URL' do
+    transcriber = create(:census_taker)
+    reader = create(:active_user)
+    reviewed = create(:census1910_record, person: create(:person), reviewed_at: Time.current)
+    draft = create(:census1910_record, created_by: transcriber)
+    list_path = census_search_path(year: 1910, results: '1')
+    grid_path = grid_census_records_path(year: 1910, format: :json)
+
+    set_census_publication(1910, public: true, private: false)
+    get list_path
+    expect(response).to have_http_status(:ok)
+    emitted_url = response.parsed_body.at_css('#grid')['data-results-url']
+    expect(URI.parse(emitted_url).path).to eq(grid_path)
+    expect(grid_rows(emitted_url).pluck('id')).to eq([reviewed.id])
+
+    set_census_publication(1910, public: false, private: true)
+    [list_path, emitted_url].each do |path|
+      get path
+      expect(response).to redirect_to(root_path)
+    end
+
+    sign_in reader
+    get list_path
+    expect(response).to have_http_status(:ok)
+    expect(grid_rows(response.parsed_body.at_css('#grid')['data-results-url']).pluck('id')).to eq([reviewed.id])
+
+    sign_out reader
+    sign_in transcriber
+    get list_path
+    expect(response).to have_http_status(:ok)
+    expect(grid_rows(response.parsed_body.at_css('#grid')['data-results-url']).pluck('id')).to contain_exactly(reviewed.id, draft.id)
+
+    set_census_publication(1910, public: false, private: false)
+    [list_path, emitted_url].each do |path|
+      get path
+      expect(response).to redirect_to(root_path)
+    end
   end
 
   it 'keeps row URLs, models and preferences distinct for two jurisdictions with the same year' do

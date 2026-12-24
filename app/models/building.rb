@@ -306,8 +306,7 @@ class Building < ApplicationRecord
   end
 
   def street_address_for_building_id(year)
-    addresses
-      .to_a.select { |a| a.year.blank? || a.year <= year }.min&.address
+    Buildings::CensusAddressLabel.call(addresses:, year:)
   end
 
   def street_address
