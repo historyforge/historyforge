@@ -343,6 +343,32 @@ RSpec.describe 'Search result navigation', type: :request do
     expect_navigation_redirect(next_building_path(later), building_path(earlier, navigation: { results: '1', sort: }))
   end
 
+  it 'checks Census schedule visibility before loading a navigation record' do
+    allow(Setting).to receive(:can_view_public?).and_call_original
+    allow(Setting).to receive(:can_view_public?).with(1910).and_return(false)
+    expect(Census1910Record).not_to receive(:find)
+    expect(CensusRecordSearch).not_to receive(:generate)
+
+    get next_census_record_path(year: 1910, id: 1)
+    expect(response).to redirect_to(root_path)
+  end
+
+  it 'rejects crawlers on Census navigation routes before record lookup' do
+    expect(Census1910Record).not_to receive(:find)
+    routes = [
+      previous_census_record_path(year: 1910, id: 1),
+      next_census_record_path(year: 1910, id: 1),
+      return_to_search_census_record_path(year: 1910, id: 1)
+    ]
+
+    routes.each do |path|
+      get path, headers: { 'User-Agent' => 'Googlebot' }
+      expect(response).to have_http_status(:not_found)
+      expect(response.headers['Cache-Control']).to include('no-store')
+      expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
+    end
+  end
+
   it 'keeps Census filters, scope, and sorting when moving between records' do
     reviewed_at = 1.day.ago
     youngest = create(:census1910_record, reviewed_at:, age: 20, last_name: 'Brown')

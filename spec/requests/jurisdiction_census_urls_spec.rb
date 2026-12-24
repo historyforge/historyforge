@@ -49,6 +49,18 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
       expect(URI.parse(document.at_css('link[rel="canonical"]')['href']).path).to eq(path)
     end
 
+    schedule = { jurisdiction: 'us-ny', year: 1910 }
+    navigation = { results: '1' }
+    get next_census_record_path(**schedule, id: same_id, navigation:)
+    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(census_record_path(**schedule, id: same_id, navigation:))
+
+    get return_to_search_census_record_path(**schedule, id: same_id)
+    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(census_records_path(**schedule))
+    get return_to_search_census_record_path(**schedule, id: same_id, navigation:)
+    expect(response).to redirect_to(census_search_path(**schedule, **navigation))
+
     get "/census/1910/#{same_id}"
     expect(response).to redirect_to(federal_path)
   end
