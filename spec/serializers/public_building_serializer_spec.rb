@@ -181,7 +181,7 @@ RSpec.describe PublicBuildingSerializer do
     )
   end
 
-  it 'preserves the census source when People is hidden or a Person is outside the supplied evidence' do
+  it 'preserves the census source when a Person is outside the supplied evidence' do
     person = Person.new(id: 91)
     visible_row = census_row(1910, 1, building, person_id: person.id)
     missing_row = census_row(1910, 2, building, person_id: 92)
@@ -191,10 +191,8 @@ RSpec.describe PublicBuildingSerializer do
     )
 
     visible = serializer(evidence:).serializable_hash.fetch(:census_observations)
-    hidden = serializer(evidence:, people_visible: false).serializable_hash.fetch(:census_observations)
 
     expect(visible.pluck(:person_url)).to eq(["#{origin}/people/91", nil])
-    expect(hidden).to eq(visible.map { |entry| entry.merge(person_url: nil) })
   end
 
   it 'uses the configured canonical origin for building, Person, and source URLs' do
@@ -247,8 +245,8 @@ RSpec.describe PublicBuildingSerializer do
     )
   end
 
-  def serializer(raw_building = building, evidence: supplied_evidence, people_visible: true)
-    described_class.new(raw_building, evidence:, url_options:, people_visible:)
+  def serializer(raw_building = building, evidence: supplied_evidence)
+    described_class.new(raw_building, evidence:, url_options:)
   end
 
   def supplied_evidence(**overrides)

@@ -5,10 +5,9 @@ class SitemapsController < ActionController::API
   include LoadSettings
 
   before_action :check_public_indexing
-  before_action :check_public_people, only: :people
 
   def index
-    render_sitemap Sitemap.index(url_options: sitemap_url_options, people_public: Setting.can_people_public?)
+    render_sitemap Sitemap.index(url_options: sitemap_url_options)
   end
 
   def people
@@ -52,9 +51,5 @@ class SitemapsController < ActionController::API
 
   def check_public_indexing
     sitemap_not_found if ENV['DISALLOW_INDEXING'] == 'true'
-  end
-
-  def check_public_people
-    sitemap_not_found unless Setting.can_people_public?
   end
 end

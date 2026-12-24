@@ -44,7 +44,7 @@ class UsersController < ApplicationController
 
     sources = []
     sources << Building if creator_search_scope(Building)
-    sources << Person if creator_search_scope(Person) && can_people?
+    sources << Person if creator_search_scope(Person)
     if creator_search_scope(CensusRecord)
       CensusYears.each_visible_to_user(true) { |year| sources << CensusYears.class_for(year) }
     end

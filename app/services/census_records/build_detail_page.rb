@@ -8,14 +8,14 @@ module CensusRecords
     # @param record [CensusRecord] The record authorized by the caller.
     # @param readable [Proc] Checks both year and record access for related rows.
     # @return [Result] The page and its eligibility for indexing.
-    def self.call(record:, ability:, readable:, people_visible:, public_document:, url_options:)
+    def self.call(record:, ability:, readable:, public_document:, url_options:)
       source = PublicRecord.new(record, url_options:)
       access = PublicAccess.new(source.definition)
       publish_metadata = public_document && access.readable?(record)
       suggest_matches = record.person_id.nil? && ability.can?(:review, record)
       evidence = LoadDetailEvidence.call(record:, readable:, suggest_matches:)
       page = ShowViewModel.new(
-        record:, source:, evidence:, ability:, people_visible:, publish_metadata:
+        record:, source:, evidence:, ability:, publish_metadata:
       )
       Result.new(page:, indexable: publish_metadata && access.indexable?)
     end

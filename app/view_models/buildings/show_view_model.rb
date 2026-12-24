@@ -10,14 +10,12 @@ module Buildings
     # @param building [Building] The record already authorized by the controller.
     # @param evidence [LoadEvidence] The visitor's readable evidence with their census filters applied.
     # @param public_evidence [LoadEvidence, nil] Unfiltered guest evidence, or nil for signed-in visitors.
-    # @param people_visible [Boolean] Whether the visitor can see links to people.
     # @param ability [Ability] The visitor's permissions for the map and its nearby buildings.
     # @param map_locality_id [Integer, nil] The visitor's selected locality for map overlays.
     # @param url_options [Hash] Request URL options for canonical and source links.
-    def initialize(building:, evidence:, public_evidence:, people_visible:, ability:, map_locality_id:, url_options:)
+    def initialize(building:, evidence:, public_evidence:, ability:, map_locality_id:, url_options:)
       @building = building
       @evidence = evidence
-      @people_visible = people_visible
       @ability = ability
       @map_locality_id = map_locality_id
       @fields = DetailFields.new(building)
@@ -31,14 +29,14 @@ module Buildings
       @videos = evidence.videos
       @narratives = evidence.narratives
 
-      representation = PublicBuildingSerializer.new(building, evidence:, url_options:, people_visible:)
+      representation = PublicBuildingSerializer.new(building, evidence:, url_options:)
       @canonical_url = representation.canonical_url
       @summary = representation.summary
       @summary_source_links = representation.summary_source_links(local: true) if @summary
       @public_representation = if public_evidence.equal?(evidence)
                                  representation
                                elsif public_evidence
-                                 PublicBuildingSerializer.new(building, evidence: public_evidence, url_options:, people_visible:)
+                                 PublicBuildingSerializer.new(building, evidence: public_evidence, url_options:)
                                end
     end
 
@@ -57,7 +55,7 @@ module Buildings
 
     # @return [Person, nil] The resident's linked person if visible to the current visitor.
     def person_for(resident)
-      evidence.people_by_id[resident.person_id] if @people_visible
+      evidence.people_by_id[resident.person_id]
     end
 
     # @return [Enumerable<Building>] Up to five readable records near the mapped building.

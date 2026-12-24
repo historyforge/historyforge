@@ -33,7 +33,7 @@ module CensusRecords
     # @return [Hash] Only explicitly associated entities with public detail pages.
     def linked_entities(record)
       entities = {}
-      if Setting.can_people_public? && (person = record.person) && ability.can?(:read, person)
+      if (person = record.person) && ability.can?(:read, person)
         entities[:person] = person.id
       end
       if (building = record.building) && ability.can?(:read, building)

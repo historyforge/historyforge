@@ -9,7 +9,6 @@ RSpec.describe 'Public Census sitemaps', type: :request do
     allow(ENV).to receive(:[]).with('DISALLOW_INDEXING').and_return(nil)
     allow(Setting).to receive(:can_view_public?).and_return(false)
     allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
-    allow(Setting).to receive(:can_people_public?).and_return(false)
     allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
     host! 'alias.example'
     https!
@@ -27,7 +26,7 @@ RSpec.describe 'Public Census sitemaps', type: :request do
 
     get sitemap_path
     expect(response).to have_http_status(:ok)
-    expect(xml_values('/s:sitemapindex/s:sitemap/s:loc')).to eq(
+    expect(census_locations).to eq(
       [0, 1, 42_949].map { |shard| canonical(shard_path(shard)) }
     )
 
@@ -53,7 +52,7 @@ RSpec.describe 'Public Census sitemaps', type: :request do
     create(:census1940_record, id: 1, reviewed_at: Time.current)
 
     get sitemap_path
-    expect(xml_values('/s:sitemapindex/s:sitemap/s:loc')).to contain_exactly(
+    expect(census_locations).to contain_exactly(
       canonical(shard_path(0)), canonical(shard_path(0, jurisdiction: 'us-ny'))
     )
 
@@ -92,7 +91,8 @@ RSpec.describe 'Public Census sitemaps', type: :request do
   end
 
   it 'rechecks global and schedule visibility after caching the index and shard' do
-    create(:census1910_record, id: 1, reviewed_at: Time.current)
+    person = create(:person)
+    create(:census1910_record, id: 1, person:, reviewed_at: Time.current)
     paths = [sitemap_path, shard_path(0)]
     etags = paths.to_h do |path|
       get path
@@ -101,10 +101,13 @@ RSpec.describe 'Public Census sitemaps', type: :request do
     end
 
     allow(Setting).to receive(:can_view_public?).with(1910).and_return(false)
-    etags.each do |path, etag|
-      get path, headers: { 'If-None-Match' => etag }
-      expect(response).to have_http_status(:not_found)
-    end
+    get sitemap_path, headers: { 'If-None-Match' => etags.fetch(sitemap_path) }
+    expect(response).to have_http_status(:ok)
+    expect(census_locations).to be_empty
+    person_shard = (person.id - 1) / People::Sitemap::SHARD_SIZE
+    expect(xml_values('/s:sitemapindex/s:sitemap/s:loc')).to include(canonical(people_sitemap_path(shard: person_shard)))
+    get shard_path(0), headers: { 'If-None-Match' => etags.fetch(shard_path(0)) }
+    expect(response).to have_http_status(:not_found)
 
     allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
     allow(ENV).to receive(:[]).with('DISALLOW_INDEXING').and_return('true')
@@ -120,6 +123,10 @@ RSpec.describe 'Public Census sitemaps', type: :request do
 
   def canonical(path)
     "https://history.example:444#{path}"
+  end
+
+  def census_locations
+    xml_values('/s:sitemapindex/s:sitemap/s:loc').grep(%r{/sitemap-census-})
   end
 
   def xml_values(path)

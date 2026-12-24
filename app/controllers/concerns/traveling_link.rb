@@ -55,12 +55,12 @@ module TravelingLink
   end
 
   def can_carry_person?(person)
-    user_signed_in? && can_people? && can?(:read, person) &&
+    user_signed_in? && can?(:read, person) &&
       (can?(:review, CensusRecord) || (can?(:update, CensusRecord) && can?(:update, person)))
   end
 
   def can_carry_census_record?(record)
-    user_signed_in? && can_people? && record.person_id.nil? && census_record_readable?(record) &&
+    user_signed_in? && record.person_id.nil? && census_record_readable?(record) &&
       (can?(:review, record) || (can?(:update, record) && can?(:update, Person)))
   end
 

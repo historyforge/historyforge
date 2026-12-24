@@ -25,11 +25,7 @@ class ApplicationController < ActionController::Base
   rescue_from CanCan::AccessDenied, with: :permission_denied
   rescue_from ActionDispatch::Http::Parameters::ParseError, SearchQueryBuilder::InvalidFilters, with: :invalid_request_parameters
 
-  def can_people?
-    Setting.can_people_public? || (user_signed_in? && Setting.can_people_private?)
-  end
-
-  helper_method :can_census?, :can_people?, :creator_search_scope, :my_stuff_available?
+  helper_method :can_census?, :creator_search_scope, :my_stuff_available?
 
   def check_administrator_role
     check_role('administrator')

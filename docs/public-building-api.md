@@ -9,10 +9,8 @@ evidence. Signed-in responses carry `Cache-Control: no-store`.
 
 Use the [Building index](public-api-indexes.md) to browse or search for records.
 
-People visibility controls `person_url` on census observations. The public
-People setting makes those links available to everyone. A signed-in caller can
-also see them when private People access is enabled. A building and its readable
-census sources remain available when People is disabled.
+Census observations include a `person_url` when they link to a Person the
+caller can read. Unlinked observations still include their Census source.
 
 | Field | Meaning |
 | --- | --- |

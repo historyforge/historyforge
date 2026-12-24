@@ -77,8 +77,8 @@ omitted.
 ## Access and indexing
 
 Public HTML, API discovery, and census sitemap shards require a census enabled
-for public access and a reviewed row. Person references also require public
-People access. Building references require a publicly readable building.
+for public access and a reviewed row. Person references require a publicly
+readable Person. Building references require a publicly readable building.
 Editors can view authorized private or unreviewed HTML; those responses are
 marked noindex, use no-store, and omit public description and JSON-LD. The
 versioned census API uses the public corpus for every session. A selected

@@ -3,11 +3,14 @@
 require "rails_helper"
 
 RSpec.describe "Native autocomplete" do
-  scenario "existing CMS search inputs refresh while editing and support keyboard selection and Turbo Back", :js do
+  scenario "stored CMS finders work with retired People settings and support keyboard selection and Turbo Back", :js do
     Cms::Page.create!(controller: "HomeController", action: "index", url_path: "/", title: "Home", template: <<~HTML)
       <input type="search" id="search-people-input" placeholder="Type a name here" class="form-control">
       <input type="search" id="search-buildings-input" placeholder="Type an address here" class="form-control">
     HTML
+    %w[people_public people_private].each do |key|
+      Setting.find_by!(key: key).update!(value: '0')
+    end
     person = Person.create!(first_name: "Amy", last_name: "Smith", sex: "F")
     person.names.create!(first_name: "Amy", last_name: "Atwater")
     building = create(:building, :reviewed, addresses: [build(:address, house_number: "92", name: "Foundry", prefix: nil, suffix: "St")])

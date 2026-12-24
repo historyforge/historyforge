@@ -122,7 +122,6 @@ RSpec.describe 'Creator search', :versioning, type: :request do
   end
 
   it 'shows recent creations and links to searches for the signed-in creator' do
-    allow(Setting).to receive(:can_people_private?).and_return(true)
     allow(Setting).to receive(:can_view_private?).and_call_original
     allow(Setting).to receive(:can_view_private?).with(1910).and_return(true)
     person = create_person_as(creator, created_at: creation_date)
@@ -146,7 +145,6 @@ RSpec.describe 'Creator search', :versioning, type: :request do
   end
 
   it 'loads older creations in place without repeating records with the same timestamp' do
-    allow(Setting).to receive(:can_people_private?).and_return(true)
     people = Array.new(16) { create_person_as(creator, created_at: creation_date) }
     sign_in_as(creator)
 

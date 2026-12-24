@@ -35,7 +35,6 @@ module CensusRecords
           record:,
           ability: current_ability,
           readable: method(:census_record_readable?),
-          people_visible: can_people?,
           public_document:,
           url_options: url_options.except(:_recall)
         )

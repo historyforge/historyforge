@@ -23,6 +23,10 @@
 class Setting < ApplicationRecord
   CACHE_KEY = 'settings'
 
+  # Keep legacy People values available to older releases without exposing
+  # them in the administrator's settings menu or accepting stale form edits.
+  scope :editable, -> { where.not(name: 'Test mode').where.not(key: %w[people_public people_private]) }
+
   belongs_to :group, class_name: 'SettingsGroup', foreign_key: :settings_group_id, inverse_of: :settings
   delegate :name, to: :group, prefix: true
   after_commit -> { self.class.expire_cache }, on: %i[create update destroy]
@@ -97,14 +101,6 @@ class Setting < ApplicationRecord
           name: 'Enable Census Summaries',
           hint: 'Show tables and charts that count people in matching census records by a selected field, ' \
                 'such as age, birthplace, or occupation. Visitors can view summaries for census years they can already access.'
-    end
-
-    def can_people_public?
-      value_of 'people_public'
-    end
-
-    def can_people_private?
-      value_of 'people_private'
     end
 
     private

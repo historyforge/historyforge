@@ -25,15 +25,11 @@ module Api
         authorize! :read, building
         evidence = Buildings::LoadEvidence.new(building:, user: current_user, ability: current_ability)
         render json: PublicBuildingSerializer.new(
-          building, evidence:, url_options: url_options.except(:_recall), people_visible: people_visible?,
+          building, evidence:, url_options: url_options.except(:_recall),
         )
       end
 
       private
-
-      def people_visible?
-        Setting.can_people_public? || (user_signed_in? && Setting.can_people_private?)
-      end
 
       def permission_denied
         render json: { error: 'forbidden' }, status: :forbidden

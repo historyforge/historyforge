@@ -203,24 +203,12 @@ RSpec.describe 'Census detail page invalidation', type: :model do
     setting&.update!(value: original_value)
   end
 
-  it 'expires bodies across years when public People access changes' do
-    setting = Setting.find_by!(key: 'people_public')
-    original_value = setting.value
-    record = create_record
-    other_year = create_record(:census1940_record)
-
-    expect { setting.update!(value: original_value == '1' ? '0' : '1') }
-      .to change { version(record) }.and(change { version(other_year) })
-  ensure
-    setting&.update!(value: original_value)
-  end
-
   %w[document_page_title google_analytics].each do |key|
     it "expires the cached page when the layout setting #{key} changes" do
       setting = Setting.find_or_initialize_by(key:)
       existed = setting.persisted?
       original_value = setting.value
-      setting.group ||= Setting.find_by!(key: 'people_public').group
+      setting.group ||= Setting.find_by!(key: 'enabled_public_1910').group
       record = create_record
 
       expect { setting.update!(value: 'Updated layout setting') }.to(change { version(record) })
