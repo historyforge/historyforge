@@ -92,7 +92,7 @@ module People
                                      :birth_year, :is_birth_year_estimated,
                                      :death_year, :is_death_year_estimated,
                                      :pob, :is_pob_estimated, :notes, :description,
-                                     names_attributes: %i[_destroy id first_name last_name],
+                                     names_attributes: %i[_destroy id] + Person::PRIMARY_NAME_ATTRIBUTES,
                                      locality_ids: []
     end
   end

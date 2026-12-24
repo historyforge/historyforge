@@ -189,7 +189,7 @@ class Person < ApplicationRecord
 
   # @return [Array<PersonName>] Names in the association apart from the Person's current name.
   def variant_names
-    primary_name = names.detect { |name| name.same_name_as?(self) }
+    primary_name = names.detect { |name| name.exact_same_name_as?(self) }
     names - [primary_name]
   end
 
@@ -201,13 +201,12 @@ class Person < ApplicationRecord
   # We want to have a "name variant" record with the person's full name in it
   # because we use the name variant index for fuzzy name searches. We want someone
   # to be able to search for "Robert H Treman" and have a hope of finding something.
-  # @param record [Class<CensusRecord>]
-  # @return [PersonName]
+  # @param record [CensusRecord] The appearance providing the recorded name.
+  # @return [PersonName, nil] An unsaved name, or nil if the full name is already present.
   def add_name_from(record)
     return if names.any? { |name| name.exact_same_name_as?(record) }
 
-    base_name = names.detect { |name| name.same_name_as?(record) } || names.build
-    base_name.assign_attributes(
+    names.build(
       first_name: record.first_name,
       last_name: record.last_name,
       middle_name: record.middle_name,
@@ -215,7 +214,6 @@ class Person < ApplicationRecord
       name_suffix: record.name_suffix,
       is_primary: names.none?(&:is_primary?),
     )
-    base_name
   end
 
   def add_name_from!(record)
@@ -302,8 +300,10 @@ class Person < ApplicationRecord
   # Adds a missing name entry and keeps an existing primary name selected.
   def ensure_primary_name
     return if first_name.blank? || last_name.blank?
-    return if names.detect { |name| name.same_name_as?(self) }
 
-    names.build(attributes.slice(*PRIMARY_NAME_ATTRIBUTES).merge(is_primary: names.none?(&:is_primary?)))
+    remaining_names = names.reject(&:marked_for_destruction?)
+    return if remaining_names.any? { |name| name.exact_same_name_as?(self) }
+
+    names.build(attributes.slice(*PRIMARY_NAME_ATTRIBUTES).merge(is_primary: remaining_names.none?(&:is_primary?)))
   end
 end
