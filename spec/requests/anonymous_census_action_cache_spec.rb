@@ -90,9 +90,11 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     end
     context = ['http://www.example.com', '', I18n.locale, *ENV.values_at('BASE_URL', 'APP_NAME', 'CENSUS_DATA_LICENSE_URL')]
     key = [*namespace, record_path, 'html', CensusRecords::DetailPageCache::HTML_CACHE_VERSION, context]
-    people_public = Setting.find_by!(key: 'people_public').cast_value == true
     html = '<html><body>Previously cached Census document</body></html>'
-    store.write(key, html, version: [*generations, people_public].join('/'))
+    Setting.load
+    version = [*generations, DetailPages::PublicSettings.version].join('/')
+    Setting.unload
+    store.write(key, html, version:)
 
     get record_path
 
@@ -180,25 +182,6 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     follow_redirect!
     expect(cache_status).to eq('HIT')
     expect(response.body).to eq(public_html)
-  end
-
-  it 'refreshes the menu after a shared layout setting invalidates the cached page' do
-    visibility = Setting.find_by!(key: 'enabled_public_1920')
-    visibility.update!(value: '1')
-
-    get path
-    expect(cache_status).to eq('MISS')
-    expect(document.at_css("#main-header a[href='#{census_records_path(year: 1920)}']")).to be_present
-
-    visibility.update!(value: '0')
-    # The settings and page invalidation callbacks run after the outer transaction commits.
-    store.delete(Setting::CACHE_KEY)
-    CensusRecords::DetailPageCache.expire_all
-    get path
-
-    expect(cache_status).to eq('MISS')
-    expect(document.at_css('h1').text).to eq('Brown, Mabel')
-    expect(document.at_css("#main-header a[href='#{census_records_path(year: 1920)}']")).to be_nil
   end
 
   it 'bypasses the cached page for an authenticated visitor' do
@@ -332,19 +315,6 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
 
     expect(response).to redirect_to(root_path)
     expect(cache_status).to be_nil
-  end
-
-  it 'rechecks public year access before using a cached page' do
-    get path
-    expect(cache_status).to eq('MISS')
-
-    # Bypass the page invalidation callback while refreshing the settings snapshot.
-    Setting.find_by!(key: 'enabled_public_1910').update_columns(value: '0')
-    store.delete(Setting::CACHE_KEY)
-    get path
-
-    expect(response).to redirect_to(root_path)
-    expect(response.body).not_to include('Brown, Mabel')
   end
 
   it 'uses a separate entry after the Census HTML cache version changes' do

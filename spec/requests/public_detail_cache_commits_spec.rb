@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require 'tmpdir'
 
 RSpec.describe 'Public detail cache after committed record changes', type: :request do
   include Devise::Test::IntegrationHelpers
@@ -9,21 +10,30 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
 
   let(:store) { ActiveSupport::Cache::MemoryStore.new }
   let(:guest) { open_session }
+  let(:administrator) { track(create(:administrator)) }
 
   around do |example|
     previous = ENV['HF_ACTION_CACHE']
     ENV['HF_ACTION_CACHE'] = '1'
-    example.run
+    Dir.mktmpdir('hf-public-detail-lookups') do |directory|
+      @lookup_directory = Pathname.new(directory)
+      example.run
+    end
   ensure
     ENV['HF_ACTION_CACHE'] = previous
   end
 
   before do
     @created_records = []
+    @original_settings = {}
+    allow(SiteLookupCache).to receive(:directory).and_return(@lookup_directory)
     allow(Rails).to receive(:cache).and_return(store)
   end
 
   after do
+    @original_settings.each do |id, original|
+      Setting.find(id).update!(value: original)
+    end
     @created_records.reverse_each do |record|
       AuditLog.where(loggable: record).delete_all
       record.class.find_by(id: record.id)&.destroy!
@@ -49,23 +59,34 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     expect { guest.get path }.to raise_error(ActiveRecord::RecordNotFound)
   end
 
-  def expect_no_record_queries(path, table)
+  def expect_no_sql(path)
     queries = []
     capture = ->(event) { queries << event.payload.fetch(:sql) }
-    ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
-      guest.get path
-      expect(guest.response).to have_http_status(:ok)
-      expect(guest.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
+    ActiveRecord::Base.uncached do
+      ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
+        guest.get path
+        expect(guest.response).to have_http_status(:ok)
+        expect(guest.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
 
-      guest.head path
-      expect(guest.response).to have_http_status(:ok)
-      expect(guest.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
-      expect(guest.response.body).to be_empty
+        guest.head path
+        expect(guest.response).to have_http_status(:ok)
+        expect(guest.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
+        expect(guest.response.body).to be_empty
+      end
     end
-    expect(queries.grep(/\bFROM "#{Regexp.escape(table)}"/i)).to be_empty
+    expect(queries).to be_empty
   end
 
-  it 'uses warm People, Building and Census GET and HEAD without querying historical rows' do
+  def change_setting(key, value)
+    setting = Setting.find_by!(key:)
+    @original_settings.fetch(setting.id) { @original_settings[setting.id] = setting.value }
+    sign_in administrator
+    post settings_path(group_id: setting.group.id), params: { settings: { setting.id.to_s => { value: } } }
+    expect(response).to redirect_to(settings_path(group_id: setting.group.id))
+    expect(setting.reload.value).to eq(value)
+  end
+
+  it 'uses warm People, Building and Census GET and HEAD without any SQL' do
     locality = track(create(:locality))
     person = track(create(:person))
     building = track(create(:building, :reviewed, locality:))
@@ -74,8 +95,89 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     [person, building, row].each do |record|
       path = polymorphic_path(record)
       warm(path)
-      expect_no_record_queries(path, record.class.table_name)
+      expect_no_sql(path)
     end
+  end
+
+  it 'applies committed Census and People visibility changes to the next guest request' do
+    locality = track(create(:locality))
+    person = track(create(:person))
+    building = track(create(:building, :reviewed, locality:))
+    row = track(create(:census1910_record, locality:, person:, building:, reviewed_at: Time.current))
+    person_url, building_url, census_url = [person, building, row].map { |record| polymorphic_path(record) }
+    people_link = "#main-header a[href='#{people_path}']"
+
+    expect(warm(person_url)).to include(census_url)
+    expect(warm(building_url)).to include(census_url)
+    census_html = Nokogiri::HTML(warm(census_url))
+    expect(census_html.at_css(people_link)).to be_present
+    expect(census_html.at_css("a[href='#{person_url}']")).to be_present
+
+    change_setting('enabled_public_1910', '0')
+    guest.get census_url
+    expect(guest.response).to have_http_status(:found)
+    expect(guest.response.location).to eq("http://www.example.com#{root_path}")
+    expect(guest.response.headers['X-HistoryForge-Detail-Cache']).to be_nil
+    expect(warm(person_url)).not_to include(census_url)
+    expect(warm(building_url)).not_to include(census_url)
+
+    change_setting('enabled_public_1910', '1')
+    expect(warm(person_url)).to include(census_url)
+    expect(warm(building_url)).to include(census_url)
+    expect(warm(census_url)).to include(person_url)
+
+    change_setting('people_public', '0')
+    census_html = Nokogiri::HTML(warm(census_url))
+    expect(census_html.at_css(people_link)).to be_nil
+    expect(census_html.at_css("a[href='#{person_url}']")).to be_nil
+    [person_url, building_url].each do |path|
+      expect(Nokogiri::HTML(warm(path)).at_css(people_link)).to be_nil
+    end
+
+    change_setting('people_public', '1')
+    census_html = Nokogiri::HTML(warm(census_url))
+    expect(census_html.at_css(people_link)).to be_present
+    expect(census_html.at_css("a[href='#{person_url}']")).to be_present
+  end
+
+  it 'keeps a warm Census document when a publication change rolls back' do
+    locality = track(create(:locality))
+    person = track(create(:person))
+    row = track(create(:census1910_record, locality:, person:, reviewed_at: Time.current))
+    path = polymorphic_path(row)
+    html = warm(path)
+
+    Setting.transaction do
+      Setting.find_by!(key: 'enabled_public_1910').update!(value: '0')
+      raise ActiveRecord::Rollback
+    end
+
+    guest.get path
+    expect(guest.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
+    expect(guest.response.body).to eq(html)
+  end
+
+  it 'uses the current Census publication fingerprint after an overlapping old snapshot writes' do
+    locality = track(create(:locality))
+    person = track(create(:person))
+    row = track(create(:census1910_record, locality:, person:, reviewed_at: Time.current))
+    path = polymorphic_path(row)
+    old_html = warm(path)
+    Setting.load
+    previous_settings = Current.settings.dup
+    change_setting('document_page_title', 'Current public document title')
+
+    # Simulate a request that loaded settings before the commit and captured
+    # the generation after it. Its write must carry the previous fingerprint.
+    Current.settings = previous_settings
+    context = ['http://www.example.com', '', I18n.locale, *ENV.values_at('BASE_URL', 'APP_NAME', 'CENSUS_DATA_LICENSE_URL')]
+    entry = CensusRecords::DetailPageCache.capture(definition: row.census_definition, id: row.id, context:)
+    expect(entry.write(old_html)).to be(true)
+    Setting.unload
+
+    expect(warm(path)).to include('Current public document title')
+  ensure
+    Setting.unload
   end
 
   it 'expires each resource after its normal destroy action commits' do
@@ -83,8 +185,6 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     person = track(create(:person))
     building = track(create(:building, :reviewed, locality:))
     row = track(create(:census1910_record, locality:, person:, reviewed_at: Time.current))
-    administrator = track(create(:administrator))
-
     [row, building, person].each do |record|
       path = polymorphic_path(record)
       warm(path)
@@ -107,7 +207,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     expect(warm(target_path)).not_to include('A story transferred by the merge.')
     expect(warm(census_path)).to include(source_path)
 
-    sign_in track(create(:administrator))
+    sign_in administrator
     post person_merges_path(target), params: { merge_id: source.id }
     expect(response).to redirect_to(target_path)
     expect_missing(source_path)
@@ -128,7 +228,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     expect(warm(target_path)).not_to include(census_path)
     expect(warm(census_path)).to include(source_path)
 
-    sign_in track(create(:administrator))
+    sign_in administrator
     post building_merges_path(target), params: { merge_id: source.id }
     expect(response).to redirect_to(target_path)
     expect_missing(source_path)
