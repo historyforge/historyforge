@@ -69,16 +69,21 @@ class Address < ApplicationRecord
     by_year.nonzero? || ((id || Float::INFINITY) <=> (other.id || Float::INFINITY))
   end
 
+  # @param place [String, nil] Place to append, defaulting to the recorded city.
+  # @return [String] The address with missing components omitted.
   def address(place: city)
-    [house_number, prefix, name, suffix, place].join(' ')
+    [house_number, prefix, name, suffix, place].compact_blank.join(' ')
   end
 
   def address_with_locality
     address(place: building.locality&.name).squish
   end
 
-  def address_with_year
-    year? ? "#{address} (as of #{year})" : address
+  # @param place [String, nil] Place to append, defaulting to the recorded city.
+  # @return [String] The address with its effective year when known.
+  def address_with_year(place: city)
+    formatted_address = address(place:)
+    year? ? "#{formatted_address} (as of #{year})" : formatted_address
   end
 
   def equals?(address)

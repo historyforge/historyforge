@@ -37,9 +37,5 @@ FactoryBot.define do
     sequence(:last_name) { |n| "Last#{n}" }
     sex { 'M' }
     race { 'W' }
-
-    after(:create) do |person|
-      person.remove_instance_variable :@census_records if person.instance_variable_defined?(:@census_records)
-    end
   end
 end

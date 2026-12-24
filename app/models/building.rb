@@ -251,8 +251,11 @@ class Building < ApplicationRecord
     Buildings::Geocode.call(building: self)
   end
 
+  # @return [String] Dated address lines with the locality filling in an absent recorded place.
   def full_street_address
-    [street_address, city.presence || locality&.name].compact.join(" ")
+    addresses.sort.map do |building_address|
+      building_address.address_with_year(place: building_address.city.presence || locality&.name)
+    end.join("\n")
   end
 
   def geocode_street_address

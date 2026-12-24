@@ -35,5 +35,63 @@ RSpec.describe 'Home search', type: :request do
 
     expect(search_people('Atwater a_y')).to be_empty
     expect(search_people('Atwater a%')).to be_empty
+    expect(search_people('a_y')).to be_empty
+    expect(search_people('a%')).to be_empty
+  end
+
+  it 'returns a usable Person URL for a single surname prefix' do
+    person = Person.create!(first_name: 'Amy', last_name: 'Adams', sex: 'F')
+
+    result = search_people('Adams').sole
+    expect(result.fetch('name')).to eq('Amy Adams')
+    expect(URI.parse(result.fetch('url')).path).to eq(person_path(person))
+    get result.fetch('url')
+    expect(response).to have_http_status(:ok)
+  end
+
+  it 'returns usable addresses for readable Buildings' do
+    locality = create(:locality, name: 'Town of Caroline')
+    address = { name: 'Coddington', prefix: nil, suffix: 'Rd' }
+    building = create(:building, :reviewed, locality:, addresses: [
+      build(:address, name: 'Quarry', prefix: nil, suffix: 'Rd', house_number: '8', city: 'Ithaca'),
+      build(:address, **address, house_number: '10', city: 'Brooktondale', is_primary: false, year: 1900),
+      build(:address, name: 'Mill', prefix: nil, suffix: 'St', house_number: '4',
+                      city: nil, is_primary: false, year: 1880)
+    ])
+    create(:building, addresses: [build(:address, **address, house_number: '10')])
+
+    get search_buildings_path, params: { term: '10 Coddington' }
+
+    expect(response).to have_http_status(:ok)
+    result = response.parsed_body.sole
+    expect(result).to include('id' => building.id)
+    expect(result.fetch('name').lines(chomp: true)).to eq([
+      '10 Coddington Rd Brooktondale (as of 1900)',
+      '4 Mill St Town of Caroline (as of 1880)',
+      '8 Quarry Rd Ithaca',
+    ])
+    expect(URI.parse(result.fetch('url')).path).to eq(building_path(building))
+    get result.fetch('url')
+    expect(response).to have_http_status(:ok)
+  end
+
+  %i[search_people_path search_buildings_path].each do |path|
+    it "requires a string term at #{path}" do
+      [{ s: { last_name_cont: 'Adams' } }, { term: ['Adams'] }, { term: { name: 'Adams' } }].each do |params|
+        get public_send(path), params: params
+
+        expect(response).to have_http_status(:bad_request)
+      end
+    end
+
+    it "returns no suggestions for a blank term at #{path}" do
+      create(:person)
+      create(:building, :reviewed)
+
+      get public_send(path), params: { term: " \t " }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to eq([])
+    end
   end
 end

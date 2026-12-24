@@ -263,6 +263,56 @@ RSpec.describe Person do
     it 'returns the census record from 1900' do
       expect(person.census_records).to eq([record])
     end
+
+    it 'includes a row added through the year association after the appearances were read' do
+      person = Person.create!(first_name: 'Sophie', last_name: 'Marsh', sex: 'F')
+      row = create(:census1910_record)
+      expect(person.census_records).to be_empty
+
+      person.census1910_records << row
+
+      expect(person.census_records).to eq([row])
+      expect(row.reload.person_id).to eq(person.id)
+    end
+
+    it 'reloads the year associations after a row moves to another person' do
+      source = Person.create!(first_name: 'Sophie', last_name: 'Marsh', sex: 'F')
+      target = Person.create!(first_name: 'Martha', last_name: 'Hart', sex: 'F')
+      row = create(:census1910_record, person: source)
+      expect(source.census_records).to eq([row])
+      expect(target.census_records).to be_empty
+
+      row.update!(person: target)
+
+      expect(source.reload.census_records).to be_empty
+      expect(target.reload.census_records).to eq([row])
+    end
+
+    it 'uses preloaded year associations without querying again' do
+      person = Person.create!(first_name: 'Sophie', last_name: 'Marsh', sex: 'F')
+      earlier = create(:census1900_record, person:)
+      later = create(:census1910_record, person:)
+      preloaded = Person.with_census_records.find(person.id)
+      queries = []
+      capture = ->(event) { queries << event.payload.fetch(:sql) }
+
+      ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
+        expect(preloaded.census_records).to eq([earlier, later])
+        expect(preloaded.census_records).to eq([earlier, later])
+      end
+      expect(queries).to be_empty
+    end
+  end
+
+  describe '#variant_names' do
+    it 'includes a new name added through the association after variants were read' do
+      person = Person.create!(first_name: 'Sophie', last_name: 'Marsh', sex: 'F')
+      expect(person.variant_names).to be_empty
+
+      alias_name = person.names.create!(first_name: 'Sophia', last_name: 'Marsh')
+
+      expect(person.variant_names).to eq([alias_name])
+    end
   end
 
   describe '#add_name_from' do

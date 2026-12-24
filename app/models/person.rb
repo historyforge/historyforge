@@ -136,11 +136,12 @@ class Person < ApplicationRecord
     query = joins(:names).group('people.id')
     possible_names.each do |name_set|
       if name_set.length == 1
-        name = name_set.first
-        query = query.where('person_names.last_name ILIKE ? OR person_names.first_name ILIKE ?', "#{name.downcase}%", "#{name.downcase}%")
+        prefix = "#{sanitize_sql_like(name_set.first.downcase)}%"
+        query = query.where('person_names.last_name ILIKE ? OR person_names.first_name ILIKE ?', prefix, prefix)
       else
         conditions = name_set.map { 'person_names.first_name ILIKE ?' }.join(' OR ')
-        query = query.where(conditions, *name_set.map(&:downcase))
+        exact_aliases = name_set.map { |name| sanitize_sql_like(name.downcase) }
+        query = query.where(conditions, *exact_aliases)
       end
     end
     query
@@ -186,12 +187,11 @@ class Person < ApplicationRecord
     "Other-#{race}"
   end
 
+  # @return [Array<PersonName>] Names in the association apart from the Person's current name.
   def variant_names
     primary_name = names.detect { |name| name.same_name_as?(self) }
     names - [primary_name]
   end
-
-  memoize :variant_names
 
   # To make the "Mark n Reviewed" button not show up because there is not a person review system at the moment
   def reviewed?
@@ -264,11 +264,10 @@ class Person < ApplicationRecord
     end
   end
 
+  # @return [Array<CensusRecord>] Appearances in census-year order using the year associations.
   def census_records
-    CensusYears.map { |year| send("census#{year}_records") }.flatten.compact_blank
+    CensusYears.map { |year| public_send("census#{year}_records").to_a }.flatten(1)
   end
-
-  memoize :census_records
 
   def relation_to_head
     census_records.select { |record| record.year >= 1880 }.map(&:relation_to_head).uniq.join(', ')
