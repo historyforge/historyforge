@@ -19,7 +19,7 @@ RSpec.describe 'Shared site lookup caches', type: :model do
 
   after do
     [@second_locality, @first_locality, @page].compact.each do |record|
-      record.destroy! unless record.destroyed?
+      record.destroy! if record.persisted?
     end
   end
 
@@ -33,10 +33,72 @@ RSpec.describe 'Shared site lookup caches', type: :model do
     queries
   end
 
+  it 'propagates a cold FileStore loader error without retrying it' do
+    error = IOError.new('Lookup source could not be read')
+    calls = 0
+
+    expect do
+      SiteLookupCache.fetch('failing-source') do
+        calls += 1
+        raise error
+      end
+    end.to raise_error(IOError) { |raised| expect(raised).to equal(error) }
+    expect(calls).to eq(1)
+  end
+
+  it 'propagates a loader error once when caching is disabled' do
+    allow(SiteLookupCache).to receive(:directory).and_return(nil)
+    error = Errno::EIO.new('Lookup source')
+    calls = 0
+
+    expect do
+      SiteLookupCache.fetch('failing-source') do
+        calls += 1
+        raise error
+      end
+    end.to raise_error(Errno::EIO) { |raised| expect(raised).to equal(error) }
+    expect(calls).to eq(1)
+  end
+
+  it 'does not hide refresh loader errors or replace the existing entry' do
+    SiteLookupCache.refresh('failed-refresh') { ['existing'] }
+    error = IOError.new('Lookup source could not be refreshed')
+
+    expect do
+      SiteLookupCache.refresh('failed-refresh') { raise error }
+    end.to raise_error(IOError) { |raised| expect(raised).to equal(error) }
+    expect(SiteLookupCache.fetch('failed-refresh') { ['unexpected fill'] }).to eq(['existing'])
+  end
+
+  it 'loads uncached data when the shared cache lock cannot be opened' do
+    @cache_directory.join('refresh.lock').mkdir
+    allow(Rails.logger).to receive(:warn).and_call_original
+
+    expect(SiteLookupCache.fetch('unavailable-lock') { ['fresh'] }).to eq(['fresh'])
+    expect(Rails.logger).to have_received(:warn).with(/Could not read site lookup cache:/)
+  end
+
+  it 'returns the data already loaded if FileStore cannot write it' do
+    @cache_directory.join('v1').write('This path blocks the FileStore directory.')
+    allow(Rails.logger).to receive(:warn).and_call_original
+    calls = 0
+
+    result = SiteLookupCache.fetch('unavailable-store') do
+      calls += 1
+      [calls]
+    end
+
+    expect(result).to eq([1])
+    expect(calls).to eq(1)
+    expect(Rails.logger).to have_received(:warn).with(/Could not read site lookup cache:/)
+  end
+
   it 'refreshes the locality picker after create, rename, reorder and delete' do
     original_entries = LocalityPicker.entries
-    @first_locality = create(:locality)
-    @second_locality = create(:locality)
+    @first_locality = build(:locality)
+    @first_locality.save!
+    @second_locality = build(:locality)
+    @second_locality.save!
 
     expect(LocalityPicker.entries.last(2)).to eq(
       [[@first_locality.id, @first_locality.short_name], [@second_locality.id, @second_locality.short_name]]
@@ -64,7 +126,8 @@ RSpec.describe 'Shared site lookup caches', type: :model do
     expect(lookup.find(controller, 'index')).to be_nil
     expect(lookup.find(controller, 'show')).to be_nil
 
-    @page = Cms::Page.create!(controller:, action: 'index', title: 'Cache example')
+    @page = Cms::Page.new(controller:, action: 'index', title: 'Cache example')
+    @page.save!
     expect(lookup.find(controller, 'index')).to eq(@page)
 
     @page.update!(title: 'Revised example')
@@ -85,7 +148,8 @@ RSpec.describe 'Shared site lookup caches', type: :model do
   end
 
   it 'leaves the shared locality list unchanged on rollback' do
-    @first_locality = create(:locality)
+    @first_locality = build(:locality)
+    @first_locality.save!
     original_entries = LocalityPicker.entries
 
     Locality.transaction do
