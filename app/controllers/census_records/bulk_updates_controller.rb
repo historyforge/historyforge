@@ -96,9 +96,21 @@ module CensusRecords
         return false
       end
 
+      apply_updates
+    end
+
+    # Rebuild the preview from persisted rows after the model rolls back the replacement.
+    def apply_updates
       @bulk_update.perform(@records)
       flash[:notice] = "Bulk update completed! #{@records.size} record(s) were changed."
       true
+    rescue ActiveRecord::RecordInvalid => error
+      record = error.record
+      raise unless @records.any? { |target| target.equal?(record) }
+
+      flash.now[:error] = "Could not update Census record ##{record.id}. #{record.errors.full_messages.to_sentence}"
+      load_preview
+      false
     end
 
     def load_preview(lock: false)

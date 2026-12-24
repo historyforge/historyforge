@@ -62,7 +62,7 @@ RSpec.describe 'Census bulk updates', type: :request do
     expect(candidate_filters.map(&:text)).to include(/\A\(Last Name equals Smith or First Name equals John\)\z/i)
   end
 
-  it 'previews matches without changing records, then updates only matches when confirmed' do
+  it 'previews matches, then updates only matches with an audit version for the confirming user', :versioning do
     matching = create(:census1920_record)
     other = create(:census1920_record, family_id: '9')
     path = census_bulk_path(year: 1920, id: bulk_update.id)
@@ -78,6 +78,34 @@ RSpec.describe 'Census bulk updates', type: :request do
     expect(matching.reload.family_id.to_s).to eq('2')
     expect(other.reload.family_id.to_s).to eq('9')
     expect(bulk_update.records.reload.map(&:record)).to eq([matching])
+    version = matching.versions.where(event: 'update').sole
+    expect(version.whodunnit).to eq(user.id.to_s)
+    expect(version.comment).to eq('Bulk Update of family_id from "1" to "2".')
+    expect(version.changeset.fetch('family_id')).to eq(%w[1 2])
+  end
+
+  it 'shows a validation error when the confirmed replacement cannot be saved', :versioning do
+    matching = create(:census1920_record, occupation: 'Clerk')
+    update = BulkUpdate.create!(user:, year: 1920, field: 'occupation')
+    path = census_bulk_path(year: 1920, id: update.id)
+    replacement = { field: 'occupation', value_from: 'Clerk', value_to: '' }
+    version_ids = matching.versions.ids
+
+    patch path, params: { bulk_update: replacement }
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.body).to include('Confirm that you want to update 1 record.')
+
+    patch path, params: { bulk_update: replacement.merge(confirm: '1', preview_token: preview_token) }
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.text).to include(
+      "Could not update Census record ##{matching.id}", "Occupation can't be blank"
+    )
+    target_link = response.parsed_body.at_css("table a[href='#{polymorphic_path(matching)}']")
+    expect(target_link.ancestors('tr').first.css('td').map(&:text)).to include('Clerk')
+    expect(matching.reload.occupation).to eq('Clerk')
+    expect(matching.versions.ids).to eq(version_ids)
+    expect(update.records.reload).to be_empty
   end
 
   it 'requires a new preview when the matching record changes but the count stays the same' do
@@ -195,6 +223,18 @@ RSpec.describe 'Census bulk updates', type: :request do
       expect(state_row.reload.occupation).to eq('Merchant')
       expect(federal_row.reload.occupation).to eq('Clerk')
       expect(excluded_row.reload.occupation).to eq('Clerk')
+
+      follow_redirect!
+      expect(response).to have_http_status(:ok)
+      navigation = response.parsed_body.css('a').select { |link| ['Bulk Updates', 'Start Another'].include?(link.text) }
+      paths = navigation.to_h { |link| [link.text, link['href']] }
+      state_route = { jurisdiction: state.jurisdiction, year: state.year }
+      expect(URI.parse(paths.fetch('Bulk Updates')).path).to eq(census_bulk_index_path(**state_route))
+      expect(URI.parse(paths.fetch('Start Another')).path).to eq(new_census_bulk_path(**state_route))
+      paths.each_value do |target|
+        get target
+        expect(response).to have_http_status(:ok)
+      end
     end
 
     it 'rejects a federal bulk update ID on state routes' do

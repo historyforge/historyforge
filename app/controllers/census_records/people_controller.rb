@@ -10,10 +10,11 @@ module CensusRecords
     prepend_before_action :authorize_schedule
     prepend_around_action :load_settings
 
+    # Generates a Person only for operators allowed to edit or review this Census row.
     def create
-      authorize! :create, resource_class
       record = resource_class.find(params[:id])
       authorize! :read, record
+      authorize! :update, record unless can?(:review, record)
       result = ::People::GenerateFromCensusRecord.call(record:)
       case result.status
       when :created
