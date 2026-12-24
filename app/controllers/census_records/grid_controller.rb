@@ -3,7 +3,7 @@
 module CensusRecords
   # Serves rows and search suggestions for a readable Census schedule.
   class GridController < ApplicationController
-    include CensusRoute
+    include HasCensusDefinition
     include GridSearchParameters
     include SqlInjectionProtection
 
@@ -12,7 +12,7 @@ module CensusRecords
 
     # Rows are bounded; lookups and refinements use the full filtered scope.
     def index
-      criteria = grid_search_params(*CensusRoute::GRID_PARAMETERS)
+      criteria = grid_search_params(*SearchCriteria::GRID_PARAMETERS)
       if params[:query_values].is_a?(String)
         search = build_search(criteria.except(:from, :to))
         render json: search.query_values(params[:query_values], params[:term].to_s.strip)
@@ -20,7 +20,7 @@ module CensusRecords
         render json: build_search(criteria.except(:from, :to)).refinement_counts
       else
         search = build_search(row_parameters(criteria))
-        navigation = criteria.slice(:s, :scope, :sort, *CensusRoute::NAVIGATION_FILTERS).merge(results: '1')
+        navigation = criteria.slice(:s, :scope, :sort, *SearchCriteria::NAVIGATION_FILTERS).merge(results: '1')
         rows = CensusGridTranslator.new(search).row_data { |id| census_record_path(**census_route_options, id:, navigation:) }
         render json: rows
       end
@@ -37,6 +37,8 @@ module CensusRecords
     end
 
     private
+
+    delegate :search_key, to: :census_definition, private: true
 
     def authorize_grid
       return permission_denied unless can_census?(year)

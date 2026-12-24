@@ -3,7 +3,7 @@
 module CensusRecords
   # Supplies filter definitions shared by the Census grid, summaries, and Forge.
   class SearchFiltersController < ApplicationController
-    include CensusRoute
+    include HasCensusDefinition
 
     # Returns metadata for the requested schedule once its visibility is confirmed.
     def show

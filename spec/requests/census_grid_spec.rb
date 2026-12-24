@@ -86,8 +86,8 @@ RSpec.describe 'Census grid', type: :request do
     allow(CensusRegistry).to receive(:for_jurisdiction).with('us-ny', '1910').and_return(state)
     allow(CensusRegistry).to receive(:for_model).and_call_original
     allow(CensusRegistry).to receive(:for_model).with(Census1940Record).and_return(state)
-    federal_row = create(:census1910_record, reviewed_at: Time.current)
-    state_row = create(:census1940_record, id: federal_row.id, reviewed_at: Time.current)
+    federal_row = create(:census1910_record, last_name: 'Federal', reviewed_at: Time.current)
+    state_row = create(:census1940_record, id: federal_row.id, last_name: 'State', reviewed_at: Time.current)
 
     [['us', federal_row, %w[name occupation]], ['us-ny', state_row, %w[name age]]].each do |jurisdiction, row, fields|
       post columns_census_records_path(jurisdiction:, year: 1910), params: { f: fields }
@@ -100,7 +100,23 @@ RSpec.describe 'Census grid', type: :request do
       expect(URI.parse(match.fetch('href')).path).to eq(census_record_path(jurisdiction:, year: 1910, id: row.id))
     end
 
-    get census_search_path(jurisdiction: 'us', year: 1910)
-    expect(query(response.parsed_body.at_css('#grid')['data-results-url']).fetch('f')).to eq(%w[name occupation])
+    [['us', federal_row, %w[name occupation]], ['us-ny', state_row, %w[name age]]].each do |jurisdiction, row, fields|
+      schedule = { jurisdiction:, year: 1910 }
+      criteria = { s: { last_name_eq: row.last_name } }
+      get census_search_path(**schedule, **criteria)
+      expect(query(response.parsed_body.at_css('#grid')['data-results-url']).fetch('f')).to eq(fields + ['last_name'])
+    end
+
+    [['us', federal_row], ['us-ny', state_row]].each do |jurisdiction, row|
+      schedule = { jurisdiction:, year: 1910 }
+      criteria = { s: { last_name_eq: row.last_name } }
+      get next_census_record_path(**schedule, id: row.id)
+      expect(response).to redirect_to(census_record_path(**schedule, id: row.id, navigation: criteria.merge(results: '1')))
+
+      get return_to_search_census_record_path(**schedule, id: row.id)
+      expect(response).to redirect_to(census_records_path(**schedule))
+      follow_redirect!
+      expect(response).to redirect_to(census_search_path(**schedule, **criteria))
+    end
   end
 end

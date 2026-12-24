@@ -151,7 +151,7 @@ Rails.application.routes.draw do
   legacy_census_redirect = ->(destination) do
     redirect(status: :moved_permanently) do |params, request|
       route = destination
-      if route == :census_records_path && CensusRoute.filtered_landing?(request.query_parameters)
+      if route == :census_records_path && CensusRecords::SearchCriteria.filtered_landing?(request.query_parameters)
         route = :census_search_path
       end
       options = params.slice(:jurisdiction, :year, :id).merge(script_name: request.script_name)
