@@ -42,8 +42,8 @@ class CensusRecord < ApplicationRecord
   after_commit on: %i[create update], if: :saved_change_to_person_id? do
     People::RefreshCensusEstimates.new(record: self).refresh_connection
   end
-  after_commit on: :update, if: :birth_year_evidence_changed? do
-    People::RefreshCensusEstimates.new(record: self).refresh_birth_year
+  after_update_commit do
+    People::RefreshCensusEstimates.new(record: self).refresh_after_correction
   end
   after_destroy_commit do
     People::RefreshCensusEstimates.new(record: self).refresh_after_deletion
@@ -239,10 +239,5 @@ class CensusRecord < ApplicationRecord
     attrs = { locality_id:, ward:, page_number:, page_side: }
     attrs[:enum_dist] = enum_dist if enum_dist_defined?
     attrs
-  end
-
-  def birth_year_evidence_changed?
-    # The link callback already refreshes both affected people on a reassignment.
-    !saved_change_to_person_id? && previous_changes.keys.intersect?(%w[age age_months birth_month birth_year])
   end
 end

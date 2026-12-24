@@ -2,6 +2,8 @@
 
 module People
   class RefreshCensusEstimates
+    BIRTH_YEAR_FIELDS = %w[age age_months birth_month birth_year].freeze
+
     def refresh_connection
       from_id, to_id = record.saved_change_to_person_id
       # A merge can delete the previous Person before the census change commits.
@@ -19,14 +21,22 @@ module People
       end
     end
 
-    def refresh_birth_year
-      return unless record.person_id
+    # Recalculates only estimates whose source fields changed in a committed update.
+    # A reassignment is handled by the connection callback for both affected People.
+    # @raise [ActiveRecord::RecordInvalid] if the linked Person cannot be saved
+    def refresh_after_correction
+      return unless record.person_id && !record.saved_change_to_person_id?
+
+      changes = record.previous_changes
+      birth_year = changes.keys.intersect?(BIRTH_YEAR_FIELDS)
+      birthplace = changes.key?('pob')
+      return unless birth_year || birthplace
 
       person = Person.find_by(id: record.person_id)
-      return unless person&.is_birth_year_estimated?
+      return unless person
 
-      person.birth_year = person.estimated_birth_year
-      person.save if person.will_save_change_to_birth_year?
+      recalculate_estimates(person, birth_year:, birthplace:)
+      person.save! if person.changed?
     end
 
     # Refreshes estimated values using only the evidence surviving a committed deletion.
@@ -58,8 +68,12 @@ module People
     def assign_estimates(person)
       person.is_birth_year_estimated ||= !person.birth_year
       person.is_pob_estimated ||= !person.pob
-      person.birth_year = person.estimated_birth_year if person.is_birth_year_estimated?
-      person.pob = CensusEstimates.birthplace(records: person.census_records) if person.is_pob_estimated?
+      recalculate_estimates(person, birth_year: true, birthplace: true)
+    end
+
+    def recalculate_estimates(person, birth_year:, birthplace:)
+      person.birth_year = person.estimated_birth_year if birth_year && person.is_birth_year_estimated?
+      person.pob = CensusEstimates.birthplace(records: person.census_records) if birthplace && person.is_pob_estimated?
     end
   end
 end

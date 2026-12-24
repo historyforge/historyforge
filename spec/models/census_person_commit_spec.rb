@@ -102,16 +102,57 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
     expect(@person.reload.variant_names).to eq([variant])
   end
 
-  it 'refreshes only the birth-year estimate after an age correction commits' do
+  it 'refreshes both estimates when age and birthplace corrections commit together' do
     @record.update!(person: @person, pob: 'New York')
     @other_record = create(:census1920_record, person: @person, age: 36, locality: @record.locality)
 
     Person.transaction do
       @record.update!(age: 38, pob: 'France')
-      expect(@person.reload.birth_year).to eq(1882)
+      expect(@person.reload).to have_attributes(birth_year: 1882, pob: 'New York')
     end
 
-    expect(@person.reload).to have_attributes(birth_year: 1878, pob: 'New York')
+    expect(@person.reload).to have_attributes(birth_year: 1878, pob: 'France')
+  end
+
+  it 'refreshes only estimated birthplace on a birthplace correction and ignores a rolled back correction' do
+    @person.update!(birth_year: 1885, is_birth_year_estimated: false)
+    @record.update!(person: @person, pob: 'New York')
+
+    Person.transaction do
+      @record.update!(pob: 'France')
+      expect(@person.reload.pob).to eq('New York')
+      raise ActiveRecord::Rollback
+    end
+    expect(@record.reload.pob).to eq('New York')
+    expect(@person.reload.pob).to eq('New York')
+
+    @record.update!(pob: 'France')
+
+    expect(@person.reload).to have_attributes(birth_year: 1885, is_birth_year_estimated: false,
+                                             pob: 'France', is_pob_estimated: true)
+  end
+
+  it 'uses remaining birthplace evidence when a correction clears the source and clears the last estimate' do
+    @record.update!(person: @person, pob: 'New York')
+    @other_record = create(:census1920_record, person: @person, locality: @record.locality, pob: 'Italy')
+    expect(@person.reload.pob).to eq('New York')
+
+    @record.update!(pob: nil)
+    expect(@person.reload).to have_attributes(pob: 'Italy', is_pob_estimated: true)
+
+    @other_record.update!(pob: nil)
+    expect(@person.reload).to have_attributes(pob: nil, is_pob_estimated: true)
+  end
+
+  it 'preserves exact birthplace when refreshing an estimated birth year' do
+    @person.update!(pob: 'Italy', is_pob_estimated: false)
+    @record.update!(person: @person, pob: 'New York')
+    expect(@person.reload.birth_year).to eq(1880)
+
+    @record.update!(age: 38, pob: 'France')
+
+    expect(@person.reload).to have_attributes(birth_year: 1872, is_birth_year_estimated: true,
+                                             pob: 'Italy', is_pob_estimated: false)
   end
 
   it 'recalculates the stored birth year after a recorded birth year is corrected' do

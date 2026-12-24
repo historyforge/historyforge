@@ -475,6 +475,25 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     expect(Nokogiri::HTML(warm(new_url)).at_css(split_link).text).to include('Split into')
   end
 
+  it 'refreshes the cached Person birthplace after a Census correction commits' do
+    locality = track(create(:locality))
+    person = track(create(:person))
+    row = track(create(:census1910_record, locality:, person:, reviewed_at: Time.current, pob: 'New York'))
+    path = person_path(person)
+    birthplace = 'table[aria-label="Person details"] th:contains("Place of birth") + td'
+
+    expect(person.reload).to have_attributes(pob: 'New York', is_pob_estimated: true)
+    expect(Nokogiri::HTML(warm(path)).at_css(birthplace).text).to eq('New York')
+
+    sign_in administrator
+    patch polymorphic_path(row), params: { census_record: { pob: 'France' } }
+    expect(response).to redirect_to(polymorphic_path(row))
+
+    expect(row.reload.pob).to eq('France')
+    expect(person.reload).to have_attributes(pob: 'France', is_pob_estimated: true)
+    expect(Nokogiri::HTML(warm(path)).at_css(birthplace).text).to eq('France')
+  end
+
   it 'applies committed Census publication changes to the next guest request' do
     locality = track(create(:locality))
     person = track(create(:person))
