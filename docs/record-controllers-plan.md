@@ -190,9 +190,9 @@ Run the request specs for grid navigation, People search, search persistence, lo
 
 ## 5 · Extract secondary workflows selectively
 
-The Buildings work is covered by the earlier handoff. Extract Census review as described below. Group person matching and autocomplete by real callers. Check who uses Census rebuild before moving it. Leave routine CRUD together. Keep form preparation and validation errors working.
+After the Census review extraction, complete the four PRs below in order. David has authorized stacked drafts for this sequence. Base each draft on the preceding child if it is still open, otherwise use the updated #789 branch. Report each draft, commit and focused test results for review as you go. David merges.
 
-Review each moved action’s authorization, permitted parameters, CSRF behavior, redirect and failure path. Exercise editor and reviewer workflows, bulk scope, Census save-as and Building history edits. Stop when the remaining controller is easy to follow. Avoid creating a controller for every helper.
+For each move, follow the actual form or link through to its destination. Check authorization, permitted parameters, CSRF protection, redirects and failures. Run affected request and browser specs locally. Reserve the full local suite for the final integrated review.
 
 ### Census review handoff
 
@@ -203,6 +203,22 @@ Both actions currently announce success even when validation prevents publicatio
 - For a single failure, show the validation errors and leave the record unpublished. Exercise the browser workflow from Edit through Save to Review on the detail page.
 - For bulk review, report actual counts of newly reviewed, already reviewed and failed records. Keep successful reviews when another row fails.
 - Add request regressions for a real validation failure and a mixed batch. Follow redirects and check the rendered messages against reloaded review timestamps and reviewer IDs. Verify that a repeat review preserves the original attribution and that out-of-scope rows stay untouched.
+
+### Four Census PRs after review
+
+1. **Person generation.** Move `make_person` and `bulk_person_match` to `CensusRecords::PeopleController#create` and `#bulk_create`. Both create people from transcriptions using `People::GenerateFromCensusRecord`. Keep linking an existing person distinct. Exercise the detail button and the grid’s Manage records menu. Preserve their respective permissions, schedule, filters, first 100 rows and return destinations. Verify bulk generation skips linked rows and reports actual creations.
+2. **Transcription autocomplete.** Move `autocomplete` and `building_autocomplete` to `CensusRecords::AutocompleteController`. Keep the existing suggestion services and response shapes. Exercise attribute suggestions in transcription and bulk update forms, plus building selection by address and locality. Check empty results and denied schedule access. Grid refinements and recorded values stay in Grid.
+3. **Administrative index rebuild.** Move the header’s Rebuild Index POST to `Admin::SearchIndexesController#create`. Preserve the route helper, administrator permission and return path. The operation rebuilds Census search documents across years. Correct the misleading Person index notice. Verify which schedules are rebuilt and that a denied request starts no work.
+4. **Finish Main.** Aim for the seven REST actions. Route both HTML entry points to `index` if the landing and filtered search URLs retain their distinct redirect, reset and restoration behavior. Replace `save_as` with the Add another workflow below. Keep ordinary form preparation, validation and rendering together. Consider a form submission service or grid view model only if the remaining logic warrants one.
+
+### Add another person during transcription
+
+The transcriber should type shared information once. When they save a person and choose “In this family”, the next form should already contain the family number, address and surname and point to the next line on the census sheet.
+
+- **From new or edit**, a successful Save with a continuation choice goes directly to the next prefilled new form. Use the values just saved, including corrections. Skip the detail page and avoid a second prompt. A failed save keeps the current form, entered values, choice and errors. Preserve ordinary Save and the existing return to a linked Person.
+- **From detail**, let Add another open `new` by GET with the source record ID and continuation choice. Resolve the source within the URL’s schedule, check read and create permissions, and leave the database unchanged until Save.
+- Share the five choices across both entry points. Use `NextCensusRecordAttributes` to carry the appropriate fields for the same family, dwelling, street, page or enumeration district and advance the line, side and page. Keep the prefill allowlist. Never copy the previous record’s Person link or review status.
+- Browser-test consecutive entries and starting from detail. Check corrected values, validation failure and retry, and a fresh unsaved form. Cover each choice, end-of-side and end-of-page transitions, and denied source access with focused specs.
 
 ## 6 · Report invalidation failures after commit
 
