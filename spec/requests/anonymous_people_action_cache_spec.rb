@@ -250,6 +250,14 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
       expect(cache_status).to eq('HIT')
       expect(response.body).to eq(public_html)
     end
+
+    # A live render must also select HTML when Rails prefers JSON from Accept.
+    ENV['HF_ACTION_CACHE'] = '0'
+    get path, headers: { 'Accept' => 'application/json, text/html;q=0.8' }
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq('text/html')
+    expect(cache_status).to be_nil
+    expect(response.body).to eq(public_html)
   end
 
   it 'returns an empty 406 without looking up the record or consulting its warm cache' do
