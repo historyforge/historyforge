@@ -5,7 +5,7 @@ class FlagsController < ApplicationController
 
   # Reject unsupported formats before cleaning up orphaned flags.
   def index
-    return head :not_acceptable unless request.negotiate_mime([Mime[:html]]) == Mime[:html]
+    return head :not_acceptable unless accepts_html?
 
     @search = Flag.unresolved.order('created_at asc').ransack(params[:q])
     @flags = @search.result

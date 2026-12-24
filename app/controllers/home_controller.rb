@@ -7,10 +7,7 @@ class HomeController < ApplicationController
 
   # Serves the HTML landing page and returns HTTP 406 for unsupported formats.
   def index
-    respond_to do |format|
-      format.html { @html_title = 'Home - HistoryForge' }
-      format.any { head :not_acceptable }
-    end
+    @html_title = 'Home - HistoryForge'
   end
 
   def stats

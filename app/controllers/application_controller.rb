@@ -80,6 +80,11 @@ class ApplicationController < ActionController::Base
 
   private
 
+  # @return [Boolean] Whether the client accepts HTML, including via a wildcard.
+  def accepts_html?
+    request.negotiate_mime([Mime[:html]]) == Mime[:html]
+  end
+
   # Implicit rendering and respond_to raise UnknownFormat when no representation
   # matches. Preserve Rails' MissingExactTemplate error for a missing browser view.
   def unsupported_format(error)
