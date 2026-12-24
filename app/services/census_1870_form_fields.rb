@@ -16,8 +16,8 @@ class Census1870FormFields < CensusFormFieldConfig
   input :foreign_born, as: :boolean
   input :father_foreign_born, as: :boolean
   input :mother_foreign_born, as: :boolean
-  input :birth_month, as: :radio_buttons, collection: (1..12).map { |m| ["#{m} - #{Date::MONTHNAMES[m]}", m] }
-  input :marriage_month, as: :radio_buttons, collection: (1..12).map { |m| ["#{m} - #{Date::MONTHNAMES[m]}", m] }
+  input :birth_month, as: :radio_buttons, collection: calendar_month_choices
+  input :marriage_month, as: :radio_buttons, collection: calendar_month_choices
   input :attended_school, as: :boolean
   input :cannot_read, as: :boolean
   input :cannot_write, as: :boolean

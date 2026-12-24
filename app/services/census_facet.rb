@@ -42,7 +42,13 @@ class CensusFacet
   end
 
   def columns
-    age_with_months? ? %i[age age_months] : [@facet]
+    @columns ||= if age_with_months?
+      %i[age age_months]
+    elsif age_with_birth_month?
+      %i[age birth_month]
+    else
+      [@facet]
+    end
   end
 
   def classify_stored_value(stored_value)
@@ -63,7 +69,7 @@ class CensusFacet
     end
     return relation.none if values.empty?
 
-    age_with_months? ? relation.where([:age, :age_months] => values) : relation.where(@facet => values)
+    columns.one? ? relation.where(@facet => values) : relation.where(columns => values)
   end
 
   private
@@ -77,10 +83,21 @@ class CensusFacet
     @facet == :age && @search.entity_class.column_names.include?('age_months')
   end
 
+  def age_with_birth_month?
+    @facet == :age && @search.entity_class.column_names.include?('birth_month') &&
+      @search.entity_class.census_definition.age_decoder == :zero_is_under_one
+  end
+
   def effective_value(stored_value)
-    return stored_value unless age_with_months?
+    return stored_value if columns.one?
 
     years, months = stored_value
+    if columns.last == :birth_month
+      # The 1950 transcription records an infant's birth month in place of age.
+      return 0 if years.nil? && (1..12).cover?(months)
+
+      return years
+    end
     return 1 if months == 12 && (years.nil? || years.zero?)
     return 0 if years.nil? && (0..11).cover?(months)
     return 999 if years.nil? && months == 999
@@ -89,13 +106,21 @@ class CensusFacet
   end
 
   def classify(value)
-    return ['blank'] if value.nil? || (value.is_a?(String) && value.strip.empty?)
+    return ['blank'] if blank?(value)
     return ['unknown'] if unknown?(value)
 
     label = row_label(value)
     return ['outside_range'] if label.nil? && (calendar_months? || school_months? || buckets)
 
     ['value', label]
+  end
+
+  def blank?(value)
+    return true if value.nil?
+    return false unless value.is_a?(String)
+
+    text = value.strip
+    text.empty? || (@facet == :relation_to_head && text.casecmp?('blank'))
   end
 
   def row_label(value)
@@ -149,7 +174,7 @@ class CensusFacet
   end
 
   def unknown?(value)
-    UNKNOWN_VALUES.include?(value.to_s.strip.downcase) || ((@facet == :age || calendar_months?) && value == 999)
+    CensusRecords::UnknownCodes.unknown?(@facet, value) || UNKNOWN_VALUES.include?(value.to_s.strip.downcase)
   end
 
   def calendar_months?

@@ -20,12 +20,15 @@ module CensusSummaries
       combinations = Hash.new { |hash, key| hash[key] = Hash.new(0) }
       @excluded = Hash.new(0)
 
-      columns = primary_columns + secondary_columns
+      # Facets can share a stored column, such as age and birth month in 1950.
+      columns = primary_columns | secondary_columns
+      primary_indexes = primary_columns.map { |column| columns.index(column) }
+      secondary_indexes = secondary_columns.map { |column| columns.index(column) }
       counts = yield columns if block_given?
       counts ||= search.scoped.except(:order, :limit, :offset, :includes).group(*columns).count
       counts.each do |values, count|
-        primary_values = values.first(primary_columns.size)
-        secondary_values = values.drop(primary_columns.size)
+        primary_values = values.values_at(*primary_indexes)
+        secondary_values = values.values_at(*secondary_indexes)
         primary_value = primary_columns.one? ? primary_values.first : primary_values
         secondary_value = secondary_columns.one? ? secondary_values.first : secondary_values
         status, group_label = secondary.classify_stored_value(secondary_value)

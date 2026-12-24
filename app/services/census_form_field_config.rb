@@ -5,6 +5,13 @@
 class CensusFormFieldConfig
   class_attribute :inputs, :fields, :comments
 
+  # @return [Array<Array>] A blank choice, calendar months, and the schedule's unknown form value.
+  def self.calendar_month_choices(abbreviated: false, unknown: 999)
+    names = abbreviated ? Date::ABBR_MONTHNAMES : Date::MONTHNAMES
+    months = (1..12).map { |month| ["#{month} - #{names[month]}", month] }
+    [['Left blank', nil], *months, ['Un - Unknown', unknown]]
+  end
+
   # Adds a field to the census form.
   # @option options [Proc] :record_if Predicate on the record for detail views and public data.
   #   The edit form still presents the field so transcribers can enter applicable answers.

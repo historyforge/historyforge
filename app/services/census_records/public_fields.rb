@@ -10,7 +10,6 @@ module CensusRecords
     SCOPE_FIELDS = (LOCATION + LOCATOR).freeze
     RESEARCH = %i[notes locality_id building_id person_id street_house_number street_prefix
                   street_name street_suffix apartment_number ensure_building foreign_born].freeze
-    UNKNOWN_CODES = { age: 999, age_months: 999, birth_month: 999, home_value: -1 }.freeze
 
     # @param record [CensusRecord] A record whose read permission was already checked.
     def initialize(record)
@@ -79,7 +78,7 @@ module CensusRecords
     end
 
     def decoded_number(field, raw, options)
-      return 'Unknown' if UNKNOWN_CODES[field] == raw
+      return 'Unknown' if UnknownCodes.unknown?(field, raw)
       return 'Under one year' if field == :age && raw.zero? && @definition.age_decoder == :zero_is_under_one
 
       choice_label(raw, options) || raw

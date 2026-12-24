@@ -114,6 +114,19 @@ RSpec.describe 'Census detail page invalidation', type: :model do
     expect(version(unrelated)).to eq(original_unrelated)
   end
 
+  it 'expires 1950 household readers when a birth month changes the displayed infant age' do
+    household = { first_name: 'Daisy', last_name: 'Drake', sex: 'F', race: 'W', family_id: '1',
+                  enum_dist: '1', page_number: 1, page_side: 'A', relation_to_head: 'Daughter' }
+    infant = create_record(:census1950_record, **household, line_number: 1)
+    peer = create_record(:census1950_record, **household.merge(first_name: 'Dora'), line_number: 2)
+    unrelated = create_record(:census1950_record, **household.merge(family_id: '2'), line_number: 3)
+    unrelated_version = version(unrelated)
+
+    expect { infant.update!(birth_month: 2) }
+      .to change { version(infant) }.and(change { version(peer) })
+    expect(version(unrelated)).to eq(unrelated_version)
+  end
+
   it 'expires the record on touch and expires both its page and its household on destroy' do
     record = create_record
     peer = create_record

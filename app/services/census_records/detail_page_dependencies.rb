@@ -6,7 +6,7 @@ module CensusRecords
     HOUSEHOLD_FIELDS = %w[locality_id family_id enum_dist building_id dwelling_number].freeze
     PEER_FIELDS = (HOUSEHOLD_FIELDS + %w[
       reviewed_at ward page_number page_side line_number
-      first_name middle_name last_name name_prefix name_suffix sex age age_months relation_to_head occupation
+      first_name middle_name last_name name_prefix name_suffix sex age age_months birth_month relation_to_head occupation
     ]).freeze
 
     class << self

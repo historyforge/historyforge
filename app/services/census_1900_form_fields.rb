@@ -10,7 +10,7 @@ class Census1900FormFields < CensusFormFieldConfig
   divider :personal_description, 'Personal Description'
   input :race, as: :radio_buttons, coded: true
   input :sex, as: :radio_buttons, coded: true
-  input :birth_month, as: :radio_buttons, collection: (1..12).map { |m| ["#{m} - #{Date::MONTHNAMES[m]}", m] }
+  input :birth_month, as: :radio_buttons, collection: calendar_month_choices(unknown: 'unknown')
   input :birth_year, as: :integer, min: 0
   input :age, as: :integer, min: 0, max: 130
   input :age_months, as: :integer, min: 0, max: 12, summary: false

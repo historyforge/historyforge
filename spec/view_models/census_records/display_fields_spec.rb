@@ -31,6 +31,13 @@ RSpec.describe CensusRecords::DisplayFields do
     expect(fields.value(:has_radio)).to be_nil
   end
 
+  it 'keeps recorded dollar amounts numeric while recognizing unknown property values' do
+    fields = described_class.new(build(:census1860_record, home_value: 999, personal_value: -1))
+
+    expect(fields.value(:home_value)).to eq(999)
+    expect(fields.value(:personal_value)).to eq('Un.')
+  end
+
   it 'uses the record type to display affirmative booleans and leave other values blank' do
     record = build(:census1940_record, institutional_work: true, private_work: false, public_work: nil)
     fields = described_class.new(record)

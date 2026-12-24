@@ -106,6 +106,23 @@ RSpec.describe 'Public census record representations', type: :request do
     expect(summary).not_to include('Own Account', 'Alien', 'response', 'immigrated from Greece')
   end
 
+  it 'preserves raw unknown marks for 1900 education and marriage duration without treating them as quantities' do
+    set_census_publication(1900, public: true)
+    record = create(:census1900_record, locality:, person: create(:person), reviewed_at: Time.current,
+                                       marital_status: 'M', years_married: 999, attended_school: 999)
+
+    get polymorphic_path(record)
+    expect(response).to have_http_status(:ok)
+    expect(page.at_css('.census-record-summary').text).not_to include('999 years of marriage')
+
+    get api_v1_census_record_path(**record.census_definition.route_options, id: record.id)
+    expect(response).to have_http_status(:ok)
+    payload = response.parsed_body
+    expect(payload.fetch('summary')).not_to include('999 years of marriage')
+    expect(payload.fetch('fields').fetch('years_married')).to include('raw' => 999, 'value' => 'Unknown')
+    expect(payload.fetch('fields').fetch('attended_school')).to include('raw' => 999, 'value' => 'Unknown')
+  end
+
   [
     ['Herbert H', 'Howell', 'Student', 'Ithaca College', 'Ithaca College.'],
     ['Ralph', 'Alexander', 'Teaches Mathematics', 'Night School', 'Night School.'],
