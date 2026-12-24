@@ -34,12 +34,38 @@ RSpec.describe 'Narrative search', type: :request do
 
   it 'matches alternate person names and linked building names' do
     person.names.create!(first_name: 'Anna', last_name: 'Appleton')
-    other.buildings << create(:building, name: 'Appleton Block')
+    other.buildings << create(:building, :reviewed, name: 'Appleton Block')
 
     get narratives_path, params: { q: 'ppleto' }
 
     expect(response).to have_http_status(:ok)
     expect(response.body).to include(match.story.to_plain_text, other.story.to_plain_text)
+  end
+
+  it 'uses current building review status for linked name and combined full-text searches' do
+    draft = create(:building, name: 'Morgan Foundry', addresses: [build(:address, name: 'Butternut')])
+    other.buildings << draft
+    queries = ['Morgan', { full_text_search: 'railro butter' }]
+
+    queries.each do |query|
+      get narratives_path, params: { q: query }
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include(other.story.to_plain_text)
+    end
+
+    draft.update!(reviewed_at: Time.current)
+    queries.each do |query|
+      get narratives_path, params: { q: query }
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include(other.story.to_plain_text)
+    end
+
+    draft.update!(reviewed_at: nil)
+    queries.each do |query|
+      get narratives_path, params: { q: query }
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include(other.story.to_plain_text)
+    end
   end
 
   it 'accepts the existing structured search form' do
@@ -54,5 +80,13 @@ RSpec.describe 'Narrative search', type: :request do
     get narratives_path, params: { q: ['Treman'] }
 
     expect(response).to have_http_status(:bad_request)
+  end
+
+  it 'rejects structured text filters whose values are arrays or hashes' do
+    %i[full_text_search name_cont].product([['Treman'], { term: 'Treman' }]).each do |key, value|
+      get narratives_path, params: { q: { key => value } }
+
+      expect(response).to have_http_status(:bad_request)
+    end
   end
 end

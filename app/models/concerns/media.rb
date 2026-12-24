@@ -3,7 +3,6 @@
 module Media
   extend ActiveSupport::Concern
   included do
-    include PgSearch::Model
     include Flaggable
     include Moderation
     include Versioning
@@ -22,19 +21,20 @@ module Media
 
     before_save :generate_searchable_text
 
-    # TODO: Create a ts_vector column, hard to deploy because it requires
-    #   creating a trigger, and the Dokku postgres app user does not have
-    #   the required privileges. Maybe after migrating to DB cluster?
-    pg_search_scope :full_text_search,
-                    against: :searchable_text,
-                    using: {
-                      tsearch: { prefix: true }
-                    }
-
+    scope :full_text_search, ->(query) { MediaSearch.for_public.full_text(self, query) }
     scope :unreviewed_only, ->(val) { val == '1' ? unreviewed : self }
+
+    # @return [Array<String>] Media filters, excluding the legacy photograph link and internal search text.
+    def self.ransackable_attributes(auth_object = nil)
+      super - %w[building_id searchable_text]
+    end
 
     def self.ransackable_scopes(_auth_object=nil)
       %i[full_text_search unreviewed_only]
+    end
+
+    def self.ransackable_scopes_skip_sanitize_args
+      %i[full_text_search]
     end
   end
 
@@ -48,15 +48,14 @@ module Media
     # implemented by interested subclasses
   end
 
+  # Stores asset text and person names. Searches match building text through readable associations.
   def generate_searchable_text
     self.searchable_text = [
       caption,
       location,
       notes,
       *people.map(&:name),
-      *people.flat_map { _1.variant_names.map(&:name) },
-      *buildings.map(&:name),
-      *buildings.flat_map { _1.addresses.map(&:address) }
+      *people.flat_map { _1.variant_names.map(&:name) }
     ].join(' | ')
   end
 end

@@ -22,7 +22,6 @@
 #  index_narratives_on_reviewed_by_id  (reviewed_by_id)
 #
 class Narrative < ApplicationRecord
-  include PgSearch::Model
   include Flaggable
   include Moderation
   include Versioning
@@ -50,36 +49,34 @@ class Narrative < ApplicationRecord
   default_scope -> { order(:weight, :id) }
   scope :with_attached_file, -> { with_all_rich_text }
   scope :unreviewed_only, ->(val) { val == "1" ? unreviewed : self }
-  scope :name_cont, ->(name) do
-    pattern = "%#{sanitize_sql_like(name)}%"
-    people_matches = joins(people: :names).where('person_names.searchable_name ILIKE ?', pattern)
-    building_matches = joins(:buildings).where('buildings.name ILIKE ?', pattern)
-    where(id: people_matches.reorder(nil).select(:id)).or(where(id: building_matches.reorder(nil).select(:id)))
-  end
-  pg_search_scope :full_text_search,
-                  against: :searchable_text,
-                  using: {
-                    tsearch: { prefix: true },
-                  }
+  scope :name_cont, ->(name) { MediaSearch.for_public.names(self, name) }
+  scope :full_text_search, ->(query) { MediaSearch.for_public.full_text(self, query) }
 
   before_save :generate_searchable_text
+
+  def self.ransackable_attributes(auth_object = nil)
+    super - %w[searchable_text]
+  end
 
   def self.ransackable_scopes(_auth_object = nil)
     %i[unreviewed_only full_text_search name_cont]
   end
 
+  def self.ransackable_scopes_skip_sanitize_args
+    %i[full_text_search name_cont]
+  end
+
   def process = nil
 
+  # Stores narrative text and person names. Searches match building text through readable associations.
   def generate_searchable_text
     self.searchable_text = [
-      story&.to_plain_text.strip,
-      sources&.to_plain_text.strip,
+      story.to_plain_text.strip,
+      sources.to_plain_text.strip,
       date_text,
       notes,
       *people.map(&:name),
       *people.flat_map { _1.variant_names.map(&:name) },
-      *buildings.map(&:name),
-      *buildings.flat_map { _1.addresses.map(&:address) },
     ].join(" | ")
   end
 end

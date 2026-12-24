@@ -7,7 +7,7 @@ module Forge
 
     # Authorizes the photograph in its route's scope and links to the matching full page.
     # The response is marked no-store because photograph visibility depends on the reader.
-    # @raise [ActiveRecord::RecordNotFound, CanCan::AccessDenied] A record is missing or the photograph is unreadable.
+    # @raise [ActiveRecord::RecordNotFound, CanCan::AccessDenied] A record is missing or unreadable.
     def show
       no_store
       super
