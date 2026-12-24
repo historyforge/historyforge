@@ -16,7 +16,7 @@ class Census1950FormFields < CensusFormFieldConfig
   input :race, as: :radio_buttons_other, coded: true
   input :sex, as: :radio_buttons, coded: true
   input :age, as: :integer, min: 0, max: 130
-  input :birth_month, as: :radio_buttons, collection: (1..12).map { |m| ["#{m} - #{Date::ABBR_MONTHNAMES[m]}", m] }
+  input :birth_month, as: :radio_buttons, collection: calendar_month_choices(abbreviated: true)
   input :marital_status, as: :radio_buttons, coded: true
 
   divider :place_of_birth_naturalization, 'Place of Birth & Naturalization'

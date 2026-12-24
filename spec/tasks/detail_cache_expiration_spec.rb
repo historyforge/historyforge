@@ -5,6 +5,7 @@ require 'rake'
 require 'tmpdir'
 
 RSpec.describe 'Detail cache expiration tasks' do
+  include CensusRegistryFixture
   around do |example|
     previous_year = ENV.delete('YEAR')
     previous_jurisdiction = ENV.delete('JURISDICTION')
@@ -48,7 +49,7 @@ RSpec.describe 'Detail cache expiration tasks' do
 
   it 'expires a year registered outside the federal census years' do
     definition = CensusRegistry.find('us_federal_1920').with(id: 'ny_state_1925', jurisdiction: 'ny', year: 1925)
-    allow(CensusRegistry).to receive(:for_year).with('1925').and_return([definition])
+    use_census_registry([definition])
     ENV['YEAR'] = '1925'
 
     expect(@store).to receive(:write).with([anything, anything, 'generation', 1925], any_args).once.and_call_original

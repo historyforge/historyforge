@@ -3,6 +3,8 @@
 require 'rails_helper'
 
 RSpec.describe 'Operator census activity', type: :request do
+  include CensusPublicationSettings
+
   let(:operator) { create(:census_taker) }
   let(:reviewer) do
     create(:active_user).tap { |user| user.add_role Role.find_by(name: 'reviewer') }
@@ -26,10 +28,9 @@ RSpec.describe 'Operator census activity', type: :request do
   end
 
   it 'links to recent operators in order of their latest visible record in the current locality' do
-    allow(Setting).to receive(:can_view_public?).and_return(false)
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
-    allow(Setting).to receive(:can_view_private?).and_return(false)
-    allow(Setting).to receive(:can_view_private?).with(1930).and_return(true)
+    set_census_publication(1910, public: true, private: false)
+    set_census_publication(1930, public: false, private: true)
+    set_census_publication(1940, public: false, private: false)
     locality = create(:locality)
     other_locality = create(:locality)
     other_operator = create(:census_taker)
@@ -59,12 +60,25 @@ RSpec.describe 'Operator census activity', type: :request do
   end
 
   it 'counts records for the selected operator in the current locality and links to matching census grids' do
-    allow(Setting).to receive(:can_view_public?).and_return(false)
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
-    allow(Setting).to receive(:can_view_private?).and_return(false)
-    allow(Setting).to receive(:can_view_private?).with(1930).and_return(true)
+    set_census_publication(1910, public: true, private: false)
+    set_census_publication(1930, public: false, private: true)
+    set_census_publication(1940, public: false, private: false)
     locality = create(:locality)
-    census_1910 = create(:census1910_record, locality:, created_by: operator)
+    sign_in_as(operator)
+    post census1910_records_path, params: {
+      census_record: {
+        first_name: 'Clara', last_name: 'Bell', county: 'Tompkins', page_number: 3, page_side: 'A',
+        line_number: 4, enum_dist: 12, locality_id: locality.id, family_id: 15, dwelling_number: 8,
+        relation_to_head: 'Head', language_spoken: 'English'
+      }
+    }
+    expect(response).to have_http_status(:redirect)
+    draft = Census1910Record.find_by!(first_name: 'Clara', last_name: 'Bell', locality:)
+    expect(draft).to have_attributes(created_by: operator, reviewed_at: nil)
+    delete destroy_user_session_path
+
+    reviewed = create(:census1910_record, locality:, created_by: operator,
+                                           reviewed_by: reviewer, reviewed_at: Time.current)
     census_1930 = create_list(:census1930_record, 2, locality:, created_by: operator)
     create(:census1910_record, locality:, created_by: reviewer)
     create(:census1910_record, locality: create(:locality), created_by: operator)
@@ -78,9 +92,9 @@ RSpec.describe 'Operator census activity', type: :request do
     expect(page.at_css('input[name="creator_id"]')['value']).to eq(operator.id.to_s)
     rows = page.css('table tbody tr')
     expect(rows.map { |row| [row.at_css('th').text, row.at_css('td').text] })
-      .to eq([['1910 US Census', '1'], ['1930 US Census', '2']])
+      .to eq([['1910 US Census', '2'], ['1930 US Census', '2']])
 
-    { 1910 => [census_1910], 1930 => census_1930 }.each do |year, records|
+    { 1910 => [draft, reviewed], 1930 => census_1930 }.each do |year, records|
       link = rows.css('th a').find { |anchor| anchor.text == "#{year} US Census" }
       url = URI.parse(link['href'])
       expect(url.path).to eq(census_search_path(year:))
@@ -90,7 +104,13 @@ RSpec.describe 'Operator census activity', type: :request do
       get response.parsed_body.at_css('#grid')['data-results-url']
 
       expect(response).to have_http_status(:ok)
-      expect(response.parsed_body.pluck('name').pluck('id')).to match_array(records.map(&:id))
+      links = response.parsed_body.pluck('name')
+      expect(links.pluck('id')).to match_array(records.map(&:id))
+
+      links.each do |record_link|
+        get record_link.fetch('href')
+        expect(response).to have_http_status(:ok)
+      end
     end
   end
 

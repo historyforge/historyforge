@@ -75,9 +75,9 @@ module People
       result.suggestions
     end
 
-    # @return [Integer, nil] The birth year implied by the source row's infant or whole-year age evidence.
+    # @return [Integer, nil] The source row's birth-year evidence used for suggestions and diagnostics.
     def matching_birth_year
-      record.infant_birth_year || birth_year_from_age
+      record.implied_birth_year
     end
 
     # Explains why a known person is absent from the most recent suggestions.
@@ -105,11 +105,6 @@ module People
 
       @single_census = CensusRecords::OnlyOneCensusYear.call if @single_census.nil?
       :single_census if @single_census
-    end
-
-    def birth_year_from_age
-      age = record.age
-      record.year - age if age && age >= 0 && age != 999
     end
   end
 end

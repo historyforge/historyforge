@@ -337,6 +337,26 @@ Database exports do not include uploaded files. For a complete manual copy,
 include the site's upload directory and configuration separately. Test restores
 in a separate database, not over a running collection.
 
+## Upgrading media search
+
+For the release containing migration `20261224000000`, pause edits and imports
+of photographs, audio, video and narratives before deploying. Keep them paused
+until all web and worker processes run the new release. Older processes can
+write building names and addresses back into the shared search text.
+
+The migration rebuilds the search text for every media record from its own
+content and linked people. It leaves timestamps and attachments alone. Allow
+time for this work on the canary. The new search looks up linked buildings
+using the reader's current permissions. Check that a term found only in a
+draft building's address matches for a reviewer and disappears for a guest.
+The same published item should still match its own caption for both readers.
+
+An image rollback leaves the rebuilt text in place. Old code will miss
+building-only matches and can mix building terms back into the index on save.
+If old code has written media since the migration, keep edits paused and
+rebuild the search text with the new release before resuming public search.
+The migration does not automatically run again on redeploy.
+
 ## Upgrading invitation storage to Devise Invitable 3.x
 
 Rehearse on a canary before upgrading other sites. Back up each installation

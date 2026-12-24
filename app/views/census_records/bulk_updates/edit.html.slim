@@ -8,21 +8,26 @@
             data: { remote: false },
             id: 'edit_census_record' do |form|
 
-  = form.hidden_field :field
-  h3= "Change \"#{translated_label(resource_class, @bulk_update.field)}\":"
-  - options = bulk_update_field_for @bulk_update.field, form
-  .row
-    .col-6
-      - from_hint = 'Leave From blank to match records with no value.' unless options[:as] == :boolean
-      = form.input :value_from, **options.merge(label: 'From', required: false, hint: from_hint)
-    .col-6
-      = form.input :value_to, **options.merge(label: 'To')
+  - if @bulk_update.errors[:field].any?
+    = form.input :field, collection: census_fields_select
+    = form.hidden_field :value_from, value: ''
+    = form.hidden_field :value_to, value: ''
+  - else
+    = form.hidden_field :field
+    h3= "Change \"#{translated_label(resource_class, @bulk_update.field)}\":"
+    - options = bulk_update_field_for @bulk_update.field, form
+    .row
+      .col-6
+        - from_hint = 'Leave From blank to match records with no value.' unless options[:as] == :boolean
+        = form.input :value_from, **options.merge(label: 'From', required: false, hint: from_hint)
+      .col-6
+        = form.input :value_to, **options.merge(label: 'To')
 
-  - if records.any?
-    = hidden_field_tag 'bulk_update[preview_token]', @preview_token
-    = form.input :confirm, as: :boolean, label: "Confirm that you want to update #{pluralize records.size, 'record'}.", inline_label: "I hereby solemnly swear that I, #{current_user.name}, understand the consequences of changing these #{pluralize records.size, 'record'}."
-  - elsif @bulk_update.value_from.present? || @bulk_update.value_to.present?
-    p You won't be able to run the update until your criteria finds matching records.
+    - if records.any?
+      = hidden_field_tag 'bulk_update[preview_token]', @preview_token
+      = form.input :confirm, as: :boolean, label: "Confirm that you want to update #{pluralize records.size, 'record'}.", inline_label: "I hereby solemnly swear that I, #{current_user.name}, understand the consequences of changing these #{pluralize records.size, 'record'}."
+    - elsif @bulk_update.value_from.present? || @bulk_update.value_to.present?
+      p You won't be able to run the update until your criteria finds matching records.
   .card-footer
     = form.submit 'Submit', class: 'btn btn-lg btn-primary'
     = link_to 'Never Mind', census_bulk_path(**census_route_options, id: @bulk_update.id), method: :delete, class: 'btn btn-lg btn-secondary', data: { turbo_method: :delete }

@@ -6,7 +6,10 @@ RSpec.describe PersonSerializer do
   let(:person) { build_stubbed(:person, id: 42, first_name: 'Mary', last_name: 'Jones', sex: 'F') }
   let(:url_options) { { host: 'history.example', protocol: 'https', script_name: '/archive' } }
 
-  before { allow(People::PublicUrlOptions).to receive(:call).and_return({}) }
+  before do
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with('BASE_URL').and_return(nil)
+  end
 
   def serialize(*census_records, households: {})
     census_households = census_records.index_with { People::CensusHousehold::Result.new(fellows: [], head: nil, members: []) }.merge(households)
@@ -43,23 +46,31 @@ RSpec.describe PersonSerializer do
   end
 
   it 'links other people only through public evidence of a shared census household' do
-    record = build_stubbed(:census1910_record, id: 1, reviewed_at: Time.current)
-    fellow = build_stubbed(:census1910_record, id: 2, person_id: 43, relation_to_head: 'Daughter', reviewed_at: Time.current)
-    unlinked = build_stubbed(:census1910_record, id: 4, reviewed_at: Time.current)
-    expect(record).not_to receive(:fellows)
-    expect(fellow).not_to receive(:person)
+    subject_person = create(:person)
+    relative = create(:person)
+    published = { locality: create(:locality), reviewed_at: Time.current }
+    create(:census1910_record, **published, person: subject_person, relation_to_head: 'Head')
+    fellow = create(:census1910_record, **published, person: relative, relation_to_head: 'Daughter')
+    unlinked = create(:census1910_record, **published, person: create(:person), relation_to_head: 'Son')
+    unlinked.update!(person: nil)
 
-    household = People::CensusHousehold::Result.new(fellows: [fellow, unlinked], head: nil, members: [])
-    serializer = serialize(record, households: { record => household })
+    evidence = People::LoadCensusEvidence.call(person: subject_person, readable: ->(row) { row.reviewed? })
+    record = evidence.census_records.first
+    members = evidence.census_households.fetch(record).members
+    expect(members).to contain_exactly(fellow, unlinked)
+    expect(record).not_to receive(:fellows)
+    expect(members.find { |row| row.id == fellow.id }).not_to receive(:person)
+
+    serializer = described_class.new(subject_person, **evidence.to_h, url_options:)
 
     expect(serializer.relationships).to eq([
       {
         type: 'census_household_member',
-        person_id: 43,
-        person_url: 'https://history.example/archive/people/43',
+        person_id: relative.id,
+        person_url: "https://history.example/archive/people/#{relative.id}",
         source_links: [
-          { year: 1910, record_id: 1, url: "https://history.example/archive/census/us/1910/#{record.id}" },
-          { year: 1910, record_id: 2, url: "https://history.example/archive/census/us/1910/#{fellow.id}" },
+          { year: 1910, record_id: record.id, url: "https://history.example/archive/census/us/1910/#{record.id}" },
+          { year: 1910, record_id: fellow.id, url: "https://history.example/archive/census/us/1910/#{fellow.id}" },
         ],
       },
     ])

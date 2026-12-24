@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require 'csv'
-require 'set'
 
 class CensusCoverageImporter
   HEADERS = %w[locality_slug census_year expected_records target_basis source scope_note].freeze
@@ -20,13 +19,25 @@ class CensusCoverageImporter
     @path = path
   end
 
+  # Validates the CSV and counts row outcomes. Applying writes the changes in one transaction.
+  # @param apply [Boolean] whether to persist changes or preview them
+  # @return [Hash{Symbol => Integer}] counts of created, updated, unchanged, and skipped rows
+  # @raise [ArgumentError] for invalid CSV, with the row number for row validation errors
   def import(apply: false)
-    table = CSV.read(@path, headers: true, encoding: 'bom|utf-8')
-    missing = HEADERS - table.headers
+    table = CSV.read(@path, headers: true, return_headers: true, encoding: 'bom|utf-8')
+    headers = table.headers
+    missing = HEADERS - headers
     raise ArgumentError, "Missing CSV columns: #{missing.join(', ')}" if missing.any?
-    raise ArgumentError, 'Duplicate CSV column names' unless table.headers.uniq == table.headers
+    named_headers = headers.select(&:present?)
+    raise ArgumentError, 'Duplicate CSV column names' unless named_headers.uniq == named_headers
 
-    rows = table.map.with_index(2) do |row, number|
+    # The explicit header row supplies the actual column count even if the
+    # first data row contains surplus cells. Optional empty cells are harmless.
+    rows = table.drop(1).map.with_index(2) do |row, number|
+      if row.fields.each_with_index.any? { |value, index| value.present? && headers[index].blank? }
+        raise ArgumentError, "Row #{number}: data in a column with no header"
+      end
+
       [number, HEADERS.index_with { |key| row[key]&.strip.presence }]
     end
     seen = Set.new

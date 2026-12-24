@@ -47,15 +47,13 @@ class Person < ApplicationRecord
   SEXES = %w[M F].freeze
   RACES = %w[W B Mu Mex In Ch Jp Fil Hin Kor AsiInd].freeze
 
-  attr_accessor :match_score
-
   define_enumeration :sex, SEXES
   define_enumeration :race, RACES
   enable_race_write_in_filter
 
   # The dependent associations clear Census links with bulk SQL.
   after_destroy -> { CensusRecords::DetailPageDependencies.expire_all_after_commit }
-  after_destroy -> { Buildings::DetailPageDependencies.expire_all }
+  before_destroy -> { DetailPages::SharedDependencies.person_destroying(self) }, prepend: true
 
   has_many :census1850_records, dependent: :nullify, class_name: 'Census1850Record', inverse_of: :person
   has_many :census1860_records, dependent: :nullify, class_name: 'Census1860Record', inverse_of: :person
@@ -69,7 +67,6 @@ class Person < ApplicationRecord
   has_many :census1950_records, dependent: :nullify, class_name: 'Census1950Record', inverse_of: :person
   after_save -> { People::DetailPageDependencies.person_changed(self) }
   after_update -> { Buildings::DetailPageDependencies.person_changed(self) }
-  after_destroy -> { People::DetailPageDependencies.person_changed(self) }
 
   expire_media_link = ->(person, _asset) { People::DetailPageDependencies.expire_people(person.id) }
   has_and_belongs_to_many :photos, class_name: 'Photograph', dependent: :nullify,
@@ -139,11 +136,12 @@ class Person < ApplicationRecord
     query = joins(:names).group('people.id')
     possible_names.each do |name_set|
       if name_set.length == 1
-        name = name_set.first
-        query = query.where('person_names.last_name ILIKE ? OR person_names.first_name ILIKE ?', "#{name.downcase}%", "#{name.downcase}%")
+        prefix = "#{sanitize_sql_like(name_set.first.downcase)}%"
+        query = query.where('person_names.last_name ILIKE ? OR person_names.first_name ILIKE ?', prefix, prefix)
       else
         conditions = name_set.map { 'person_names.first_name ILIKE ?' }.join(' OR ')
-        query = query.where(conditions, *name_set.map(&:downcase))
+        exact_aliases = name_set.map { |name| sanitize_sql_like(name.downcase) }
+        query = query.where(conditions, *exact_aliases)
       end
     end
     query
@@ -189,12 +187,11 @@ class Person < ApplicationRecord
     "Other-#{race}"
   end
 
+  # @return [Array<PersonName>] Names in the association apart from the Person's current name.
   def variant_names
-    primary_name = names.detect { |name| name.same_name_as?(self) }
+    primary_name = names.detect { |name| name.exact_same_name_as?(self) }
     names - [primary_name]
   end
-
-  memoize :variant_names
 
   # To make the "Mark n Reviewed" button not show up because there is not a person review system at the moment
   def reviewed?
@@ -204,13 +201,12 @@ class Person < ApplicationRecord
   # We want to have a "name variant" record with the person's full name in it
   # because we use the name variant index for fuzzy name searches. We want someone
   # to be able to search for "Robert H Treman" and have a hope of finding something.
-  # @param record [Class<CensusRecord>]
-  # @return [PersonName]
+  # @param record [CensusRecord] The appearance providing the recorded name.
+  # @return [PersonName, nil] An unsaved name, or nil if the full name is already present.
   def add_name_from(record)
     return if names.any? { |name| name.exact_same_name_as?(record) }
 
-    base_name = names.detect { |name| name.same_name_as?(record) } || names.build
-    base_name.assign_attributes(
+    names.build(
       first_name: record.first_name,
       last_name: record.last_name,
       middle_name: record.middle_name,
@@ -218,7 +214,6 @@ class Person < ApplicationRecord
       name_suffix: record.name_suffix,
       is_primary: names.none?(&:is_primary?),
     )
-    base_name
   end
 
   def add_name_from!(record)
@@ -243,14 +238,14 @@ class Person < ApplicationRecord
 
   memoize :possible_unmatched_records
 
-  # Takes a census record and returns whether this person's age is within two years of the census record's age
-  # @param year [Integer]
-  # @param age [Integer]
-  # @return [Boolean]
+  # Checks the five-year tolerance only when both ages can be compared.
+  # @param year [Integer] The census year.
+  # @param age [Integer, nil] Age implied by the census birth evidence, or nil when unavailable.
+  # @return [Boolean] Whether this person remains a candidate after applying any available age evidence.
   def similar_in_age?(year, age)
-    return true if birth_year.blank?
+    return true if birth_year.blank? || age.nil?
 
-    (age_in_year(year) - (age || 0)).abs <= 5
+    (age_in_year(year) - age).abs <= 5
   end
 
   def age_in_year(year)
@@ -267,11 +262,10 @@ class Person < ApplicationRecord
     end
   end
 
+  # @return [Array<CensusRecord>] Appearances in census-year order using the year associations.
   def census_records
-    CensusYears.map { |year| send("census#{year}_records") }.flatten.compact_blank
+    CensusYears.map { |year| public_send("census#{year}_records").to_a }.flatten(1)
   end
-
-  memoize :census_records
 
   def relation_to_head
     census_records.select { |record| record.year >= 1880 }.map(&:relation_to_head).uniq.join(', ')
@@ -303,10 +297,13 @@ class Person < ApplicationRecord
     census_records.blank? && photos.blank?
   end
 
+  # Adds a missing name entry and keeps an existing primary name selected.
   def ensure_primary_name
     return if first_name.blank? || last_name.blank?
-    return if names.detect { |name| name.same_name_as?(self) }
 
-    names.build(first_name:, last_name:)
+    remaining_names = names.reject(&:marked_for_destruction?)
+    return if remaining_names.any? { |name| name.exact_same_name_as?(self) }
+
+    names.build(attributes.slice(*PRIMARY_NAME_ATTRIBUTES).merge(is_primary: remaining_names.none?(&:is_primary?)))
   end
 end

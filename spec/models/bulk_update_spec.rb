@@ -23,19 +23,29 @@ require 'rails_helper'
 
 RSpec.describe BulkUpdate, :versioning do
   it 'rolls back record changes, versions, and audit links when a later record is invalid' do
-    first = create(:census1920_record)
-    second = create(:census1920_record)
+    first = create(:census1920_record, last_name: 'Smith')
+    second = create(:census1920_record, last_name: 'Smith')
+    excluded = create(:census1920_record, last_name: 'Jones')
+    different_value = create(:census1920_record, last_name: 'Smith', family_id: '9')
     second.update_column(:occupation, nil)
     update = described_class.create!(user: create(:administrator), year: 1920,
-                                     field: 'family_id', value_from: '1', value_to: '2')
-    allow(update).to receive(:targets).and_return(Census1920Record.where(id: [first.id, second.id]).order(:id))
-    version_count = first.versions.count
+                                     field: 'family_id', value_from: '1', value_to: '2',
+                                     search_criteria: { s: { last_name_eq: 'Smith' } })
+    target_ids = update.targets(creator_scope: :all).order(:id).ids
+    expect(target_ids).to eq([first.id, second.id])
+    version_ids = [first, second].map { |record| record.versions.ids }
 
-    expect { update.perform }.to raise_error(ActiveRecord::RecordInvalid) { |error| expect(error.record).to eq(second) }
+    update.with_lock do
+      targets = update.targets(creator_scope: :all).order(:id).lock.to_a
 
-    expect(first.reload.family_id.to_s).to eq('1')
-    expect(second.reload.family_id.to_s).to eq('1')
-    expect(first.versions.count).to eq(version_count)
+      expect { update.perform(targets) }.to raise_error(ActiveRecord::RecordInvalid) do |error|
+        expect(error.record).to eq(second)
+        expect(error.record.errors.added?(:occupation, :blank)).to be(true)
+      end
+    end
+
+    expect([first, second, excluded, different_value].map { |record| record.reload.family_id }).to eq(%w[1 1 1 9])
+    expect([first, second].map { |record| record.versions.ids }).to eq(version_ids)
     expect(update.records.reload).to be_empty
   end
 end

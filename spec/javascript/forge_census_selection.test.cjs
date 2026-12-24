@@ -19,6 +19,12 @@ test('restores a federal year and ignores stale filters after switching to a sam
   }
   vm.runInNewContext(code, { module: output, exports: output.exports, require: () => axios, window: { localStorage } })
 
+  const buildingFilters = { name_cont: 'Foundry' }
+  const buildingParams = output.exports.buildParams({ params: { s: buildingFilters } })
+  assert.equal(buildingParams.s.name_cont, 'Foundry')
+  assert.equal(buildingParams.s.lat_not_null, 1)
+  assert.deepEqual(buildingFilters, { name_cont: 'Foundry' })
+
   let search = {
     params: {},
     censuses: [
@@ -47,4 +53,27 @@ test('restores a federal year and ignores stale filters after switching to a sam
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(Object.keys(search.filters), ['state'])
   assert.equal(JSON.parse(storage.get('forgeSearch')).census, 'us_ny_1910')
+})
+
+test('only carries navigation criteria on residents of the selected census', () => {
+  const output = { exports: {} }
+  const code = buildSync({
+    entryPoints: ['app/javascript/forge/censusNavigation.js'],
+    bundle: true, platform: 'node', format: 'cjs', external: ['axios'], write: false
+  }).outputFiles[0].text
+  vm.runInNewContext(code, { module: output, exports: output.exports, require })
+
+  const { censusRecordURL } = output.exports
+  const resident = { jurisdiction: 'us', year: 1910, id: 42 }
+  const params = { s: { last_name_cont: 'Adams' }, summary_rows: { sex: 'value:Female' } }
+  assert.equal(censusRecordURL(resident, { params }), '/census/us/1910/42')
+  assert.equal(censusRecordURL(resident, { census: { jurisdiction: 'us-ny', year: 1910 }, params }), '/census/us/1910/42')
+  assert.equal(censusRecordURL(resident, { census: { jurisdiction: 'us', year: 1920 }, params }), '/census/us/1910/42')
+
+  const href = censusRecordURL(resident, { census: { jurisdiction: 'us', year: 1910 }, params })
+  const url = new URL(href, 'https://historyforge.example')
+  assert.equal(url.pathname, '/census/us/1910/42')
+  assert.equal(url.searchParams.get('navigation[results]'), '1')
+  assert.equal(url.searchParams.get('navigation[s][last_name_cont]'), 'Adams')
+  assert.equal(url.searchParams.get('navigation[summary_rows][sex]'), 'value:Female')
 })

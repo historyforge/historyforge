@@ -32,7 +32,7 @@ class PersonSerializer < PersonIndexSerializer
   end
 
   def alternate_names
-    @alternate_names ||= object.variant_names.map(&:short_name).compact_blank.uniq - [name]
+    @alternate_names ||= object.variant_names.map(&:name).compact_blank.uniq - [name]
   end
 
   def description
@@ -58,16 +58,17 @@ class PersonSerializer < PersonIndexSerializer
     @source_links ||= @census_records.map { |record| source_link(record) }
   end
 
+  # @return [Array<Hash>] Person links supported by authorized rows from an unambiguous household.
   def relationships
     @relationships ||= @census_records.flat_map do |record|
-      @census_households.fetch(record).fellows.filter_map do |fellow|
-        next unless fellow.person_id && fellow.person_id != object.id
+      @census_households.fetch(record).members.filter_map do |member|
+        next unless member.person_id && member.person_id != object.id
 
         {
           type: 'census_household_member',
-          person_id: fellow.person_id,
-          person_url: routes.person_url(fellow.person_id, **canonical_url_options),
-          source_links: [source_link(record), source_link(fellow)],
+          person_id: member.person_id,
+          person_url: routes.person_url(member.person_id, **canonical_url_options),
+          source_links: [source_link(record), source_link(member)],
         }
       end
     end

@@ -5,21 +5,60 @@ module People
   module DetailPageDependencies
     HOUSEHOLD_FIELDS = %w[locality_id family_id enum_dist building_id dwelling_number].freeze
 
-    # @param person [Person] The saved or destroyed record. Household summaries can use a peer's name or sex.
+    # A peer's name or sex can appear in a household summary.
+    # @param person [Person] The saved record.
     def self.person_changed(person)
-      if person.destroyed? || (!person.previously_new_record? && person.saved_changes.keys.intersect?([*Person::PRIMARY_NAME_ATTRIBUTES, 'sex']))
-        expire_all
-      else
-        expire_people(person.id)
+      expire_people(person.id)
+      return if person.previously_new_record?
+      return unless person.saved_changes.keys.intersect?([*Person::PRIMARY_NAME_ATTRIBUTES, 'sex'])
+
+      id = person.id
+      ActiveRecord.after_all_transactions_commit do
+        DetailPageCache.invalidate do
+          peers = []
+          CensusRegistry.all.each do |definition|
+            definition.model.reviewed.where(person_id: id).find_each do |row|
+              peers.concat(household_reader_ids(row.class, row.attributes.slice(*HOUSEHOLD_FIELDS)))
+            end
+          end
+          DetailPageCache.expire_records(peers.uniq - [id])
+        end
       end
     end
 
-    # @param id [Integer, nil] A Person whose name, media links, or callback-free data changed.
+    # A review changes links on both Census appearances and narrative cards.
+    # Resolve the readers after commit to include newly attached rows.
+    def self.building_review_changed(id)
+      ActiveRecord.after_all_transactions_commit do
+        DetailPageCache.invalidate { DetailPageCache.expire_records(resident_ids(building_id: id)) }
+      end
+      expire_building_narratives([id])
+    end
+
+    # Census appearances and biographical summaries use the locality's short name.
+    def self.locality_changed(id)
+      ActiveRecord.after_all_transactions_commit do
+        DetailPageCache.invalidate { DetailPageCache.expire_records(resident_ids(locality_id: id)) }
+      end
+    end
+
+    # Snapshot readers before dependent nullification and removal of join rows.
+    def self.building_destroying(building)
+      expire_people(*resident_ids(building_id: building.id), *narrative_reader_ids([building.id]))
+    end
+
+    def self.expire_building_narratives(ids)
+      ActiveRecord.after_all_transactions_commit do
+        DetailPageCache.invalidate { DetailPageCache.expire_records(narrative_reader_ids(ids)) }
+      end
+    end
+
+    # @param ids [Array<Integer, nil>] People whose names, media links, or callback-free data changed.
     def self.expire_people(*ids)
       ActiveRecord.after_all_transactions_commit { DetailPageCache.expire_records(ids) }
     end
 
-    # Shared layout, building links, or a dependency with no safe narrow scope changed.
+    # Shared layout or publication settings changed.
     def self.expire_all
       ActiveRecord.after_all_transactions_commit { DetailPageCache.expire_all }
     end
@@ -41,17 +80,13 @@ module People
                end
       person_ids = record.destroyed? ? [record.person_id_in_database] : [record.person_id, previous['person_id']]
 
-      ActiveRecord.after_all_transactions_commit do
-        DetailPageCache.invalidate do
-          states.each do |state|
-            next if state['family_id'].blank? || state['locality_id'].blank?
+      expire_households(model, states, person_ids)
+    end
 
-            readers = CensusRecords::FindFamilyMembers.readers_of(model:, attributes: state)
-            person_ids.concat(readers.where.not(person_id: nil).distinct.pluck(:person_id))
-          end
-          DetailPageCache.expire_records(person_ids)
-        end
-      end
+    # A callback-free link write or a change to the linked person leaves the
+    # household lookup unchanged. No dirty tracking is required.
+    def self.census_linked(record)
+      expire_households(record.class, [record.attributes.slice(*HOUSEHOLD_FIELDS)], [record.person_id])
     end
 
     # Resolve associations after commit so updates include people attached concurrently.
@@ -61,5 +96,36 @@ module People
         DetailPageCache.invalidate { DetailPageCache.expire_records(asset.people.scope.ids) }
       end
     end
+
+    def self.expire_households(model, states, person_ids)
+      ActiveRecord.after_all_transactions_commit do
+        DetailPageCache.invalidate do
+          peers = states.flat_map { |state| household_reader_ids(model, state) }
+          DetailPageCache.expire_records(person_ids + peers)
+        end
+      end
+    end
+    private_class_method :expire_households
+
+    def self.household_reader_ids(model, attributes)
+      return [] if attributes['family_id'].blank? || attributes['locality_id'].blank?
+
+      readers = CensusRecords::FindFamilyMembers.readers_of(model:, attributes:)
+      readers.where.not(person_id: nil).distinct.pluck(:person_id)
+    end
+    private_class_method :household_reader_ids
+
+    def self.resident_ids(conditions)
+      CensusRegistry.all.flat_map do |definition|
+        definition.model.reviewed.where(conditions).where.not(person_id: nil).distinct.pluck(:person_id)
+      end
+    end
+    private_class_method :resident_ids
+
+    def self.narrative_reader_ids(ids)
+      narratives = Narrative.joins(:buildings).where(buildings: { id: ids }).reorder(nil).select(:id)
+      Person.joins(:narratives).where(narratives: { id: narratives }).distinct.ids
+    end
+    private_class_method :narrative_reader_ids
   end
 end

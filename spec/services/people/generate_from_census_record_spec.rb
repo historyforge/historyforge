@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe People::GenerateFromCensusRecord do
-  let(:person) { described_class.call(record:) }
+  let(:person) { described_class.call(record:).person }
   let(:record) { create(:census1900_record, birth_year: 1872, age: 28) }
 
   it { expect(person.race).to eq(record.race) }
@@ -12,6 +12,27 @@ RSpec.describe People::GenerateFromCensusRecord do
   it { expect(person.middle_name).to eq(record.middle_name) }
   it { expect(person.last_name).to eq(record.last_name) }
   it { expect(person.id).to(eq(record.person_id)) }
+
+  it 'preserves a link added after the census row was loaded' do
+    existing = create(:person)
+    Census1900Record.find(record.id).update!(person: existing)
+
+    result = nil
+    expect { result = described_class.call(record:) }.not_to change(Person, :count)
+    expect(result.status).to eq(:already_linked)
+    expect(record.reload.person).to eq(existing)
+  end
+
+  it 'leaves the source row unlinked when person validation fails' do
+    record.update_column(:race, nil)
+
+    result = nil
+    expect { result = described_class.call(record:) }.not_to change(Person, :count)
+    expect(result.status).to eq(:invalid)
+    expect(result.person.errors[:race]).to be_present
+    expect(record.person).to be_nil
+    expect(record.reload.person_id).to be_nil
+  end
 
   [-1, 121, 999, nil].each do |age|
     context "when the census gives #{age.nil? ? 'no age' : "an age of #{age}"}" do

@@ -6,11 +6,12 @@ RSpec.describe 'Public Person pages', type: :request do
   include Devise::Test::IntegrationHelpers
 
   it 'serves the title, canonical URL, summary and source links to an anonymous crawler' do
-    allow(People::PublicUrlOptions).to receive(:call).and_return({})
+    previous = ENV['BASE_URL']
+    ENV['BASE_URL'] = 'https://history.example'
     person = create(:person)
-    record = create(:census1910_record, age: 30, street_name: 'Coddington', street_suffix: 'Rd')
-    record.update_columns(person_id: person.id, reviewed_at: Time.current)
-    host! 'history.example'
+    record = create(:census1910_record, person:, reviewed_at: Time.current, age: 30,
+                                       street_name: 'Coddington', street_suffix: 'Rd')
+    host! 'request.example'
     https!
 
     get person_path(person, ref: 'search'), headers: { 'User-Agent' => 'Googlebot' }
@@ -30,7 +31,15 @@ RSpec.describe 'Public Person pages', type: :request do
     expect(html.at_css('body h1').text).to eq(person.name)
     expect(summary.at_css('p').text).to include('lived on Coddington Rd')
     expect(head.css('meta[name="description"]').map { |tag| tag['content'] }).to eq([summary.at_css('p').text])
-    expect(summary.at_css('a')['href']).to eq(polymorphic_url(record, host: 'history.example', protocol: 'https'))
+    source_url = summary.at_css('a')['href']
+    expect(source_url).to eq(polymorphic_url(record, host: 'history.example', protocol: 'https'))
+
+    get source_url, headers: { 'User-Agent' => 'Googlebot' }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.at_css('h1').text).to include(record.first_name, record.last_name)
+  ensure
+    ENV['BASE_URL'] = previous
   end
 
   it 'returns 406 when a crawler requests only Markdown' do

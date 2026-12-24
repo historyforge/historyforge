@@ -3,7 +3,9 @@
 module CensusRecords
   # Defines the parameters shared by Census list, grid and navigation requests.
   module SearchCriteria
-    NAVIGATION_FILTERS = %i[summary_rows facet split_by chart_mode order locality_slug].freeze
-    GRID_PARAMETERS = [:facet, :split_by, :chart_mode, :order, :locality_slug, { summary_rows: {} }].freeze
+    BULK_LIMIT = 100
+
+    NAVIGATION_FILTERS = %i[summary_rows facet split_by chart_mode order].freeze
+    GRID_PARAMETERS = [:facet, :split_by, :chart_mode, :order, { summary_rows: {} }].freeze
   end
 end

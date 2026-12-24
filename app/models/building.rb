@@ -54,6 +54,8 @@ class Building < ApplicationRecord
   include Versioning
   include BuildingHistory
 
+  NEARBY_DISTANCE = 0.1
+
   self.ignored_columns += %i[city state postal_code description]
 
   has_rich_text :description
@@ -73,17 +75,11 @@ class Building < ApplicationRecord
   accepts_nested_attributes_for :annotations, allow_destroy: true, reject_if: proc { |p| p["annotation_text"].blank? }
 
   # The dependent associations clear Census links with bulk SQL.
-  after_save -> { People::DetailPageDependencies.expire_all }
-  after_save -> { Buildings::DetailPageDependencies.expire_all }
+  after_save -> { Buildings::DetailPageDependencies.building_changed(self) }
   after_touch -> { Buildings::DetailPageDependencies.building_touched(self) }
-  after_destroy -> { People::DetailPageDependencies.expire_all }
-  after_destroy -> { Buildings::DetailPageDependencies.expire_all }
+  after_update -> { DetailPages::SharedDependencies.building_updated(self) }
+  after_touch -> { DetailPages::SharedDependencies.building_updated(self) }
   after_destroy -> { CensusRecords::DetailPageDependencies.expire_all_after_commit }
-  after_update do
-    if saved_change_to_name? || saved_change_to_reviewed_at?
-      CensusRecords::DetailPageDependencies.expire_linked(:building_id, [id])
-    end
-  end
 
   has_many :census1850_records, dependent: :nullify, class_name: "Census1850Record", inverse_of: :building
   has_many :census1860_records, dependent: :nullify, class_name: "Census1860Record", inverse_of: :building
@@ -101,8 +97,8 @@ class Building < ApplicationRecord
                           after_add: expire_associated_content, after_remove: expire_associated_content
   has_and_belongs_to_many :videos, dependent: :nullify,
                           after_add: expire_associated_content, after_remove: expire_associated_content
-  expire_narrative_link = lambda do |building, _narrative|
-    People::DetailPageDependencies.expire_all
+  expire_narrative_link = lambda do |building, narrative|
+    People::DetailPageDependencies.media_changed(narrative)
     Buildings::DetailPageDependencies.expire_buildings(building.id)
   end
   has_and_belongs_to_many :narratives, dependent: :nullify,
@@ -110,7 +106,8 @@ class Building < ApplicationRecord
 
   before_validation :check_locality
   validates :name, presence: true, length: { maximum: 255 }
-  validates :year_earliest, :year_latest, numericality: { minimum: 1500, maximum: 2100, allow_nil: true }
+  validates :year_earliest, :year_latest,
+            numericality: { only_integer: true, in: BuildingHistory::YEAR_RANGE, allow_nil: true }
   validate :validate_primary_address
   validates :addresses, length: { minimum: 1, too_short: " - a building must have at least one." }
 
@@ -254,8 +251,11 @@ class Building < ApplicationRecord
     Buildings::Geocode.call(building: self)
   end
 
+  # @return [String] Dated address lines with the locality filling in an absent recorded place.
   def full_street_address
-    [street_address, city.presence || locality&.name].compact.join(" ")
+    addresses.sort.map do |building_address|
+      building_address.address_with_year(place: building_address.city.presence || locality&.name)
+    end.join("\n")
   end
 
   def geocode_street_address
@@ -306,8 +306,7 @@ class Building < ApplicationRecord
   end
 
   def street_address_for_building_id(year)
-    addresses
-      .to_a.select { |a| a.year.blank? || a.year <= year }.min&.address
+    Buildings::CensusAddressLabel.call(addresses:, year:)
   end
 
   def street_address
@@ -339,7 +338,7 @@ class Building < ApplicationRecord
   before_validation :name_the_house
 
   def neighbors
-    lat? ? nearbys(0.1).limit(8).includes(:addresses) : []
+    lat? ? nearbys(NEARBY_DISTANCE).limit(8).includes(:addresses) : []
   end
 
   def residents=(records)

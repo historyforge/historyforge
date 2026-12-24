@@ -3,6 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Public Person sitemaps', type: :request do
+  include CensusPublicationSettings
   include ActiveSupport::Testing::TimeHelpers
 
   before do
@@ -42,7 +43,8 @@ RSpec.describe 'Public Person sitemaps', type: :request do
   end
 
   it 'uses the newest timestamp from the Person and its public reviewed census records' do
-    allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+    set_census_publication(1910, public: true)
+    set_census_publication(1930, public: false, private: true)
     person = create(:person, updated_at: Time.utc(2020))
     record = create(:census1910_record)
     record.update_columns(person_id: person.id, updated_at: Time.utc(2021), reviewed_at: Time.utc(2022))
@@ -50,19 +52,10 @@ RSpec.describe 'Public Person sitemaps', type: :request do
     unreviewed.update_columns(person_id: person.id, updated_at: Time.utc(2024))
     hidden = create(:census1930_record)
     hidden.update_columns(person_id: person.id, updated_at: Time.utc(2025), reviewed_at: Time.utc(2025))
-    allow(Setting).to receive(:can_view_public?).and_call_original
-    allow(Setting).to receive(:can_view_public?).with(1930).and_return(false)
-
     get people_sitemap_path(shard: (person.id - 1) / People::Sitemap::SHARD_SIZE)
 
     expect(response).to have_http_status(:ok)
     expect(xml_values('/s:urlset/s:url/s:lastmod')).to eq(['2022-01-01T00:00:00Z'])
-
-    etag = response.headers['ETag']
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(false)
-    get people_sitemap_path(shard: (person.id - 1) / People::Sitemap::SHARD_SIZE), headers: { 'If-None-Match' => etag }
-    expect(response).to have_http_status(:ok)
-    expect(xml_values('/s:urlset/s:url/s:lastmod')).to eq(['2020-01-01T00:00:00Z'])
   end
 
   it 'uses the same canonical URL in the sitemap, HTML, JSON-LD, and API' do

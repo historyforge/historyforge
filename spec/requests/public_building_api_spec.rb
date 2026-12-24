@@ -4,17 +4,20 @@ require 'rails_helper'
 
 RSpec.describe 'Public Building API v1', type: :request do
   include Devise::Test::IntegrationHelpers
+  include CensusPublicationSettings
+  include_context 'public API rate limit'
 
   let(:building) { create(:building, :reviewed, name: 'Cedar House', notes: 'Private building notes') }
 
   before do
-    allow(People::PublicUrlOptions).to receive(:call).and_return({})
-    allow(CensusRecords::OnlyOneCensusYear).to receive(:call).and_return(false)
-    allow(Setting).to receive(:can_view_public?).and_return(false)
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with('BASE_URL').and_return(nil)
   end
 
   it 'returns the public building representation with absolute evidence links' do
+    # Publishing a row in a single-year installation automatically creates a Person.
+    # A second populated year exercises the valid unlinked case.
+    create(:census1900_record, locality: building.locality)
     row = census_row(1910, street_house_number: '115', street_name: 'Mechanic', street_suffix: 'St')
 
     get api_v1_building_path(building)
@@ -35,11 +38,13 @@ RSpec.describe 'Public Building API v1', type: :request do
   end
 
   it 'uses the caller’s record and census-year permissions, withholding signed-in responses from caches' do
+    set_census_publication(1910, public: true, private: false)
+    set_census_publication(1920, public: false, private: true)
+    set_census_publication(1930, public: false, private: false)
     public_row = census_row(1910)
     draft_row = census_row(1910, reviewed_at: nil)
     private_row = census_row(1920)
-    allow(Setting).to receive(:can_view_private?).and_return(false)
-    allow(Setting).to receive(:can_view_private?).with(1920).and_return(true)
+    disabled_row = census_row(1930)
     path = "/api/v1/buildings/#{building.id}.json"
 
     get path
@@ -47,18 +52,34 @@ RSpec.describe 'Public Building API v1', type: :request do
     expect(response).to have_http_status(:ok)
     expect(observation_keys).to eq([[1910, public_row.id]])
 
+    reader = create(:active_user)
+    sign_in reader
+    get path
+
+    expect(response).to have_http_status(:ok)
+    expect(response.headers['Cache-Control']).to include('no-store')
+    expect(observation_keys).to eq([[1910, public_row.id], [1920, private_row.id]])
+    private_url = response.parsed_body.fetch('census_observations').last.fetch('source_url')
+    expect(URI.parse(private_url).path).to eq(polymorphic_path(private_row))
+    get URI.parse(private_url).request_uri
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.at_css('h1').text).to include(private_row.first_name)
+
+    sign_out reader
     sign_in create(:administrator)
     get path
 
     expect(response).to have_http_status(:ok)
     expect(response.headers['Cache-Control']).to include('no-store')
     expect(observation_keys).to eq([[1910, public_row.id], [1910, draft_row.id], [1920, private_row.id]])
+
+    get polymorphic_path(disabled_row)
+    expect(response).to redirect_to(root_path)
   end
 
   it 'links readable People in public census observations' do
     person = create(:person)
-    row = census_row(1910)
-    row.update_columns(person_id: person.id)
+    row = census_row(1910, person:)
     path = api_v1_building_path(building)
 
     get path
@@ -116,23 +137,26 @@ RSpec.describe 'Public Building API v1', type: :request do
     expect { post '/api/v1/buildings.json' }.to raise_error(ActionController::RoutingError)
   end
 
-  it 'enforces one public API quota across Person and Building requests from the same IP' do
-    limit = PublicApiRateLimit::REQUESTS_PER_MINUTE
-    skip 'public API rate limiting is disabled' unless limit.positive?
+  it 'shares one public API quota per client across Person and Building until the window expires',
+     :public_api_rate_limit do
+    client = public_api_client
+    path = api_v1_building_path(building)
+    exhaust_public_api_quota(client, api_v1_person_path(create(:person)), last_path: path)
 
-    counts = Hash.new(limit - 1)
-    allow(PublicApiRateLimit::STORE).to receive(:increment) do |key, amount, **|
-      counts[key] += amount
+    client.get(path)
+    expect(client.response).to have_http_status(:too_many_requests)
+    expect(client.response.parsed_body).to eq('error' => 'rate_limit_exceeded')
+    expect(client.response.headers['Retry-After']).to eq('60')
+    expect(client.response.headers['Cache-Control']).to include('no-store')
+
+    other_client = public_api_client(ip: '198.51.100.25')
+    other_client.get(path)
+    expect(other_client.response).to have_http_status(:ok)
+
+    travel(PublicApiRateLimit::WINDOW + 1.second) do
+      client.get(path)
+      expect(client.response).to have_http_status(:ok)
     end
-
-    get api_v1_person_path(create(:person))
-    expect(response).to have_http_status(:ok)
-
-    get api_v1_building_path(building)
-    expect(response).to have_http_status(:too_many_requests)
-    expect(response.parsed_body).to eq('error' => 'rate_limit_exceeded')
-    expect(response.headers['Retry-After']).to eq('60')
-    expect(response.headers['Cache-Control']).to include('no-store')
   end
 
   it 'allows credential-free requests from the exact configured origin on both public API routes' do
@@ -161,12 +185,12 @@ RSpec.describe 'Public Building API v1', type: :request do
     expect(client.response.headers['Access-Control-Allow-Origin']).to be_nil
   end
 
-  it 'answers read-only CORS preflight without charging the public API quota' do
+  it 'answers read-only CORS preflight without charging the public API quota', :public_api_rate_limit do
     origin = 'https://kiosk.example.test'
     client = cors_client(origin)
     path = "/api/v1/buildings/#{building.id}.json"
     headers = { 'Origin' => origin, 'Access-Control-Request-Headers' => 'Content-Type' }
-    expect(PublicApiRateLimit::STORE).not_to receive(:increment)
+    client.remote_addr = '198.51.100.24'
 
     client.options(path, headers: headers.merge('Access-Control-Request-Method' => 'GET'))
 
@@ -177,6 +201,7 @@ RSpec.describe 'Public Building API v1', type: :request do
 
     client.options(path, headers: headers.merge('Access-Control-Request-Method' => 'PATCH'))
     expect(client.response.headers['Access-Control-Allow-Origin']).to be_nil
+    expect(@public_api_counter_keys).to be_empty
   end
 
   def census_row(year, reviewed_at: Time.current, **attributes)

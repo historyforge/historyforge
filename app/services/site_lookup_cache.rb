@@ -15,30 +15,31 @@ module SiteLookupCache
     end
 
     # @yieldreturn [Array, Hash] The lookup data. An empty array is a cached miss.
-    def fetch(key, restricted: false)
-      path = entry_directory(restricted)
-      return yield unless path
+    # @raise [SystemCallError, IOError] Errors from the lookup source are propagated.
+    def fetch(key, restricted: false, &loader)
+      access_cache('read', loader, fallback: true) do |load|
+        path = entry_directory(restricted)
+        return load.call unless path
 
-      store = file_store(path, restricted:)
-      cached = store.read(key)
-      return cached if cached
-      # A cold read inside a transaction may see data that will roll back.
-      return yield if ApplicationRecord.current_transaction.open?
+        store = file_store(path, restricted:)
+        cached = store.read(key)
+        return cached if cached
+        # A cold read inside a transaction may see data that will roll back.
+        return load.call if ApplicationRecord.current_transaction.open?
 
-      with_lock(path) { store.fetch(key) { yield } }
-    rescue SystemCallError, IOError => error
-      Rails.logger.warn("Could not read site lookup cache: #{error.class}")
-      yield
+        with_lock(path) { store.fetch(key) { load.call } }
+      end
     end
 
     # @yieldreturn [Array] Fresh lookup data from the database after commit.
-    def refresh(key)
-      path = directory
-      return unless path
+    # @raise [SystemCallError, IOError] Errors from the lookup source are propagated.
+    def refresh(key, &loader)
+      access_cache('refresh', loader) do |load|
+        path = directory
+        return unless path
 
-      with_lock(path) { file_store(path, restricted: false).write(key, yield) }
-    rescue SystemCallError, IOError => error
-      Rails.logger.warn("Could not refresh site lookup cache: #{error.class}")
+        with_lock(path) { file_store(path, restricted: false).write(key, load.call) }
+      end
     end
 
     # Invalidates a committed edit across all processes sharing the cache directory.
@@ -52,6 +53,26 @@ module SiteLookupCache
     end
 
     private
+
+    # FileStore fetch can fail before or after invoking the loader. Keep the
+    # already-loaded value on a cache write failure and let source errors escape.
+    def access_cache(operation, loader, fallback: false)
+      state = :pending
+      value = nil
+      yield lambda {
+        state = :loading
+        value = loader.call
+        state = :loaded
+        value
+      }
+    rescue SystemCallError, IOError => error
+      raise if state == :loading
+
+      Rails.logger.warn("Could not #{operation} site lookup cache: #{error.class}")
+      return unless fallback
+
+      state == :loaded ? value : loader.call
+    end
 
     # Settings can contain credentials. Keep them in a per-site directory that
     # only the application UID can access, even on a more loosely mounted volume.

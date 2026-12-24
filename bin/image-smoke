@@ -34,11 +34,35 @@ docker run --rm "${runtime[@]}" "$image" ruby -rjson -e '
   abort "Wrong runtime user" unless Process.uid == 32767
   abort "Local deployment inventory leaked" if File.exist?("config/deploy.json")
 '
-docker run --rm "${runtime[@]}" "$image" bundle exec rails db:schema:load
+smoke_login="HistoryForge Smoke"
+smoke_email="smoke-admin@example.test"
+# The bootstrap prints a generated password. Filter it without hiding failures
+# from Docker or Rails, which still fail the pipeline under pipefail.
+printf '%s\n' "$smoke_login" "$smoke_email" |
+  docker run --rm -i "${runtime[@]}" "$image" bundle exec rails hf:bootstrap 2>&1 |
+  sed '/^Password: /d'
+docker run --rm "${runtime[@]}" -e "SMOKE_LOGIN=$smoke_login" -e "SMOKE_EMAIL=$smoke_email" \
+  "$image" bundle exec rails runner '
+    administrator = User.find_by!(email: ENV.fetch("SMOKE_EMAIL"))
+    unless administrator.login == ENV.fetch("SMOKE_LOGIN") && administrator.confirmed_at &&
+           administrator.enabled? && administrator.has_role?("Administrator")
+      abort "Bootstrap did not save an enabled, confirmed administrator"
+    end
+
+    %w[language pob relation_to_head].each do |name|
+      vocabulary = Vocabulary.find_by!(machine_name: name)
+      abort "Bootstrap did not populate vocabulary: #{name}" unless vocabulary.terms.exists?
+    end
+    abort "Bootstrap did not populate settings" if Setting.find_by!(key: "city").value.blank? ||
+                                                  !Setting.exists?(key: "enabled_public_1910", value: "0")
+    unless Occupation1930Code.exists?(code: "80 1V", name: "Tailors and tailoresses")
+      abort "Bootstrap did not load 1930 occupation codes"
+    end
+  '
 container=$(docker run -d "${runtime[@]}" "$image")
 for attempt in {1..60}; do
   if docker exec "$container" ruby -rnet/http -e 'r = Net::HTTP.get_response(URI("http://127.0.0.1:5000/check.txt")); exit(r.code == "200" && r.body.include?("simple_check") ? 0 : 1)' 2>/dev/null; then
-    echo "Image assets, database schema, and startup check passed: $image"
+    echo "Image assets, installation bootstrap, and startup check passed: $image"
     exit 0
   fi
   if [ "$(docker inspect --format '{{.State.Running}}' "$container")" != true ]; then break; fi

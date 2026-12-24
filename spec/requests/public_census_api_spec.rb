@@ -4,16 +4,16 @@ require 'rails_helper'
 
 RSpec.describe 'Public Census Record API', type: :request do
   include Devise::Test::IntegrationHelpers
+  include CensusPublicationSettings
+  include_context 'public API rate limit'
 
   let(:locality) { create(:locality) }
   let(:collection) { api_v1_census_records_path(jurisdiction: 'us', year: 1910) }
 
   before do
-    allow(Setting).to receive(:can_view_public?).and_return(false)
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
-    allow(Setting).to receive(:can_view_private?).and_return(false)
-    allow(Setting).to receive(:can_view_private?).with(1920).and_return(true)
-    allow(People::PublicUrlOptions).to receive(:call).and_return({})
+    CensusYears.each { |year| set_census_publication(year, public: year == 1910, private: year == 1920) }
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with('BASE_URL').and_return(nil)
   end
 
   it 'lists reviewed records and links to their JSON details' do
@@ -101,7 +101,7 @@ RSpec.describe 'Public Census Record API', type: :request do
     expect(item_ids).to eq([second.id])
     expect(response.parsed_body['next_cursor']).to be_nil
 
-    allow(Setting).to receive(:can_view_public?).with(1920).and_return(true)
+    set_census_publication(1920, public: true)
     get api_v1_census_records_path(jurisdiction: 'us', year: 1920), params: filters.merge(cursor:)
 
     expect(response).to have_http_status(:bad_request)
@@ -130,25 +130,16 @@ RSpec.describe 'Public Census Record API', type: :request do
     expect(queries.grep(/FROM "(?:people|buildings)"/)).to be_empty
   end
 
-  it 'shares the v1 quota across census and other detail and collection requests' do
-    limit = PublicApiRateLimit::REQUESTS_PER_MINUTE
-    skip 'public API rate limiting is disabled' unless limit.positive?
+  it 'shares the v1 quota across census and other detail and collection requests', :public_api_rate_limit do
+    client = public_api_client
+    exhaust_public_api_quota(client, detail_path(year: 1910, id: resident.id), last_path: collection)
 
-    record = resident
-    counts = Hash.new(limit - 1)
-    allow(PublicApiRateLimit::STORE).to receive(:increment) do |key, amount, **|
-      counts[key] += amount
-    end
+    client.get(api_v1_buildings_path)
+    expect(client.response).to have_http_status(:too_many_requests)
 
-    get detail_path(year: 1910, id: record.id)
-    expect(response).to have_http_status(:ok)
-
-    get api_v1_buildings_path
-    expect(response).to have_http_status(:too_many_requests)
-
-    head collection
-    expect(response).to have_http_status(:too_many_requests)
-    expect(response.body).to be_empty
+    client.head(collection)
+    expect(client.response).to have_http_status(:too_many_requests)
+    expect(client.response.body).to be_empty
   end
 
   it 'permits credential-free CORS for census collection and detail with the JSON suffix' do

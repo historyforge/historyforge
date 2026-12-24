@@ -5,11 +5,6 @@ class NarrativesController < MediaController
   self.model_association = :narratives
   self.plain_query_scope = :name_cont
 
-  def show
-    @asset = scoped_model.find params[:id]
-    authorize! :read, @asset
-  end
-
   def new
     @asset = scoped_model.new
     authorize! :create, @asset

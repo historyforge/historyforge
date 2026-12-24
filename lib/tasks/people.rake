@@ -49,42 +49,26 @@ namespace :people do
     candidates = Person.where(is_death_year_estimated: true, updated_at: ...cutoff).where.not(death_year: nil)
 
     if ENV['APPLY'] == '1'
-      count = candidates.update_all(is_death_year_estimated: false, updated_at: Time.current)
-      People::DetailPageDependencies.expire_all if count.positive?
+      count = Person.transaction do
+        ids = candidates.order(:id).lock.pluck(:id)
+        next 0 if ids.empty?
+
+        updated = candidates.where(id: ids).update_all(is_death_year_estimated: false, updated_at: Time.current)
+        unless updated == ids.size
+          raise ActiveRecord::RecordNotSaved, "Expected to mark #{ids.size} locked death years exact, marked #{updated}."
+        end
+
+        People::DetailPageDependencies.expire_people(*ids)
+        updated
+      end
       puts "Marked #{count} death years exact."
     else
       puts "#{candidates.count} death years would be marked exact."
     end
   end
 
+  desc 'Refresh searchable Person names and flag duplicate full names'
   task audit_names: :environment do
-    Person.includes(:names).find_each do |person|
-      person.names.each(&:save)
-      variant_names = person.variant_names
-      next if variant_names.blank?
-
-      found_primary_name = false
-      variant_names.each do |name|
-        if name.first_name == person.first_name && name.last_name == person.last_name
-          if found_primary_name
-            Flag.create(
-              flaggable: person,
-              reason: 'incorrect',
-              message: "Possible extra name variant: first name \"#{name.first_name}\" and last name \"#{name.last_name}\"."
-            )
-          else
-            found_primary_name = true
-          end
-        end
-
-        next unless name.name == person.name
-
-        Flag.create(
-          flaggable: person,
-          reason: 'incorrect',
-          message: "Possible extra name variant: first name \"#{name.first_name}\" and last name \"#{name.last_name}\"."
-        )
-      end
-    end
+    People::AuditNames.call
   end
 end

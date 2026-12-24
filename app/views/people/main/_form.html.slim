@@ -6,9 +6,13 @@
         .list-group-item
           .row
             .col-sm-1= form.label :name_prefix, 'Prefix'
-            .col-sm-4= form.label :first_name, 'First Name *'
+            .col-sm-4
+              = form.label :first_name, 'First Name'
+              span aria-hidden="true" &nbsp;*
             .col-sm-2= form.label :middle_name, 'Middle'
-            .col-sm-4= form.label :last_name, 'Last Name *'
+            .col-sm-4
+              = form.label :last_name, 'Last Name'
+              span aria-hidden="true" &nbsp;*
             .col-sm-1= form.label :name_suffix, 'Suffix'
         .list-group-item
           .row
@@ -27,11 +31,6 @@
     .card-header Name Variants
     .card-body
       .nested-form.list-group
-        .list-group-item
-          .row
-            .col-sm-5 First Name
-            .col-sm-6 Last Name
-            .col-xs-1
         .nested-form-items
           = form.fields_for :names, @person.variant_names do |form2|
             = render 'people/main/name', form: form2

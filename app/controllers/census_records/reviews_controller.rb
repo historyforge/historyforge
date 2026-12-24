@@ -32,7 +32,7 @@ module CensusRecords
     def bulk_create
       authorize! :review, resource_class
       authorize! :read, resource_class
-      criteria = grid_search_params(*SearchCriteria::GRID_PARAMETERS).merge(from: 0, to: 100)
+      criteria = grid_search_params(*SearchCriteria::GRID_PARAMETERS).merge(from: 0, to: SearchCriteria::BULK_LIMIT)
       search = CensusRecordSearch.generate(
         params: criteria,
         definition: census_definition,

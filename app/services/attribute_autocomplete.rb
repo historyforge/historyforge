@@ -6,12 +6,14 @@ class AttributeAutocomplete
   STREET_COLUMNS = { 'street_name' => :name, 'street_house_number' => :house_number }.freeze
   NAME_COLUMNS = { 'first_name' => :first_name, 'middle_name' => :middle_name, 'last_name' => :last_name }.freeze
 
-  def initialize(attribute:, term:, year:,
+  # @param ability [Ability] The viewer's census read and transcription permissions.
+  def initialize(attribute:, term:, year:, ability:,
                  resource_class: CensusRegistry.for_jurisdiction(CensusRegistry::FEDERAL_JURISDICTION, year)&.model)
     @attribute = attribute
     @term = term
     @year = year
     @resource_class = resource_class
+    @ability = ability
   end
 
   attr_reader :attribute, :term, :year, :resource_class
@@ -21,7 +23,7 @@ class AttributeAutocomplete
     return [] unless attribute.is_a?(String)
 
     results = if STREET_COLUMNS.key?(attribute)
-                suggestions(Address, STREET_COLUMNS.fetch(attribute))
+                suggestions(transcription_addresses, STREET_COLUMNS.fetch(attribute))
               elsif attribute == 'street_address'
                 search_address
               elsif NAME_COLUMNS.key?(attribute)
@@ -39,12 +41,12 @@ class AttributeAutocomplete
     field = form.fields.find { |key| key.is_a?(Symbol) && key.to_s == attribute }
     return [] unless field && form.search_value_lookup?(field)
 
-    suggestions(resource_class, field)
+    suggestions(resource_class.accessible_by(@ability, :read), field)
   end
 
   # @param column [Symbol] A column from the schedule form or a fixed mapping.
-  def suggestions(model, column)
-    model.ransack("#{column}_start": term).result.distinct.limit(15).pluck(column)
+  def suggestions(source, column)
+    source.ransack("#{column}_start": term).result.distinct.limit(15).pluck(column)
   end
 
   def search_term
@@ -56,6 +58,12 @@ class AttributeAutocomplete
   end
 
   def search_address
-    Address.ransack(street_address_cont: term).result.distinct.limit(15).map(&:address)
+    transcription_addresses.ransack(street_address_cont: term).result.distinct.limit(15).map(&:address)
+  end
+
+  # @return [ActiveRecord::Relation<Address>] Addresses available for Census autocomplete.
+  def transcription_addresses
+    buildings = CensusRecords::TranscriptionBuildingScope.call(ability: @ability, resource_class:)
+    Address.where(building_id: buildings.select(:id))
   end
 end

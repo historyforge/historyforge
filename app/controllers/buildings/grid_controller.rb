@@ -12,7 +12,7 @@ module Buildings
     def index
       authorize! :read, Building
       filters = grid_search_params(*SearchCriteria::GRID_PARAMETERS)
-      navigation = filters.slice(:s, :scope, :sort, *SearchCriteria::NAVIGATION_FILTERS).merge(results: '1')
+      navigation = grid_navigation(filters, *SearchCriteria::NAVIGATION_FILTERS)
       search = SearchCriteria.new(
         row_parameters(filters),
         user: current_user,

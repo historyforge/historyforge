@@ -7,6 +7,8 @@ RSpec.shared_context 'Census transcription' do
     building_id = record.building_id
     expect(building_id).to be_present
     expect(page).to have_select('building_id', selected: record.building.street_address_for_building_id(record.year))
+    # Position the input before focus so Chrome's smooth scroll cannot move the header Save target.
+    scroll_to(find_field('Last Name'), align: :center)
     fill_in 'Last Name', with: surname
     expect(page).to have_field('Last Name', with: surname)
 

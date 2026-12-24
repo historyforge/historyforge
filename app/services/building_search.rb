@@ -189,7 +189,6 @@ class BuildingSearch < SearchQueryBuilder
     return builder.none unless @census_search
 
     people_records = @census_search.scoped.except(:order, :includes)
-    people_records = people_records.accessible_by(Ability.new(user))
     people_records = people_records.reviewed unless @census_search.unreviewed?
     return builder.where(id: people_records.select(:building_id)) if navigation && !near
 

@@ -24,6 +24,10 @@ class CensusRecord < ApplicationRecord
             presence: true
   validates :page_side, presence: true, if: :page_side?
   validates :age, numericality: { greater_than_or_equal_to: -1, allow_nil: true }
+  validates :person_id,
+            numericality: { only_integer: true, greater_than: 0, message: 'must be a positive whole number' },
+            if: -> { person_id_came_from_user? && person_id_before_type_cast.present? }
+  validate :person_id_exists, if: :will_save_change_to_person_id?
   validate :dont_add_same_person, on: :create
   validates :pob, vocabulary: { name: :pob, allow_blank: true }
 
@@ -38,9 +42,13 @@ class CensusRecord < ApplicationRecord
   after_commit on: %i[create update], if: :saved_change_to_person_id? do
     People::RefreshCensusEstimates.new(record: self).refresh_connection
   end
-  after_commit on: %i[update destroy], if: :birth_year_evidence_changed? do
-    People::RefreshCensusEstimates.new(record: self).refresh_birth_year
+  after_update_commit do
+    People::RefreshCensusEstimates.new(record: self).refresh_after_correction
   end
+  after_destroy_commit do
+    People::RefreshCensusEstimates.new(record: self).refresh_after_deletion
+  end
+  # Generation locks and reloads this row, so callbacks that read saved changes run first.
   after_commit :auto_generate_person_record, if: :saved_change_to_reviewed_at?
 
   define_enumeration :page_side, %w[A B].freeze, strict: true, if: :page_side?
@@ -220,16 +228,16 @@ class CensusRecord < ApplicationRecord
 
   private
 
+  # A blank link is valid. The database foreign key also protects concurrent writes.
+  def person_id_exists
+    return if person_id.blank? || errors[:person_id].any? || person
+
+    errors.add(:person_id, 'does not identify an existing Person')
+  end
+
   def census_sheet_attributes
     attrs = { locality_id:, ward:, page_number:, page_side: }
     attrs[:enum_dist] = enum_dist if enum_dist_defined?
     attrs
-  end
-
-  def birth_year_evidence_changed?
-    return true if destroyed?
-
-    # The link callback already refreshes both affected people on a reassignment.
-    !saved_change_to_person_id? && previous_changes.keys.intersect?(%w[age age_months birth_month birth_year])
   end
 end

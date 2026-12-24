@@ -5,7 +5,10 @@ module Buildings
   class MergesController < ApplicationController
     before_action :load_and_authorize
 
-    def new; end
+    # Previews the direct census links that the authorized merge operates on.
+    def new
+      @census_records = LoadMergeCensusRecords.call(buildings: [@source, @target])
+    end
 
     def create
       if Buildings::Merge.call(source: @source, target: @target)

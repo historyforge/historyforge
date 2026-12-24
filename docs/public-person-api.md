@@ -23,8 +23,8 @@ client.
 
 The list governs what browsers let JavaScript read. Anyone can still read
 public Person records by opening the API URL directly, using a command-line
-tool such as curl, or calling from a server. HistoryForge's People and census
-visibility settings determine what the API returns. An installation that needs
+tool such as curl, or calling from a server. Census publication settings and
+record permissions determine which evidence appears. An installation that needs
 to restrict the API itself to a kiosk would need server-side access controls.
 
 | Field | Meaning |
@@ -36,12 +36,11 @@ to restrict the API itself to a kiosk would need server-side access controls.
 | `birth_year`, `death_year` | Integer years explicitly marked as non-estimated on the Person, or `null`. |
 | `census_observations` | Records the caller can read, ordered by year then record ID. Each has `id`, `year`, `name`, `occupation`, `race`, `sex`, `age`, and `pob`. `relation_to_head` is present where the census supports it. Values are as stored and can include nulls, codes, or transcription markers. |
 | `source_links` | One link per observation, with `year`, `record_id`, and the absolute census record `url`. Join using the observation's `year` and `id` together. Record IDs can repeat across census years. |
-| `relationships` | Evidence of a shared census household. Each item has `type` (`census_household_member`), the related `person_id` and `person_url`, and `source_links` for the two supporting records. A Person can appear more than once when multiple records support the relationship. The related Person is linked by URL, and the household link does not establish kinship. |
+| `relationships` | Readable evidence of a shared census household. The API applies census-specific household boundaries, including ward, and excludes households with ambiguous heads. Each item has `type` (`census_household_member`), the related `person_id` and `person_url`, and `source_links` for the two supporting records. A Person can appear more than once when multiple records support the relationship. The related Person is linked by URL, and the household link does not establish kinship. |
 
-Collections are empty arrays when there is no readable evidence. A disabled public
-endpoint or a denied read returns HTTP 403 with `{"error":"forbidden"}`. An
-unknown numeric Person ID returns HTTP 404 with `{"error":"not_found"}` when
-public access is enabled.
+Collections are empty arrays when there is no readable evidence. A denied read returns
+HTTP 403 with `{"error":"forbidden"}`. An unknown numeric Person ID returns
+HTTP 404 with `{"error":"not_found"}`.
 
 The public API defaults to 120 requests per minute per client IP. Set
 `API_REQUESTS_PER_MINUTE` to a positive integer to change the limit,

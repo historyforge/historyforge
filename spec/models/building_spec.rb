@@ -46,6 +46,19 @@
 require 'rails_helper'
 
 RSpec.describe Building do
+  it 'accepts unknown construction and demolition years and both range endpoints' do
+    expect(build(:building, year_earliest: nil, year_latest: nil)).to be_valid
+    expect(build(:building, year_earliest: 1500, year_latest: 2100)).to be_valid
+  end
+
+  it 'rejects construction and demolition years outside the historical range' do
+    building = build(:building, year_earliest: 1499, year_latest: 2101)
+
+    expect(building).not_to be_valid
+    expect(building.errors.of_kind?(:year_earliest, :in)).to be(true)
+    expect(building.errors.of_kind?(:year_latest, :in)).to be(true)
+  end
+
   context 'with addresses' do
     let(:building) do
       create(:building, addresses: [build(:address, is_primary: true)])

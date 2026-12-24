@@ -12,15 +12,51 @@ RSpec.describe "1910 US Census" do
     address = { house_number: '405', prefix: 'N', suffix: 'St' }
     linked = create(:building, locality:, addresses: [build(:address, name: 'Cayuga', **address)])
     match = create(:building, locality:, addresses: [build(:address, name: 'Tioga', **address)])
+    new_match = create(:building, locality:, addresses: [build(:address, name: 'Titus', **address)])
     record = create(:census1910_record, locality:, created_by: editor, building: linked,
                     street_name: 'Tioga', street_house_number: '405', line_number: 1)
 
     visit edit_census_record_path(year: 1910, id: record.id)
     expect(page).to have_css("#building_id option[value='#{match.id}']", visible: :all)
     expect(find('#building_id').value).to eq(linked.id.to_s)
+    fill_in 'Street Name', with: 'Titus'
+    find_field('House No.').click
+    expect(page).to have_css("#building_id option[value='#{new_match.id}']", visible: :all)
+    expect(find('#building_id').value).to eq(linked.id.to_s)
+    save_census_edit(record)
+    expect(record.reload).to have_attributes(building_id: linked.id, street_name: 'Titus')
+
+    visit edit_census_record_path(year: 1910, id: record.id)
+    expect(page).to have_css("#building_id option[value='#{new_match.id}']", visible: :all)
     select 'Select a building', from: 'building_id'
     save_census_edit(record)
     expect(record.reload.building_id).to be_nil
+  end
+
+  scenario 'submits bulk review with the sort selected on the live Census grid', :js do
+    reviewer = create(:census_taker)
+    reviewer.add_role(Role.find_by(name: 'reviewer'))
+    sign_in reviewer
+    locality = create(:locality)
+    sheet = { locality:, enum_dist: '15', page_number: 2, page_side: 'A', last_name: 'Bell' }
+    older = create(:census1910_record, **sheet, first_name: 'Edgar', age: 60, line_number: 1)
+    younger = create(:census1910_record, **sheet, first_name: 'Clara', age: 20, line_number: 2)
+    filters = { enum_dist_eq: '15', page_number_eq: '2', page_side_eq: 'A' }
+    visit census_search_path(year: 1910, locality_slug: locality.slug, s: filters)
+    expect(page).to have_css('.ag-row[row-index="0"]', text: 'Edgar')
+
+    find('.ag-header-cell[col-id="age"] .ag-header-cell-label').click
+    expect(page).to have_css('.ag-row[row-index="0"]', text: 'Clara')
+    click_button 'Manage records'
+    ['Mark 2 Reviewed', 'Make 2 Persons'].each do |label|
+      destination = URI.parse(find_link(label)[:href])
+      query = Rack::Utils.parse_nested_query(destination.query)
+      expect(query.fetch('sort')).to eq('0' => { 'colId' => 'age', 'sort' => 'asc' })
+    end
+    page.accept_confirm { click_link 'Mark 2 Reviewed' }
+
+    expect(page).to have_content('2 census records marked as reviewed.')
+    expect([older.reload.reviewed_by, younger.reload.reviewed_by]).to eq([reviewer, reviewer])
   end
 
   scenario "record life cycle" do

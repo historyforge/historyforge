@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 module Buildings
+  # Fills missing building coordinates and replaces distant lookup results with the reference center.
   class Geocode
     def self.call(building:)
       new(building:).call
@@ -14,6 +15,7 @@ module Buildings
 
     def call
       return if Rails.env.test?
+      return if building.lat.present? && building.lon.present?
 
       perform_geocoding
       validate_distance_from_locality_center
@@ -37,7 +39,8 @@ module Buildings
 
       distance_km = Geocoder::Calculations.distance_between(
         [building.lat, building.lon],
-        [reference_lat, reference_lon]
+        [reference_lat, reference_lon],
+        units: :km
       )
 
       return unless distance_km > MAX_DISTANCE_KM

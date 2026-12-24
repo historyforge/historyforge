@@ -40,9 +40,15 @@ RSpec.describe 'Creating a person from a census record', type: :request do
     expect { put action, headers: { 'Referer' => path } }.to change(Person, :count).by(1)
     expect(response).to redirect_to(path)
     expect(record.reload.person).to have_attributes(first_name: record.first_name, last_name: record.last_name)
+
+    original = record.person
+    expect { put action, headers: { 'Referer' => path } }.not_to change(Person, :count)
+    expect(response).to redirect_to(path)
+    expect(flash[:notice]).to eq('This census record is already linked to a person.')
+    expect(record.reload.person).to eq(original)
   end
 
-  it 'generates people for the first 100 matching rows, skipping linked and invalid records' do
+  it 'generates people for the first 100 matching rows and reports skipped and invalid records' do
     sign_in create(:administrator)
     locality = create(:locality)
     matching = 101.times.map do |index|
@@ -63,7 +69,8 @@ RSpec.describe 'Creating a person from a census record', type: :request do
     expect(matching[1].reload.person_id).to be_nil
     expect(matching.last.reload.person_id).to be_nil
     expect(outside.reload.person_id).to be_nil
-    expect(flash[:notice]).to include('98 census records')
+    expect(flash[:error]).to eq(
+      'Person records have been generated for 98 census records. 1 already linked. 1 failed validation.'
+    )
   end
-
 end

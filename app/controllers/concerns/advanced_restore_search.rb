@@ -25,7 +25,7 @@ module AdvancedRestoreSearch
       session:,
       search_key:,
       action: params[:action],
-      filters: remembered_navigation_filters
+      filters: self.class::NAVIGATION_FILTERS
     )
 
     if redirect_url

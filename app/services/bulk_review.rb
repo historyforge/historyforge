@@ -12,16 +12,17 @@ class BulkReview
     already_reviewed = 0
     failures = 0
     records.to_a.uniq(&:id).each do |record|
-      if record.reviewed?
-        already_reviewed += 1
-        next
-      end
-
-      record.review!(reviewer)
-      if record.reviewed?
-        reviewed += 1
-      else
-        failures += 1
+      record.with_lock do
+        if record.reviewed?
+          already_reviewed += 1
+        else
+          record.review!(reviewer)
+          if record.reviewed?
+            reviewed += 1
+          else
+            failures += 1
+          end
+        end
       end
     end
 

@@ -8,14 +8,20 @@ module TravelingLink
 
   included do
     helper_method :traveling_person, :traveling_census_record,
-                  :can_carry_person?, :can_carry_census_record?, :can_link_traveling_records?
+                  :can_carry_person?, :can_carry_census_record?, :can_link_traveling_records?,
+                  :traveling_census_identity, :traveling_census_path, :traveling_census_label
   end
 
   private
 
   def traveling_link_selection
     selection = session[SESSION_KEY]
-    selection if selection && user_signed_in? && selection['user_id'] == current_user.id
+    return unless selection && user_signed_in? && selection['user_id'] == current_user.id
+
+    # Year-only and removed schedule selections cannot identify a Census row.
+    return if selection.key?('census_id') && !CensusRegistry.find(selection['census_definition_id'])
+
+    selection
   end
 
   def traveling_person
@@ -35,7 +41,7 @@ module TravelingLink
   def resolve_traveling_census_record(selection)
     return unless selection&.key?('census_id')
 
-    record = traveling_census_lookup(selection['census_year'], selection['census_id'])
+    record = traveling_census_lookup(selection['census_definition_id'], selection['census_id'])
     return unless record
 
     visible = selection.key?('person_id') ? saved_traveling_census_record?(record) : can_carry_census_record?(record)
@@ -46,12 +52,25 @@ module TravelingLink
     traveling_person && record.person_id == traveling_person.id && census_record_readable?(record)
   end
 
-  def traveling_census_lookup(year, id)
-    year = Integer(year, exception: false)
-    return unless id.present? && year
+  # @return [CensusRecord, nil] The selected row in the exact readable schedule.
+  def traveling_census_lookup(definition_id, id)
+    definition = CensusRegistry.find(definition_id)
+    row_id = Integer(id.to_s, 10, exception: false)
+    return unless definition && row_id&.positive? && can_census?(definition.year)
 
-    resource = CensusYears.class_for(year)
-    resource.find_by(id:) if resource && can_census?(year)
+    definition.model.find_by(id: row_id)
+  end
+
+  def traveling_census_identity(record)
+    { census_definition_id: record.census_definition.id, census_id: record.id }
+  end
+
+  def traveling_census_path(record)
+    census_record_path(**record.census_definition.route_options, id: record.id)
+  end
+
+  def traveling_census_label(record)
+    "#{record.name} (#{record.census_definition.name})"
   end
 
   def can_carry_person?(person)

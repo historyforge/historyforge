@@ -1,22 +1,29 @@
 # frozen_string_literal: true
 
 module People
+  # Transfers a source Person's evidence to a target and removes the source.
   class Merge
+    class SamePerson < StandardError; end
+
+    MERGEABLE_ATTRIBUTES = %i[sex race].freeze
+
+    # @param source [Person] The persisted person to remove.
+    # @param target [Person] The persisted person to retain.
+    # @return [Person] The reloaded target.
+    # @raise [SamePerson] The source and target refer to the same person.
     def self.call(source:, target:)
       new(source:, target:).call
     end
 
-    def initialize(source:, target:)
-      @source = source
-      @target = target
+    # @raise [SamePerson] The source and target refer to the same person.
+    def self.ensure_distinct!(source:, target:)
+      raise SamePerson, "Choose two different people to merge." if source == target
     end
 
-    MERGEABLE_ATTRIBUTES = %i[
-      pob is_pob_estimated sex race
-    ].freeze
-
     def call
+      self.class.ensure_distinct!(source:, target:)
       Person.transaction(requires_new: true) do
+        [source, target].sort_by(&:id).each { |person| person.reload(lock: true) }
         merge_descriptions
         merge_basic_attributes
         merge_associations
@@ -30,6 +37,11 @@ module People
 
     attr_reader :source, :target
 
+    def initialize(source:, target:)
+      @source = source
+      @target = target
+    end
+
     def merge_descriptions
       target.description = [target.description, source.description]
         .compact_blank
@@ -40,6 +52,11 @@ module People
     def merge_basic_attributes
       MERGEABLE_ATTRIBUTES.each do |attr|
         target[attr] ||= source[attr]
+      end
+      target.ever_enslaved = true if source.ever_enslaved?
+      if target.pob.blank? && source.pob.present?
+        target.pob = source.pob
+        target.is_pob_estimated = source.is_pob_estimated
       end
       merge_year(:birth_year, :is_birth_year_estimated)
       merge_year(:death_year, :is_death_year_estimated)
@@ -66,8 +83,9 @@ module People
 
     def merge_names
       source.names.each do |name|
-        next if target.names.any? { |target_name| name.same_name_as?(target_name) }
-        target.names.create!(name.attributes.except("id", "person_id", "created_at", "updated_at"))
+        next if target.names.any? { |target_name| name.exact_same_name_as?(target_name) }
+        attributes = name.attributes.except("id", "person_id", "created_at", "updated_at")
+        target.names.create!(attributes.merge("is_primary" => false))
       end
     end
 
@@ -106,8 +124,7 @@ module People
     end
 
     def merge_localities
-      new_locality_ids = source.locality_ids - target.locality_ids
-      target.locality_ids.concat(new_locality_ids)
+      target.locality_ids = target.locality_ids | source.locality_ids
     end
 
     def create_audit_log

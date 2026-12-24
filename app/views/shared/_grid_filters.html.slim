@@ -13,9 +13,12 @@
     - if search_year
       - can_bulk_update = can?(:bulk_update, resource_class)
       - can_review_scope = can?(:review, resource_class) && @search.census_scope_search?
-      - unreviewed = can_review_scope ? @search.scoped.unreviewed.count : 0
-      - unmatched = can_review_scope ? @search.scoped.unmatched.count : 0
+      - review_scope = @search.scoped.except(:limit, :offset) if can_review_scope
+      - unreviewed = can_review_scope ? review_scope.unreviewed.count : 0
+      - unmatched = can_review_scope ? review_scope.unmatched.count : 0
       - if can_bulk_update || unreviewed.positive? || unmatched.positive?
+        - bulk_limit = CensusRecords::SearchCriteria::BULK_LIMIT
+        - bounded = (unreviewed.positive? || unmatched.positive?) && review_scope.count > bulk_limit
         .dropdown
           button.btn.btn-sm.btn-light.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" Manage records
           .dropdown-menu.dropdown-menu-end
@@ -24,10 +27,12 @@
               = link_to 'Bulk Update', census_bulk_index_path(jurisdiction:, year: search_year, search: bulk_update_search_token), class: 'dropdown-item'
             - if unreviewed.positive?
               - review_url = "#{bulk_review_census_records_path(jurisdiction:, year: search_year)}?#{action_query}"
-              = link_to "Mark #{unreviewed} Reviewed", review_url, class: 'dropdown-item', data: { remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
+              - review_label = bounded ? "Review unreviewed records in the first #{bulk_limit} results" : "Mark #{unreviewed} Reviewed"
+              = link_to review_label, review_url, class: 'dropdown-item', data: { grid_sort_link: true, remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
             - if unmatched.positive?
               - match_url = "#{bulk_person_match_census_records_path(jurisdiction:, year: search_year)}?#{action_query}"
-              = link_to "Make #{unmatched} Persons", match_url, class: 'dropdown-item', data: { remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
+              - match_label = bounded ? "Make Persons for unmatched records in the first #{bulk_limit} results" : "Make #{unmatched} Persons"
+              = link_to match_label, match_url, class: 'dropdown-item', data: { grid_sort_link: true, remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
     .dropdown data-controller="load-saved-search" data-search-kind=search_kind data-search-year=search_year data-search-jurisdiction=jurisdiction
       button.dropdown-toggle.btn.btn-sm.btn-light type="button" data-bs-toggle="dropdown" aria-expanded="false" Load Search
       .dropdown-menu.dropdown-menu-end

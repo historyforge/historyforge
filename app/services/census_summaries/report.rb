@@ -55,7 +55,7 @@ module CensusSummaries
 
     def matching_record_columns
       fields = (search.columns + [field, split_field].compact).uniq
-      fields |= ['age_months'] if fields.include?('age') && age_months_available?
+      fields |= CensusFacet.new(search, :age).columns.map(&:to_s) if fields.include?('age')
       fields
     end
 

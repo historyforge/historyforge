@@ -18,7 +18,7 @@ export default class extends Controller {
       param, this.element.querySelector(`[name="census_record[${name}]"]`)
     ]))
     this.updateVisibility()
-    this.load(this.select.selectedOptions[0])
+    this.load()
   }
 
   disconnect() {
@@ -28,6 +28,10 @@ export default class extends Controller {
   change({ target }) {
     if (!this.select) return
     if (target === this.select) this.updateVisibility()
+    if (target === this.fields.locality_id) {
+      this.replaceOptions([])
+      this.updateVisibility()
+    }
     if (Object.values(this.fields).includes(target)) this.load()
   }
 
@@ -35,7 +39,11 @@ export default class extends Controller {
     if (this.ensureBuilding) this.ensureBuilding.hidden = !!this.select.value
   }
 
-  async load(existingOption) {
+  replaceOptions(buildings) {
+    this.select.replaceChildren(new Option('Select a building', ''), ...buildings.map(({ id, name }) => new Option(name, id)))
+  }
+
+  async load() {
     this.request?.abort()
     const params = new URLSearchParams()
     for (const [name, field] of Object.entries(this.fields)) {
@@ -53,13 +61,14 @@ export default class extends Controller {
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const buildings = await response.json()
       if (request.signal.aborted) return
-      const selected = this.select.value
+      const selected = this.select.selectedOptions[0]
       // A linked building can have a different address from the transcription.
-      if (existingOption?.value && !buildings.some(({ id }) => String(id) === existingOption.value)) {
-        buildings.unshift({ id: existingOption.value, name: existingOption.text })
+      const selectedValue = selected?.value || ''
+      if (selectedValue && !buildings.some(({ id }) => String(id) === selectedValue)) {
+        buildings.unshift({ id: selectedValue, name: selected.text })
       }
-      this.select.replaceChildren(new Option('Select a building', ''), ...buildings.map(({ id, name }) => new Option(name, id)))
-      this.select.value = buildings.some(({ id }) => String(id) === selected) ? selected : ''
+      this.replaceOptions(buildings)
+      this.select.value = selectedValue
       this.updateVisibility()
     } catch (error) {
       if (!request.signal.aborted) console.error('Could not load building choices', error)

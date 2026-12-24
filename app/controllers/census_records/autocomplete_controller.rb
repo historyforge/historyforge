@@ -14,7 +14,8 @@ module CensusRecords
         attribute: params[:attribute],
         term: params[:term],
         year: census_definition.year,
-        resource_class: census_definition.model
+        resource_class: census_definition.model,
+        ability: current_ability
       ).perform
       render json: results
     end
@@ -29,7 +30,8 @@ module CensusRecords
         locality_id: params[:locality_id]
       )
       record.auto_strip_attributes
-      render json: Buildings::PossibleMatches.perform(record)
+      scope = TranscriptionBuildingScope.call(ability: current_ability, resource_class: census_definition.model)
+      render json: Buildings::PossibleMatches.perform(record, scope:)
     end
 
     private

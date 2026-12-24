@@ -29,7 +29,8 @@ module Buildings
         user: current_user,
         readable: method(:can_census?),
         creator_scope: method(:creator_search_scope)
-      ).buildings
+      ).buildings(list_ability: current_ability)
+      search.expanded = true
 
       result = BulkReview.call(search.scoped, reviewer: current_user)
       message = helpers.pluralize(result.reviewed, 'building') + ' marked as reviewed.'

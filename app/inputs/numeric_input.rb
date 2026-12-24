@@ -3,18 +3,20 @@
 class NumericInput < SimpleForm::Inputs::NumericInput
   def input(wrapper_options = nil)
     if @builder.is_a?(FormViewBuilder)
-      value = @builder.object.send(attribute_name)
-      html = value.to_s
-      if value.blank?
-        html = if @builder.object.year == 1950 && @builder.object.birth_month.present?
-          "Under 1"
-        else
-          'blank'
-        end
-      end
-      content_tag :div, html, input_html_options
+      content_tag :div, recorded_value, input_html_options
     else
       super
     end
+  end
+
+  private
+
+  def recorded_value
+    record = @builder.object
+    value = record.public_send(attribute_name)
+    return 'Un.' if CensusRecords::UnknownCodes.unknown?(attribute_name, value)
+    return 'Under 1' if attribute_name == :age && CensusRecords::DisplayFields.new(record).infant_age_recorded?
+
+    value.to_s.presence || 'blank'
   end
 end

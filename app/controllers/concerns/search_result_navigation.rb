@@ -38,7 +38,9 @@ module SearchResultNavigation
   # @return [Hash, nil] Explicit grid criteria or the visitor's remembered search.
   def search_navigation_context
     context = explicit_grid_navigation(*self.class::NAVIGATION_FILTERS) ||
-              ExtractNavigationParams.call(user: current_user, session:, search_key:, filters: remembered_navigation_filters)
+              ExtractNavigationParams.call(
+                user: current_user, session:, search_key:, filters: self.class::NAVIGATION_FILTERS
+              )
     return unless context && (context[:scope].nil? || context[:scope].is_a?(String))
 
     context.merge(results: '1')
@@ -59,12 +61,23 @@ module SearchResultNavigation
   def follow_search_result(neighbor_key)
     record = readable_navigation_record
     navigation = search_navigation_context
-    neighbors = navigation_search(navigation || {}).adjacent_record_ids(record.id)
+    neighbors = with_search_locality(navigation) do
+      navigation_search(navigation || {}).adjacent_record_ids(record.id)
+    end
     unless neighbors
       notice = SearchResultNotice.call(record:, navigation:)
       return redirect_to grid_results_path(**(navigation || {})), status: :see_other, notice:
     end
 
     redirect_to navigation_detail_path(neighbors.fetch(neighbor_key), navigation:), status: :see_other
+  end
+
+  # A shared result can select a locality for this query without changing the visitor's selection.
+  def with_search_locality(navigation)
+    slug = navigation&.[](:locality_slug)
+    return yield unless slug.is_a?(String)
+
+    locality = Locality.find_by(slug:)
+    Current.set(locality:, locality_id: locality&.id) { yield }
   end
 end

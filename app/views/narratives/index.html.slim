@@ -9,7 +9,7 @@
   -if @person
     = link_to 'Person', @person, class: 'btn btn-default'
 
-= search_form_for @search, as: :q, builder: SimpleForm::FormBuilder do |form|
+= search_form_for @search, as: :q, url: url_for(action: :index), builder: SimpleForm::FormBuilder do |form|
   .row
     .col-12.col-lg-6
       = form.input :full_text_search, label: false, placeholder: 'Search', wrapper_html: { class: 'mb-0' }
@@ -17,7 +17,7 @@
         = form.input :unreviewed_only, as: :boolean, label: 'Show only unreviewed', wrapper: :inline_boolean
     .col-12.col-lg-6
       = form.submit 'Search', class: 'btn btn-primary'
-      = link_to 'Reset', narratives_path(reset: true), class: 'btn btn-light'
+      = link_to 'Reset', { action: :index, reset: true }, class: 'btn btn-light'
 
 - if params[:q]
   - query = params[:q]

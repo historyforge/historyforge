@@ -23,6 +23,11 @@ module CensusRecords
     def edit
       @bulk_update = census_bulk_updates.find(params[:id])
       return redirect_to(census_bulk_path(**census_route_options, id: @bulk_update.id)) if @bulk_update.records.exists?
+      unless @bulk_update.editable_fields.include?(@bulk_update.field)
+        @bulk_update.errors.add(:field, :inclusion)
+        @records = []
+        return render_form_with_errors(:edit)
+      end
 
       load_preview
     end
@@ -55,8 +60,16 @@ module CensusRecords
     def destroy
       @bulk_update = census_bulk_updates.find(params[:id])
       search_token = search_token_for(@bulk_update)
-      @bulk_update.destroy
-      redirect_to(census_bulk_index_path(**census_route_options, search: search_token))
+      canceled = @bulk_update.with_lock do
+        @bulk_update.destroy! unless @bulk_update.records.exists?
+      end
+
+      if canceled
+        redirect_to census_bulk_index_path(**census_route_options, search: search_token), status: :see_other
+      else
+        flash[:error] = 'A completed bulk update cannot be canceled.'
+        redirect_to census_bulk_path(**census_route_options, id: @bulk_update.id), status: :see_other
+      end
     end
 
     private
@@ -67,6 +80,8 @@ module CensusRecords
     end
 
     def authorize_bulk_update
+      return permission_denied unless can_census?(year)
+
       authorize!(:bulk_update, BulkUpdate)
     end
 
@@ -96,9 +111,21 @@ module CensusRecords
         return false
       end
 
+      apply_updates
+    end
+
+    # Rebuild the preview from persisted rows after the model rolls back the replacement.
+    def apply_updates
       @bulk_update.perform(@records)
       flash[:notice] = "Bulk update completed! #{@records.size} record(s) were changed."
       true
+    rescue ActiveRecord::RecordInvalid => error
+      record = error.record
+      raise unless @records.any? { |target| target.equal?(record) }
+
+      flash.now[:error] = "Could not update Census record ##{record.id}. #{record.errors.full_messages.to_sentence}"
+      load_preview
+      false
     end
 
     def load_preview(lock: false)

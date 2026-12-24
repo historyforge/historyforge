@@ -5,41 +5,47 @@ require "rails_helper"
 module People
   RSpec.describe Merge do
     let(:user) { create(:user) }
-    let(:source) { create(:person, description: "source text") }
-    let(:target) { create(:person, description: "target text") }
+    let(:source) { create(:person, first_name: "Sophie", last_name: "Marsh", description: "source text") }
+    let(:target) { create(:person, first_name: "Martha", last_name: "Hart", description: "target text") }
     let!(:source_record) { create(:census1910_record, person: source) }
     # Note: target_record is created before merge, so its after_commit callback may run
     # after the merge transaction commits, creating an audit log during the merge
     let!(:target_record) { create(:census1920_record, person: target) }
-    let(:source_name) { @source_name }
 
     before do
       PaperTrail.request.whodunnit = user
-      @source_name = source.names.first.name
     end
 
     it "merges successfully" do
+      source_name = source.name
+
       described_class.call(source:, target:)
+
       expect(source).to be_destroyed
       expect(target.names.map(&:name)).to include(source_name)
+      expect(target.names.where(is_primary: true).sole.name).to eq(target.name)
       expect(target.census1910_records).to include(source_record)
       expect(target.census1920_records).to include(target_record)
       expect(target.description).to include("target text")
       expect(target.description).to include("source text")
-      
-      # Expected audit logs:
-      # 1. Connected to 1910 Census Record (from moving source_record from source to target during merge)
-      # 2. Merged log (from the merge operation)
-      # 3. Name variant added (from add_name_to_person_record callback when census record is connected)
-      # 4. Connected to 1920 Census Record (from target_record creation in test setup - after_commit callback
-      #    runs after the merge transaction commits, so it appears during merge)
-      # The name variant log is legitimate - when a census record is connected, it adds a name variant
-      # which should be audited as it's a real change to the person record
-      expect(target.audit_logs.pluck(:message)).to include(match(/Merged #\d+/))
-      expect(target.audit_logs.pluck(:message)).to include(match(/Connected to 1910 Census Record/))
-      expect(target.audit_logs.pluck(:message)).to include(match(/Name variant added/))
-      # Note: The 1920 connection log is from test setup, not the merge itself
-      expect(target.audit_logs.pluck(:message)).to include(match(/Connected to 1920 Census Record/))
+
+      expect(target.audit_logs.pluck(:message)).to include(
+        match(/Merged #\d+/),
+        match(/Connected to 1910 Census Record/),
+        "Name variant added: \"#{source_name}\"",
+        match(/Connected to 1920 Census Record/)
+      )
+    end
+
+    it "preserves names that differ only by middle name and deduplicates exact matches" do
+      name = { first_name: "Ada", last_name: "Jones" }
+      source.names.create!(**name, middle_name: "Louise")
+      source.names.create!(**name, middle_name: "May")
+      target.names.create!(**name, middle_name: "May")
+
+      described_class.call(source:, target:)
+
+      expect(target.names.where(name).pluck(:middle_name)).to contain_exactly("Louise", "May")
     end
 
     it "recalculates the target's estimated birth year from both people's census records" do
@@ -53,6 +59,50 @@ module People
       expect(target.reload).to have_attributes(birth_year: 1882, is_birth_year_estimated: true)
     end
 
+    it "rejects a self-merge of two instances of the same person without writing" do
+      same_person = Person.find(source.id)
+      expect do
+        described_class.call(source:, target: same_person)
+      end.to raise_error(People::Merge::SamePerson, "Choose two different people to merge.")
+
+      expect(source.reload.description).to eq("source text")
+      expect(source_record.reload.person_id).to eq(source.id)
+      expect(source.audit_logs.pluck(:message)).not_to include(match(/Merged #\d+/))
+    end
+
+    it "retains source-only, target-only, and shared localities exactly once without census evidence" do
+      source_only = create(:locality)
+      target_only = create(:locality)
+      shared = create(:locality)
+      source.localities << [source_only, shared]
+      target.localities << [target_only, shared]
+
+      described_class.call(source:, target:)
+
+      expect(Person.exists?(source.id)).to be(false)
+      expect(target.reload.locality_ids).to contain_exactly(
+        source_record.locality_id, target_record.locality_id, source_only.id, target_only.id, shared.id
+      )
+    end
+
+    it "merges current descriptions and localities when the source and target instances are stale" do
+      source.localities.load
+      target.localities.load
+      source_locality = create(:locality)
+      target_locality = create(:locality)
+      current_source = Person.find(source.id)
+      current_target = Person.find(target.id)
+      current_source.update!(description: "current source text")
+      current_target.update!(description: "current target text")
+      current_source.localities << source_locality
+      current_target.localities << target_locality
+
+      described_class.call(source:, target:)
+
+      expect(target.reload.description).to eq("current target text\n\ncurrent source text")
+      expect(target.locality_ids).to include(source_locality.id, target_locality.id)
+    end
+
     it "keeps the target death year and its exact status when both people have a year" do
       source.update!(death_year: 1941, is_death_year_estimated: true)
       target.update!(death_year: 1940, is_death_year_estimated: false)
@@ -60,6 +110,40 @@ module People
       described_class.call(source:, target:)
 
       expect(target.reload).to have_attributes(death_year: 1940, is_death_year_estimated: false)
+    end
+
+    it "keeps an exact target birthplace when the source birthplace is estimated" do
+      source_record.update!(pob: "Pennsylvania")
+      source.reload.update!(pob: "Pennsylvania", is_pob_estimated: true)
+      target.reload.update!(pob: "New York", is_pob_estimated: false)
+
+      described_class.call(source:, target:)
+
+      expect(target.reload).to have_attributes(pob: "New York", is_pob_estimated: false)
+    end
+
+    it "keeps an estimated target birthplace when the source birthplace is exact" do
+      target_record.update!(pob: "New York")
+      source.reload.update!(pob: "Pennsylvania", is_pob_estimated: false)
+      target.reload.update!(pob: "New York", is_pob_estimated: true)
+
+      described_class.call(source:, target:)
+
+      expect(target.reload).to have_attributes(pob: "New York", is_pob_estimated: true)
+    end
+
+    [false, true].each do |estimated|
+      it "copies the source birthplace and estimated flag (#{estimated}) when the target has no birthplace" do
+        source_record.update!(pob: "Pennsylvania")
+        source.reload.update!(pob: "Pennsylvania", is_pob_estimated: estimated)
+        target.reload.update!(pob: nil, is_pob_estimated: !estimated)
+        expect(source.reload).to have_attributes(pob: "Pennsylvania", is_pob_estimated: estimated)
+        expect(target.reload).to have_attributes(pob: nil, is_pob_estimated: !estimated)
+
+        described_class.call(source:, target:)
+
+        expect(target.reload).to have_attributes(pob: "Pennsylvania", is_pob_estimated: estimated)
+      end
     end
 
     it "keeps the target's exact birth year when the source is estimated" do

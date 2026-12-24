@@ -21,8 +21,6 @@ module BulkUpdatesHelper
 
   # Populates the dropdown of available fields for bulk update.
   def census_fields_select
-    config = census_definition.form_fields
-    config.fields.reject { |field| config.inputs[field].kind_of?(Hash) && config.inputs[field][:as] == :divider }
-          .map { |field| [translated_label(resource_class, field), field] }
+    @bulk_update.editable_fields.map { |field| [translated_label(resource_class, field), field] }
   end
 end

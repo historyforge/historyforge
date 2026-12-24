@@ -80,6 +80,8 @@ module CensusRecords
     def update
       @navigation_context = explicit_grid_navigation(*NAVIGATION_FILTERS)
       @record = resource_class.find params[:id]
+      return confirm_person_match if %w[match person].include?(params[:context])
+
       authorize! :update, @record
       if @record.update(resource_params)
         flash[:notice] = 'Census Record saved.'
@@ -104,6 +106,27 @@ module CensusRecords
     helper_method :bulk_update_search_token
 
     private
+
+    def confirm_person_match
+      person_id = permitted_census_params(:census_record, [:person_id])[:person_id]
+      result = ConfirmPersonMatch.call(
+        record: @record, person_id:, ability: current_ability, from_person: params[:context] == 'person'
+      )
+      if result == :linked
+        flash[:notice] = 'Census Record saved.'
+        return after_saved
+      end
+
+      flash[:error] = case result
+                      when :already_linked
+                        'This census record is already linked to a person.'
+                      when :person_unavailable
+                        'The selected Person record is no longer available.'
+                      when :invalid
+                        "The census record could not be linked. #{@record.errors.full_messages.to_sentence}"
+                      end
+      redirect_back_from_census_record(@record)
+    end
 
     delegate :search_key, to: :census_definition, private: true
 
@@ -146,16 +169,24 @@ module CensusRecords
       permission_denied unless can_census?(year)
     end
 
-    NULLABLES = %w[on nil].freeze
+    LEGACY_BLANK_VALUES = %w[on nil].freeze
 
     def resource_params
       fields = census_form_fields
       fields << :person_id if @record
       attributes = permitted_census_params(:census_record, fields)
-      attributes.delete(:person_id) if attributes.key?(:person_id) && !can_link_person?(attributes[:person_id])
-      attributes.transform_values do |value|
-        NULLABLES.include?(value) ? nil : value
+      attributes.delete(:person_id) if attributes.key?(:person_id) && !can?(:review, @record)
+      attributes.each do |field, value|
+        next if field == 'person_id' || !LEGACY_BLANK_VALUES.include?(value)
+
+        # Blank radio buttons submit a sentinel, which older clients also send for typed fields.
+        input = census_definition.form_fields.options_for(field.to_sym)[:as]
+        type = resource_class.type_for_attribute(field).type
+        if %i[radio_buttons radio_buttons_other].include?(input) || %i[integer decimal float boolean].include?(type)
+          attributes[field] = nil
+        end
       end
+      attributes
     end
 
     def prefill_params
@@ -172,14 +203,6 @@ module CensusRecords
       raise ActionController::ParameterMissing, key unless attributes.is_a?(ActionController::Parameters)
 
       attributes.permit(*fields)
-    end
-
-    def can_link_person?(person_id)
-      return true if can?(:review, @record)
-      return false unless params[:context] == 'person' && @record.person_id.nil?
-
-      person = Person.find_by(id: person_id)
-      person && can?(:update, person)
     end
 
     def after_saved

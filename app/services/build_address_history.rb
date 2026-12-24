@@ -10,6 +10,8 @@ class BuildAddressHistory
 
   attr_reader :building, :year
 
+  # @return [Boolean, nil] Whether a year was saved, or nil when no address needs a year.
+  # @raise [ActiveRecord::RecordInvalid] The calculated year cannot be saved to the address.
   def perform
     return unless year
 
@@ -20,7 +22,7 @@ class BuildAddressHistory
     return unless latest_address
     return if latest_address.year
 
-    latest_address.update(year:)
+    latest_address.update!(year:)
   end
 
   def residents_of(building)

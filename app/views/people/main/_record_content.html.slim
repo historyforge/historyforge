@@ -78,10 +78,11 @@
             td= row.marital_status if row.year >= 1880
             td= row.occupation
             td
-              = form_for row do |form|
-                = hidden_field_tag 'census_record[person_id]', person.id
-                = hidden_field_tag 'context', 'person'
-                = form.submit 'Match!', class: 'btn btn-sm btn-secondary'
+              - if page.match_census_record?(row)
+                = form_for row do |form|
+                  = hidden_field_tag 'census_record[person_id]', person.id
+                  = hidden_field_tag 'context', 'person'
+                  = form.submit 'Match!', class: 'btn btn-sm btn-secondary'
 
 - if person.notes? && page.editable?
   .card.mb-3

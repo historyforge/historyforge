@@ -3,16 +3,15 @@
 require 'rails_helper'
 
 RSpec.describe 'Evidence on building detail pages', type: :request do
+  include CensusRegistryFixture
   include Devise::Test::IntegrationHelpers
+  include CensusPublicationSettings
 
   let(:locality) { create(:locality) }
   let(:building) { create(:building, :reviewed, locality:) }
 
   before do
-    allow(Setting).to receive(:can_view_public?).and_return(false)
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
-    allow(Setting).to receive(:can_view_private?).and_return(false)
-    allow(Setting).to receive(:can_view_private?).with(1920).and_return(true)
+    CensusYears.each { |year| set_census_publication(year, public: year == 1910, private: year == 1920) }
   end
 
   it 'shows contribution links only when the visitor can create the corresponding records' do
@@ -66,11 +65,22 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     end
   end
 
+  it 'returns Forge markers only for buildings a signed-in viewer can open' do
+    viewer = create(:active_user)
+    reviewed = create(:building, :reviewed, locality:)
+    own = create(:building, locality:, created_by: viewer)
+    hidden = create(:building, locality:, created_by: create(:active_user))
+    sign_in viewer
+
+    get forge_building_path(hidden, format: :json)
+    expect(response).to redirect_to(root_path)
+    get forge_buildings_path(format: :json)
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch('buildings').pluck('id')).to contain_exactly(reviewed.id, own.id)
+  end
+
   it 'uses the exact census ID for Forge map and resident searches when jurisdictions share a year' do
-    state = CensusRegistry.for_jurisdiction('us', 1940).with(id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910)
-    allow(CensusRegistry).to receive(:find).with(state.id).and_return(state)
-    allow(CensusRegistry).to receive(:for_model).and_call_original
-    allow(CensusRegistry).to receive(:for_model).with(Census1940Record).and_return(state)
+    state = register_state_census
 
     federal_record = resident(1910, 'Clara Federal')
     state_record = resident(1940, 'Clara State', id: federal_record.id)
@@ -122,8 +132,45 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
                               params: { people: '1910', peopleParams: { race_in: { '0' => 'W' } } }
   end
 
+  it 'keeps true household continuations together and separates reused numbers and transients', :aggregate_failures do
+    set_census_publication(1940, public: true)
+    household = { ward: 1, enum_dist: '52', family_id: '119', page_side: 'A' }
+    head = resident(1940, 'Henry Jones', **household, page_number: 12, line_number: 30)
+    spouse = resident(1940, 'Ada Jones', **household, page_number: 13, line_number: 1, relation_to_head: 'Wife')
+    marker = household.merge(family_id: 'T')
+    first_transient = resident(1940, 'Caleb Nash', **marker, page_number: 13, line_number: 3)
+    second_transient = resident(1940, 'Dorothy Mills', **marker, page_number: 13, line_number: 4)
+    other_district = resident(1940, 'Eliza Ashford', **household.merge(enum_dist: '53'), page_number: 12, line_number: 1)
+    other_ward = resident(1940, 'James Boyd', **household.merge(ward: 2), page_number: 12, line_number: 1)
+    groups = [[head, spouse], [first_transient], [second_transient], [other_district], [other_ward]]
+
+    page, = expect_evidence building, visible: groups.flatten, households: { 1940 => groups }
+
+    cards = page.css('#building-census-1940 .card').map do |card|
+      card.css('tbody a[href^="/census/"]').map { |link| link['href'] }
+    end
+    expect(cards).to eq(groups.map { |rows| rows.map { |row| polymorphic_path(row) } })
+  end
+
+  it 'separates numbered dwellings and supports schedules without enumeration districts' do
+    set_census_publication(1850, public: true)
+    earlier = resident(1850, 'Martha Hart', person: create(:person), family_id: '119', dwelling_number: '5', ward: 1,
+                                          page_number: 12, line_number: 1)
+    first = resident(1910, 'Henry Jones', family_id: '119', dwelling_number: '5', ward: 1, enum_dist: '52')
+    second = resident(1910, 'Ada Jones', family_id: '119', dwelling_number: '6', ward: 1, enum_dist: '52')
+
+    get forge_building_path(building, format: :json)
+
+    expect(response).to have_http_status(:ok)
+    groups = response.parsed_body.fetch('census_records')
+    expect(groups.transform_values { |households| households.map { |rows| rows.pluck('id') } }).to eq(
+      '1850' => [[earlier.id]], '1910' => [[first.id], [second.id]]
+    )
+    expect(groups.fetch('1850').flatten.sole).not_to have_key('relation_to_head')
+  end
+
   it 'keeps the census evidence and links on both sides of a split within their dates and permissions' do
-    allow(Setting).to receive(:can_view_public?).with(1920).and_return(true)
+    set_census_publication(1920, public: true)
     predecessor = dwelling('40', 'Former')
     successor = dwelling('42', 'Later')
     successor.update!(parent: predecessor, hive_year: 1920)
@@ -222,7 +269,7 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     expect(response.body).not_to include(audit, 'Change History')
   end
 
-  def expect_evidence(building, visible:, hidden: [], params: {})
+  def expect_evidence(building, visible:, hidden: [], params: {}, households: nil)
     get building_path(building), params: params
     expect(response).to have_http_status(:ok)
     page = Nokogiri::HTML(response.body)
@@ -237,19 +284,19 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
       *%w[id name year_earliest year_latest stories street_address building_type_ids type frame lining photo architects
           census_records latitude longitude],
     )
-    expect_forge_households(payload.fetch('census_records'), visible)
+    expect_forge_households(payload.fetch('census_records'), visible, households:)
     [page, payload]
   end
 
-  def expect_forge_households(households_by_year, visible)
+  def expect_forge_households(households_by_year, visible, households:)
     if visible.empty?
       expect(households_by_year).to be_nil
       return
     end
 
-    expected_households = visible.group_by(&:year).stringify_keys.transform_values do |rows|
-      rows.group_by { |row| [row.building_id, row.family_id] }.values.map { |household| household.map(&:id) }
-    end
+    # Other fixtures have a single household per year.
+    expected_groups = households || visible.group_by(&:year).transform_values { |rows| [rows] }
+    expected_households = expected_groups.stringify_keys.transform_values { |groups| groups.map { |rows| rows.map(&:id) } }
     expect(households_by_year.transform_values { |households| households.map { |rows| rows.pluck('id') } })
       .to eq(expected_households)
     residents = households_by_year.values.flatten

@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 class BuildingFromAddress
+  # @param record [CensusRecord] The row supplying the original address.
+  # @param latitude [Numeric, String, nil] Optional supplied coordinates for a new building.
+  # @param longitude [Numeric, String, nil] Optional supplied coordinates for a new building.
   def initialize(record, latitude: nil, longitude: nil)
     @record = record
     @latitude = latitude
@@ -9,6 +12,8 @@ class BuildingFromAddress
 
   attr_reader :record
 
+  # @return [Building, nil] The matching or new building if the address can be resolved.
+  # @raise [ArgumentError] An explicitly supplied coordinate for a new building is invalid.
   def perform
     return if record.street_house_number.blank? || record.street_name.blank?
     return unless original_address
@@ -17,8 +22,8 @@ class BuildingFromAddress
     return modern_address.building if modern_address.persisted?
 
     building = Building.new locality: record.locality,
-                            lat: @latitude,
-                            lon: @longitude,
+                            lat: import_coordinate(@latitude, :latitude, -90..90),
+                            lon: import_coordinate(@longitude, :longitude, -180..180),
                             building_type_ids: [3] # residence
 
     modern_address.is_primary = true
@@ -30,6 +35,18 @@ class BuildingFromAddress
   end
 
   private
+
+  # Validate before Active Record coerces malformed strings into numeric values.
+  # @raise [ArgumentError] A supplied value is nonnumeric, nonfinite, or outside its axis range.
+  def import_coordinate(value, axis, range)
+    return if value.blank?
+
+    coordinate = BigDecimal(value.to_s, exception: false)
+    unless coordinate&.finite? && range.cover?(coordinate)
+      raise ArgumentError, "Invalid import #{axis} #{value.inspect}. Expected a number in #{range}."
+    end
+    coordinate
+  end
 
   def original_address
     return @original_address if defined?(@original_address)

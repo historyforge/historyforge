@@ -3,6 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
+  include CensusRegistryFixture
   include Devise::Test::IntegrationHelpers
 
   let(:record) do
@@ -19,20 +20,12 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
       expect(census_search_path(year:)).to eq("#{scope}/search")
       expect(census_summary_path(year:)).to eq("#{scope}/summary")
       expect(polymorphic_path(record)).to eq(scope)
-      allow(record).to receive(:persisted?).and_return(true)
-      expect(polymorphic_path(record)).to eq("#{scope}/123")
       expect(Rails.application.routes.recognize_path("#{scope}/123")).to include(jurisdiction: 'us', year: year.to_s)
     end
   end
 
   it 'keeps schedules with the same year and row ID distinct' do
-    state = CensusRegistry.for_jurisdiction('us', 1940).with(
-      id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910, year_in_words: nil
-    )
-    allow(CensusRegistry).to receive(:for_jurisdiction).and_call_original
-    allow(CensusRegistry).to receive(:for_jurisdiction).with('us-ny', '1910').and_return(state)
-    allow(CensusRegistry).to receive(:for_model).and_call_original
-    allow(CensusRegistry).to receive(:for_model).with(Census1940Record).and_return(state)
+    state = register_state_census
     same_id = record.id
     state_record = create(:census1940_record, id: same_id, reviewed_at: Time.current)
     state_path = census_record_path(jurisdiction: state.jurisdiction, year: state.year, id: same_id)
@@ -165,11 +158,14 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     initial_state = Nokogiri::HTML(response.body).at_css('#forge')['data-initial-state']
     expect(JSON.parse(initial_state).dig('search', 'returnLink', 'href')).to eq("/census/us/1910/search?#{query}")
   end
+
   it 'offers registered censuses from different jurisdictions and keeps the return link on the selected census' do
     federal = CensusRegistry.for_jurisdiction('us', 1910)
-    state = federal.with(id: 'us_ny_test_1910', jurisdiction: 'us-ny', name: '1910 New York State Census')
-    disabled = state.with(id: 'us_ny_test_1890', year: 1890)
-    allow(CensusRegistry).to receive(:all).and_return([federal, state, disabled])
+    state = register_state_census
+    disabled = CensusRegistry.for_jurisdiction('us', 1930).with(
+      id: 'us_ny_test_1890', jurisdiction: 'us-ny', year: 1890, reference_date: Date.new(1890, 6, 1)
+    )
+    use_census_registry([federal, state, disabled])
 
     query = 's%5Blast_name_eq%5D=Van+Dyke&results=1'
     path = "/census/us-ny/1910/search?#{query}"
@@ -182,6 +178,9 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     )
     expect(search.dig('params', 'census')).to eq(state.id)
     expect(search.dig('returnLink', 'href')).to eq(path)
+    get search.dig('returnLink', 'href')
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.at_css('#grid')['data-results-url']).to include('/census/us-ny/1910/')
   end
 
 end

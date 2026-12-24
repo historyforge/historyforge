@@ -4,6 +4,12 @@ module Buildings
   class Merge
     class TransitionConflict < StandardError; end
 
+    MEDIA_ASSOCIATIONS = %i[photos audios videos narratives].freeze
+    ADDRESS_FIELDS = %w[house_number prefix name suffix city postal_code year].freeze
+    YEAR_FIELDS = %w[year_earliest year_earliest_circa year_latest year_latest_circa].freeze
+
+    # @raise [TransitionConflict] The records' transitions or map annotations cannot be reconciled.
+    # @raise [ActiveRecord::RecordInvalid] A transferred record or its derived address history could not be saved.
     def self.call(source:, target:)
       new(source:, target:).call
     end
@@ -23,12 +29,12 @@ module Buildings
         merge_census_records
         merge_addresses
         merge_building_data
-        merge_photographs
+        merge_description
+        merge_annotations
+        merge_media
         target.save!
         source.destroy!
-        if BuildAddressHistory.new(target).perform == false
-          raise ActiveRecord::RecordNotSaved, 'Could not update merged address history'
-        end
+        BuildAddressHistory.new(target).perform
         target.audit_logs.create! message: "Merged ##{source.id} - #{source.name}"
       end
     end
@@ -59,22 +65,43 @@ module Buildings
     end
 
     def merge_addresses
+      transferred = target.addresses.to_set { |address| address.attributes.values_at(*ADDRESS_FIELDS) }
       source.addresses.each do |address|
-        next if target.addresses.any? { |addr| addr.equals?(address) }
+        next unless transferred.add?(address.attributes.values_at(*ADDRESS_FIELDS))
 
         address.update!(building_id: target.id, is_primary: false)
       end
+      # Dependent destruction must only see the addresses still owned by the source.
+      source.addresses.reset
       target.addresses.reload
     end
 
     def merge_building_data
       source.attributes.keys.each do |attr|
         next if BuildingHistory::COLUMNS.include?(attr)
+        next if YEAR_FIELDS.include?(attr)
         next if attr =~ /created|updated|reviewed|address|name/
         create_or_append(attr)
       end
+      merge_years
       target.name = source.name if target.name.blank?
       create_or_append(:architect_ids)
+    end
+
+    def merge_years
+      if target.year_earliest.nil? && source.year_earliest.present?
+        target.year_earliest = source.year_earliest
+        target.year_earliest_circa = source.year_earliest_circa
+      end
+      return if target.year_latest.present?
+
+      if source.year_latest.present?
+        target.year_latest = source.year_latest
+        target.year_latest_circa = source.year_latest_circa
+      elsif source.year_latest_circa?
+        # The flag alone records a known demolition with an unknown year.
+        target.year_latest_circa = true
+      end
     end
 
     def merge_census_records
@@ -85,9 +112,37 @@ module Buildings
       end
     end
 
-    def merge_photographs
-      source.photos.each do |photo|
-        photo.buildings << target
+    # Preserve Action Text's canonical attachment markup so saving the target
+    # also attaches any embedded blobs before destroying the source.
+    def merge_description
+      incoming = source.description.body
+      existing = target.description.body
+      return if incoming.blank? || incoming == existing
+
+      target.description = [existing, incoming].compact.map(&:to_html).reject(&:blank?).join("\n")
+    end
+
+    # The database permits one annotation per overlay and building.
+    def merge_annotations
+      existing_notes = target.annotations.index_by(&:map_overlay_id)
+      source.annotations.includes(:map_overlay).each do |note|
+        existing = existing_notes[note.map_overlay_id]
+        if existing.nil?
+          note.update!(building: target)
+        elsif existing.annotation_text != note.annotation_text
+          raise TransitionConflict, "The buildings have conflicting annotations for #{note.map_overlay.name}. " \
+                                    'Reconcile the annotations before merging.'
+        end
+      end
+      source.annotations.reset
+      target.annotations.reset
+    end
+
+    def merge_media
+      MEDIA_ASSOCIATIONS.each do |association|
+        destination = target.public_send(association)
+        incoming = source.public_send(association).to_a.uniq
+        destination.concat(incoming - destination.to_a)
       end
     end
 

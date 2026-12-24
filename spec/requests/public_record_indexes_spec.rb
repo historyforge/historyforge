@@ -4,13 +4,15 @@ require 'rails_helper'
 
 RSpec.describe 'Public record API indexes', type: :request do
   include Devise::Test::IntegrationHelpers
+  include_context 'public API rate limit'
 
   let(:buildings_url) { '/api/v1/buildings' }
   let(:people_url) { '/api/v1/people' }
   let(:locality) { create(:locality, name: 'Town of Ithaca') }
 
   before do
-    allow(People::PublicUrlOptions).to receive(:call).and_return({})
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with('BASE_URL').and_return(nil)
   end
 
   it 'returns a shallow Building item with address, locality, and separate HTML and API links' do
@@ -62,7 +64,7 @@ RSpec.describe 'Public record API indexes', type: :request do
   end
 
   it 'uses the configured canonical origin for both item URLs on both collections' do
-    allow(People::PublicUrlOptions).to receive(:call).and_return(host: 'canonical.example', protocol: 'https', port: 8443)
+    allow(ENV).to receive(:[]).with('BASE_URL').and_return('https://canonical.example:8443')
     dwelling = create(:building, :reviewed)
     person = create(:person)
     origin = 'https://canonical.example:8443'
@@ -265,27 +267,19 @@ RSpec.describe 'Public record API indexes', type: :request do
     expect(response.parsed_body['next_cursor']).to be_nil
   end
 
-  it 'enforces one quota for collection GET and HEAD and detail requests' do
-    limit = PublicApiRateLimit::REQUESTS_PER_MINUTE
-    skip 'public API rate limiting is disabled' unless limit.positive?
+  it 'enforces one quota for collection GET and HEAD and detail requests', :public_api_rate_limit do
+    client = public_api_client
+    exhaust_public_api_quota(client, api_v1_person_path(create(:person)), last_path: buildings_url, last_method: :head)
 
-    counts = Hash.new(limit - 1)
-    allow(PublicApiRateLimit::STORE).to receive(:increment) do |key, amount, **|
-      counts[key] += amount
-    end
+    client.get(buildings_url)
+    expect(client.response).to have_http_status(:too_many_requests)
+    expect(client.response.parsed_body).to eq('error' => 'rate_limit_exceeded')
+    expect(client.response.headers['Retry-After']).to eq('60')
+    expect(client.response.headers['Cache-Control']).to include('no-store')
 
-    get api_v1_person_path(create(:person))
-    expect(response).to have_http_status(:ok)
-
-    get buildings_url
-    expect(response).to have_http_status(:too_many_requests)
-    expect(response.parsed_body).to eq('error' => 'rate_limit_exceeded')
-    expect(response.headers['Retry-After']).to eq('60')
-    expect(response.headers['Cache-Control']).to include('no-store')
-
-    head "#{people_url}.json"
-    expect(response).to have_http_status(:too_many_requests)
-    expect(response.body).to be_empty
+    client.head("#{people_url}.json")
+    expect(client.response).to have_http_status(:too_many_requests)
+    expect(client.response.body).to be_empty
   end
 
   it 'allows GET and HEAD from an exact configured CORS origin without allowing credentials' do
@@ -310,11 +304,11 @@ RSpec.describe 'Public record API indexes', type: :request do
     end
   end
 
-  it 'answers read-only collection CORS preflight without charging the quota' do
+  it 'answers read-only collection CORS preflight without charging the quota', :public_api_rate_limit do
     origin = 'https://kiosk.example.test'
     client = cors_client(origin)
     headers = { 'Origin' => origin, 'Access-Control-Request-Headers' => 'Content-Type' }
-    expect(PublicApiRateLimit::STORE).not_to receive(:increment)
+    client.remote_addr = '198.51.100.24'
 
     ["#{buildings_url}.json", people_url].each do |path|
       client.options(path, headers: headers.merge('Access-Control-Request-Method' => 'GET'))
@@ -326,6 +320,7 @@ RSpec.describe 'Public record API indexes', type: :request do
       client.options(path, headers: headers.merge('Access-Control-Request-Method' => 'POST'))
       expect(client.response.headers['Access-Control-Allow-Origin']).to be_nil
     end
+    expect(@public_api_counter_keys).to be_empty
   end
 
   def item_ids

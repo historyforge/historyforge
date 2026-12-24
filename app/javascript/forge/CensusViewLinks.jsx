@@ -1,14 +1,5 @@
-import axios from 'axios'
 import React from 'react'
-
-function censusViewURL(url, params, summary = false) {
-  const { s, scope, summary_rows, facet, split_by, chart_mode, order } = params || {}
-  return axios.getUri({
-    url,
-    params: { s, scope, summary_rows, facet: facet || (summary ? 'race' : undefined), split_by, chart_mode, order,
-      f: summary ? undefined : params?.f, results: summary ? undefined : '1' }
-  })
-}
+import { censusViewURL } from './censusNavigation'
 
 export default function CensusViewLinks({ urls, params }) {
   return (

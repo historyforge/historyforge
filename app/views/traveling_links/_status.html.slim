@@ -2,7 +2,7 @@
   aside.d-flex.flex-wrap.align-items-center.gap-2.border.rounded.bg-body-tertiary.px-3.py-2.mb-3 aria-label="Traveling link"
     strong Traveling link
     - if record
-      = link_to "#{record.name} (#{record.year})", record
+      = link_to traveling_census_label(record), traveling_census_path(record)
     - if person && record
       span aria-hidden="true" →
       span.visually-hidden linked to

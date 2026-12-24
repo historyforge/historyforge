@@ -101,7 +101,7 @@ const loadFilters = (census) => async dispatch => {
   dispatch({ type: 'FORGE_FILTERS_LOADED', ...json.data, censusId: id })
 }
 
-const buildParams = function (search) {
+export const buildParams = function (search) {
   const params = { s: {} }
   const year = search?.year || search?.params?.people
   if (year) {
@@ -111,7 +111,7 @@ const buildParams = function (search) {
     params.peopleScope = search.params?.scope
     params.summary_rows = search.params?.summary_rows
   } else if (search?.params?.s) {
-    params.s = search.params.s
+    params.s = { ...search.params.s }
   }
   params.s.lat_not_null = 1
   return params

@@ -2,16 +2,38 @@
 
 module People
   class GenerateFromCensusRecord
+    Result = Data.define(:status, :person)
+
+    # @param record [CensusRecord] A persisted census row whose link is checked under lock.
+    # @return [Result] :created with the new person, :already_linked without a person,
+    #   or :invalid with the unsaved person and its validation errors.
     def self.call(record:)
       new(record:).call
     end
 
     def call
-      person = person_from_census_record
-      Person.transaction do
-        record.update!(person_id: person.id) if person.save(context: :census_generation)
+      record.with_lock do
+        next Result.new(status: :already_linked, person: nil) if record.person_id
+
+        person = person_from_census_record
+        unless person.save(context: :census_generation)
+          # Building the association sets the inverse on the census row.
+          record.association(:person).reset
+          Rails.logger.warn(
+            "Person generation failed for census #{record.census_definition.id} row #{record.id}. " \
+            "Invalid fields: #{person.errors.attribute_names.join(', ')}"
+          )
+          next Result.new(status: :invalid, person:)
+        end
+
+        # The has_many association saves the link with the new person. A
+        # second census save would clear the link change before after_commit.
+        unless record.class.exists?(id: record.id, person_id: person.id)
+          raise ActiveRecord::RecordNotSaved.new("Could not link census row #{record.id} to a person", record)
+        end
+
+        Result.new(status: :created, person:)
       end
-      person
     end
 
     private

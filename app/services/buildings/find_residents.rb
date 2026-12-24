@@ -7,10 +7,12 @@ module Buildings
       new(**).call
     end
 
+    # @param records [Array<CensusRecord>] Readable residents in census order.
+    # @return [Hash<Integer, Array<Array<CensusRecord>>>] Households separated by their original dwelling and census scope.
     def self.households_by_year(records)
       records.group_by(&:year).transform_values do |rows|
         rows.group_by(&:building_id).values.flat_map do |origin_rows|
-          origin_rows.group_by(&:family_id).values
+          origin_rows.group_by { |row| household_key(row) }.values
         end
       end
     end
@@ -36,6 +38,15 @@ module Buildings
       years = year ? @visible_years & [year] : @visible_years
       years.flat_map { |visible_year| load_for_year(visible_year) }
     end
+
+    def self.household_key(row)
+      family_id = row.family_id
+      return row if family_id.blank? || CensusRecords::FindFamilyMembers.transient_family_number?(year: row.year, family_id:)
+
+      district = row.enum_dist if row.enum_dist_defined?
+      [row.locality_id, row.ward, district, row.dwelling_number, family_id]
+    end
+    private_class_method :household_key
 
     private
 

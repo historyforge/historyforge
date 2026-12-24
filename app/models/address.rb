@@ -23,12 +23,12 @@
 # frozen_string_literal: true
 
 class Address < ApplicationRecord
+  YEAR_RANGE = (1500..2100).freeze
+
   belongs_to :building
 
-  after_save -> { People::DetailPageDependencies.expire_all }
-  after_save -> { Buildings::DetailPageDependencies.expire_all }
-  after_destroy -> { People::DetailPageDependencies.expire_all }
-  after_destroy -> { Buildings::DetailPageDependencies.expire_all }
+  after_save -> { DetailPages::SharedDependencies.address_changed(self) }
+  after_destroy -> { DetailPages::SharedDependencies.address_changed(self) }
   after_create -> { CensusRecords::DetailPageDependencies.expire_linked(:building_id, [building_id]) }
   after_destroy -> { CensusRecords::DetailPageDependencies.expire_linked(:building_id, [building_id_in_database]) }
   after_update do
@@ -41,7 +41,7 @@ class Address < ApplicationRecord
   alias_attribute :street_prefix, :prefix
   alias_attribute :street_suffix, :suffix
 
-  validates :year, numericality: { minimum: 1500, maximum: 2100, allow_nil: true }
+  validates :year, numericality: { only_integer: true, in: YEAR_RANGE, allow_nil: true }
 
   ransacker :street_address, formatter: proc { |v| v.downcase } do |parent|
     Arel::Nodes::NamedFunction.new('LOWER',
@@ -69,16 +69,21 @@ class Address < ApplicationRecord
     by_year.nonzero? || ((id || Float::INFINITY) <=> (other.id || Float::INFINITY))
   end
 
+  # @param place [String, nil] Place to append, defaulting to the recorded city.
+  # @return [String] The address with missing components omitted.
   def address(place: city)
-    [house_number, prefix, name, suffix, place].join(' ')
+    [house_number, prefix, name, suffix, place].compact_blank.join(' ')
   end
 
   def address_with_locality
     address(place: building.locality&.name).squish
   end
 
-  def address_with_year
-    year? ? "#{address} (as of #{year})" : address
+  # @param place [String, nil] Place to append, defaulting to the recorded city.
+  # @return [String] The address with its effective year when known.
+  def address_with_year(place: city)
+    formatted_address = address(place:)
+    year? ? "#{formatted_address} (as of #{year})" : formatted_address
   end
 
   def equals?(address)

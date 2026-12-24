@@ -156,7 +156,8 @@ module People
         end
 
         school = record.field_for(:attended_school)
-        'recorded as attending school' if school == true || (school.is_a?(Integer) && school.positive?)
+        attended_for_months = record.year == 1900 && school.is_a?(Integer) && (1..12).cover?(school)
+        'recorded as attending school' if school == true || attended_for_months
       end
 
       def usable_text(value)

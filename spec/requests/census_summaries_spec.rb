@@ -4,10 +4,10 @@ require 'rails_helper'
 
 RSpec.describe 'Census summaries', type: :request do
   include_context 'CSV download verification'
+  include CensusPublicationSettings
 
   before do
-    allow(Setting).to receive(:can_view_public?).and_return(false)
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
+    CensusYears.each { |year| set_census_publication(year, public: year == 1910) }
   end
 
   it 'compares sex within each race and drills into the same pair of values through List and Map' do
@@ -80,7 +80,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'switches between counts and within-race percentages for 1950 farm residents' do
-    allow(Setting).to receive(:can_view_public?).with(1950).and_return(true)
+    set_census_publication(1950, public: true)
     attributes = { first_name: 'Helen', last_name: 'Davis', locality: create(:locality), page_number: 1, page_side: 'A',
                    enum_dist: '1', family_id: '1', relation_to_head: 'Head', reviewed_at: Time.current }
     records = [['B', true], ['B', false], ['B', false], ['B', nil], *Array.new(4, ['W', false])]
@@ -164,9 +164,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'allows summaries for a private census only after signing in' do
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(false)
-    allow(Setting).to receive(:can_view_private?).and_call_original
-    allow(Setting).to receive(:can_view_private?).with(1910).and_return(true)
+    set_census_publication(1910, public: false, private: true)
     path = census_summary_path(year: 1910, facet: 'race')
 
     get path
@@ -178,7 +176,7 @@ RSpec.describe 'Census summaries', type: :request do
     get path
     expect(response).to have_http_status(:ok)
 
-    allow(Setting).to receive(:can_view_private?).with(1910).and_return(false)
+    set_census_publication(1910, private: false)
 
     get path
     expect(response).to redirect_to(root_path)
@@ -339,7 +337,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'maps only buildings linked to records in the selected summary row and filters' do
-    allow(Setting).to receive(:can_view_public?).with(1900).and_return(true)
+    set_census_publication(1900, public: true)
     locality = create(:locality)
     other_locality = create(:locality)
     attributes = { locality:, sex: 'F', pob: 'Belgium', reviewed_at: Time.current }
@@ -371,8 +369,8 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'switches years with the selected summary field and compatible filters' do
-    allow(Setting).to receive(:can_view_public?).with(1920).and_return(true)
-    allow(Setting).to receive(:can_view_public?).with(1950).and_return(true)
+    set_census_publication(1920, public: true)
+    set_census_publication(1950, public: true)
     locality = create(:locality)
     settings = { locality_id_in: [locality.id], race_in: ['Mu'], sex_in: ['F'], page_number_eq: '2',
                  ward_eq: '', creation_date_range: 'all' }
@@ -397,7 +395,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'omits enabled years that lack the selected field' do
-    allow(Setting).to receive(:can_view_public?).with(1920).and_return(true)
+    set_census_publication(1920, public: true)
 
     get census_summary_path(year: 1910, facet: 'language_spoken')
 
@@ -408,7 +406,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'carries locality filters and omits sheet filters without building the target year form' do
-    allow(Setting).to receive(:can_view_public?).with(1920).and_return(true)
+    set_census_publication(1920, public: true)
     locality = create(:locality)
     expect(CensusFiltersGenerator).not_to receive(:generate)
 
@@ -424,7 +422,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'names the selected locality and carries it into year links without changing the site locality' do
-    allow(Setting).to receive(:can_view_public?).with(1920).and_return(true)
+    set_census_publication(1920, public: true)
     city = create(:locality, name: 'City of Ithaca')
     town = create(:locality, name: 'Town of Caroline')
     create(:census1910_record, locality: city, race: 'B', reviewed_at: Time.current)
@@ -564,8 +562,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'shows administrators a coverage setup link when there are no targets for this census' do
-    allow(Setting).to receive(:can_view_private?).and_return(false)
-    allow(Setting).to receive(:can_view_private?).with(1910).and_return(true)
+    CensusYears.each { |year| set_census_publication(year, private: year == 1910) }
     administrator = create(:administrator)
     post user_session_path, params: { user: { email: administrator.email, password: 'b1g_sekrit' } }
 
@@ -587,7 +584,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'shows birth months in calendar order and accounts for the unknown code at the end' do
-    allow(Setting).to receive(:can_view_public?).with(1900).and_return(true)
+    set_census_publication(1900, public: true)
     create_list(:census1900_record, 2, birth_month: 12, reviewed_at: Time.current)
     create(:census1900_record, birth_month: 1, reviewed_at: Time.current)
     create(:census1900_record, reviewed_at: Time.current).update_column(:birth_month, 999)
@@ -616,7 +613,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'shows 1900 school attendance in month order with blanks and outliers accounted for' do
-    allow(Setting).to receive(:can_view_public?).with(1900).and_return(true)
+    set_census_publication(1900, public: true)
     [9, 9, 0, nil].each do |months|
       create(:census1900_record, attended_school: months, reviewed_at: Time.current)
     end
@@ -651,7 +648,7 @@ RSpec.describe 'Census summaries', type: :request do
     get census_summary_path(year: 1910, facet: 'occupation')
     expect(Nokogiri::HTML(response.body).css('tbody th').map(&:text)).to eq(%w[Baker Teacher])
 
-    allow(Setting).to receive(:can_view_public?).with(1940).and_return(true)
+    set_census_publication(1940, public: true)
     %w[C-1 H-1 8].each { |grade| create(:census1940_record, grade_completed: grade, reviewed_at: Time.current) }
     get census_summary_path(year: 1940, facet: 'grade_completed')
     expect(Nokogiri::HTML(response.body).css('tbody th').map(&:text)).to eq(['8', 'H-1 or 9', 'C-1'])
@@ -683,7 +680,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'explains why blanks in a supplemental field cannot be treated as missing answers' do
-    allow(Setting).to receive(:can_view_public?).with(1950).and_return(true)
+    set_census_publication(1950, public: true)
     get census_summary_path(year: 1950, facet: 'highest_grade')
 
     expect(response).to have_http_status(:ok)

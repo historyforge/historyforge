@@ -3,6 +3,8 @@
 require 'rails_helper'
 
 RSpec.describe 'Exploring a census summary' do
+  include CensusPublicationSettings
+
   scenario 'keeps the selection when refining a summary and moving between census views', :js do
     locality = create(:locality)
     building = create(:building, :reviewed, locality:)
@@ -112,6 +114,48 @@ RSpec.describe 'Exploring a census summary' do
     expect(page).to have_select('Summarize by', selected: 'Place of Birth')
     expect(page).to have_css('#attribute-filters', text: locality.name)
     expect(page).to have_css('thead th[aria-sort="descending"]', text: 'Records')
+  end
+
+  scenario 'opens a filtered map resident and returns from the full record to the same census selection', :js do
+    set_census_publication(1900, public: false, private: true)
+    editor = create(:census_taker)
+    sign_in editor
+    locality = create(:locality)
+    building = create(:building, :reviewed, locality:)
+    evidence = { locality:, building:, created_by: editor, reviewed_at: Time.current }
+    resident = create(:census1900_record, **evidence, first_name: 'Marie', last_name: 'Duboise', pob: 'Belgium', sex: 'F')
+    create(:census1900_record, **evidence, first_name: 'Anne', last_name: 'Renard', pob: 'France', sex: 'F')
+    create(:census1900_record, **evidence, first_name: 'Louis', last_name: 'Duboise', pob: 'Belgium', sex: 'M')
+
+    visit census_summary_path(year: 1900, facet: 'pob', summary_locality: locality.id, s: { sex_in: ['F'] })
+    find('a[aria-label="View records for Belgium"]').click
+    expect(page).to have_content('1 matching record')
+    within('.pills') { click_button 'Map' }
+    find('#forge-sidebar-right-toggle').click
+    expect(page).to have_content('Found 1 person in 1 building.')
+    find('#map .leaflet-overlay-pane path.leaflet-interactive').click
+
+    within('.forge-record-overlay[open]') do
+      find('[role="tab"]', text: 'Residents', exact_text: true).click
+      expect(page).to have_no_content('Renard, Anne')
+      expect(page).to have_no_content('Duboise, Louis')
+      click_link 'Duboise, Marie'
+    end
+
+    record_window = within_frame(find('.forge-record-overlay iframe[title="HistoryForge record"]')) do
+      expect(page).to have_css('main.forge-embedded-record', text: 'Marie')
+      window_opened_by { click_link 'Open record' }
+    end
+    within_window(record_window) do
+      expect(page).to have_current_path(polymorphic_path(resident), ignore_query: true)
+      navigation = Rack::Utils.parse_nested_query(URI.parse(page.current_url).query).fetch('navigation')
+      expect(navigation).to include('results' => '1', 'summary_rows' => { 'pob' => 'value:Belgium' })
+      expect(navigation.fetch('s')).to include('sex_in' => { '0' => 'F' })
+
+      click_link 'Return to search'
+      expect(page).to have_content('1 matching record')
+      expect(page).to have_css('[role="group"][aria-label="Census summary filters"]', text: 'Belgium')
+    end
   end
 
   def split_chart_scale

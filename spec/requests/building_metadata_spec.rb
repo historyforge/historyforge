@@ -4,6 +4,7 @@ require 'rails_helper'
 
 RSpec.describe 'Building search metadata', type: :request do
   include Devise::Test::IntegrationHelpers
+  include CensusPublicationSettings
 
   let(:origin) { 'https://history.example.test:8443' }
   let(:building) { create(:building, :reviewed, name: 'Cedar House') }
@@ -12,11 +13,10 @@ RSpec.describe 'Building search metadata', type: :request do
   before do
     allow(ENV).to receive(:[]).and_call_original
     allow(ENV).to receive(:[]).with('BASE_URL').and_return(origin)
-    allow(Setting).to receive(:can_view_public?).and_return(false)
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
-    allow(Setting).to receive(:can_view_public?).with(1920).and_return(true)
-    allow(Setting).to receive(:can_view_private?).and_return(false)
-    allow(Setting).to receive(:can_view_private?).with(1930).and_return(true)
+    set_census_publication(1910, public: true, private: false)
+    set_census_publication(1920, public: true, private: false)
+    set_census_publication(1930, public: false, private: true)
+    set_census_publication(1940, public: false, private: false)
   end
 
   it 'uses one canonical Place and keeps address Place distinct from installation Locality' do
@@ -69,10 +69,11 @@ RSpec.describe 'Building search metadata', type: :request do
     expect(page.at_css('head meta[name="description"]')['content']).to eq(prose)
   end
 
-  it 'keeps public citations independent of viewer filters and excludes private and unreviewed evidence' do
+  it 'matches the public API citations independently of viewer filters and omits restricted evidence' do
     visible = [resident(1910, 'Clara'), resident(1910, 'Julia'), resident(1920, 'Clara')]
     resident(1910, 'Clara', reviewed_at: nil)
     resident(1930, 'Clara')
+    resident(1940, 'Clara')
     author = create(:active_user)
     narrative = Narrative.create!(buildings: [building], created_by: author, reviewed_at: Time.current,
                                   story: 'Reviewed narrative', sources: 'Public source')
@@ -102,6 +103,14 @@ RSpec.describe 'Building search metadata', type: :request do
       ['VideoObject', "#{origin}#{building_video_path(building, video)}"]
     ]
     expect(data.fetch('subjectOf').pluck('@type', 'url')).to match_array(citations)
+
+    get api_v1_building_path(building)
+    expect(response).to have_http_status(:ok)
+    payload = response.parsed_body
+    expect(payload.fetch('description')).to eq(data.fetch('description'))
+    api_citation_urls = payload.fetch('census_observations').pluck('source_url') +
+                        payload.fetch('source_links').pluck('url') + payload.fetch('media_links').pluck('url')
+    expect(api_citation_urls).to match_array(data.fetch('subjectOf').pluck('url'))
   end
 
   it 'keeps the canonical link but suppresses metadata for a signed-in reader' do

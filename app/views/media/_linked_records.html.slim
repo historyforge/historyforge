@@ -1,6 +1,7 @@
-- if asset.buildings.present?
+- buildings = readable_media_buildings(asset.buildings)
+- if buildings.any?
   h4 Buildings
-  - MediaDisplay.buildings(asset.buildings).each do |building|
+  - buildings.each do |building|
     p
       - building.addresses.sort.each do |address|
         = link_to(address.address_with_year, building, class: 'd-block')

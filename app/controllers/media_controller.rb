@@ -4,9 +4,10 @@ class MediaController < ApplicationController
   include SqlInjectionProtection
   include Devise::Controllers::StoreLocation
   before_action :normalize_search_query, except: :review
-  include RestoreSearch
   before_action :store_location!, only: :new
-  before_action :load_parent, except: :review
+  before_action :load_parent
+  before_action :validate_search_filters, only: :index
+  include RestoreSearch
 
   class_attribute :model_class
   class_attribute :model_association
@@ -14,20 +15,20 @@ class MediaController < ApplicationController
 
   helper_method :what, :model_class
 
-  # Lists readable media as HTML, scoped to the current user's permissions.
+  # Lists readable media as HTML, within the route's parent association when nested.
   def index
-    @search = model_class.ransack(params[:q])
+    readable = scoped_model.accessible_by(current_ability, :read)
+    @search = MediaSearch.ransack(readable, params[:q], ability: current_ability)
     @assets = @search.result
                      .order(:id)
                      .page(params[:page] || 1)
                      .per(20)
-                     .includes(buildings: :addresses)
-                     .accessible_by(current_ability)
+                     .includes(:people, buildings: :addresses)
   end
 
   # Renders the readable media record in its current association scope.
   def show
-    @asset = scoped_model.find params[:id]
+    @asset = scoped_model.includes(:people, buildings: :addresses).find(params[:id])
     authorize! :read, @asset
   end
 
@@ -45,7 +46,7 @@ class MediaController < ApplicationController
   end
 
   def edit
-    @asset = scoped_model.find params[:id]
+    @asset = scoped_model.includes(buildings: :addresses).find(params[:id])
     authorize! :update, @asset
   end
 
@@ -53,6 +54,7 @@ class MediaController < ApplicationController
     @asset = scoped_model.new resource_params
     @asset.created_by = current_user
     authorize! :create, @asset
+    @asset.buildings.each { |building| authorize! :read, building }
     if @asset.save
       flash[:notice] = "The #{what} has been uploaded and saved."
       perform_redirect
@@ -63,10 +65,8 @@ class MediaController < ApplicationController
   end
 
   def update
-    @asset = scoped_model.find params[:id]
-    authorize! :update, @asset
-    @asset.attributes = resource_params
-    if @asset.save
+    @asset = scoped_model.find(params[:id])
+    if save_updates
       flash[:notice] = "The #{what} has been updated."
       perform_redirect
     else
@@ -86,10 +86,11 @@ class MediaController < ApplicationController
     end
   end
 
+  # Publishes an asset in the route's scope, preserving any previously committed review.
   def review
-    @asset = model_class.find params[:id]
+    @asset = scoped_model.find(params[:id])
     authorize! :review, @asset
-    @asset.review! current_user
+    @asset.with_lock { @asset.review!(current_user) }
     if @asset.reviewed?
       flash[:notice] = "The #{what} is marked as reviewed and open to the public."
     else
@@ -134,33 +135,53 @@ class MediaController < ApplicationController
     end
   end
 
+  # Reject malformed search terms before RestoreSearch can save them to the session.
+  def validate_search_filters
+    head :bad_request unless MediaSearch.valid_filters?(params[:q])
+  end
+
+  # Direct requests to nested media routes must be able to read the parent.
+  # @raise [ActiveRecord::RecordNotFound, CanCan::AccessDenied] The parent is missing or unreadable.
   def load_parent
     if params[:person_id]
       @person = Person.find params[:person_id]
+      authorize! :read, @person
       @scoped_model = @person.public_send(model_association)
-
-      if @person
-        params[:q] ||= {}
-        params[:q][:people_id_eq] = params[:person_id]
-      end
     elsif params[:building_id]
       @building = Building.find params[:building_id]
+      authorize! :read, @building
       @scoped_model = @building.public_send(model_association)
-
-      if @building
-        params[:q] ||= {}
-        params[:q][:buildings_id_eq] = params[:building_id]
-      end
     else
       @scoped_model = model_class
-      if params[:q] && params[:q][:building_id_eq]
-        params[:q].delete :buildings_id_eq
-        params[:page] = 1
-      end
     end
   end
 
   attr_reader :scoped_model
+
+  # Serializes media edits so the hidden links are read from the current association.
+  # @return [Boolean, nil] Whether the update committed, or nil after validation rollback.
+  def save_updates
+    @asset.with_lock do
+      authorize! :update, @asset
+      attributes = resource_params
+      preserve_hidden_building_links(attributes)
+      raise ActiveRecord::Rollback unless @asset.update(attributes)
+
+      true
+    end
+  end
+
+  # An editor can replace visible links. Existing hidden links are absent from the form
+  # and carry forward, while every submitted link requires read access.
+  # @param attributes [ActionController::Parameters] The permitted update parameters, modified in place.
+  def preserve_hidden_building_links(attributes)
+    return unless attributes.key?(:building_ids)
+
+    buildings = Building.find(attributes.delete(:building_ids).compact_blank)
+    buildings.each { |building| authorize! :read, building }
+    hidden = @asset.buildings.reject { |building| can?(:read, building) }
+    attributes[:buildings] = buildings + hidden
+  end
 
   def resource_params
     params

@@ -4,7 +4,7 @@ require 'rails_helper'
 
 module Buildings
   RSpec.describe PossibleMatches do
-    let(:result) { described_class.perform(record) }
+    let(:result) { described_class.perform(record, scope: Building.all) }
     let(:locality) { create(:locality) }
 
     def add_building(addresses)
@@ -238,6 +238,12 @@ module Buildings
 
       it 'still puts the building in the list even though it is not on the street being searched' do
         expect(result.map(&:id)).to include(building.id)
+      end
+
+      it 'limits the linked building to the supplied scope' do
+        scope = Building.where.not(id: building.id)
+
+        expect(described_class.perform(record, scope:).map(&:id)).not_to include(building.id)
       end
     end
 

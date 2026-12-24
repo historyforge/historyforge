@@ -3,8 +3,9 @@
 require 'rails_helper'
 
 RSpec.describe AttributeAutocomplete do
-  let(:result) { described_class.new(attribute:, term:, year:).perform }
+  let(:result) { described_class.new(attribute:, term:, year:, ability:).perform }
 
+  let(:ability) { Ability.new(nil) }
   let(:year) { 1900 }
 
   context 'with attributes' do
@@ -13,8 +14,8 @@ RSpec.describe AttributeAutocomplete do
       let(:term) { 'Ba' }
 
       before do
-        create(:census1900_record, occupation: 'Barber')
-        create(:census1900_record, occupation: 'Baker')
+        create(:census1900_record, occupation: 'Barber', reviewed_at: Time.current)
+        create(:census1900_record, occupation: 'Baker', reviewed_at: Time.current)
       end
 
       it 'finds the barber and the baker' do
@@ -118,15 +119,38 @@ RSpec.describe AttributeAutocomplete do
   end
 
   context 'with address fields' do
+    describe 'an address on a draft building' do
+      let(:attribute) { 'street_name' }
+      let(:term) { 'Ti' }
+      let!(:building) { create(:building, addresses: [build(:address, name: 'Titus')]) }
+
+      it 'omits the draft from guest suggestions' do
+        expect(result).to be_empty
+      end
+
+      context 'when the viewer can create Census records' do
+        let(:ability) do
+          editor = create(:active_user)
+          editor.add_role(Role.find_by(name: 'Editor'))
+          Ability.new(editor)
+        end
+
+        it 'suggests the draft building address for reuse' do
+          expect(ability.can?(:read, building)).to be(false)
+          expect(result).to eq(['Titus'])
+        end
+      end
+    end
+
     describe 'street_name' do
       let(:attribute) { 'street_name' }
       let(:term) { 'Ti' }
 
       before do
-        create(:building, addresses: [build(:address, name: 'Cayuga')])
-        create(:building, addresses: [build(:address, name: 'Tioga')])
-        create(:building, addresses: [build(:address, name: 'Tioga')])
-        create(:building, addresses: [build(:address, name: 'Titus')])
+        create(:building, :reviewed, addresses: [build(:address, name: 'Cayuga')])
+        create(:building, :reviewed, addresses: [build(:address, name: 'Tioga')])
+        create(:building, :reviewed, addresses: [build(:address, name: 'Tioga')])
+        create(:building, :reviewed, addresses: [build(:address, name: 'Titus')])
       end
 
       it 'has matching streets' do
@@ -145,10 +169,10 @@ RSpec.describe AttributeAutocomplete do
       let(:term) { '405' }
 
       before do
-        create(:building, addresses: [build(:address, house_number: '405')])
-        create(:building, addresses: [build(:address, house_number: '405')])
-        create(:building, addresses: [build(:address, house_number: '4050')])
-        create(:building, addresses: [build(:address, house_number: '407')])
+        create(:building, :reviewed, addresses: [build(:address, house_number: '405')])
+        create(:building, :reviewed, addresses: [build(:address, house_number: '405')])
+        create(:building, :reviewed, addresses: [build(:address, house_number: '4050')])
+        create(:building, :reviewed, addresses: [build(:address, house_number: '407')])
       end
 
       it 'has matching streets' do
@@ -167,10 +191,14 @@ RSpec.describe AttributeAutocomplete do
       let(:term) { '405 N Ti' }
 
       before do
-        create(:building, addresses: [build(:address, house_number: '405', name: 'Tioga', prefix: 'N', suffix: 'St')])
-        create(:building, addresses: [build(:address, house_number: '405', name: 'Titus', prefix: 'N', suffix: 'Ave')])
-        create(:building, addresses: [build(:address, house_number: '405', name: 'Tioga', prefix: 'S', suffix: 'St')])
-        create(:building, addresses: [build(:address, house_number: '405', name: 'Cayuga', prefix: 'N', suffix: 'St')])
+        create(:building, :reviewed,
+               addresses: [build(:address, house_number: '405', name: 'Tioga', prefix: 'N', suffix: 'St')])
+        create(:building, :reviewed,
+               addresses: [build(:address, house_number: '405', name: 'Titus', prefix: 'N', suffix: 'Ave')])
+        create(:building, :reviewed,
+               addresses: [build(:address, house_number: '405', name: 'Tioga', prefix: 'S', suffix: 'St')])
+        create(:building, :reviewed,
+               addresses: [build(:address, house_number: '405', name: 'Cayuga', prefix: 'N', suffix: 'St')])
       end
 
       it 'has matching streets' do

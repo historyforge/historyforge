@@ -14,6 +14,7 @@ class CollectionRadioButtonsInput < SimpleForm::Inputs::CollectionRadioButtonsIn
 
     values = @builder.object.public_send(attribute_name)
 
+    return 'Un - Unknown' if CensusRecords::UnknownCodes.unknown?(attribute_name, @builder.object[attribute_name])
     return 'blank' if values.blank?
 
     if value.is_a?(Integer)

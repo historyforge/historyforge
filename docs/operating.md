@@ -26,6 +26,9 @@ are up to date, read any instructions accompanying the release, and choose a tim
 you can check the site afterward. Do not repeat the installation's schema-loading
 step on an existing database.
 
+When upgrading through the [media search change](deployment.md#upgrading-media-search),
+pause media edits and imports until the new application is running.
+
 Set your site details in the server terminal:
 
 ```sh

@@ -44,15 +44,12 @@ class CensusRecordSearch < SearchQueryBuilder
 
   memoize :results
 
+  # @return [ActiveRecord::Relation] Readable rows matching the search and requested range.
   def scoped
     builder.includes(:locality) if f.include?('locality_id') && !navigation
     builder.where(locality_id: Current.locality_id) if Current.locality_id && !s.key?('locality_id_in')
 
-    if navigation
-      builder.merge(entity_class.accessible_by(Ability.new(user)))
-    elsif !user
-      builder.reviewed
-    end
+    builder.merge(readable_records)
 
     builder.offset(from) if from&.positive?
     builder.limit(to - from) if from && to
@@ -90,6 +87,7 @@ class CensusRecordSearch < SearchQueryBuilder
 
   # @param year [Integer, String] The legacy federal year used by saved searches and routes.
   # @param definition [CensusDefinition] The exact schedule for a jurisdiction-aware route.
+  # @param user [User, nil] The viewer whose census read permissions are applied.
   # @return [CensusRecordSearch] Search configured with the registered model and fields.
   def self.generate(year: nil, definition: CensusRecord.for_year(year).census_definition, params: {}, user:, creator_scope: nil)
     scope = params[:scope]
@@ -117,7 +115,7 @@ class CensusRecordSearch < SearchQueryBuilder
 
   def max_page_number
     selected = s[:page_number_eq].to_i
-    query = entity_class
+    query = readable_records
     query = query.where(locality_id: Current.locality_id) if Current.locality_id
     [query.maximum(:page_number).to_i, selected].max
   end
@@ -173,6 +171,11 @@ class CensusRecordSearch < SearchQueryBuilder
   end
 
   private
+
+  # @return [ActiveRecord::Relation] Rows permitted by the same policy as census detail pages.
+  def readable_records
+    entity_class.accessible_by(Ability.new(user), :read)
+  end
 
   # Both the grid and neighbor query use these terms. PostgreSQL defaults to
   # NULLS LAST for ASC and NULLS FIRST for DESC. Middle names always sort NULLS FIRST.

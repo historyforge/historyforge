@@ -4,6 +4,7 @@ require 'rails_helper'
 
 RSpec.describe 'Census record visibility on Person pages', type: :request do
   include Devise::Test::IntegrationHelpers
+  include CensusPublicationSettings
 
   let(:person) { create(:person) }
   let(:locality) { create(:locality) }
@@ -16,19 +17,15 @@ RSpec.describe 'Census record visibility on Person pages', type: :request do
   let!(:private_relative) { census_record(1930, create(:person), reviewed: true) }
 
   before do
-    allow(Setting).to receive(:can_view_public?).and_call_original
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
-    allow(Setting).to receive(:can_view_public?).with(1920).and_return(true)
-    allow(Setting).to receive(:can_view_public?).with(1930).and_return(false)
-    allow(Setting).to receive(:can_view_private?).and_call_original
-    allow(Setting).to receive(:can_view_private?).with(1930).and_return(true)
+    set_census_publication(1910, public: true)
+    set_census_publication(1920, public: true)
+    set_census_publication(1930, public: false, private: true)
   end
 
   def census_record(year, linked_person, reviewed:)
     relation_to_head = linked_person == person ? 'Head' : 'Boarder'
-    create(:"census#{year}_record", locality:, relation_to_head:).tap do |record|
-      record.update_columns(person_id: linked_person.id, reviewed_at: reviewed ? Time.current : nil)
-    end
+    create(:"census#{year}_record", locality:, relation_to_head:, person: linked_person,
+                                   reviewed_at: reviewed ? Time.current : nil)
   end
 
   def photograph(author:, **attributes)
@@ -79,10 +76,9 @@ RSpec.describe 'Census record visibility on Person pages', type: :request do
   it 'links census table addresses to readable building records' do
     address = '731 Lake Rd'
     building = create(:building, :reviewed, locality:)
-    public_record.update_columns(building_id: building.id, street_house_number: '731', street_name: 'Lake',
-                                 street_suffix: 'Rd')
-    unreviewed_record.update_columns(reviewed_at: Time.current, street_house_number: '723', street_name: 'Lake',
-                                     street_suffix: 'Rd')
+    public_record.update!(building:, street_house_number: '731', street_name: 'Lake', street_suffix: 'Rd')
+    unreviewed_record.update!(reviewed_at: Time.current, street_house_number: '723', street_name: 'Lake',
+                              street_suffix: 'Rd')
 
     get person_path(person)
     expect(response).to have_http_status(:ok)
@@ -181,6 +177,83 @@ RSpec.describe 'Census record visibility on Person pages', type: :request do
     expect(form.at_css('input[name="context"]')['value']).to eq('person')
   end
 
+  it 'shows a person editor candidate records they can read without offering unauthorized Match forms' do
+    editor = create(:active_user)
+    editor.add_role(Role.find_by(name: 'person record editor'))
+    visible = matching_candidate(1910, reviewed_at: Time.current)
+    hidden_draft = matching_candidate(1910, created_by: create(:census_taker))
+    set_census_publication(1940, public: false, private: false)
+    hidden_schedule = matching_candidate(1940, reviewed_at: Time.current)
+
+    sign_in editor
+    get person_path(person)
+    expect(response).to have_http_status(:ok)
+    page = response.parsed_body
+    expect(page.at_css("a[href='#{polymorphic_path(visible)}']")).to be_present
+    expect(page.at_css("form[action='#{polymorphic_path(visible)}']")).to be_nil
+    [hidden_draft, hidden_schedule].each do |record|
+      href = polymorphic_path(record)
+      expect(page.at_css("a[href='#{href}'], form[action='#{href}']")).to be_nil
+    end
+
+    patch polymorphic_path(visible), params: { context: 'person', census_record: { person_id: person.id } }
+    expect(response).to redirect_to(root_path)
+    expect(visible.reload.person_id).to be_nil
+  end
+
+  it 'lets a census taker who edits People submit the rendered Match form for their own Census row' do
+    operator = create(:census_taker)
+    operator.add_role(Role.find_by(name: 'person record editor'))
+    set_census_publication(1850, public: true)
+    own_row = matching_candidate(1850, created_by: operator, occupation: 'Clerk', family_id: '1',
+                                      county: 'Tompkins', state: 'New York', page_number: 1, line_number: 1)
+    other_row = matching_candidate(1910, created_by: create(:census_taker))
+    sign_in operator
+
+    get person_path(person)
+    expect(response).to have_http_status(:ok)
+    page = response.parsed_body
+    other_path = polymorphic_path(other_row)
+    expect(page.at_css("a[href='#{other_path}']")).to be_present
+    expect(page.at_css("form[action='#{other_path}']")).to be_nil
+    form = page.at_css("form[action='#{polymorphic_path(own_row)}']")
+    expect(form).to be_present
+    headers = form.ancestors('table').first.css('thead th').map { |header| header.text.squish }
+    cells = form.ancestors('tr').first.css('td').map { |cell| cell.text.squish }
+    expect(cells.size).to eq(headers.size)
+    values = headers.zip(cells).to_h
+    relation_header = headers.grep(/\ARelation/).sole
+    expect(values).to include('Year' => '1850', relation_header => '', 'Marriage' => '', 'Occupation' => 'Clerk')
+    inputs = form.css('input[type="hidden"][name]').to_h { |input| [input['name'], input['value']] }
+    expect(inputs.fetch('_method')).to eq('patch')
+
+    post form['action'], params: Rack::Utils.parse_nested_query(inputs.to_query)
+    expect(response).to redirect_to(person_path(person))
+    expect(own_row.reload.person).to eq(person)
+
+    patch other_path, params: { context: 'person', census_record: { person_id: person.id } }
+    expect(response).to redirect_to(root_path)
+    expect(other_row.reload.person_id).to be_nil
+  end
+
+  it 'preserves a link made after opening the Person page Match form' do
+    sign_in create(:administrator)
+    row = matching_candidate(1910)
+    get person_path(person)
+    form = response.parsed_body.at_css("form[action='#{polymorphic_path(row)}']")
+    expect(form).to be_present
+    fields = form.css('input[type="hidden"][name]').to_h { |input| [input['name'], input['value']] }
+    first_match = create(:person)
+    row.update!(person: first_match)
+
+    post form['action'], params: Rack::Utils.parse_nested_query(fields.to_query)
+
+    expect(response).to redirect_to(polymorphic_path(row))
+    expect(row.reload.person).to eq(first_match)
+    follow_redirect!
+    expect(response.parsed_body.at_css('#alerts').text).to include('already linked to a person')
+  end
+
   it 'includes unreviewed records and their relatives for users who can read them' do
     sign_in create(:census_taker)
 
@@ -188,5 +261,10 @@ RSpec.describe 'Census record visibility on Person pages', type: :request do
       records: [public_record, unreviewed_record, private_record],
       relatives: [public_relative, unreviewed_relative, relative_of_unreviewed_record, private_relative]
     )
+  end
+
+  def matching_candidate(year, **attributes)
+    create(:"census#{year}_record", first_name: person.first_name, last_name: person.last_name,
+                                   sex: person.sex, locality:, **attributes)
   end
 end

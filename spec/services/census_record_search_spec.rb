@@ -4,7 +4,7 @@ require 'rails_helper'
 
 RSpec.describe CensusRecordSearch do
   let(:locality) { create(:locality) }
-  let(:user) { create(:active_user) }
+  let(:user) { create(:census_taker) }
 
   def build_search(params = {})
     described_class.generate(year: 1870, params:, user:)

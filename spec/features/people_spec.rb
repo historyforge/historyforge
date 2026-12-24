@@ -3,6 +3,8 @@
 require 'rails_helper'
 
 RSpec.describe 'people' do
+  include CensusPublicationSettings
+
   scenario 'saves a blank race and edits a race write-in on the Person record', :js do
     sign_in create(:administrator)
     person = create(:person, race: nil)
@@ -219,18 +221,19 @@ RSpec.describe 'people' do
   end
 
   scenario 'the census narrative uses the viewer’s census permissions', driver: :rack_test do
-    allow(People::PublicUrlOptions).to receive(:call).and_return({})
+    previous_base_url = ENV.delete('BASE_URL')
+    set_census_publication(1910, public: true, private: false)
+    set_census_publication(1920, public: true, private: false)
+    set_census_publication(1930, public: false, private: true)
     person = create(:person, birth_year: 1880, is_birth_year_estimated: false,
                              death_year: 1940, is_death_year_estimated: false)
     unreviewed_record = create(:census1920_record, person:, age: 50, occupation: 'Carpenter')
     public_record = create(:census1910_record, person:, age: 30, pob: 'New York', street_name: 'Coddington',
                            street_suffix: 'Rd', reviewed_at: Time.current)
     hidden_record = create(:census1930_record, person:, age: 60, occupation: 'Banker', reviewed_at: Time.current)
-    allow(Setting).to receive(:can_view_public?).and_call_original
-    allow(Setting).to receive(:can_view_public?).with(1930).and_return(false)
-
     visit person_path(person, ref: 'search')
 
+    expect(page).to have_css('section[aria-label="Biography"]', text: 'lived on Coddington Rd')
     expect(page).to have_no_text('Census Summary')
     expect(page).to have_no_css('h2', text: /\A(?:About|Person details)\z/i)
     within('.content-header .pills') do
@@ -271,23 +274,24 @@ RSpec.describe 'people' do
     sign_in create(:administrator)
     visit person_path(person)
 
-    expect(page).to have_no_css('script[type="application/ld+json"]', visible: :all)
-
     within('section[aria-label="Biography"]') do
       expect(page).to have_link('1910 census')
       expect(page).to have_link('1930 census', href: /#{Regexp.escape(polymorphic_path(hidden_record))}\z/)
       expect(page).to have_text('Banker')
     end
+    expect(page).to have_no_css('script[type="application/ld+json"]', visible: :all)
 
-    allow(Setting).to receive(:can_view_private?).and_call_original
-    allow(Setting).to receive(:can_view_private?).with(1930).and_return(false)
+    set_census_publication(1930, private: false)
     visit person_path(person)
 
     within('section[aria-label="Biography"]') do
-      expect(page).to have_no_text('Banker')
       expect(page).to have_link('1920 census', href: /#{Regexp.escape(polymorphic_path(unreviewed_record))}\z/)
       expect(page).to have_text('Carpenter')
+      expect(page).to have_no_link('1930 census')
+      expect(page).to have_no_text('Banker')
     end
+  ensure
+    ENV['BASE_URL'] = previous_base_url
   end
 
   scenario 'keeps the facts visible without generating an About paragraph for sparse records', driver: :rack_test do

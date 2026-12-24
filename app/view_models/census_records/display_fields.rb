@@ -40,13 +40,20 @@ module CensusRecords
     # @return [Integer, String, nil] Recorded years, infant months, or the schedule's unknown value.
     def age
       years = record.age
-      return 'Un.' if years == 999
-      return years&.positive? ? years : '<1' if record.year == 1950
+      return 'Un.' if UnknownCodes.unknown?(:age, years)
+      return '<1' if infant_age_recorded?
+      return years if record.year == 1950
 
       months = recorded(:age_months)
+      return years || 'Un.' if UnknownCodes.unknown?(:age_months, months)
       return years unless months
 
       years.blank? ? "#{months}mo" : "#{years}y #{months}mo"
+    end
+
+    # In 1950 an infant's recorded birth month stands in for a missing age.
+    def infant_age_recorded?
+      record.year == 1950 && (record.age == 0 || (record.age.nil? && (1..12).cover?(record.birth_month)))
     end
 
     def locality = record.locality&.short_name
@@ -62,7 +69,8 @@ module CensusRecords
     private
 
     def birth_month
-      month = recorded(:birth_month)
+      month = record[:birth_month] if record.has_attribute?(:birth_month)
+      return 'Un.' if UnknownCodes.unknown?(:birth_month, month)
       return if month.nil?
 
       record.year == 1950 ? month : Date::MONTHNAMES[month.to_i]
@@ -73,6 +81,8 @@ module CensusRecords
       return 'Yes' unless record.year == 1900
 
       months = record.attended_school
+      return 'Un.' if UnknownCodes.unknown?(:attended_school, months)
+
       months == 1 ? '1 month' : "#{months} months"
     end
 
@@ -81,6 +91,7 @@ module CensusRecords
 
       raw = record.public_send(field)
       return (raw ? 'Yes' : nil) if record.class.type_for_attribute(field.to_s).type == :boolean
+      return 'Un.' if UnknownCodes.unknown?(field, raw)
 
       namespace = form_fields&.display_code_for(field)
       return raw unless namespace
