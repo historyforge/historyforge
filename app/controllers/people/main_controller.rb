@@ -10,7 +10,7 @@ module People
 
     # Restores and configures the HTML People list.
     def index
-      return head :not_acceptable unless accepts_html?
+      return reject_unsupported_format unless accepts_html?
 
       authorize! :read, Person
       @search = PersonSearch.generate(

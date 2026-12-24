@@ -55,6 +55,13 @@ RSpec.describe 'HTML page response formats', type: :request do
     expect(response).to have_http_status(:not_acceptable)
   end
 
+  it 'rejects JavaScript-only requests instead of serving the HTML picker' do
+    get picker_localities_path, params: { return_to: '/' }, headers: { 'Accept' => 'text/javascript' }
+
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+  end
+
   it 'rejects JSON when validation would redisplay an HTML form' do
     sign_in create(:administrator)
     post narratives_path, params: { format: 'json', narrative: { story: 'Draft', sources: '' } }

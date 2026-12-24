@@ -90,13 +90,17 @@ class ApplicationController < ActionController::Base
   def unsupported_format(error)
     raise error unless error.instance_of?(ActionController::UnknownFormat)
 
-    head :not_acceptable
+    reject_unsupported_format
   end
 
-  # Explicit renders bypass implicit format negotiation. Check the formats Rails
-  # will search, including HTML fallbacks, before looking up an HTML-only view.
+  # Keep Rails from treating an empty 406 as executable JavaScript on a non-XHR GET.
+  def reject_unsupported_format
+    head :not_acceptable, content_type: 'text/plain'
+  end
+
+  # Check the request before Rails can fall back to HTML for JavaScript-only clients.
   def render_html_template(...)
-    return head :not_acceptable unless lookup_context.formats.include?(:html)
+    return reject_unsupported_format unless accepts_html?
 
     render(...)
   end

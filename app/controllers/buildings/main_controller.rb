@@ -14,7 +14,7 @@ module Buildings
     # Restores and configures the HTML Buildings list.
     def index
       authorize! :read, Building
-      return head :not_acceptable unless accepts_html?
+      return reject_unsupported_format unless accepts_html?
 
       filters = grid_search_params(*SearchCriteria::GRID_PARAMETERS).except(:from, :to)
       @search = search_criteria(filters).buildings(list_ability: current_ability)
