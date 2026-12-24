@@ -14,7 +14,7 @@ module Media
 
     after_save -> { DetailPages::SharedDependencies.media_changed(self) }
     after_touch -> { DetailPages::SharedDependencies.media_changed(self) }
-    after_destroy -> { DetailPages::SharedDependencies.media_destroyed }
+    before_destroy -> { DetailPages::SharedDependencies.media_destroying(self) }, prepend: true
 
     alias_attribute :title, :caption
     alias_attribute :name, :caption

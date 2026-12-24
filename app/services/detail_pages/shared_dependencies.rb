@@ -3,6 +3,8 @@
 module DetailPages
   # Routes changes in shared data to the anonymous pages that depend on it.
   module SharedDependencies
+    ADDRESS_FIELDS = %w[building_id house_number prefix name suffix city year].freeze
+
     # @param record [CensusRecord] The saved, touched, or destroyed row, with dirty state intact.
     def self.census_changed(record)
       CensusRecords::DetailPageDependencies.census_changed(record)
@@ -29,10 +31,75 @@ module DetailPages
       Buildings::DetailPageDependencies.associated_record_changed(asset)
     end
 
-    # Join rows have already been cleared when the destroy callback runs.
-    def self.media_destroyed
-      People::DetailPageDependencies.expire_all
-      Buildings::DetailPageDependencies.expire_all
+    # Person pages display building addresses in narratives. Census appearances
+    # display the street address recorded by the census taker.
+    def self.address_changed(address)
+      marker_changed = address.destroyed? || address.saved_changes.keys.intersect?(ADDRESS_FIELDS)
+      unless marker_changed || address.saved_change_to_is_primary?
+        # Only the owner's structured data contains the primary postal code.
+        if address.saved_change_to_postal_code? && address.is_primary?
+          Buildings::DetailPageDependencies.expire_buildings(address.building_id)
+        end
+        return
+      end
+
+      ids = if address.destroyed?
+              [address.building_id_in_database]
+            else
+              [address.building_id_before_last_save, address.building_id]
+            end.compact.uniq
+      Buildings::DetailPageDependencies.address_changed(ids, marker_changed:)
+      People::DetailPageDependencies.expire_building_narratives(ids) if marker_changed
+    end
+
+    # Public pages load the picker options separately. Only the Census label
+    # and the Building's place name are embedded in their respective pages.
+    def self.locality_updated(locality)
+      if locality.saved_change_to_short_name?
+        CensusRecords::DetailPageDependencies.expire_linked(:locality_id, [locality.id])
+        People::DetailPageDependencies.locality_changed(locality.id)
+      end
+      Buildings::DetailPageDependencies.locality_changed(locality.id) if locality.saved_change_to_name?
+    end
+
+    # Review changes affect Census links and Person pages that show the building.
+    def self.building_updated(building)
+      People::DetailPageDependencies.building_review_changed(building.id) if building.saved_change_to_reviewed_at?
+      if building.saved_change_to_name? || building.saved_change_to_reviewed_at?
+        CensusRecords::DetailPageDependencies.expire_linked(:building_id, [building.id])
+      end
+    end
+
+    # Snapshot links under the history lock before Rails nullifies associations.
+    def self.building_destroying(building)
+      return unless building.persisted?
+
+      Buildings::DetailPageDependencies.building_destroying(building)
+      People::DetailPageDependencies.building_destroying(building)
+    end
+
+    # Capture narrative and resident links before dependent bulk SQL clears them.
+    def self.person_destroying(person)
+      return unless person.persisted?
+
+      Buildings::DetailPageDependencies.person_destroying(person)
+      People::DetailPageDependencies.expire_people(person.id)
+      building_ids = []
+      CensusRegistry.all.each do |definition|
+        definition.model.reviewed.where(person_id: person.id).find_each do |row|
+          building_ids << row.building_id
+          People::DetailPageDependencies.census_linked(row)
+        end
+      end
+      Buildings::DetailPageDependencies.expire_resident_buildings(*building_ids)
+    end
+
+    # Capture both sets of IDs before Rails deletes the join rows.
+    def self.media_destroying(asset)
+      return unless asset.persisted?
+
+      People::DetailPageDependencies.expire_people(*asset.people.scope.ids)
+      Buildings::DetailPageDependencies.expire_buildings(*asset.buildings.scope.ids)
     end
   end
 end

@@ -54,6 +54,8 @@ class Building < ApplicationRecord
   include Versioning
   include BuildingHistory
 
+  NEARBY_DISTANCE = 0.1
+
   self.ignored_columns += %i[city state postal_code description]
 
   has_rich_text :description
@@ -73,17 +75,11 @@ class Building < ApplicationRecord
   accepts_nested_attributes_for :annotations, allow_destroy: true, reject_if: proc { |p| p["annotation_text"].blank? }
 
   # The dependent associations clear Census links with bulk SQL.
-  after_save -> { People::DetailPageDependencies.expire_all }
-  after_save -> { Buildings::DetailPageDependencies.expire_all }
+  after_save -> { Buildings::DetailPageDependencies.building_changed(self) }
   after_touch -> { Buildings::DetailPageDependencies.building_touched(self) }
-  after_destroy -> { People::DetailPageDependencies.expire_all }
-  after_destroy -> { Buildings::DetailPageDependencies.expire_all }
+  after_update -> { DetailPages::SharedDependencies.building_updated(self) }
+  after_touch -> { DetailPages::SharedDependencies.building_updated(self) }
   after_destroy -> { CensusRecords::DetailPageDependencies.expire_all_after_commit }
-  after_update do
-    if saved_change_to_name? || saved_change_to_reviewed_at?
-      CensusRecords::DetailPageDependencies.expire_linked(:building_id, [id])
-    end
-  end
 
   has_many :census1850_records, dependent: :nullify, class_name: "Census1850Record", inverse_of: :building
   has_many :census1860_records, dependent: :nullify, class_name: "Census1860Record", inverse_of: :building
@@ -101,8 +97,8 @@ class Building < ApplicationRecord
                           after_add: expire_associated_content, after_remove: expire_associated_content
   has_and_belongs_to_many :videos, dependent: :nullify,
                           after_add: expire_associated_content, after_remove: expire_associated_content
-  expire_narrative_link = lambda do |building, _narrative|
-    People::DetailPageDependencies.expire_all
+  expire_narrative_link = lambda do |building, narrative|
+    People::DetailPageDependencies.media_changed(narrative)
     Buildings::DetailPageDependencies.expire_buildings(building.id)
   end
   has_and_belongs_to_many :narratives, dependent: :nullify,
@@ -339,7 +335,7 @@ class Building < ApplicationRecord
   before_validation :name_the_house
 
   def neighbors
-    lat? ? nearbys(0.1).limit(8).includes(:addresses) : []
+    lat? ? nearbys(NEARBY_DISTANCE).limit(8).includes(:addresses) : []
   end
 
   def residents=(records)

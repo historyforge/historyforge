@@ -40,7 +40,7 @@ The same switch covers canonical anonymous Person HTML. Direct links, explicit H
 
 The shared delivery path negotiates HTML before looking up the Person. It returns an empty 406 for unsupported formats. A warm hit uses the shared publication settings snapshot and skips querying the Person, loading census evidence and rendering the layout. Signed-in requests and explicit locality changes render live with the visitor's session. Forge embeds render independently with `Cache-Control: no-store`.
 
-Committed changes to Person data, census households, publication settings, linked buildings, and media invalidate affected pages. `people:recalculate_birth_years` expires a Person page when it successfully writes a changed estimate. Use `bin/rails people_detail_cache:expire` to expire all Person pages. Bump `People::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
+Committed changes to Person data, census households, publication settings, linked buildings, and media invalidate affected pages. Building review changes expire residents with reviewed Census appearances and people linked through narratives. Address edits change the building labels on narratives, while Census appearances use the transcribed address. Name and sex changes expire household readers. Deletions capture affected links before Rails clears them and expire pages after commit. `people:recalculate_birth_years` expires a Person page when it successfully writes a changed estimate. Use `bin/rails people_detail_cache:expire` to expire all Person pages. Bump `People::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
 
 ## Building detail pages
 
@@ -48,7 +48,7 @@ Buildings uses the same HTML delivery path as People. The full public Building p
 
 The shared delivery path returns an empty 406 for unsupported detail formats. Forge Building JSON and the gallery use their own endpoints. A warm HTML hit uses the shared publication settings snapshot and skips querying the Building.
 
-Census edits invalidate the building at the old and new address links and any split or combination pages that can show those residents. Media links and edits expire associated pages. Building, address, locality, and map-overlay writes use an installation-wide generation because those changes can affect nearby maps, navigation, and history links.
+Census edits invalidate the building at the old and new address links and any split or combination pages that can show those residents. Media links and edits expire associated pages. Building and address writes expire the affected records and relevant split and combination links. A changed public marker expires candidate maps within the display radius of its old and new locations. The reverse lookup has no five-marker limit because the nearest-neighbor relationship is asymmetric. Locality renames expire buildings in the locality and people with Census appearances there. Creating or deleting a locality can change the shared picker. Those operations, shared publication settings, and map-overlay changes still use the installation-wide generation.
 
 Use `bin/rails buildings_detail_cache:expire` to expire all Building pages. Bump `Buildings::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
 

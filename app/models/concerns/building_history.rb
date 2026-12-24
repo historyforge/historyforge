@@ -108,6 +108,7 @@ module BuildingHistory
 
   def clear_combination_links
     lock_history
+    DetailPages::SharedDependencies.building_destroying(self)
     combined_from.update_all(combined_into_id: nil, combined_year: nil)
   end
 end
