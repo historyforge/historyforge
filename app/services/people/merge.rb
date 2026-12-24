@@ -53,6 +53,7 @@ module People
       MERGEABLE_ATTRIBUTES.each do |attr|
         target[attr] ||= source[attr]
       end
+      target.ever_enslaved = true if source.ever_enslaved?
       if target.pob.blank? && source.pob.present?
         target.pob = source.pob
         target.is_pob_estimated = source.is_pob_estimated

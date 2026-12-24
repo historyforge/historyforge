@@ -42,6 +42,77 @@ RSpec.describe 'Building merge integrity', type: :request do
     expect(target.description.embeds.blobs).to contain_exactly(blob)
   end
 
+  it 'preserves dated and geographic address evidence added after preview while coalescing exact duplicates' do
+    sign_in create(:builder)
+    locality = create(:locality)
+    source = create(:building, locality:)
+    street = { house_number: '405', name: 'Quarry', prefix: nil, suffix: 'Rd' }
+    current_address = { **street, city: 'Ithaca', postal_code: '14850', year: 1920 }
+    target = create(:building, locality:, addresses: [build(:address, **current_address)])
+    primary_id = target.primary_address.id
+
+    get new_building_merge_path(target, merge_id: source.id)
+    expect(response).to have_http_status(:ok)
+    form = response.parsed_body.at_css("form[action$='#{building_merges_path(target)}']")
+    source_id = form.at_css('input[type="hidden"][name="merge_id"]')['value']
+
+    dated_address = source.addresses.create!(**current_address.merge(year: 1900))
+    other_place = source.addresses.create!(**current_address.merge(city: 'Brooktondale'))
+    other_postal_code = source.addresses.create!(**current_address.merge(postal_code: '14817'))
+    duplicate = source.addresses.create!(**current_address)
+
+    post form['action'], params: { merge_id: source_id }
+
+    expect(response).to redirect_to(building_path(target))
+    expect(Building.exists?(source.id)).to be(false)
+    expect(target.reload.primary_address.id).to eq(primary_id)
+    expect(dated_address.reload).to have_attributes(
+      building_id: target.id, city: 'Ithaca', postal_code: '14850', year: 1900, is_primary: false
+    )
+    expect(other_place.reload).to have_attributes(building_id: target.id, city: 'Brooktondale', is_primary: false)
+    expect(other_postal_code.reload).to have_attributes(building_id: target.id, postal_code: '14817', is_primary: false)
+    expect(Address.exists?(duplicate.id)).to be(false)
+    expect(target.addresses.where(street).pluck(:id)).to contain_exactly(
+      primary_id, dated_address.id, other_place.id, other_postal_code.id
+    )
+  end
+
+  it 'keeps construction and demolition years paired with the precision of the selected record' do
+    sign_in create(:builder)
+    source = create(:building, year_earliest: 1830, year_earliest_circa: false, year_latest: 1950, year_latest_circa: true)
+    target = create(:building, locality: source.locality, year_earliest: nil, year_earliest_circa: true,
+                               year_latest: 1940, year_latest_circa: false)
+
+    post building_merges_path(target), params: { merge_id: source.id }
+
+    expect(response).to redirect_to(building_path(target))
+    expect(target.reload).to have_attributes(
+      year_earliest: 1830, year_earliest_circa: false, year_latest: 1940, year_latest_circa: false
+    )
+  end
+
+  it 'uses the source demolition date and its precision when the target has no date' do
+    sign_in create(:builder)
+    source = create(:building, year_latest: 1935, year_latest_circa: false)
+    target = create(:building, locality: source.locality, year_latest: nil, year_latest_circa: true)
+
+    post building_merges_path(target), params: { merge_id: source.id }
+
+    expect(response).to redirect_to(building_path(target))
+    expect(target.reload).to have_attributes(year_latest: 1935, year_latest_circa: false)
+  end
+
+  it 'carries a known demolition when neither record supplies the year' do
+    sign_in create(:builder)
+    source = create(:building, year_latest: nil, year_latest_circa: true)
+    target = create(:building, locality: source.locality, year_latest: nil, year_latest_circa: false)
+
+    post building_merges_path(target), params: { merge_id: source.id }
+
+    expect(response).to redirect_to(building_path(target))
+    expect(target.reload).to have_attributes(year_latest: nil, year_latest_circa: true)
+  end
+
   def photograph(creator, *buildings)
     Rails.root.join('public/favicon-32x32.png').open('rb') do |image|
       Photograph.create!(created_by: creator, buildings:,

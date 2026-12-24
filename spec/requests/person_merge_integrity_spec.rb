@@ -48,5 +48,25 @@ RSpec.describe 'Person merge integrity', type: :request do
     expect(response).to redirect_to(person_path(target))
     expect(Person.exists?(source.id)).to be(false)
     expect(target.census1910_records.reload).to contain_exactly(source_row, target_row)
+    expect(target.reload.ever_enslaved).to be(false)
+  end
+
+  it 'preserves the source’s recorded history of enslavement after a preview' do
+    source = create(:person)
+    target = create(:person)
+    get new_person_merge_path(target, merge_id: source.id)
+    expect(response).to have_http_status(:ok)
+    form = response.parsed_body.at_css("form[action$='#{person_merges_path(target)}']")
+    source_id = form.at_css('input[type="hidden"][name="merge_id"]')['value']
+
+    source.update!(ever_enslaved: true)
+    row = create(:census1910_record, person: source)
+
+    post form['action'], params: { merge_id: source_id }
+
+    expect(response).to redirect_to(person_path(target))
+    expect(Person.exists?(source.id)).to be(false)
+    expect(row.reload.person_id).to eq(target.id)
+    expect(target.reload.ever_enslaved).to be(true)
   end
 end

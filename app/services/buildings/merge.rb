@@ -5,6 +5,8 @@ module Buildings
     class TransitionConflict < StandardError; end
 
     MEDIA_ASSOCIATIONS = %i[photos audios videos narratives].freeze
+    ADDRESS_FIELDS = %w[house_number prefix name suffix city postal_code year].freeze
+    YEAR_FIELDS = %w[year_earliest year_earliest_circa year_latest year_latest_circa].freeze
 
     # @raise [TransitionConflict] The records' transitions or map annotations cannot be reconciled.
     # @raise [ActiveRecord::RecordInvalid] A transferred record or its derived address history could not be saved.
@@ -63,8 +65,9 @@ module Buildings
     end
 
     def merge_addresses
+      transferred = target.addresses.to_set { |address| address.attributes.values_at(*ADDRESS_FIELDS) }
       source.addresses.each do |address|
-        next if target.addresses.any? { |addr| addr.equals?(address) }
+        next unless transferred.add?(address.attributes.values_at(*ADDRESS_FIELDS))
 
         address.update!(building_id: target.id, is_primary: false)
       end
@@ -76,11 +79,29 @@ module Buildings
     def merge_building_data
       source.attributes.keys.each do |attr|
         next if BuildingHistory::COLUMNS.include?(attr)
+        next if YEAR_FIELDS.include?(attr)
         next if attr =~ /created|updated|reviewed|address|name/
         create_or_append(attr)
       end
+      merge_years
       target.name = source.name if target.name.blank?
       create_or_append(:architect_ids)
+    end
+
+    def merge_years
+      if target.year_earliest.nil? && source.year_earliest.present?
+        target.year_earliest = source.year_earliest
+        target.year_earliest_circa = source.year_earliest_circa
+      end
+      return if target.year_latest.present?
+
+      if source.year_latest.present?
+        target.year_latest = source.year_latest
+        target.year_latest_circa = source.year_latest_circa
+      elsif source.year_latest_circa?
+        # The flag alone records a known demolition with an unknown year.
+        target.year_latest_circa = true
+      end
     end
 
     def merge_census_records
