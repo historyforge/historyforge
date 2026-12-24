@@ -139,38 +139,6 @@ module CensusRecords
       after_saved
     end
 
-    def bulk_person_match
-      authorize! :review, resource_class
-      params[:from] = 0
-      params[:to] = 100
-      load_census_records
-
-      count = 0
-      @search.scoped.to_a.each do |record|
-        next if record.person_id.present?
-
-        person = People::GenerateFromCensusRecord.call(record:)
-        count += 1 if person.persisted?
-      end
-
-      flash[:notice] = "Person records have been generated for #{count} census records."
-      redirect_back_from_census_search(grid_results_path)
-    end
-
-    def make_person
-      @record = resource_class.find params[:id]
-      authorize! :create, resource_class
-      person = People::GenerateFromCensusRecord.call(record: @record)
-      if person.persisted?
-        flash[:notice] = 'A new person record has been created from this census record.'
-      else
-        error_message = 'Unable to create a person record from this census record. '
-        error_message += person.errors.full_messages.to_sentence if person.errors.any?
-        flash[:error] = error_message
-      end
-      redirect_back_from_census_record(@record)
-    end
-
     helper_method :bulk_update_search_token
 
     private
@@ -218,10 +186,6 @@ module CensusRecords
       authorize! :read, resource_class
       path = census_search_path(**census_route_options, format: request.path_parameters[:format])
       redirect_to "#{path}?#{request.query_string}", allow_other_host: false, status: :moved_permanently
-    end
-
-    def grid_results_path(**query)
-      census_search_path(**query, **census_route_options)
     end
 
     def restored_search_location(options)
@@ -299,16 +263,11 @@ module CensusRecords
       BulkUpdateSearch.token(user: current_user, definition: census_definition, criteria:)
     end
 
-    def load_census_records
-      authorize! :read, resource_class
-      @search = build_census_search(search_params)
-    end
-
     # Builds a search for a request that has already been authorized to read the census year.
     # @return [CensusRecordSearch]
-    def build_census_search(criteria = search_params.except(:from, :to))
+    def build_census_search
       CensusRecordSearch.generate(
-        params: criteria, definition: census_definition, user: current_user, creator_scope: creator_search_scope(resource_class)
+        params: search_params.except(:from, :to), definition: census_definition, user: current_user, creator_scope: creator_search_scope(resource_class)
       )
     end
 
