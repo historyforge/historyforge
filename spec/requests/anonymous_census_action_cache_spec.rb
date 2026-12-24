@@ -28,6 +28,30 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     response.headers['X-HistoryForge-Detail-Cache']
   end
 
+  it 'refreshes both sides of a Census correction on warm People and Building pages' do
+    old_person, new_person = create_list(:person, 2)
+    old_building, new_building = create_list(:building, 2, :reviewed, locality: record.locality)
+    record.update!(person: old_person, building: old_building)
+    old_pages = [person_path(old_person), building_path(old_building)]
+    new_pages = [person_path(new_person), building_path(new_building)]
+    [path, *old_pages, *new_pages].each { |url| get url }
+    expect(links_on(path, 'HIT')).to include(*old_pages)
+    old_pages.each { |url| expect(links_on(url, 'HIT')).to include(path) }
+    new_pages.each { |url| expect(links_on(url, 'HIT')).not_to include(path) }
+
+    record.update!(person: new_person, building: new_building)
+
+    expect(links_on(path, 'MISS')).to include(*new_pages)
+    old_pages.each { |url| expect(links_on(url, 'MISS')).not_to include(path) }
+    new_pages.each { |url| expect(links_on(url, 'MISS')).to include(path) }
+  end
+
+  def links_on(url, expected_status)
+    get url
+    expect(cache_status).to eq(expected_status), url
+    document.css('a[href]').map { |a| a['href'] }
+  end
+
   def document
     Nokogiri::HTML(response.body)
   end
