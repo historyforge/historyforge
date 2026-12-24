@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-RSpec.describe Buildings::BulkReview do
+RSpec.describe BulkReview do
   it 'attempts each unreviewed building once and counts partial failures' do
     reviewer = create(:builder)
     valid = create(:building)
@@ -15,7 +15,7 @@ RSpec.describe Buildings::BulkReview do
     expect(already_reviewed).not_to receive(:review!)
     result = described_class.call([valid, duplicate, invalid, already_reviewed], reviewer:)
 
-    expect(result).to have_attributes(reviewed: 1, failures: 1)
+    expect(result).to have_attributes(reviewed: 1, already_reviewed: 1, failures: 1)
     expect(valid.reload.reviewed_by).to eq(reviewer)
     expect(invalid.reload).not_to be_reviewed
   end
