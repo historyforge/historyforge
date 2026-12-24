@@ -12,18 +12,9 @@ module CensusRecords
     NAVIGATION_FILTERS = SearchCriteria::NAVIGATION_FILTERS
 
     prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? }
-    prepend_before_action :check_access, except: %i[rebuild show]
+    prepend_before_action :check_access, except: :show
     prepend_around_action :load_settings
     before_action :restore_search, only: %i[index search], if: -> { request.format.html? }
-
-    def rebuild
-      authorize! :manage, :all
-      CensusYears.each do |year|
-        CensusRecord.for_year(year).rebuild_pg_search_documents
-      end
-      flash[:notice] = 'Person index rebuilt.'
-      redirect_back_or_to(root_path)
-    end
 
     # Renders the schedule landing page or the configured HTML search.
     def index
