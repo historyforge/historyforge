@@ -146,7 +146,7 @@ Give schedule resolution and search rules separate owners. Make this a dedicated
 1. Replace `CensusRoute` with a small `HasCensusDefinition` concern shared by Census and Forge. Resolve and memoize the schedule through `CensusRegistry` using only the jurisdiction and year captured in the URL path. Unknown schedules must still return 404.
 2. Use `CensusDefinition#year`, `#model` and `#route_options` directly where practical. Keep only the delegates and view helpers callers need. Remove duplicate definitions in summaries and bulk updates.
 3. Add `CensusDefinition#search_key` using the existing `year_in_words || id` rule. Make the grid, HTML search restoration and bare navigation use that key explicitly. Check that the default in `RecordNavigationContext` cannot override it through concern inclusion order.
-4. Move grid parameter definitions, navigation filters and `filtered_landing?` to `CensusRecords::SearchCriteria`. Have both legacy redirects in `config/routes.rb` and canonical landing pages use the same decision. Keep range parameters out of navigation and CSV.
+4. Move grid parameter definitions and navigation filters to `CensusRecords::SearchCriteria`. Keep range parameters out of navigation and CSV. The final Main cleanup below retires the temporary `filtered_landing?` redirect rule.
 
 Verify two jurisdictions sharing a year retain independent searches and columns. Exercise bare Previous, Next and Return, explicit URL criteria, filtered and reset redirects, schedule access and unknown paths. Check HTML and JSON routing, CSV, Forge record links, summaries and bulk update views.
 
@@ -209,7 +209,13 @@ Both actions currently announce success even when validation prevents publicatio
 1. **Person generation.** Move `make_person` and `bulk_person_match` to `CensusRecords::PeopleController#create` and `#bulk_create`. Both create people from transcriptions using `People::GenerateFromCensusRecord`. Keep linking an existing person distinct. Exercise the detail button and the grid’s Manage records menu. Preserve their respective permissions, schedule, filters, first 100 rows and return destinations. Verify bulk generation skips linked rows and reports actual creations.
 2. **Transcription autocomplete.** Move `autocomplete` and `building_autocomplete` to `CensusRecords::AutocompleteController`. Keep the existing suggestion services and response shapes. Exercise attribute suggestions in transcription and bulk update forms, plus building selection by address and locality. Check empty results and denied schedule access. Grid refinements and recorded values stay in Grid.
 3. **Administrative index rebuild.** Move the header’s Rebuild Index POST to `Admin::SearchIndexesController#create`. Preserve the route helper, administrator permission and return path. The operation rebuilds Census search documents across years. Correct the misleading Person index notice. Verify which schedules are rebuilt and that a denied request starts no work.
-4. **Finish Main.** Aim for the seven REST actions. Route both HTML entry points to `index` if the landing and filtered search URLs retain their distinct redirect, reset and restoration behavior. Replace `save_as` with the Add another workflow below. Keep ordinary form preparation, validation and rendering together. Consider a form submission service or grid view model only if the remaining logic warrants one.
+4. **Finish Main.** Aim for the seven REST actions. Route both HTML entry points to `index` and follow the URL rules below. Replace `save_as` with the Add another workflow below. Keep ordinary form preparation, validation and rendering together. Consider a form submission service or grid view model only if the remaining logic warrants one.
+
+### Census list URLs in the final cleanup
+
+- Remove `filtered_landing?`, its query key list and the HTML and CSV callbacks that permanently redirect filtered requests. Serve a filtered year URL directly. Keep generating `/search` links and keep the existing crawl rules. Preserve the jurisdiction redirects for legacy paths and carry the original query through unchanged.
+- Set `X-Robots-Tag: noindex` on filtered HTML using the search already built for the page. Cover active filters, summary selections, scope, explicit sorting and locality. Keep bare year and individual record indexing unchanged and respect stricter site settings. Leave CSV verification and its robots headers intact.
+- Verify both URL forms return the same grid criteria. Exercise a sorted landing page saved with `results=1`, a remembered search, reset, invalid filters, legacy bookmarks and verified CSV. Update the crawl policy description in `docs/configuration.md`.
 
 ### Add another person during transcription
 
