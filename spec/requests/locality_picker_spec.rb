@@ -72,14 +72,14 @@ RSpec.describe 'Header locality picker' do
   it 'accepts only local paths as return destinations' do
     locality = create(:locality)
     external = 'https://other.example/people/1'
-    [external, '//other.example/people/1', 'people/1'].each do |return_to|
+    [external, '//other.example/people/1?locality_slug=old', 'people/1', '/bad%path'].each do |return_to|
       get picker_localities_path(return_to:)
       expect(response).to have_http_status(:bad_request)
-    end
 
-    put set_locality_path(locality), params: { return_to: external }, headers: { 'Referer' => external }
-    expect(response).to redirect_to(root_path)
-    put reset_localities_path, params: { return_to: external }, headers: { 'Referer' => external }
-    expect(response).to redirect_to(root_path)
+      put set_locality_path(locality), params: { return_to: }, headers: { 'Referer' => external }
+      expect(response).to redirect_to(root_path)
+      put reset_localities_path, params: { return_to: }, headers: { 'Referer' => external }
+      expect(response).to redirect_to(root_path)
+    end
   end
 end

@@ -140,22 +140,24 @@ class LocalitiesController < ApplicationController
   def redirect_to_locality_return_path
     return unless (path = locality_return_path)
 
-    redirect_to path, status: :see_other
+    redirect_to path, status: :see_other, allow_other_host: false
   end
 
   # @return [String, nil] A local path with locality slug overrides removed from
   #   both the query and record navigation, or nil for an invalid return path.
   def locality_return_path
     path = params[:return_to]
-    return unless path.is_a?(String) && path.start_with?('/') && !path.start_with?('//') && url_from(path)
+    return unless path.is_a?(String) && path.start_with?('/') && !path.start_with?('//')
 
     destination = URI.parse(path)
     query = URI.decode_www_form(destination.query.to_s)
-    return path unless query.reject! { |key, _| %w[locality_slug navigation[locality_slug]].include?(key) }
+    if query.reject! { |key, _| %w[locality_slug navigation[locality_slug]].include?(key) }
+      destination.query = URI.encode_www_form(query).presence
+      path = destination.to_s
+    end
 
-    destination.query = URI.encode_www_form(query).presence
-    destination.to_s
-  rescue ArgumentError
+    url_from(path)
+  rescue ArgumentError, URI::InvalidURIError
     nil
   end
 
