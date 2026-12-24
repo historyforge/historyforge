@@ -3,7 +3,10 @@
 class FlagsController < ApplicationController
   include RestoreSearch
 
+  # Reject unsupported formats before cleaning up orphaned flags.
   def index
+    return reject_unsupported_format unless accepts_html?
+
     @search = Flag.unresolved.order('created_at asc').ransack(params[:q])
     @flags = @search.result
                     .preload(:flaggable, :flagged_by)
@@ -18,7 +21,7 @@ class FlagsController < ApplicationController
     @flag = Flag.new
     @flag.flaggable = find_flaggable
     authorize! :create, @flag
-    render layout: false
+    render_html_template layout: false
   end
 
   def create
@@ -52,7 +55,7 @@ class FlagsController < ApplicationController
       redirect_back fallback_location: url_for(action: :show)
     else
       flash[:error] = 'Something prevented us from saving your changes!'
-      render action: :show
+      render_html_template action: :show
     end
   end
 

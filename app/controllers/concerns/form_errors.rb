@@ -5,8 +5,8 @@ module FormErrors
 
   private
 
-  # Renders a form action with unprocessable entity status for Turbo compatibility
-  # Automatically handles validation error rendering without requiring explicit status codes
+  # Redisplays invalid forms as HTML with status 422 for Turbo. Clients that
+  # cannot receive the HTML form get an empty 406 response.
   #
   # @param action [Symbol] The action to render (:new, :edit, etc.)
   # @param options [Hash] Additional options to pass to render
@@ -17,7 +17,7 @@ module FormErrors
   #     render_form_with_errors(:new)
   #   end
   def render_form_with_errors(action, **options)
-    render({ action: action, status: :unprocessable_content }.merge(options))
+    render_html_template({ action: action, status: :unprocessable_content }.merge(options))
   end
 end
 

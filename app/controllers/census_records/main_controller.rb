@@ -17,7 +17,7 @@ module CensusRecords
     # Renders the schedule landing page or the configured HTML search.
     def index
       authorize! :read, resource_class
-      return head :not_acceptable unless request.negotiate_mime([Mime[:html]]) == Mime[:html]
+      return reject_unsupported_format unless accepts_html?
 
       @page_title = page_title
       load_census_grid

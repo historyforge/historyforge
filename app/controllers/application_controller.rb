@@ -22,6 +22,7 @@ class ApplicationController < ActionController::Base
                 ActionController::MethodNotAllowed, with: :page_not_found
   end
 
+  rescue_from ActionController::UnknownFormat, with: :unsupported_format
   rescue_from CanCan::AccessDenied, with: :permission_denied
   rescue_from ActionDispatch::Http::Parameters::ParseError, SearchQueryBuilder::InvalidFilters, with: :invalid_request_parameters
 
@@ -78,6 +79,31 @@ class ApplicationController < ActionController::Base
   end
 
   private
+
+  # @return [Boolean] Whether the client accepts HTML, including via a wildcard.
+  def accepts_html?
+    request.negotiate_mime([Mime[:html]]) == Mime[:html]
+  end
+
+  # Implicit rendering and respond_to raise UnknownFormat when no representation
+  # matches. Preserve Rails' MissingExactTemplate error for a missing browser view.
+  def unsupported_format(error)
+    raise error unless error.instance_of?(ActionController::UnknownFormat)
+
+    reject_unsupported_format
+  end
+
+  # Keep Rails from treating an empty 406 as executable JavaScript on a non-XHR GET.
+  def reject_unsupported_format
+    head :not_acceptable, content_type: 'text/plain'
+  end
+
+  # Check the request before Rails can fall back to HTML for JavaScript-only clients.
+  def render_html_template(...)
+    return reject_unsupported_format unless accepts_html?
+
+    render(...)
+  end
 
   def invalid_request_parameters
     head :bad_request

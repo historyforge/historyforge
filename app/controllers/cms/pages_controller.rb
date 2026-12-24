@@ -13,7 +13,7 @@ class Cms::PagesController < ApplicationController
   end
 
   def show
-    render layout: 'cms'
+    render_html_template layout: 'cms'
   end
 
   def new

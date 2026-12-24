@@ -14,7 +14,7 @@ module CachesDetailPage
   # @yieldparam public_document [Boolean] Whether the page is the shared public document.
   # @yieldreturn [Object] The authorized page view model, built only for live renders.
   def serve_detail_page(cache:, check_access: nil)
-    return head :not_acceptable unless request.negotiate_mime([Mime[:html]]) == Mime[:html]
+    return reject_unsupported_format unless accepts_html?
 
     @detail_cache_family = cache
     public_document = public_detail_document?

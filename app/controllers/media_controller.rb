@@ -14,10 +14,8 @@ class MediaController < ApplicationController
 
   helper_method :what, :model_class
 
-  # Lists readable media as HTML. Returns 406 when the client excludes HTML.
+  # Lists readable media as HTML, scoped to the current user's permissions.
   def index
-    return head :not_acceptable unless request.negotiate_mime([Mime[:html]]) == Mime[:html]
-
     @search = model_class.ransack(params[:q])
     @assets = @search.result
                      .page(params[:page] || 1)
@@ -83,7 +81,7 @@ class MediaController < ApplicationController
       redirect_to @building || @person || { action: :index }
     else
       flash[:error] = "Sorry we could not delete the #{what}."
-      render action: :show
+      render_html_template action: :show
     end
   end
 

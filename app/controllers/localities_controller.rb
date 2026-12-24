@@ -14,8 +14,8 @@ class LocalitiesController < ApplicationController
     response.cache_control[:private] = true
     return head :bad_request unless (return_path = locality_return_path)
 
-    render :picker, layout: false,
-                    locals: { localities: LocalityPicker.entries, active_locality: Current.locality_id, return_path: }
+    locals = { localities: LocalityPicker.entries, active_locality: Current.locality_id, return_path: }
+    render_html_template :picker, layout: false, locals:
   end
 
   def set
@@ -72,7 +72,7 @@ class LocalitiesController < ApplicationController
     redirect_to census_coverage_import_localities_path, notice:, status: :see_other
   rescue ArgumentError => error
     @import_error = error.message
-    render :census_coverage_import, status: :unprocessable_content
+    render_html_template :census_coverage_import, status: :unprocessable_content
   end
 
   def census_coverage
@@ -92,7 +92,7 @@ class LocalitiesController < ApplicationController
                   notice: 'Coverage target saved.', status: :see_other
     else
       load_transcription_counts
-      render :census_coverage, status: :unprocessable_content
+      render_html_template :census_coverage, status: :unprocessable_content
     end
   end
 
