@@ -137,7 +137,7 @@ People is complete through #800. Buildings grid, navigation and CSV merged in #8
 
 For each grid, use the HTML page’s actual row URL. Test missing and oversized ranges, old saved columns, a column update and reload, and unchanged preferences after scrolling. With 103 matching rows and one excluded row, compare the two blocks, Next from row 100 to 101, and the verified CSV. Use a normal unrestricted search for this check.
 
-After step 7, start slice 5 with Census review. Finish the remaining Census workflows before the final integrated review. Slice 6 is already complete.
+After step 7, start slice 5 with Census review. Finish the four Census PRs and the separate [post-Census cleanup](#post-census-cleanup) before the final integrated review. Slice 6 is already complete.
 
 ### CensusRoute cleanup handoff
 
@@ -225,6 +225,16 @@ The transcriber should type shared information once. When they save a person and
 - **From detail**, let Add another open `new` by GET with the source record ID and continuation choice. Resolve the source within the URL’s schedule, check read and create permissions, and leave the database unchanged until Save.
 - Share the five choices across both entry points. Use `NextCensusRecordAttributes` to carry the appropriate fields for the same family, dwelling, street, page or enumeration district and advance the line, side and page. Keep the prefill allowlist. Never copy the previous record’s Person link or review status.
 - Browser-test consecutive entries and starting from detail. Check corrected values, validation failure and retry, and a fresh unsaved form. Cover each choice, end-of-side and end-of-page transitions, and denied source access with focused specs.
+
+### Post-Census cleanup
+
+After reporting the final Census Main PR, open one separate draft for the following cleanup. Stack it on that PR if still open, otherwise branch from updated #789. Leave cache versions unchanged.
+
+- **Crawler detection.** Confirm Forge and Media have no remaining callers of `bot?`, then remove their unused `BotDetection` includes. Drop redundant lowercasing and individual patterns already covered by the case-insensitive `bot` and `spider` matches. Preserve the other recognized agents. Verify ordinary browsers still navigate and recognized crawlers receive the existing 404 and headers before record or neighbor lookup on Previous, Next and Return across all three resources.
+- **Utility links.** Remove `rel="nofollow"` only from the administrator-only vocabulary terms CSV and Census coverage template links. Check the rendered links and access restrictions. Preserve public link attributes, media and narrative permissions, and the existing crawl rules.
+- **Nearby Buildings.** Move `SearchQueryBuilder#navigation_neighbors` into a private `BuildingSearch` method for the five nearest buildings. Its only caller always deduplicates, so remove the `unique` option. Preserve distance order and apply the five-row limit before deduplication. Test a duplicate within the five, wraparound and a record outside the selection. Keep ordinary Buildings, People and Census navigation on `SearchNavigationNeighbors`.
+
+Run focused navigation, admin, Forge and media checks. Report the draft, head and results, then stop for the integrated review.
 
 ## 6 · Report invalidation failures after commit
 
