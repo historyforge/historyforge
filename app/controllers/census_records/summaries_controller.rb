@@ -2,7 +2,7 @@
 
 module CensusRecords
   class SummariesController < ApplicationController
-    include CensusRoute
+    include HasCensusDefinition
     include GridSearchParameters
     include VerifyCsvDownload
 
@@ -43,16 +43,10 @@ module CensusRecords
     end
     helper_method :summary_locality_return_path, :summary_locality_id
 
-    helper_method :resource_class
-
     private
 
     def check_access
       permission_denied unless can_census?(year)
-    end
-
-    def resource_class
-      census_definition.model
     end
   end
 end

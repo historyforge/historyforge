@@ -16,6 +16,11 @@ CensusDefinition = Data.define(:id, :jurisdiction, :year, :reference_date, :name
     { jurisdiction:, year: }
   end
 
+  # @return [String] The historical preference key, or the ID of a newer schedule.
+  def search_key
+    year_in_words || id
+  end
+
   # @return [Class<CensusRecord>] The ActiveRecord class for this census.
   def model
     model_name.constantize

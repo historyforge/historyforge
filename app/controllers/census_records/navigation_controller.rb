@@ -4,14 +4,16 @@ module CensusRecords
   # Follows ordered records within the readable schedule selected by the URL.
   class NavigationController < ApplicationController
     include SearchResultNavigation
-    include CensusRoute
+    include HasCensusDefinition
 
-    NAVIGATION_FILTERS = CensusRoute::NAVIGATION_FILTERS
+    NAVIGATION_FILTERS = SearchCriteria::NAVIGATION_FILTERS
 
     prepend_around_action :load_settings
     before_action :authorize_schedule
 
     private
+
+    delegate :search_key, to: :census_definition, private: true
 
     def authorize_schedule
       permission_denied unless can_census?(year)

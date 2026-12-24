@@ -3,7 +3,7 @@
 module CensusRecords
   # Challenges and streams list CSV for the schedule selected by the URL.
   class ExportsController < ApplicationController
-    include CensusRoute
+    include HasCensusDefinition
     include GridSearchParameters
     include RenderCsv
     include SqlInjectionProtection
@@ -22,7 +22,7 @@ module CensusRecords
       path = census_search_path(**census_route_options, format: :csv)
       render_csv("census-records-#{year}", resource_class, path:, values_for: DisplayFields.method(:values)) do
         @search = CensusRecordSearch.generate(
-          params: grid_search_params(*CensusRoute::GRID_PARAMETERS).except(:from, :to),
+          params: grid_search_params(*SearchCriteria::GRID_PARAMETERS).except(:from, :to),
           definition: census_definition,
           user: current_user,
           creator_scope: creator_search_scope(resource_class)
@@ -41,7 +41,7 @@ module CensusRecords
     # A filtered landing download redirects to the canonical search URL with its original query.
     def redirect_filtered_landing
       query = request.query_parameters
-      return unless CensusRoute.filtered_landing?(query)
+      return unless SearchCriteria.filtered_landing?(query)
 
       filters = query['s']
       SearchQueryBuilder.parse_filters(filters) if query.key?('s') && !filters.is_a?(Hash)

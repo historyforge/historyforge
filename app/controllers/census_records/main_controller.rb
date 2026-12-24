@@ -4,11 +4,11 @@ module CensusRecords
   # Serves census records and grids and handles editing and review.
   class MainController < ApplicationController
     include AdvancedRestoreSearch
-    include CensusRoute
+    include HasCensusDefinition
     include CachesDetailPage
     include SqlInjectionProtection
 
-    NAVIGATION_FILTERS = CensusRoute::NAVIGATION_FILTERS
+    NAVIGATION_FILTERS = SearchCriteria::NAVIGATION_FILTERS
 
     prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? }
     prepend_before_action :check_access, except: %i[rebuild show]
@@ -198,6 +198,8 @@ module CensusRecords
 
     private
 
+    delegate :search_key, to: :census_definition, private: true
+
     # Checks schedule visibility before live or cached delivery and preserves
     # the installation-wide robots policy on cache hits.
     def check_detail_access
@@ -256,7 +258,7 @@ module CensusRecords
       return unless request.get? || request.head?
 
       query = request.query_parameters
-      return unless CensusRoute.filtered_landing?(query)
+      return unless SearchCriteria.filtered_landing?(query)
 
       filters = query['s']
       SearchQueryBuilder.parse_filters(filters) if query.key?('s') && !filters.is_a?(Hash)
@@ -331,7 +333,7 @@ module CensusRecords
     end
 
     def search_params
-      grid_search_params(*CensusRoute::GRID_PARAMETERS)
+      grid_search_params(*SearchCriteria::GRID_PARAMETERS)
     end
 
     def bulk_update_search_token

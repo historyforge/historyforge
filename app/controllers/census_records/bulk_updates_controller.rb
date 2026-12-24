@@ -2,7 +2,7 @@
 
 module CensusRecords
   class BulkUpdatesController < ApplicationController
-    include CensusRoute
+    include HasCensusDefinition
 
     before_action :authorize_bulk_update
     before_action :load_search_criteria, only: %i[index new create]
@@ -58,12 +58,6 @@ module CensusRecords
       @bulk_update.destroy
       redirect_to(census_bulk_index_path(**census_route_options, search: search_token))
     end
-
-    def resource_class
-      census_definition.model
-    end
-
-    helper_method :resource_class
 
     private
 
