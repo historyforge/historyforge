@@ -130,7 +130,7 @@ For these Buildings rows David has authorized stacked drafts. Start the first on
 | Order | Scope | What to verify before handoff |
 | --- | --- | --- |
 | 1 | Buildings lookups and photos | Restrict address suggestions to readable buildings before applying the five-result limit. Preserve history editing, media selection and photo redirects. |
-| 2 | Buildings review | Separate standalone and bulk review. Save and review an edited building atomically. |
+| 2 | Buildings review | Keep Review on the detail page and in bulk actions. Saving edits leaves an unreviewed building unpublished. |
 | 3 | Buildings form submission | Move history input handling into a service and finish simplifying Main. |
 | 4 | Census grid | Preserve HTML landing and search, legacy redirects and schedule keys. Trace row, refinement, recorded-value and metadata consumers. Test schedule access, locality, summary filters, and independent preferences across schedules. |
 | 5 | Census navigation | Apply the navigation contract with schedule access and canonical jurisdiction/year paths. Test summary results, sheet order, edit and failed save, and bare return to the correct schedule. |
@@ -180,9 +180,19 @@ Run the request specs for grid navigation, People search, search persistence, lo
 
 ## 5 · Extract secondary workflows selectively
 
-The Buildings work is covered by the earlier handoff. Group remaining Census reviews, person matching and autocomplete by real callers. Check who uses Census rebuild before moving it. Leave routine CRUD together. Keep form preparation and validation errors working.
+The Buildings work is covered by the earlier handoff. Extract Census review as described below. Group person matching and autocomplete by real callers. Check who uses Census rebuild before moving it. Leave routine CRUD together. Keep form preparation and validation errors working.
 
 Review each moved action’s authorization, permitted parameters, CSRF behavior, redirect and failure path. Exercise editor and reviewer workflows, bulk scope, Census save-as and Building history edits. Stop when the remaining controller is easy to follow. Avoid creating a controller for every helper.
+
+### Census review handoff
+
+Move the existing PUT `reviewed` and POST `bulk_review` routes to `CensusRecords::ReviewsController#create` and `#bulk_create`. Keep ordinary Save separate from Review. Preserve schedule access, review permissions, search scope, the existing bulk limit, redirects and model callbacks.
+
+Both actions currently announce success even when validation prevents publication. `review!` can return the record after a failed save. Check the resulting review state before reporting success.
+
+- For a single failure, show the validation errors and leave the record unpublished. Exercise the browser workflow from Edit through Save to Review on the detail page.
+- For bulk review, report actual counts of newly reviewed, already reviewed and failed records. Keep successful reviews when another row fails.
+- Add request regressions for a real validation failure and a mixed batch. Follow redirects and check the rendered messages against reloaded review timestamps and reviewer IDs. Verify that a repeat review preserves the original attribution and that out-of-scope rows stay untouched.
 
 ## 6 · Report invalidation failures after commit
 
