@@ -11,16 +11,24 @@ module Buildings
     describe 'saving a new building' do
       before { allow(Rails.env).to receive(:test?).and_return(false) }
 
-      def save_with_lookup(latitude:, longitude:)
-        expect(Geocoder::Lookup.get(:google)).to receive(:fetch_data) do |query|
+      def stub_lookup(latitude:, longitude:)
+        lookup = Geocoder::Lookup.get(:google)
+        allow(lookup).to receive(:fetch_data) do |query|
           expect(query.text).to eq('10 Coddington Rd Ithaca')
           {
             'status' => 'OK',
             'results' => [{ 'geometry' => { 'location' => { 'lat' => latitude, 'lng' => longitude } } }],
           }
         end
+        lookup
+      end
+
+      def save_with_lookup(latitude:, longitude:)
+        lookup = stub_lookup(latitude:, longitude:)
         address = build(:address, house_number: '10', prefix: nil, name: 'Coddington', suffix: 'Rd', city: 'Ithaca')
-        create(:building, locality:, addresses: [address], lat: nil, lon: nil).reload
+        building = create(:building, locality:, addresses: [address], lat: nil, lon: nil)
+        expect(lookup).to have_received(:fetch_data).once
+        building.reload
       end
 
       it 'persists provider coordinates within 50 kilometers of the locality center' do
@@ -33,6 +41,49 @@ module Buildings
         building = save_with_lookup(latitude: 42.993, longitude: -76.49)
 
         expect(building).to have_attributes(lat: locality.latitude, lon: locality.longitude)
+      end
+
+      context 'when an import creates the building from a census address' do
+        let(:record) do
+          Census1900Record.new(locality:, street_house_number: '10', street_name: 'Coddington',
+                               street_suffix: 'Rd', city: 'Ithaca')
+        end
+
+        [[42.449, -76.505], [0, 0]].each do |latitude, longitude|
+          it "preserves an imported coordinate pair at #{latitude}, #{longitude}" do
+            lookup = stub_lookup(latitude: 42.543, longitude: -76.49)
+
+            building = BuildingFromAddress.new(record, latitude: latitude.to_s, longitude: longitude.to_s).perform
+
+            expect(building.reload).to have_attributes(lat: latitude, lon: longitude)
+            expect(lookup).not_to have_received(:fetch_data)
+          end
+        end
+
+        it 'geocodes the building when the import supplies no coordinates' do
+          lookup = stub_lookup(latitude: 42.543, longitude: -76.49)
+
+          building = BuildingFromAddress.new(record).perform
+
+          expect(lookup).to have_received(:fetch_data).once
+          expect(building.reload).to have_attributes(lat: 42.543, lon: -76.49)
+        end
+
+        [
+          ['garbage', '0', 'latitude'],
+          ['NaN', '0', 'latitude'],
+          ['91', '0', 'latitude'],
+          ['0', '181', 'longitude'],
+        ].each do |latitude, longitude, axis|
+          it "rejects invalid import #{axis} #{axis == 'latitude' ? latitude : longitude}" do
+            lookup = stub_lookup(latitude: 42.543, longitude: -76.49)
+
+            expect do
+              BuildingFromAddress.new(record, latitude:, longitude:).perform
+            end.to raise_error(ArgumentError, /Invalid import #{axis}/)
+            expect(lookup).not_to have_received(:fetch_data)
+          end
+        end
       end
     end
 

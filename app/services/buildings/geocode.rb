@@ -15,6 +15,7 @@ module Buildings
 
     def call
       return if Rails.env.test?
+      return if building.lat.present? && building.lon.present?
 
       perform_geocoding
       validate_distance_from_locality_center
