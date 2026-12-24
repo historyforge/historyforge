@@ -34,8 +34,8 @@
             span.badge.badge-danger UNREVIEWED
             br
           = [record.caption, record.date_text].select(&:present?).join('<br />').html_safe
-          = record.buildings.map { |building| link_to(building.street_address, building) }.join('<br />').html_safe
-          = record.people.map { |person| link_to(person.name, person) }.join('<br />').html_safe
+          = media_building_links(record.buildings)
+          = media_person_links(record.people)
         .col-xl-3.col-lg-3.col-sm-12.col-xs-12.text-right
           - if record.remote_url
             = link_to record.remote_url, target: :_blank, class: 'btn btn-xs btn-light' do

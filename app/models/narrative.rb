@@ -47,7 +47,7 @@ class Narrative < ApplicationRecord
   has_rich_text :sources
   validates :story, :sources, presence: true
 
-  default_scope -> { order(:weight) }
+  default_scope -> { order(:weight, :id) }
   scope :with_attached_file, -> { with_all_rich_text }
   scope :unreviewed_only, ->(val) { val == "1" ? unreviewed : self }
   scope :name_cont, ->(name) do

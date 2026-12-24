@@ -20,6 +20,7 @@ class MediaController < ApplicationController
 
     @search = model_class.ransack(params[:q])
     @assets = @search.result
+                     .order(:id)
                      .page(params[:page] || 1)
                      .per(20)
                      .includes(buildings: :addresses)

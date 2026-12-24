@@ -262,8 +262,9 @@ class Building < ApplicationRecord
     [street_address, city, AppConfig[:state]].join(" ")
   end
 
+  # @return [String] Architect credits in the same full-name order as the summary.
   def architects_list
-    architects.map(&:name).join(", ")
+    architects.map(&:name).sort.join(', ')
   end
 
   def architects_list=(value)
@@ -354,11 +355,13 @@ class Building < ApplicationRecord
     @resident_households_by_year ||= Buildings::FindResidents.households_by_year(residents)
   end
 
+  # @return [Address] A new form row using the last draft or highest saved ID,
+  #   independent of the order in which the editor loaded persisted addresses.
   def next_address
     Address.new.tap do |address|
       next if new_record? || addresses.blank?
 
-      last_address = addresses.last
+      last_address = addresses.reverse_each.find(&:new_record?) || addresses.max_by(&:id)
       address.name = last_address.name
       address.prefix = last_address.prefix
       address.suffix = last_address.suffix

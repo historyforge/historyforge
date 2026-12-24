@@ -74,7 +74,10 @@ module Cms
     #   @return [String, nil]
     json_attribute :css_compiled, :string
 
-    has_many :widgets, class_name: '::Cms::PageWidget', dependent: :destroy, inverse_of: :page, foreign_key: :cms_page_id
+    # Template variables are assigned in ID order, so the last visible widget
+    # with a given name wins consistently in pages with repeated tokens.
+    has_many :widgets, -> { order(:id) }, class_name: '::Cms::PageWidget', dependent: :destroy,
+                       inverse_of: :page, foreign_key: :cms_page_id
     accepts_nested_attributes_for :widgets, reject_if: :all_blank, allow_destroy: true
 
     embeds_many :dummy_vars, class_name: '::Cms::Page::DummyVar'

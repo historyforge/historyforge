@@ -5,6 +5,22 @@ require 'rails_helper'
 RSpec.describe 'CMS pages', type: :request do
   include Devise::Test::IntegrationHelpers
 
+  it 'uses the highest-ID visible widget when multiple widgets share a template name' do
+    page = Cms::Page.create!(title: 'Guides', url_path: '/guides', template: '{{guide}}', published: true)
+    attrs = { type: 'Cms::Document', name: 'guide', human_name: 'Guide' }
+    original = page.widgets.create!(**attrs, title: 'First guide')
+    page.widgets.create!(**attrs, title: 'Public guide')
+    page.widgets.create!(**attrs, title: 'Member guide', access_callback: 'user_signed_in?')
+    original.update!(title: 'Revised first guide')
+
+    get page.url_path
+    expect(response.parsed_body.css('.cms-document a').map(&:text)).to eq(['Public guide'])
+
+    sign_in create(:active_user)
+    get page.url_path
+    expect(response.parsed_body.css('.cms-document a').map(&:text)).to eq(['Member guide'])
+  end
+
   it 'offers administrators an edit link on a standalone page before and after unpublishing' do
     sign_in create(:administrator)
     page = Cms::Page.create!(title: 'Transcriber notes', url_path: '/transcriber-notes', published: true)

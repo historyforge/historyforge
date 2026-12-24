@@ -29,15 +29,7 @@
       - if @asset.date_text
         h4 #{@asset.date_text}
 
-      - if @asset.buildings.present?
-        h4 Buildings
-        - @asset.buildings.each do |building|
-          p
-            - building.addresses.each do |address|
-              = link_to(address.address_with_year, building, class: 'd-block')
-      - if @asset.people.present?
-        h4 People
-        p= safe_join(@asset.people.map { |person| link_to(person.name, person) }, tag.br)
+      = render 'media/linked_records', asset: @asset
   - if can?(:review, @asset) && !@asset.reviewed?
     - if @asset.errors.any?
       = review_error_messages_for @asset

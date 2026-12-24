@@ -9,6 +9,37 @@ RSpec.describe 'Media display', type: :request do
 
   before { sign_in editor }
 
+  it 'orders linked buildings by street and house number and people by surname on both pages' do
+    places = [['Oak', '3'], ['Elm', '10'], ['Elm', '2']].map do |street, number|
+      create(:building, addresses: [build(:address, name: street, house_number: number, prefix: nil, suffix: 'St')])
+    end
+    people = [create(:person, last_name: 'West'), create(:person, last_name: 'Adams')]
+    audio = Audio.create!(created_by: editor, buildings: places, people:)
+
+    [audios_path, audio_path(audio)].each do |path|
+      get path
+      expect(response).to have_http_status(:ok)
+      links = response.parsed_body.css('#photograph-page a, #photographs a').map { |a| a['href'] }
+      expect(links.grep(%r{^/buildings/})).to eq(places.reverse.map { |place| building_path(place) })
+      expect(links.grep(%r{^/people/})).to eq(people.reverse.map { |person| person_path(person) })
+    end
+  end
+
+  it 'breaks ties by ID for equally dated and undated recordings and equally weighted narratives' do
+    building = create(:building)
+    audios = [nil, '1900', '1900', nil].map do |year|
+      Audio.create!(created_by: editor, date_type: :year, date_year: year)
+    end
+    stories = [2, 1, 1].map do |weight|
+      create(:narrative, created_by: editor, weight:, story: 'A memory', sources: 'Diary')
+    end
+    building.audios = audios.reverse
+    building.narratives = stories.reverse
+
+    expect(building.audios.in_chronological_order.to_a).to eq(audios.values_at(1, 2, 0, 3))
+    expect(building.narratives.reload.to_a).to eq(stories.values_at(1, 2, 0))
+  end
+
   it 'displays photograph dates and falls back to No date for undated photographs' do
     dated = create_photograph(caption: 'Canal warehouse', date_text: 'Circa 1940')
     undated = create_photograph(caption: 'Railway platform')

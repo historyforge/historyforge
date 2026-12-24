@@ -29,7 +29,7 @@ module Buildings
       @combinations = if combination_groups
                         combination_groups.map { |group| earlier_buildings(picker, group[:building_ids], group[:year]) }
                       else
-                        building.combined_from.group_by(&:combined_year).map do |year, units|
+                        saved_combinations(building).map do |year, units|
                           earlier_buildings(picker, units.map(&:id), year)
                         end
                       end
@@ -47,6 +47,12 @@ module Buildings
     end
 
     private
+
+    # Match the history display without reordering an editor’s failed submission.
+    def saved_combinations(building)
+      building.combined_from.sort_by { |unit| [unit.combined_year || Float::INFINITY, unit.id] }
+              .group_by(&:combined_year)
+    end
 
     def earlier_buildings(picker, building_ids, year)
       ids = Array(building_ids)

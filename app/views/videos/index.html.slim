@@ -40,7 +40,7 @@
             span.badge.badge-danger UNREVIEWED
             br
           = [display.title, display.date].select(&:present?).join('<br />').html_safe
-          = record.buildings.map { |building| link_to(building.street_address, building) }.join('<br />').html_safe
+          = media_building_links(record.buildings)
         .col-xl-3.col-lg-3.col-sm-12.col-xs-12.text-right
           = link_to record, class: 'btn btn-xs btn-light' do
             i.fa.fa-eye
