@@ -83,7 +83,7 @@ class MediaController < ApplicationController
       redirect_to @building || @person || { action: :index }
     else
       flash[:error] = "Sorry we could not delete the #{what}."
-      render action: :show
+      render_html_template action: :show
     end
   end
 

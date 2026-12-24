@@ -37,7 +37,7 @@ class TermsController < ApplicationController
     return head :no_content unless records
 
     @records = records.page(params[:page] || 1).per(10)
-    render partial: 'peeps'
+    render_html_template partial: 'peeps'
   end
 
   def new

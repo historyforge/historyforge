@@ -22,6 +22,7 @@ class ApplicationController < ActionController::Base
                 ActionController::MethodNotAllowed, with: :page_not_found
   end
 
+  rescue_from ActionController::UnknownFormat, with: :unsupported_format
   rescue_from CanCan::AccessDenied, with: :permission_denied
   rescue_from ActionDispatch::Http::Parameters::ParseError, SearchQueryBuilder::InvalidFilters, with: :invalid_request_parameters
 
@@ -78,6 +79,22 @@ class ApplicationController < ActionController::Base
   end
 
   private
+
+  # Implicit rendering and respond_to raise UnknownFormat when no representation
+  # matches. Preserve Rails' MissingExactTemplate error for a missing browser view.
+  def unsupported_format(error)
+    raise error unless error.instance_of?(ActionController::UnknownFormat)
+
+    head :not_acceptable
+  end
+
+  # Explicit renders bypass implicit format negotiation. Check the formats Rails
+  # will search, including HTML fallbacks, before looking up an HTML-only view.
+  def render_html_template(...)
+    return head :not_acceptable unless lookup_context.formats.include?(:html)
+
+    render(...)
+  end
 
   def invalid_request_parameters
     head :bad_request
