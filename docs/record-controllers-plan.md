@@ -123,9 +123,7 @@ Verify HTML index routing and restoration with pre-existing searches and columns
 
 ### Remaining controller work
 
-People is complete through #800. Buildings grid, navigation and CSV are merged in #801–803. David brought the remaining Buildings work from slice 5 forward. Finish the three Buildings rows below before starting Census.
-
-For these Buildings rows David has authorized stacked drafts. Start the first on #789. After review, branch from the preceding reviewed head and target that branch if still open, otherwise use updated #789. David handles the merge commits. This exception supersedes the per-session branching instructions above for this stack only.
+People is complete through #800. Buildings grid, navigation and CSV merged in #801–803. The three Buildings cleanup steps below merged in #804–806. Continue with Census in the order shown.
 
 | Order | Scope | What to verify before handoff |
 | --- | --- | --- |
@@ -135,10 +133,22 @@ For these Buildings rows David has authorized stacked drafts. Start the first on
 | 4 | Census grid | Preserve HTML landing and search, legacy redirects and schedule keys. Trace row, refinement, recorded-value and metadata consumers. Test schedule access, locality, summary filters, and independent preferences across schedules. |
 | 5 | Census navigation | Apply the navigation contract with schedule access and canonical jurisdiction/year paths. Test summary results, sheet order, edit and failed save, and bare return to the correct schedule. |
 | 6 | Census CSV | Verify both existing list entry points, POST and retry destinations, schedule access, full order and field formatting. Leave summary exports alone. |
+| 7 | CensusRoute cleanup | After navigation and CSV, open a separate PR for [schedule resolution and search criteria](#censusroute-cleanup-handoff). Preserve schedule identity across controllers, views and redirects. |
 
 For each grid, use the HTML page’s actual row URL. Test missing and oversized ranges, old saved columns, a column update and reload, and unchanged preferences after scrolling. With 103 matching rows and one excluded row, compare the two blocks, Next from row 100 to 101, and the verified CSV. Use a normal unrestricted search for this check.
 
-After these six PRs, evaluate the remaining Census workflows in slice 5, then perform the final integrated review. Slice 6 is already complete.
+After step 7, start slice 5 with Census review. Finish the remaining Census workflows before the final integrated review. Slice 6 is already complete.
+
+### CensusRoute cleanup handoff
+
+Give schedule resolution and search rules separate owners. Make this a dedicated PR after Census navigation and CSV, before extracting review. Keep the existing controllers and their authorization checks.
+
+1. Replace `CensusRoute` with a small `HasCensusDefinition` concern shared by Census and Forge. Resolve and memoize the schedule through `CensusRegistry` using only the jurisdiction and year captured in the URL path. Unknown schedules must still return 404.
+2. Use `CensusDefinition#year`, `#model` and `#route_options` directly where practical. Keep only the delegates and view helpers callers need. Remove duplicate definitions in summaries and bulk updates.
+3. Add `CensusDefinition#search_key` using the existing `year_in_words || id` rule. Make the grid, HTML search restoration and bare navigation use that key explicitly. Check that the default in `RecordNavigationContext` cannot override it through concern inclusion order.
+4. Move grid parameter definitions, navigation filters and `filtered_landing?` to `CensusRecords::SearchCriteria`. Have both legacy redirects in `config/routes.rb` and canonical landing pages use the same decision. Keep range parameters out of navigation and CSV.
+
+Verify two jurisdictions sharing a year retain independent searches and columns. Exercise bare Previous, Next and Return, explicit URL criteria, filtered and reset redirects, schedule access and unknown paths. Check HTML and JSON routing, CSV, Forge record links, summaries and bulk update views.
 
 ### Buildings cleanup handoff
 
