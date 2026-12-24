@@ -27,7 +27,9 @@ RSpec.describe 'Census record forms', type: :request do
     follow_redirect!
     expect(response).to have_http_status(:ok)
     form = Nokogiri::HTML(response.body)
-    { last_name: 'Bell', dwelling_number: '8', line_number: '5', building_id: building.id.to_s }.each do |field, value|
+    expect(form.css('[name="census_record[building_id]"]').sole.name).to eq('select')
+    expect(form.at_css('#building_id option[selected]')['value']).to eq(building.id.to_s)
+    { last_name: 'Bell', dwelling_number: '8', line_number: '5' }.each do |field, value|
       expect(form.at_css("input[name='census_record[#{field}]']")['value']).to eq(value)
     end
   end

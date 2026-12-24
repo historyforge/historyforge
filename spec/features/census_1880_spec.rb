@@ -3,6 +3,8 @@
 require "rails_helper"
 
 RSpec.describe "1880 US Census" do
+  include_context 'Census transcription'
+
   scenario "offers census scope to signed-out visitors", :js do
     visit census_records_path(year: 1880)
 
@@ -202,11 +204,7 @@ RSpec.describe "1880 US Census" do
     expect(page).to have_content "Census Scope"
     expect(find_field("Last Name").value).to eq("Squarepants")
     record = Census1880Record.find_by!(last_name: 'Squarepants')
-    fill_in "Last Name", with: "Roundpants"
-    click_on "Save", match: :first
-    expect(page).to have_current_path(census_record_path(year: 1880, id: record.id), ignore_query: true)
-    expect(page).to have_css('h1', text: 'Roundpants')
-    expect(record.reload).not_to be_reviewed
+    save_census_surname(record, 'Roundpants')
 
     # Now review the record
     page.accept_confirm do

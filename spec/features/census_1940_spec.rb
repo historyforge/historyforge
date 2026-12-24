@@ -3,6 +3,8 @@
 require "rails_helper"
 
 RSpec.describe "1940 US Census" do
+  include_context 'Census transcription'
+
   scenario "record life cycle" do
     user = create(:census_taker)
     user.add_role Role.find_by(name: "reviewer")
@@ -117,9 +119,8 @@ RSpec.describe "1940 US Census" do
     expect(find_field("Last Name").value).to eq("Squarepants")
     expect(page).to have_checked_field("Inst — Institution")
     expect(page).to have_unchecked_field("Private/Non-emergency Government Work")
-    fill_in "Last Name", with: "Roundpants"
-    click_on "Save", match: :first
-    expect(page).to have_content "Roundpants"
+    record = Census1940Record.find_by!(last_name: 'Squarepants')
+    save_census_surname(record, 'Roundpants')
 
     # Now review the record
     page.accept_confirm do

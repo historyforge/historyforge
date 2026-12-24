@@ -3,6 +3,26 @@
 require "rails_helper"
 
 RSpec.describe "1910 US Census" do
+  include_context 'Census transcription'
+
+  scenario 'keeps a linked building outside the address suggestions until explicitly cleared', :js do
+    editor = create(:census_taker)
+    sign_in editor
+    locality = create(:locality)
+    address = { house_number: '405', prefix: 'N', suffix: 'St' }
+    linked = create(:building, locality:, addresses: [build(:address, name: 'Cayuga', **address)])
+    match = create(:building, locality:, addresses: [build(:address, name: 'Tioga', **address)])
+    record = create(:census1910_record, locality:, created_by: editor, building: linked,
+                    street_name: 'Tioga', street_house_number: '405', line_number: 1)
+
+    visit edit_census_record_path(year: 1910, id: record.id)
+    expect(page).to have_css("#building_id option[value='#{match.id}']", visible: :all)
+    expect(find('#building_id').value).to eq(linked.id.to_s)
+    select 'Select a building', from: 'building_id'
+    save_census_edit(record)
+    expect(record.reload.building_id).to be_nil
+  end
+
   scenario "record life cycle" do
     user = create(:census_taker)
     user.add_role Role.find_by(name: "reviewer")
@@ -103,9 +123,8 @@ RSpec.describe "1910 US Census" do
     click_on "Edit"
     expect(page).to have_content "Census Scope"
     expect(find_field("Last Name").value).to eq("Squarepants")
-    fill_in "Last Name", with: "Roundpants"
-    click_on "Save", match: :first
-    expect(page).to have_content "Roundpants"
+    record = Census1910Record.find_by!(last_name: 'Squarepants')
+    save_census_surname(record, 'Roundpants')
 
     # Now review the record
     page.accept_confirm do

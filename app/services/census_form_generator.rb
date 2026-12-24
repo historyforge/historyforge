@@ -73,6 +73,10 @@ class CensusFormGenerator
       options[:inline_label] ||= 'Yes'
     elsif %i[select radio_buttons radio_buttons_other].include?(options[:as])
       options[:collection] = options[:collection].call(form) if options[:collection].respond_to?(:call)
+      # Save must submit the linked building even before the picker loads alternatives.
+      if field == :building_id && form.editing? && (building = form.object.building)
+        options[:collection] = [[building.street_address_for_building_id(form.object.year), building.id]]
+      end
     elsif config.autocomplete_field?(field)
       options[:input_html] ||= {}
       query = { attribute: field }.to_query
