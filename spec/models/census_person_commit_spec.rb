@@ -160,6 +160,26 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
     expect(@person.reload.birth_year).to be_nil
   end
 
+  it 'uses remaining birthplace evidence after deletion and clears the estimate when none remains' do
+    @record.update!(person: @person, pob: 'New York')
+    @other_record = create(:census1920_record, person: @person, locality: @record.locality, pob: 'Italy')
+    expect(@person.reload).to have_attributes(pob: 'New York', is_pob_estimated: true)
+
+    Person.transaction do
+      @record.destroy!
+      expect(@person.reload.pob).to eq('New York')
+      raise ActiveRecord::Rollback
+    end
+    expect(@record.reload).to be_persisted
+    expect(@person.reload.pob).to eq('New York')
+
+    @record.destroy!
+    expect(@person.reload).to have_attributes(pob: 'Italy', is_pob_estimated: true)
+
+    @other_record.destroy!
+    expect(@person.reload).to have_attributes(pob: nil, is_pob_estimated: true)
+  end
+
   it 'preserves an exact birth year and birthplace across linking, correcting, and deleting evidence' do
     exact_birth_details = { birth_year: 1885, is_birth_year_estimated: false, pob: 'France', is_pob_estimated: false }
     @person.update!(exact_birth_details)

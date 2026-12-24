@@ -29,6 +29,19 @@ module People
       person.save if person.will_save_change_to_birth_year?
     end
 
+    # Refreshes estimated values using only the evidence surviving a committed deletion.
+    # @raise [ActiveRecord::RecordInvalid] if the linked Person cannot be saved
+    def refresh_after_deletion
+      return unless record.person_id
+
+      # The Person may have been deleted in the same transaction.
+      person = Person.find_by(id: record.person_id)
+      return unless person
+
+      assign_estimates(person)
+      person.save! if person.changed?
+    end
+
     private
 
     attr_reader :record
@@ -38,11 +51,15 @@ module People
     end
 
     def refresh_person(person)
+      assign_estimates(person)
+      person.save
+    end
+
+    def assign_estimates(person)
       person.is_birth_year_estimated ||= !person.birth_year
       person.is_pob_estimated ||= !person.pob
       person.birth_year = person.estimated_birth_year if person.is_birth_year_estimated?
       person.pob = CensusEstimates.birthplace(records: person.census_records) if person.is_pob_estimated?
-      person.save
     end
   end
 end

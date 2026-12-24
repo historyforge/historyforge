@@ -42,8 +42,11 @@ class CensusRecord < ApplicationRecord
   after_commit on: %i[create update], if: :saved_change_to_person_id? do
     People::RefreshCensusEstimates.new(record: self).refresh_connection
   end
-  after_commit on: %i[update destroy], if: :birth_year_evidence_changed? do
+  after_commit on: :update, if: :birth_year_evidence_changed? do
     People::RefreshCensusEstimates.new(record: self).refresh_birth_year
+  end
+  after_destroy_commit do
+    People::RefreshCensusEstimates.new(record: self).refresh_after_deletion
   end
   # Generation locks and reloads this row, so callbacks that read saved changes run first.
   after_commit :auto_generate_person_record, if: :saved_change_to_reviewed_at?
@@ -239,8 +242,6 @@ class CensusRecord < ApplicationRecord
   end
 
   def birth_year_evidence_changed?
-    return true if destroyed?
-
     # The link callback already refreshes both affected people on a reassignment.
     !saved_change_to_person_id? && previous_changes.keys.intersect?(%w[age age_months birth_month birth_year])
   end
