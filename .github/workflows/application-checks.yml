@@ -24,7 +24,47 @@ jobs:
       - name: Run Brakeman
         run: bin/brakeman
 
+  assets:
+    name: Build test assets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      RAILS_ENV: test
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Build JavaScript and CSS
+        run: |
+          corepack enable
+          yarn install --immutable
+          yarn build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-assets
+          path: app/assets/builds/
+          if-no-files-found: error
+          # A full workflow rerun replaces the artifact. Retried Rails jobs reuse it.
+          overwrite: true
+
   test:
+    needs: assets
+    name: ${{ matrix.group }}
+    strategy:
+      fail-fast: false
+      matrix:
+        group:
+          - Requests A
+          - Requests B
+          - Other Rails specs
+          - Census browser
+          - Other browser A
+          - Other browser B
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -47,7 +87,47 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-assets
+          path: app/assets/builds
+      - name: Pull CI dependency image
+        id: image
+        env:
+          FINGERPRINT: ${{ hashFiles('Dockerfile.ci', 'Dockerfile.ci.dockerignore', 'Gemfile', 'Gemfile.lock', 'package.json', 'yarn.lock', '.yarnrc.yml') }}
+        run: |
+          image="ghcr.io/historyforge/historyforge-ci:deps-$FINGERPRINT"
+          pull_log=$(mktemp)
+          if docker pull "$image" 2>"$pull_log"; then
+            echo "image=$image" >> "$GITHUB_OUTPUT"
+          else
+            cat "$pull_log" >&2
+            if ! grep -Eiq 'manifest unknown|manifest .*not found|denied|unauthorized' "$pull_log"; then
+              exit 1
+            fi
+            echo "::notice::Dependency image is missing or not public for this checkout. Installing on the runner."
+          fi
+      - name: Run Rails checks in the CI image
+        shell: bash
+        if: steps.image.outputs.image != ''
+        env:
+          CI_IMAGE: ${{ steps.image.outputs.image }}
+          POSTGRES_NETWORK: ${{ job.services.postgres.network }}
+          SPEC_GROUP: ${{ matrix.group }}
+        run: |
+          git archive HEAD | docker run --rm -i --shm-size=1g --network "$POSTGRES_NETWORK" \
+            --mount "type=bind,source=$PWD/app/assets/builds,target=/opt/historyforge-ci/app/assets/builds,readonly" \
+            -e DATABASE_HOST=postgres -e DATABASE_USERNAME -e DATABASE_PASSWORD \
+            -e RAILS_ENV -e BASE_URL -e RECAPTCHA_SITE_KEY -e SPEC_GROUP \
+            "$CI_IMAGE" bash -euo pipefail -c '
+              tar -xf -
+              bundle check || bundle install --jobs 4 --retry 3
+              bash bin/ci-check "$SPEC_GROUP"
+            '
       - name: Install system dependencies
+        if: steps.image.outputs.image == ''
         timeout-minutes: 6
         run: |
           # Stop on a failed index refresh instead of downloading from stale indexes.
@@ -58,12 +138,26 @@ jobs:
           fi
           sudo apt-get install -y libpq-dev libvips imagemagick postgresql-client
       - name: Read the Ruby version
+        if: steps.image.outputs.image == ''
         id: ruby
         run: awk '$1 == "ruby" { print "version=" $2; exit }' Gemfile.lock >> "$GITHUB_OUTPUT"
       - uses: ruby/setup-ruby@v1
+        if: steps.image.outputs.image == ''
         with:
           ruby-version: ${{ steps.ruby.outputs.version }}
           bundler-cache: true
+      - name: Run Rails checks on the runner
+        if: steps.image.outputs.image == ''
+        env:
+          SPEC_GROUP: ${{ matrix.group }}
+        run: bash bin/ci-check "$SPEC_GROUP"
+
+  javascript:
+    name: JavaScript
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
@@ -72,26 +166,7 @@ jobs:
         run: |
           corepack enable
           yarn install --immutable
-      - name: Prepare test database
-        run: |
-          cp config/database.example.yml config/database.yml
-          bin/rails db:prepare
-      - name: Run Rails checks
-        run: bin/check --exclude-pattern 'spec/features/**/*_spec.rb'
       - name: Lint JavaScript
         run: yarn lint:js
-      - name: Run browser smoke tests
-        run: |
-          bundle exec rspec \
-            spec/features/bootstrap_components_spec.rb \
-            spec/features/native_autocomplete_spec.rb \
-            spec/features/operator_census_activity_spec.rb \
-            spec/features/buildings_spec.rb \
-            spec/features/building_predecessors_spec.rb \
-            spec/features/building_combinations_spec.rb \
-            spec/features/census_bulk_update_spec.rb \
-            spec/features/forge_spec.rb \
-            spec/features/census_1880_spec.rb \
-            spec/features/media_spec.rb
       - name: Run JavaScript tests
         run: node --test spec/javascript/*.test.cjs

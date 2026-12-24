@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+group=$1
+specs=$(ruby bin/ci-specs "$group")
+if [[ -z "$specs" ]]; then
+  echo "No specs in $group"
+  exit 0
+fi
+
+if [[ ! -s app/assets/builds/application.js ]]; then
+  echo "Missing compiled CI assets in app/assets/builds" >&2
+  exit 1
+fi
+
+export RAILS_ENV=test
+export HEADLESS="${HEADLESS:-1}"
+export SKIP_JS_BUILD=1
+
+cp config/database.example.yml config/database.yml
+bin/rails db:prepare
+mapfile -t spec_files <<< "$specs"
+if [[ "$group" == "Other Rails specs" ]]; then
+  bundle exec rails zeitwerk:check
+fi
+
+exec bundle exec rspec "${spec_files[@]}"

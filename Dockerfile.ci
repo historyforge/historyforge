@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1
+ARG RUBY_VERSION
+FROM node:22-bookworm-slim AS node
+FROM ruby:${RUBY_VERSION}-slim-bookworm
+
+LABEL org.opencontainers.image.source="https://github.com/historyforge/historyforge"
+ENV LANG=C.UTF-8 \
+    BUNDLE_FROZEN=true \
+    COREPACK_HOME=/opt/corepack
+
+RUN apt-get update -qq && apt-get install --no-install-recommends -y \
+    build-essential git pkg-config libpq-dev libyaml-dev libssl-dev libffi-dev \
+    libcurl4-openssl-dev liblzma-dev zlib1g-dev libvips imagemagick postgresql-client \
+    chromium chromium-driver fonts-liberation ca-certificates \
+    && ln -s /usr/bin/chromium /usr/local/bin/google-chrome \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s /usr/local/lib/node_modules/corepack/dist/corepack.js /usr/local/bin/corepack \
+    && corepack enable
+
+WORKDIR /opt/historyforge-ci
+COPY Gemfile Gemfile.lock ./
+RUN bundle install --jobs 4 --retry 3 && rm -rf /usr/local/bundle/cache
+
+COPY package.json yarn.lock .yarnrc.yml ./
+RUN yarn install --immutable
