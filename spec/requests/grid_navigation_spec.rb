@@ -351,7 +351,7 @@ RSpec.describe 'Search result navigation', type: :request do
     create(:census1910_record, reviewed_at:, age: 35, last_name: 'Brown', building: create(:building, :reviewed))
     create(:census1910_record, reviewed_at:, age: 35, last_name: 'Jones')
 
-    get census_records_path(year: 1910, format: :json), params: {
+    get grid_census_records_path(year: 1910, format: :json), params: {
       from: 1, to: 2, scope: 'unhoused', s: { last_name_eq: 'Brown' }, sort: { '0' => { colId: 'age', sort: 'desc' } },
     }
     expect(response).to have_http_status(:ok)
@@ -440,7 +440,7 @@ RSpec.describe 'Search result navigation', type: :request do
 
     search = { 's' => { 'last_name_eq' => 'Brown' }, 'scope' => 'unhoused',
                'sort' => { '0' => { 'colId' => 'age', 'sort' => 'desc' } } }
-    get census_records_path(year: 1910, format: :json), params: search.merge(from: 1, to: 2)
+    get grid_census_records_path(year: 1910, format: :json), params: search.merge(from: 1, to: 2)
     row = response.parsed_body.sole.fetch('name')
     expect(row.fetch('id')).to eq(middle.id)
 
@@ -491,7 +491,7 @@ RSpec.describe 'Search result navigation', type: :request do
     create(:census1910_record, reviewed_at: nil, age: nil, last_name: 'Brown')
     sort = { '0' => { colId: 'age', sort: 'desc' }, '1' => { colId: 'last_name', sort: 'asc' } }
 
-    get census_records_path(year: 1910, format: :json), params: { from: 0, to: 10, sort: }
+    get grid_census_records_path(year: 1910, format: :json), params: { from: 0, to: 10, sort: }
     rows = response.parsed_body.map { |row| row.fetch('name') }
     expect(rows.pluck('id')).to eq([missing_age, older, *tied, same_age].map(&:id))
 

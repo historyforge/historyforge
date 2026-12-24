@@ -16,10 +16,6 @@ module AdvancedRestoreSearch
     super.tap { |search| search[:f] = @preferred_grid_columns if @preferred_grid_columns && !search.key?(:f) }
   end
 
-  def grid_navigation_context(*additional_keys)
-    search_params.slice(:s, :scope, :sort, *additional_keys).merge(results: '1')
-  end
-
   def restore_search
     query = request.query_parameters.with_indifferent_access
     query[:s] = SearchQueryBuilder.parse_filters(query[:s]) if query.key?(:s) && !query[:reset]

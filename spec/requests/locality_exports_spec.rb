@@ -18,7 +18,7 @@ RSpec.describe 'Locality-scoped search responses', type: :request do
         case directory
         when :people then grid_people_path(format: :json)
         when :buildings then grid_buildings_path(format: :json)
-        else "#{path}.json"
+        else grid_census_records_path(year: 1910, format: :json)
         end
       end
       let(:cell) { directory == :buildings ? 'street_address' : 'name' }

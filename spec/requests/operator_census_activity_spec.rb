@@ -86,10 +86,11 @@ RSpec.describe 'Operator census activity', type: :request do
       expect(url.path).to eq(census_search_path(year:))
       expect(Rack::Utils.parse_nested_query(url.query).dig('s', 'creator_id')).to eq(operator.id.to_s)
 
-      get "#{url.path}.json?#{url.query}"
+      get link['href']
+      get response.parsed_body.at_css('#grid')['data-results-url']
 
       expect(response).to have_http_status(:ok)
-      expect(response.parsed_body.pluck('id')).to match_array(records.map(&:id))
+      expect(response.parsed_body.pluck('name').pluck('id')).to match_array(records.map(&:id))
     end
   end
 

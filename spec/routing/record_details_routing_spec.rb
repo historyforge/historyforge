@@ -43,7 +43,8 @@ RSpec.describe 'Record detail routes', type: :routing do
     expect(People::MainController.action_methods).not_to include('columns')
     expect(People::NavigationController.action_methods).not_to include('columns')
     expect(Buildings::MainController.action_methods).not_to include('columns')
-    [People::GridController, Buildings::GridController, CensusRecords::MainController].each do |controller|
+    expect(CensusRecords::MainController.action_methods).not_to include('columns')
+    [People::GridController, Buildings::GridController, CensusRecords::GridController].each do |controller|
       expect(controller.action_methods).to include('columns')
     end
   end
@@ -112,6 +113,12 @@ RSpec.describe 'Record detail routes', type: :routing do
   it 'routes Census filter metadata separately from the grid and HTML detail' do
     expect(get: '/census/us/1910/advanced_search_filters.json').to route_to(
       'census_records/search_filters#show', jurisdiction: 'us', year: '1910', format: 'json'
+    )
+    expect(get: '/census/us/1910/grid.json').to route_to(
+      'census_records/grid#index', jurisdiction: 'us', year: '1910', format: 'json'
+    )
+    expect(post: columns_census_records_path(year: 1910)).to route_to(
+      'census_records/grid#columns', jurisdiction: 'us', year: '1910'
     )
     expect(get: '/census/us/1910/search.json').to route_to(
       'census_records/main#search', jurisdiction: 'us', year: '1910', format: 'json'
