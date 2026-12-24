@@ -1,29 +1,14 @@
 # frozen_string_literal: true
 
 module CmsHelper
-  def page_text_fields(form)
-    fields = new_child_fields(form, :widgets, object: Cms::Text.new, partial: 'text')
-    content_for(:body_end) { content_tag(:script, fields, type: 'text/html', id: 'new_text_fields') }
-  end
-
-  def page_audio_fields(form)
-    fields = new_child_fields(form, :widgets, object: Cms::Audio.new, partial: 'audio')
-    content_for(:body_end) { content_tag(:script, fields, type: 'text/html', id: 'new_audio_fields') }
-  end
-
-  def page_embed_fields(form)
-    fields = new_child_fields(form, :widgets, object: Cms::Embed.new, partial: 'embed')
-    content_for(:body_end) { content_tag(:script, fields, type: 'text/html', id: 'new_embed_fields') }
-  end
-
-  def page_picture_fields(form)
-    fields = new_child_fields(form, :widgets, object: Cms::Picture.new, partial: 'picture')
-    content_for(:body_end) { content_tag(:script, fields, type: 'text/html', id: 'new_picture_fields') }
-  end
-
-  def page_document_fields(form)
-    fields = new_child_fields(form, :widgets, object: Cms::Document.new, partial: 'document')
-    content_for(:body_end) { content_tag(:script, fields, type: 'text/html', id: 'new_document_fields') }
+  # Renders inert section forms for the CMS editor. Each clone gets its own
+  # Rails nested index in place of new_widgets before joining the live form.
+  def page_widget_templates(form)
+    [Cms::Text, Cms::Embed, Cms::Picture, Cms::Document, Cms::Audio].each do |widget_class|
+      type = widget_class.model_name.element
+      fields = new_child_fields(form, :widgets, object: widget_class.new, partial: type)
+      content_for(:body_end) { content_tag(:template, fields, id: "new_#{type}_fields") }
+    end
   end
 
   def page_testimonial_fields(form)
