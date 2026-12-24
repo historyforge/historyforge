@@ -24,7 +24,10 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
   end
 
   after do
-    @created_records.reverse_each { |record| record.class.find_by(id: record.id)&.destroy! }
+    @created_records.reverse_each do |record|
+      AuditLog.where(loggable: record).delete_all
+      record.class.find_by(id: record.id)&.destroy!
+    end
     Current.reset
   end
 
