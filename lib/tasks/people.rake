@@ -57,12 +57,6 @@ namespace :people do
     end
   end
 
-  task reindex: :environment do
-    CensusYears.each do |year|
-      PgSearch::Multisearch.rebuild(CensusRecord.for_year(year))
-    end
-  end
-
   task audit_names: :environment do
     Person.includes(:names).find_each do |person|
       person.names.each(&:save)

@@ -3,6 +3,11 @@
 require 'rails_helper'
 
 RSpec.describe 'Record detail routes', type: :routing do
+  it 'has no dedicated route for the retired Census index rebuild' do
+    expect(Rails.application.routes.url_helpers).not_to respond_to(:rebuild_index_path)
+    expect(post: '/census/rebuild').to route_to('cms/pages#show', path: 'census/rebuild')
+  end
+
   it 'keeps standard People detail, grid, and edit routes in MainController' do
     expect(get: '/people/27').to route_to('people/main#show', id: '27')
     expect(get: '/people/new').to route_to('people/main#new')

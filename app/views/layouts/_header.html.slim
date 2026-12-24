@@ -41,7 +41,6 @@ header data-turbo-permanent="true" id="main-header"
                       = link_to 'User Groups', user_groups_path, class: 'dropdown-item'
                       = link_to 'Street Conversions', street_conversions_path, class: 'dropdown-item'
                       = link_to 'Settings', settings_path, class: 'dropdown-item'
-                      = link_to 'Rebuild Index', rebuild_index_path, class: 'dropdown-item', data: { turbo_method: :post }
 
             - elsif current_user.has_role?("editor")
               - flags_count = Flag.unresolved.count

@@ -5,7 +5,6 @@ class CensusRecord < ApplicationRecord
   self.abstract_class = true
   self.ignored_columns += %i[ward_str enum_dist_str]
 
-  include CensusRecords::Searchable
   include RaceWriteInFilter
   include CensusRecords::Addressable
   include Moderation

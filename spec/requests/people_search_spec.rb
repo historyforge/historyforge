@@ -3,6 +3,19 @@
 require 'rails_helper'
 
 RSpec.describe 'People search', type: :request do
+  include Devise::Test::IntegrationHelpers
+
+  it 'omits the retired Census index rebuild from the administrator menu' do
+    sign_in create(:administrator)
+    get people_path
+
+    expect(response).to have_http_status(:ok)
+    menu = response.parsed_body.at_css('#admin-menu-item')
+    expect(menu).to be_present
+    expect(menu.text).not_to include('Rebuild Index')
+    expect(menu.at_css('a[href="/census/rebuild"]')).to be_nil
+  end
+
   it 'returns 406 for a search URL with a Markdown extension' do
     expect(PersonSearch).not_to receive(:generate)
 

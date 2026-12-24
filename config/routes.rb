@@ -52,8 +52,6 @@ Rails.application.routes.draw do
   get '/kiosk' => 'forge#index', as: 'kiosk', defaults: { kiosk: true }
   get '/:locality_slug/kiosk' => 'forge#index', as: 'local_kiosk', defaults: { kiosk: true }
 
-  post '/census/rebuild', to: 'admin/search_indexes#create', as: 'rebuild_index'
-
   devise_for :users,
              path: 'u',
              controllers: { registrations: 'users/registrations',
