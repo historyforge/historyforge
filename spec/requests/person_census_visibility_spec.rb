@@ -236,6 +236,24 @@ RSpec.describe 'Census record visibility on Person pages', type: :request do
     expect(other_row.reload.person_id).to be_nil
   end
 
+  it 'preserves a link made after opening the Person page Match form' do
+    sign_in create(:administrator)
+    row = matching_candidate(1910)
+    get person_path(person)
+    form = response.parsed_body.at_css("form[action='#{polymorphic_path(row)}']")
+    expect(form).to be_present
+    fields = form.css('input[type="hidden"][name]').to_h { |input| [input['name'], input['value']] }
+    first_match = create(:person)
+    row.update!(person: first_match)
+
+    post form['action'], params: Rack::Utils.parse_nested_query(fields.to_query)
+
+    expect(response).to redirect_to(polymorphic_path(row))
+    expect(row.reload.person).to eq(first_match)
+    follow_redirect!
+    expect(response.parsed_body.at_css('#alerts').text).to include('already linked to a person')
+  end
+
   it 'includes unreviewed records and their relatives for users who can read them' do
     sign_in create(:census_taker)
 

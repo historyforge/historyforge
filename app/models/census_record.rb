@@ -24,6 +24,10 @@ class CensusRecord < ApplicationRecord
             presence: true
   validates :page_side, presence: true, if: :page_side?
   validates :age, numericality: { greater_than_or_equal_to: -1, allow_nil: true }
+  validates :person_id,
+            numericality: { only_integer: true, greater_than: 0, message: 'must be a positive whole number' },
+            if: -> { person_id_came_from_user? && person_id_before_type_cast.present? }
+  validate :person_id_exists, if: :will_save_change_to_person_id?
   validate :dont_add_same_person, on: :create
   validates :pob, vocabulary: { name: :pob, allow_blank: true }
 
@@ -220,6 +224,13 @@ class CensusRecord < ApplicationRecord
   end
 
   private
+
+  # A blank link is valid. The database foreign key also protects concurrent writes.
+  def person_id_exists
+    return if person_id.blank? || errors[:person_id].any? || person
+
+    errors.add(:person_id, 'does not identify an existing Person')
+  end
 
   def census_sheet_attributes
     attrs = { locality_id:, ward:, page_number:, page_side: }
