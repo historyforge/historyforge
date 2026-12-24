@@ -4,6 +4,8 @@ require 'rails_helper'
 require 'tmpdir'
 
 RSpec.describe 'Census detail page invalidation', type: :model do
+  include CensusRegistryFixture
+
   # The cache generations must reflect real commits, including the absence of a commit on rollback.
   self.use_transactional_tests = false
 
@@ -12,13 +14,16 @@ RSpec.describe 'Census detail page invalidation', type: :model do
 
   before do
     allow(Rails).to receive(:cache).and_return(cache_store)
-    allow(CensusRecords::OnlyOneCensusYear).to receive(:call).and_return(false)
     @records = []
     @locality = create(:locality)
   end
 
   after do
+    # The single-year callback can link a generated Person on create or review.
+    # Capture IDs before deleting the corresponding rows.
+    linked_ids = @records.filter_map { |record| record.destroyed? ? record.person_id : record.reload.person_id }
     @records.reverse_each { |record| record.destroy! unless record.destroyed? }
+    Person.where(id: linked_ids).find_each(&:destroy!)
     @building.destroy! if @building&.persisted?
     AuditLog.where(loggable: @person).delete_all if @person
     @person.destroy! if @person&.persisted?
@@ -64,11 +69,7 @@ RSpec.describe 'Census detail page invalidation', type: :model do
 
   context 'when two schedules share a year' do
     before do
-      federal_1940 = Census1940Record.census_definition
-      state = federal_1940.with(id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910)
-      allow(CensusRegistry).to receive(:all).and_return([*CensusRegistry.all.excluding(federal_1940), state])
-      allow(CensusRegistry).to receive(:for_model).and_call_original
-      allow(CensusRegistry).to receive(:for_model).with(Census1940Record).and_return(state)
+      register_state_census
     end
 
     it 'expires an edited record and its household in the correct schedule' do
@@ -79,7 +80,7 @@ RSpec.describe 'Census detail page invalidation', type: :model do
 
       expect { state.update!(first_name: 'Corrected') }
         .to change { version(state) }.and(change { version(peer) })
-      expect { state.expire_public_detail_page }.to change { version(state) }
+      expect { state.expire_public_detail_page }.to(change { version(state) })
       expect(version(federal)).to eq(original_federal)
     end
 

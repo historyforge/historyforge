@@ -4,6 +4,7 @@ require 'rails_helper'
 require 'csv'
 
 RSpec.describe 'Census grid', type: :request do
+  include CensusRegistryFixture
   include Devise::Test::IntegrationHelpers
   include_context 'CSV download verification'
 
@@ -110,13 +111,7 @@ RSpec.describe 'Census grid', type: :request do
   end
 
   it 'keeps row URLs, models and preferences distinct for two jurisdictions with the same year' do
-    state = CensusRegistry.for_jurisdiction('us', 1940).with(
-      id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910, year_in_words: nil
-    )
-    allow(CensusRegistry).to receive(:for_jurisdiction).and_call_original
-    allow(CensusRegistry).to receive(:for_jurisdiction).with('us-ny', '1910').and_return(state)
-    allow(CensusRegistry).to receive(:for_model).and_call_original
-    allow(CensusRegistry).to receive(:for_model).with(Census1940Record).and_return(state)
+    register_state_census
     federal_row = create(:census1910_record, last_name: 'Federal', reviewed_at: Time.current)
     state_row = create(:census1940_record, id: federal_row.id, last_name: 'State', reviewed_at: Time.current)
 

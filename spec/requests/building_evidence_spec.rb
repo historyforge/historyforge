@@ -3,16 +3,15 @@
 require 'rails_helper'
 
 RSpec.describe 'Evidence on building detail pages', type: :request do
+  include CensusRegistryFixture
   include Devise::Test::IntegrationHelpers
+  include CensusPublicationSettings
 
   let(:locality) { create(:locality) }
   let(:building) { create(:building, :reviewed, locality:) }
 
   before do
-    allow(Setting).to receive(:can_view_public?).and_return(false)
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
-    allow(Setting).to receive(:can_view_private?).and_return(false)
-    allow(Setting).to receive(:can_view_private?).with(1920).and_return(true)
+    CensusYears.each { |year| set_census_publication(year, public: year == 1910, private: year == 1920) }
   end
 
   it 'shows contribution links only when the visitor can create the corresponding records' do
@@ -81,10 +80,7 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
   end
 
   it 'uses the exact census ID for Forge map and resident searches when jurisdictions share a year' do
-    state = CensusRegistry.for_jurisdiction('us', 1940).with(id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910)
-    allow(CensusRegistry).to receive(:find).with(state.id).and_return(state)
-    allow(CensusRegistry).to receive(:for_model).and_call_original
-    allow(CensusRegistry).to receive(:for_model).with(Census1940Record).and_return(state)
+    state = register_state_census
 
     federal_record = resident(1910, 'Clara Federal')
     state_record = resident(1940, 'Clara State', id: federal_record.id)
@@ -137,7 +133,7 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
   end
 
   it 'keeps the census evidence and links on both sides of a split within their dates and permissions' do
-    allow(Setting).to receive(:can_view_public?).with(1920).and_return(true)
+    set_census_publication(1920, public: true)
     predecessor = dwelling('40', 'Former')
     successor = dwelling('42', 'Later')
     successor.update!(parent: predecessor, hive_year: 1920)

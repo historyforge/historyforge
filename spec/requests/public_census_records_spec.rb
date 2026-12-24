@@ -3,19 +3,23 @@
 require 'rails_helper'
 
 RSpec.describe 'Public census record representations', type: :request do
+  include CensusRegistryFixture
   include Devise::Test::IntegrationHelpers
+  include CensusPublicationSettings
 
   let(:locality) { create(:locality, short_name: 'Modern Ithaca') }
 
   before do
-    allow(People::PublicUrlOptions).to receive(:call).and_return(host: 'census.example', protocol: 'https')
-    allow(Setting).to receive(:can_view_public?).and_return(true)
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with('BASE_URL').and_return('https://census.example')
   end
 
   CensusRegistry.all.each do |definition|
     it "publishes an attributed HTML and API representation of a #{definition.name} record" do
       record = transcribe(definition, age: 29, occupation: 'Bookkeeper')
-      path = census_record_path(**definition.route_options, id: record.id)
+      path = polymorphic_path(record)
+      expect(path).to eq("/census/us/#{definition.year}/#{record.id}")
+      expect(census_record_path(**definition.route_options, id: record.id)).to eq(path)
       canonical = "https://census.example#{path}"
 
       get path
@@ -273,8 +277,7 @@ RSpec.describe 'Public census record representations', type: :request do
   it 'excludes private census details from public metadata and flags authorized private pages for no indexing' do
     definition = CensusRegistry.for_jurisdiction('us', 1940)
     record = transcribe(definition, reviewed_at: nil)
-    allow(Setting).to receive(:can_view_public?).with(1940).and_return(false)
-    allow(Setting).to receive(:can_view_private?).with(1940).and_return(true)
+    set_census_publication(1940, public: false, private: true)
     path = census_record_path(**definition.route_options, id: record.id)
 
     get path
@@ -306,12 +309,14 @@ RSpec.describe 'Public census record representations', type: :request do
   it 'uses only the fields exposed by the registered definition' do
     federal = CensusRegistry.for_jurisdiction('us', 1910)
     record = transcribe(federal, age: 29)
-    configuration = class_double(CensusFormFieldConfig, inputs: { first_name: {}, last_name: {}, city: {} })
-    stub_const('TestCensusFormFields', configuration)
+    stub_const('TestCensusFormFields', Class.new(CensusFormFieldConfig) do
+      input :first_name
+      input :last_name
+      input :city
+    end)
     definition = federal.with(jurisdiction: 'us-ny', id: 'us_ny_1910', name: '1910 New York Census',
                               form_fields_name: 'TestCensusFormFields')
-    allow(CensusRegistry).to receive(:for_jurisdiction).with('us-ny', '1910').and_return(definition)
-    allow(CensusRegistry).to receive(:for_model).with(federal.model).and_return(definition)
+    use_census_registry(CensusRegistry.all.excluding(federal) + [definition])
 
     get api_v1_census_record_path(**definition.route_options, id: record.id)
 

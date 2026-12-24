@@ -3,6 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Census bulk updates', type: :request do
+  include CensusRegistryFixture
   let(:user) { create(:administrator) }
   let(:bulk_update) { BulkUpdate.create!(user: user, year: 1920, field: 'family_id') }
   let(:changes) { { field: 'family_id', value_from: '1', value_to: '2' } }
@@ -159,19 +160,8 @@ RSpec.describe 'Census bulk updates', type: :request do
 
   context 'when two jurisdictions have a census in the same year' do
     let(:federal) { CensusRegistry.for_jurisdiction('us', 1920) }
-    let(:state) do
-      CensusRegistry.for_jurisdiction('us', 1940).with(
-        id: 'us_ny_test_1920', jurisdiction: 'us-ny', year: 1920, year_in_words: nil
-      )
-    end
+    let!(:state) { register_state_census(year: 1920) }
     let(:criteria) { { 's' => { 'last_name_eq' => 'Smith' }, 'locality_id' => nil } }
-
-    before do
-      registry = CensusRegistry.new([federal, state])
-      allow(CensusRegistry).to receive(:for_jurisdiction) do |jurisdiction, year|
-        registry.for_jurisdiction(jurisdiction, year)
-      end
-    end
 
     it 'previews and applies a scoped update using the state census model and form' do
       federal_row = create(:census1920_record, last_name: 'Smith', occupation: 'Clerk')

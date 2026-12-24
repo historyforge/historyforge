@@ -3,6 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Public Census sitemaps', type: :request do
+  include CensusRegistryFixture
   before do
     allow(ENV).to receive(:[]).and_call_original
     allow(ENV).to receive(:[]).with('BASE_URL').and_return('https://history.example:444')
@@ -43,11 +44,7 @@ RSpec.describe 'Public Census sitemaps', type: :request do
   end
 
   it 'separates shards for schedules sharing a year and row ID' do
-    federal = CensusRegistry.for_jurisdiction('us', 1910)
-    state = CensusRegistry.for_jurisdiction('us', 1940).with(id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910)
-    registry = CensusRegistry.new([federal, state])
-    allow(CensusRegistry).to receive(:all).and_return(registry.all)
-    allow(CensusRegistry).to receive(:for_jurisdiction) { |jurisdiction, year| registry.for_jurisdiction(jurisdiction, year) }
+    register_state_census
     create(:census1910_record, id: 1, reviewed_at: Time.current)
     create(:census1940_record, id: 1, reviewed_at: Time.current)
 

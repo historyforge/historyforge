@@ -3,6 +3,7 @@
 require "rails_helper"
 
 RSpec.describe "The Forge" do
+  include CensusRegistryFixture
   scenario "opens header links as normal page navigation", :js do
     visit forge_path
     find("#near-me-button", wait: 10)
@@ -242,16 +243,7 @@ RSpec.describe "The Forge" do
 
   scenario "selects one jurisdiction when two censuses share a year", :js do
     federal = CensusRegistry.for_jurisdiction('us', 1910)
-    state = CensusRegistry.for_jurisdiction('us', 1940).with(
-      id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910, name: '1910 New York State Census'
-    )
-    allow(CensusRegistry).to receive(:all).and_return([federal, state])
-    allow(CensusRegistry).to receive(:find).and_call_original
-    allow(CensusRegistry).to receive(:find).with(state.id).and_return(state)
-    allow(CensusRegistry).to receive(:for_jurisdiction).and_call_original
-    allow(CensusRegistry).to receive(:for_jurisdiction).with('us-ny', '1910').and_return(state)
-    allow(CensusRegistry).to receive(:for_model).and_call_original
-    allow(CensusRegistry).to receive(:for_model).with(Census1940Record).and_return(state)
+    state = register_state_census
 
     building = create(:building, :reviewed)
     record = create(:census1940_record, building:, locality: building.locality,
