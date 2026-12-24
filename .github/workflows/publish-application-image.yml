@@ -1,0 +1,61 @@
+name: Publish application image
+
+on:
+  workflow_run:
+    workflows: [Application checks]
+    types: [completed]
+    branches: [master]
+
+permissions: {}
+
+jobs:
+  eligibility:
+    if: github.repository == 'historyforge/historyforge'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      revision: ${{ steps.gate.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify checked master commit and merged pull request
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ruby script/application_image_gate.rb
+
+  publish:
+    needs: eligibility
+    if: needs.eligibility.outputs.revision != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: application-image-${{ needs.eligibility.outputs.revision }}
+      cancel-in-progress: false
+    steps:
+      - name: Check out publisher
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          path: release-tools
+          persist-credentials: false
+      - name: Check out the checked commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.eligibility.outputs.revision }}
+          path: source
+          persist-credentials: false
+      - name: Build, smoke-test, and publish the application image
+        working-directory: source
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          RELEASE_REVISION: ${{ needs.eligibility.outputs.revision }}
+        run: ruby "$GITHUB_WORKSPACE/release-tools/script/publish_application_image.rb"

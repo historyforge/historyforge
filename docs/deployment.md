@@ -6,17 +6,19 @@ and deploying to one or several already-provisioned installations. If you run
 the published package for your community, use [updating your site](operating.md);
 that path needs no repository checkout.
 
-The root Dockerfile builds this checkout, including production assets. It does
-not download the maintainer's application image. Docker with Buildx is required.
+Local image builds use Docker with Buildx to assemble this checkout and its
+production assets. The fleet coordinator uses Ruby, Git, SSH, and curl.
+It needs no local Docker installation.
 
 See the [FireHOL web firewall runbook](firehol-web-firewall.md) for optional
 host-level IPv4 reputation filtering.
 
 ## Choose an image repository
 
-You can run one or several sites using `dfurber/historyforge:latest`, as described
-in the [installation guide](installation.md). If you want to distribute your own
-version across your sites, publish images under an account you control.
+Maintainers deploy HistoryForge releases from `ghcr.io/historyforge/historyforge`.
+The [installation guide](installation.md) uses the community package
+`dfurber/historyforge:latest`. To distribute your own version, use an image
+repository under an account you control.
 
 For Docker Hub, create an account and an image repository named `historyforge`.
 If your account name is `yourname`, the image repository will be
@@ -63,11 +65,11 @@ Docker copies in the resulting assets and skips its JavaScript dependency and
 asset build stages. Other hosts and targets compile assets in Docker by default.
 Set `PRECOMPILE_ASSETS=host` to force host precompilation with a configured local
 toolchain, or `PRECOMPILE_ASSETS=docker` to force compilation in Docker. These
-overrides also work with `bin/image-publish` and `bin/deploy --publish`.
+overrides also work with `bin/image-publish`.
 
 The deployment script has isolated failure-path checks: run
-`bin/deploy-test` without contacting any servers. It requires Python 3 and Ruby,
-but no additional Python packages, Docker, or running Rails application.
+`bin/deploy-test` without a network connection. It requires Git, Python 3 and
+Ruby 2.7 or newer. It uses no additional Python packages, Docker, or Rails.
 
 Supply `DATABASE_URL` and `SECRET_KEY_BASE` at runtime. Persist `/app/storage`
 and any legacy upload/map directories your installation uses. The application
@@ -135,48 +137,73 @@ locally with Nginx and OpenSSL to exercise the policy.
 
 ## Publish a release
 
-Commit the release first. Authenticate to your chosen container registry.
+The **Publish application image** workflow runs after a successful
+**Application checks** run for a push to `master` in
+`historyforge/historyforge`. It verifies that GitHub associates the exact checked
+commit with a pull request merged into that branch. Direct pushes and pull
+request checks do not publish. The release job builds for `linux/amd64`, runs
+`bin/image-smoke`, and pushes the tested image as
+`ghcr.io/historyforge/historyforge:COMMIT-linux-amd64`, where `COMMIT` is the
+full source SHA. The job summary gives the immutable image digest. Reruns
+reuse existing release tags. Publication does not deploy to any site or
+update a `latest` tag.
+
+The workflow uses its job-scoped GitHub token. The organization must allow
+the repository to create and write container packages. GitHub creates the
+package with private visibility on the first publish. A package administrator
+then needs to make **historyforge** public in its package settings so deployment
+coordinators and Dokku hosts can pull anonymously. If the package already
+exists, confirm that `historyforge/historyforge` has write access under
+**Manage Actions access**. Keep prior releases available for recovery.
+See [GitHub's container registry setup guide](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry).
+
+To publish your own build, authenticate to your registry and use the local
+tool independently of deployment.
 
 ```sh
 bin/image-publish your-registry/historyforge
 ```
 
-Publishing requires all intended changes to be committed, with no uncommitted
-changes or untracked files. This ties the published code to its source commit.
-It does not update the public `latest` tag. It looks up a tag consisting of the
-full source commit and target platform (for example, `COMMIT-linux-amd64`).
-If that image already exists in the registry, it returns its digest. Otherwise
-it runs `bin/check`, builds and smoke-tests the image, then pushes that exact
-image without rebuilding. Registry lookup failures other than a missing image
-stop publishing. The final output line is its immutable registry digest.
-Previously published commit/timestamp tags can still be deployed by their digest.
-Treat the commit/platform tag as immutable: use a new commit to deliberately
-build a new release. Keep successful release
-images in the registry; do not prune them merely because a newer release exists.
-No production credentials are needed to build or smoke-test an image.
+The local tool requires a clean committed checkout and returns the digest of
+an existing commit/platform tag. If the release is missing, it runs
+`bin/check`, builds and smoke-tests the image, then pushes it. Use a separate
+repository for local builds you intend to publish.
 
 ## Configure and deploy a fleet
 
-Copy `config/deploy.example.json` to ignored `config/deploy.json`. Set your image
-repository and list installations in rollout order, each with a unique name,
-SSH host alias, Dokku app, and public HTTPS URL. The SSH account must be able to
-run `dokku` (these scripts expect a shell account, not Dokku's restricted SSH
-command interface). Configure registry access on each host if the image is private.
+Copy `config/deploy.example.json` to ignored `config/deploy.json`. Set
+`"image": "ghcr.io/historyforge/historyforge"` and list installations in rollout
+order, each with a unique name, SSH host alias, Dokku app, and public HTTPS URL.
+Use an SSH shell account that can run `dokku`.
 
 ```sh
-bin/deploy your-registry/historyforge@sha256:REPLACE_WITH_64_HEX_DIGEST
-# Select one installation for initial adoption or recovery:
-bin/deploy your-registry/historyforge@sha256:REPLACE_WITH_64_HEX_DIGEST canary
+bin/deploy                 # Deploy the current checkout's HEAD to the fleet.
+bin/deploy canary          # Deploy it to the canary alone.
+bin/deploy --revision 4b41c6e9 canary  # Deploy a prior published commit.
+bin/deploy ghcr.io/historyforge/historyforge@sha256:REPLACE_WITH_64_HEX_DIGEST canary
 ```
 
-For the combined test → build → smoke-test → publish → deploy workflow, use
-`bin/deploy --publish [INSTALLATION ...]`. This requires a clean checkout. If
-the current commit and target platform are already published, it skips the
-application checks, asset compilation, image build, smoke test, and push, and
-deploys the existing registry digest. If the image is missing, it runs the full
-publishing workflow first. Both paths still perform the normal rollout and health
-checks. Explicit digest deployment also skips publishing and is suitable for
-recovery.
+The default and `--revision` forms resolve a local Git commit to its
+`COMMIT-linux-amd64` tag in the configured public GHCR repository. The
+coordinator reads the manifest digest over HTTPS without Docker or a registry
+login. Wait for the publisher if the release is missing. A registry failure
+or an invalid revision stops the command before it connects to an installation.
+For another registry, use an explicit digest matching the configured
+repository and configure registry credentials on each host if needed.
+Use `bin/deploy` in place of the former `bin/deploy --publish` command.
+
+To migrate from another registry, record the currently verified digest from
+each installation and keep a separate inventory file pointing at the old
+repository. Wait for a public GHCR release, update the primary inventory's
+`image` value, and verify the new release on a canary before deploying it to
+other sites. Preserve the coordinator state directory and the same host/app
+identities. To roll back to a release from the old registry, use the saved
+inventory and digest from that registry.
+
+```sh
+DEPLOY_CONFIG=config/deploy-legacy.json bin/deploy \
+  your-registry/historyforge@sha256:REPLACE_WITH_64_HEX_DIGEST canary
+```
 
 The first selected installation is the canary. After its Dokku deployment and
 external health check pass, the remaining hosts deploy in parallel. Apps on the
@@ -217,11 +244,11 @@ to the named recipients—and verify it before testing invitations or resets.
 Do not copy live user accounts or credentials into the test installation.
 For a publicly reachable test site, see [search engine visibility](configuration.md#search-engine-visibility).
 
-Add the site to `config/deploy.json` with a name such as `canary`. From your
-checkout, build, test, publish, and deploy to that entry alone:
+Add the site to `config/deploy.json` with a name such as `canary`. From a
+checkout whose release is available in GHCR, deploy to that entry alone.
 
 ```sh
-bin/deploy --publish canary
+bin/deploy canary
 ```
 
 Check the site in a browser and keep the published release identifier from the
@@ -237,11 +264,11 @@ stopped demo back up. It runs `letsencrypt:auto-renew` for the demo app before
 checking the public HTTPS URL, then attempts to stop the app even if a
 deployment or verification step fails.
 
-Use `--keep-demo-running` after the digest or `--publish` to leave a demo running
-for a presentation or troubleshooting.
+Use `--keep-demo-running` to leave a demo running for a presentation or
+troubleshooting.
 
 ```sh
-bin/deploy --publish --keep-demo-running demo
+bin/deploy --keep-demo-running demo
 ```
 
 A failed shutdown makes the deploy command fail and blocks further rollout
@@ -254,8 +281,9 @@ disruptive recovery experiments.
 
 ## Advanced: recovery and deployment validation
 
-Redeploy an explicitly selected retained digest to the affected installation with
-`bin/deploy`. Do not rebuild old source and assume it produces the same image.
+To recover an installation, redeploy a retained digest with `bin/deploy` or
+choose a previously published local commit with `bin/deploy --revision`.
+The proxy policy still comes from the deploy checkout.
 If Dokku reports a missing app image or an identical-image deployment is skipped,
 inspect the app repository/image state and use the appropriate Dokku rebuild or
 recovery procedure. Image deployment still uses Dokku's lifecycle and is not a
@@ -270,9 +298,6 @@ app.json extraction, runtime configuration, port 5000, storage permissions,
 migrations, successful deployment, a failed candidate, and recovery to a retained
 release. Ensure the host has enough memory to run old and candidate processes at
 once. Investigate startup logs and OOM evidence before changing health timeouts.
-
-This change prepares the workflow; it does not change server configuration,
-publish an image, or migrate any live installation automatically.
 
 ## Manual database exports
 

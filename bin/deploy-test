@@ -13,8 +13,63 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = 'example/hf@sha256:' + 'a' * 64
-REVISION = 'c' * 40
 NEXT_RELEASE = 'example/hf@sha256:' + 'b' * 64
+GHCR_REPOSITORY = 'ghcr.io/historyforge/historyforge'
+GHCR_RELEASE = GHCR_REPOSITORY + '@sha256:' + 'a' * 64
+CHECKED_SHA = 'c' * 40
+
+REGISTRY_MOCK = '''
+require 'net/http'
+require 'json'
+
+class FakeGhcr
+  Response = Struct.new(:code, :body, :headers) do
+    def [](key)
+      headers[key]
+    end
+  end
+
+  def request(request)
+    raise "Expected HTTP GET" unless request.method == 'GET'
+    File.open(ENV.fetch('CALLS'), 'a') { |calls| calls.puts "registry #{request.path}" }
+    state = ENV.fetch('REGISTRY')
+    raise Net::OpenTimeout if state == 'timeout'
+
+    if request.path.start_with?('/token?')
+      expected_scope = ENV['EXPECT_GHCR_LOGIN'] ? 'pull,push' : 'pull'
+      query = URI.decode_www_form(URI.parse(request.path).query).to_h
+      raise "Wrong token query: #{query}" unless query == {
+        'service' => 'ghcr.io', 'scope' => "repository:historyforge/historyforge:#{expected_scope}"
+      }
+      auth = ENV['EXPECT_GHCR_LOGIN'] ? 'Basic ' + ['publisher:fake-secret'].pack('m0') : nil
+      raise 'Unexpected basic authorization' unless request['Authorization'] == auth
+      return Response.new('403', '{}', {}) if state == 'denied'
+      return Response.new('200', '<invalid JSON', {}) if state == 'bad_token'
+      return Response.new('200', '{"token":"fake-bearer"}', {})
+    end
+
+    raise 'Missing bearer authorization' unless request['Authorization'] == 'Bearer fake-bearer'
+    raise 'Missing manifest Accept types' unless request['Accept'].include?('application/vnd.oci.image.index.v1+json') &&
+      request['Accept'].include?('application/vnd.docker.distribution.manifest.v2+json')
+    return Response.new('502', '{}', {}) if state == 'server_error'
+    return Response.new('404', '', {}) if state == 'unexplained_404'
+    if %w[missing absent_package].include?(state) && !File.exist?(ENV.fetch('PUBLISHED'))
+      code = state == 'missing' ? 'MANIFEST_UNKNOWN' : 'NAME_UNKNOWN'
+      return Response.new('404', JSON.generate(errors: [{code: code}]), {})
+    end
+
+    digest = state == 'bad_digest' ? 'invalid' : 'sha256:' + 'a' * 64
+    Response.new('200', '', {'Docker-Content-Digest' => digest})
+  end
+end
+
+class << Net::HTTP
+  def start(host, port, **options)
+    raise 'Unexpected network target' unless host == 'ghcr.io' && port == 443 && options[:use_ssl]
+    yield FakeGhcr.new
+  end
+end
+'''
 
 
 class RolloutTest(unittest.TestCase):
@@ -93,53 +148,104 @@ class RolloutTest(unittest.TestCase):
     def state(self):
         return json.loads((self.path / 'state/releases.json').read_text())
 
-    def prepare_publish(self, registry="present"):
-        # Copy just the entrypoints and replace all expensive or remote commands.
+    def use_ghcr(self, registry='present'):
+        config = json.loads(self.config.read_text())
+        config['image'] = GHCR_REPOSITORY
+        self.config.write_text(json.dumps(config))
+        preload = self.path / 'mock-ghcr.rb'
+        preload.write_text(REGISTRY_MOCK)
+        self.env.update(REGISTRY=registry, RUBYOPT=f'-r{preload}',
+                        PUBLISHED=str(self.path / 'published'))
+
+        # Exercise git's real commit resolution in a local repository.
         self.checkout = self.path / 'checkout'
-        (self.checkout / 'bin').mkdir(parents=True)
-        (self.checkout / 'script').mkdir()
-        for name in ['bin/deploy', 'bin/image-publish', 'script/deploy.rb',
+        for name in ['bin/deploy', 'script/ghcr_release.rb', 'script/deploy.rb',
                      'script/apply_detail_rate_limit.py', 'config/nginx/detail-rate-limit-http.conf',
                      'config/nginx/detail-rate-limit-app.conf']:
-            (self.checkout / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(ROOT / name, self.checkout / name)
+            destination = self.checkout / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(ROOT / name, destination)
+        self.git('init', '--quiet')
+        self.git('config', 'user.name', 'Deployment tests')
+        self.git('config', 'user.email', 'deploy-test@example.com')
+        self.git('commit', '--quiet', '--allow-empty', '-m', 'Previous release')
+        self.previous_revision = self.git('rev-parse', 'HEAD')
+        self.git('commit', '--quiet', '--allow-empty', '-m', 'Current release')
+        self.revision = self.git('rev-parse', 'HEAD')
+        self.fake_docker(
+            '#!/bin/sh\nprintf "unexpected docker %s\n" "$*" >> "$CALLS"\nexit 1\n')
+
+    def git(self, *args):
+        return subprocess.check_output(['git', *args], cwd=self.checkout, env=self.env, text=True).strip()
+
+    def fake_docker(self, source):
+        docker = self.path / 'bin' / 'docker'
+        docker.write_text(source)
+        docker.chmod(0o755)
+
+    def registry_manifest_call(self, revision):
+        return f'registry /v2/historyforge/historyforge/manifests/{revision}-linux-amd64'
+
+    def prepare_ci_publisher(self, registry='present'):
+        self.use_ghcr(registry)
+        self.env.update(GHCR_TOKEN='fake-secret', GITHUB_ACTOR='publisher',
+                        GITHUB_STEP_SUMMARY=str(self.path / 'summary'),
+                        RELEASE_REVISION=self.revision, EXPECT_GHCR_LOGIN='1')
+        self.fake_image_tools()
+        self.fake_docker(
+            '#!/bin/sh\n[ -z "${GHCR_TOKEN:-}" ] || exit 1\n'
+            'printf "docker %s\n" "$*" >> "$CALLS"\n'
+            'case "$1" in\n'
+            '  login) IFS= read -r token; [ "$token" = fake-secret ];;\n'
+            '  push) [ "${FAIL_STEP:-}" != push ] && touch "$PUBLISHED";;\n'
+            '  *) exit 1;;\n'
+            'esac\n')
+
+    def fake_image_tools(self):
         for name in ['check', 'image-build', 'image-smoke']:
             executable = self.checkout / 'bin' / name
             executable.write_text(
-                '#!/bin/sh\nprintf "%s %s\\n" "$(basename "$0")" "$*" >> "$CALLS"\n'
+                '#!/bin/sh\n[ -z "${GHCR_TOKEN:-}" ] || exit 1\n'
+                'printf "%s %s\n" "$(basename "$0")" "$*" >> "$CALLS"\n'
+                'if [ -n "${EXPECT_GHCR_LOGIN:-}" ] && [ "$(basename "$0")" = image-build ]; then\n'
+                '  [ "$PLATFORM:$PRECOMPILE_ASSETS" = linux/amd64:docker ] || exit 1\n'
+                'fi\n'
                 '[ "${FAIL_STEP:-}" != "$(basename "$0")" ]\n')
             executable.chmod(0o755)
-        executables = self.path / 'bin'
-        (executables / 'git').write_text(
-            '#!/bin/sh\ncase "$*" in\n'
-            '  "status --porcelain") printf "%s" "${DIRTY_CHECKOUT:-}";;\n'
-            f'  "rev-parse HEAD") echo {REVISION};;\n'
-            '  *) exit 1;;\nesac\n')
-        (executables / 'docker').write_text(
-            '#!/bin/sh\nprintf "docker %s\\n" "$*" >> "$CALLS"\n'
-            'if [ "$1" = push ]; then\n'
-            '  touch "$PUBLISHED"\n'
-            '  exit 0\n'
-            'fi\n'
-            'if [ "$*" = "buildx imagetools inspect $4" ]; then\n'
-            '  if [ "$REGISTRY" = present ] || [ -e "$PUBLISHED" ]; then\n'
-            f'    printf "Name: %s\\nDigest: {RELEASE.split("@")[1]}\\n" "$4"\n'
-            '  elif [ "$REGISTRY" = missing ]; then\n'
-            '    echo "ERROR: docker.io/$4: not found" >&2; exit 1\n'
-            '  elif [ "$REGISTRY" = denied ]; then\n'
-            '    echo "ERROR: unauthorized: authentication required" >&2; exit 1\n'
-            '  elif [ "$REGISTRY" = malformed ]; then\n'
-            '    echo "Digest: invalid"\n'
-            '  else\n'
-            '    echo "ERROR: connection timed out" >&2; exit 1\n'
-            '  fi\n'
-            'else\n'
-            '  exit 1\n'
-            'fi\n')
-        for name in ['git', 'docker']:
-            (executables / name).chmod(0o755)
-        self.env.update(REGISTRY=registry, PUBLISHED=str(self.path / 'published'),
-                        PLATFORM='linux/amd64')
+
+    def prepare_standalone_publisher(self, registry='present'):
+        self.use_ghcr(registry)
+        self.env.pop('RUBYOPT')
+        self.env['PLATFORM'] = 'linux/arm64'
+        shutil.copy2(ROOT / 'bin/image-publish', self.checkout / 'bin/image-publish')
+        self.fake_image_tools()
+        self.git('add', '.')
+        self.git('commit', '--quiet', '-m', 'Local publishing tools')
+        self.revision = self.git('rev-parse', 'HEAD')
+        self.fake_docker(
+            '#!/bin/sh\nprintf "docker %s\n" "$*" >> "$CALLS"\n'
+            'case "$1" in\n'
+            '  push) touch "$PUBLISHED";;\n'
+            '  buildx)\n'
+            '    if [ "$REGISTRY" = present ] || [ -e "$PUBLISHED" ]; then\n'
+            f'      echo "Digest: {RELEASE.split("@")[1]}";\n'
+            '    elif [ "$REGISTRY" = missing ]; then\n'
+            '      echo "ERROR: docker.io/$4: not found" >&2; exit 1;\n'
+            '    elif [ "$REGISTRY" = denied ]; then\n'
+            '      echo "ERROR: unauthorized" >&2; exit 1;\n'
+            '    else\n'
+            '      echo "ERROR: connection timed out" >&2; exit 1;\n'
+            '    fi;;\n'
+            '  *) exit 1;;\n'
+            'esac\n')
+
+    def run_standalone_publisher(self):
+        return subprocess.run(['bin/image-publish', 'example/hf'], cwd=self.checkout,
+                              env=self.env, capture_output=True, text=True)
+
+    def run_ci_publisher(self):
+        return subprocess.run(['ruby', ROOT / 'script/publish_application_image.rb'],
+                              cwd=self.checkout, env=self.env, capture_output=True, text=True)
 
     def calls(self):
         call_file = self.path / 'calls'
@@ -166,15 +272,15 @@ class RolloutTest(unittest.TestCase):
         ], self.demo_steps())
         self.assertEqual('verified', self.state()['goodhost/demo']['status'])
 
-    def test_publish_can_leave_demo_running(self):
+    def test_implicit_deploy_can_leave_demo_running(self):
         self.configure_demo()
-        self.prepare_publish()
-        result = self.run_deploy('--publish', '--keep-demo-running', 'demo')
+        self.use_ghcr()
+        result = self.run_deploy('--keep-demo-running', 'demo')
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual([
-            f'git:from-image demo {RELEASE}', 'ps:start demo', 'letsencrypt:auto-renew demo',
+            f'git:from-image demo {GHCR_RELEASE}', 'ps:start demo', 'letsencrypt:auto-renew demo',
             'policy', 'curl https://example.org/check.txt'
-        ], self.demo_steps()[1:])
+        ], self.demo_steps()[2:])
 
     def test_demo_is_stopped_on_deploy_startup_renewal_or_health_failure(self):
         self.configure_demo()
@@ -223,65 +329,150 @@ class RolloutTest(unittest.TestCase):
         self.assertEqual('verification_failed', entry['status'])
         self.assertEqual(RELEASE, entry['successful'])
 
-    def test_published_commit_skips_checks_build_smoke_and_push(self):
-        self.prepare_publish()
-        result = self.run_deploy('--publish', 'first')
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn('Reusing published image:', result.stderr)
-        self.assertEqual(f'docker buildx imagetools inspect example/hf:{REVISION}-linux-amd64',
-                         self.calls()[0])
-        self.assertEqual(3, len(self.calls()))  # Registry lookup, deployment, then policy.
-        self.assertEqual(RELEASE, self.state()['goodhost/hf']['successful'])
-
-    def test_unpublished_commit_checks_builds_publishes_and_can_be_reused(self):
-        self.prepare_publish('missing')
-        result = self.run_deploy('--publish', 'first')
-        self.assertEqual(0, result.returncode, result.stderr)
-        tag = f'example/hf:{REVISION}-linux-amd64'
-        self.assertEqual([
-            f'docker buildx imagetools inspect {tag}', 'check ',
-            f'image-build {tag}', f'image-smoke {tag}', f'docker push {tag}',
-            f'docker buildx imagetools inspect {tag}'
-        ], self.calls()[:6])
-        self.assertEqual(RELEASE, self.state()['goodhost/hf']['successful'])
-        before_retry = len(self.calls())
-        result = self.run_deploy('--publish', 'first')
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(3, len(self.calls()[before_retry:]))
-
-    def test_registry_failure_does_not_build_or_deploy(self):
-        self.prepare_publish('denied')
-        for registry in ['denied', 'timeout', 'malformed']:
-            self.env['REGISTRY'] = registry
-            result = self.run_deploy('--publish', 'first')
-            self.assertNotEqual(0, result.returncode)
+    def test_implicit_deploy_uses_full_head_and_inventory_canary_order(self):
+        self.use_ghcr()
+        self.env['PLATFORM'] = 'linux/arm64'
+        self.env['FAIL_DOKKU_COMMAND'] = 'git:from-image'
+        result = self.run_deploy()
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual(self.registry_manifest_call(self.revision), self.calls()[1])
         self.assertEqual(3, len(self.calls()))
-        self.assertTrue(all(call.startswith('docker buildx imagetools inspect') for call in self.calls()))
+        command = shlex.split(self.calls()[2])
+        self.assertIn('goodhost', command)
+        self.assertEqual(['dokku', 'git:from-image', 'hf', GHCR_RELEASE], command[-4:])
+        self.assertIn('canary first failed', result.stderr)
 
-    def test_dirty_checkout_cannot_implicitly_deploy_committed_image(self):
-        self.prepare_publish()
-        self.env['DIRTY_CHECKOUT'] = ' M Gemfile'
-        result = self.run_deploy('--publish', 'first')
+    def test_revision_uses_the_full_local_commit(self):
+        self.use_ghcr()
+        result = self.run_deploy('third', '--revision', self.previous_revision[:8])
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(self.registry_manifest_call(self.previous_revision), self.calls()[1])
+        self.assertEqual(4, len(self.calls()))
+        self.assertEqual(GHCR_RELEASE, self.state()['otherhost/hf']['successful'])
+
+    def test_explicit_digest_bypasses_the_ghcr_lookup(self):
+        self.use_ghcr('denied')
+        result = self.run_deploy(GHCR_RELEASE, 'first')
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertTrue(all(not call.startswith('registry') for call in self.calls()))
+
+    def test_missing_and_failed_registry_responses_never_deploy(self):
+        self.use_ghcr()
+        failures = {
+            'missing': 'No published release',
+            'denied': 'returned HTTP 403. Check that the package exists and is public.',
+            'timeout': 'Net::OpenTimeout',
+            'server_error': 'returned HTTP 502',
+            'unexplained_404': 'returned HTTP 404',
+            'bad_digest': 'invalid manifest digest',
+            'bad_token': 'invalid token response',
+        }
+        for registry, message in failures.items():
+            with self.subTest(registry=registry):
+                self.env['REGISTRY'] = registry
+                result = self.run_deploy('first')
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn(message, result.stderr)
+        self.assertTrue(self.calls())
+        self.assertTrue(all(call.startswith('registry') for call in self.calls()))
+        self.assertFalse((self.path / 'state').exists())
+
+    def test_invalid_and_ambiguous_revisions_do_not_contact_registry_or_servers(self):
+        self.use_ghcr()
+        self.git('config', 'core.warnAmbiguousRefs', 'false')
+        self.git('branch', 'ambiguous', self.revision)
+        self.git('tag', 'ambiguous', self.previous_revision)
+        for revision in ['a-revision-that-does-not-exist', 'ambiguous', '--help']:
+            with self.subTest(revision=revision):
+                result = self.run_deploy('--revision', revision, 'first')
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn('unambiguous local commit', result.stderr)
+        self.assertEqual([], self.calls())
+
+    def test_publish_flag_and_revision_with_digest_are_rejected(self):
+        self.use_ghcr()
+        for args in [('--publish', 'first'),
+                     ('--revision', 'HEAD', GHCR_RELEASE, 'first')]:
+            result = self.run_deploy(*args)
+            self.assertNotEqual(0, result.returncode)
+        self.assertEqual([], self.calls())
+
+    def test_publisher_bootstraps_absent_package_and_reuses_published_tag(self):
+        self.prepare_ci_publisher('absent_package')
+        result = self.run_ci_publisher()
+        self.assertEqual(0, result.returncode, result.stderr)
+        tag = f'{GHCR_REPOSITORY}:{self.revision}-linux-amd64'
+        self.assertEqual([
+            self.registry_manifest_call(self.revision), f'image-build {tag}', f'image-smoke {tag}',
+            'docker login ghcr.io --username publisher --password-stdin', f'docker push {tag}',
+            self.calls()[0], self.registry_manifest_call(self.revision)
+        ], self.calls()[1:])
+        self.assertIn(GHCR_RELEASE, (self.path / 'summary').read_text())
+
+        previous_calls = len(self.calls())
+        result = self.run_ci_publisher()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(2, len(self.calls()[previous_calls:]))
+        self.assertIn(f'Reused existing release: {GHCR_RELEASE}', result.stdout)
+
+    def test_publisher_stops_on_registry_failure_or_wrong_checkout(self):
+        self.prepare_ci_publisher('denied')
+        result = self.run_ci_publisher()
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('returned HTTP 403', result.stderr)
+        self.assertEqual(1, len(self.calls()))
+        self.env['RELEASE_REVISION'] = self.previous_revision
+        result = self.run_ci_publisher()
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('checkout does not match', result.stderr)
+        self.assertEqual(1, len(self.calls()))
+
+    def test_publisher_never_pushes_after_failed_build_or_smoke(self):
+        self.prepare_ci_publisher('missing')
+        for step in ['image-build', 'image-smoke']:
+            with self.subTest(step=step):
+                self.env['FAIL_STEP'] = step
+                result = self.run_ci_publisher()
+                self.assertNotEqual(0, result.returncode)
+        self.assertFalse(any(call.startswith('docker') for call in self.calls()))
+        self.assertFalse((self.path / 'published').exists())
+
+    def test_standalone_publisher_checks_builds_smokes_pushes_and_reuses(self):
+        self.prepare_standalone_publisher('missing')
+        result = self.run_standalone_publisher()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(RELEASE, result.stdout.strip())
+        tag = f'example/hf:{self.revision}-linux-arm64'
+        inspection = f'docker buildx imagetools inspect {tag}'
+        self.assertEqual([inspection, 'check ', f'image-build {tag}', f'image-smoke {tag}',
+                          f'docker push {tag}', inspection], self.calls())
+        result = self.run_standalone_publisher()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([inspection], self.calls()[6:])
+
+    def test_standalone_publisher_rejects_dirty_checkout_and_lookup_failures(self):
+        self.prepare_standalone_publisher()
+        dirty_file = self.checkout / 'uncommitted.txt'
+        dirty_file.touch()
+        result = self.run_standalone_publisher()
         self.assertNotEqual(0, result.returncode)
         self.assertIn('uncommitted changes', result.stderr)
         self.assertEqual([], self.calls())
+        dirty_file.unlink()
+        for registry in ['denied', 'timeout']:
+            self.env['REGISTRY'] = registry
+            result = self.run_standalone_publisher()
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn('Unable to check for published image', result.stderr)
+        self.assertEqual(2, len(self.calls()))
+        self.assertTrue(all(call.startswith('docker buildx imagetools inspect') for call in self.calls()))
 
-    def test_platform_changes_lookup_tag(self):
-        self.prepare_publish()
-        self.env['PLATFORM'] = 'linux/arm64'
-        result = self.run_deploy('--publish', 'first')
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(f'docker buildx imagetools inspect example/hf:{REVISION}-linux-arm64',
-                         self.calls()[0])
-
-    def test_failed_checks_or_smoke_do_not_publish_or_deploy(self):
-        self.prepare_publish('missing')
+    def test_standalone_publisher_never_pushes_after_failed_checks_or_smoke(self):
+        self.prepare_standalone_publisher('missing')
         for step in ['check', 'image-build', 'image-smoke']:
             self.env['FAIL_STEP'] = step
-            result = self.run_deploy('--publish', 'first')
-            self.assertNotEqual(0, result.returncode)
-        self.assertFalse(any(call.startswith('docker push') or 'goodhost' in call for call in self.calls()))
-        self.assertFalse((self.path / 'published').exists())
+            self.assertNotEqual(0, self.run_standalone_publisher().returncode)
+        self.assertFalse(any(call.startswith('docker push') for call in self.calls()))
 
     def test_failed_canary_stops_rollout(self):
         result = self.run_deploy(RELEASE, 'second', 'third')
@@ -381,6 +572,97 @@ class RolloutTest(unittest.TestCase):
             result = self.run_deploy(RELEASE)
         self.assertNotEqual(0, result.returncode)
         self.assertFalse((self.path / 'calls').exists())
+
+
+class PublicationGateTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.path = Path(temporary.name)
+        self.repository = {'full_name': 'historyforge/historyforge'}
+        self.run = {
+            'repository': self.repository,
+            'head_repository': self.repository,
+            'name': 'Application checks',
+            'path': '.github/workflows/application-checks.yml@master',
+            'event': 'push',
+            'head_branch': 'master',
+            'head_sha': CHECKED_SHA,
+            'status': 'completed',
+            'conclusion': 'success',
+        }
+        self.event = {'action': 'completed', 'repository': self.repository, 'workflow_run': self.run}
+        self.pull = {
+            'state': 'closed',
+            'merged_at': '2026-01-01T00:00:00Z',
+            'merge_commit_sha': CHECKED_SHA,
+            'base': {'ref': 'master', 'repo': self.repository},
+        }
+        executable = self.path / 'gh'
+        executable.write_text(
+            '#!/bin/sh\nprintf "%s\n" "$*" >> "$GH_CALLS"\n'
+            '[ -z "${API_FAILURE:-}" ] || exit 1\n'
+            'printf "%s" "$GH_RESPONSE"\n')
+        executable.chmod(0o755)
+        self.env = dict(os.environ, PATH=f'{self.path}:{os.environ["PATH"]}',
+                        GITHUB_EVENT_PATH=str(self.path / 'event.json'),
+                        GITHUB_OUTPUT=str(self.path / 'output'),
+                        GITHUB_STEP_SUMMARY=str(self.path / 'summary'),
+                        GH_CALLS=str(self.path / 'gh-calls'))
+
+    def run_gate(self, pages):
+        Path(self.env['GITHUB_EVENT_PATH']).write_text(json.dumps(self.event))
+        return subprocess.run(['ruby', 'script/application_image_gate.rb'], cwd=ROOT,
+                              env={**self.env, 'GH_RESPONSE': json.dumps(pages)},
+                              capture_output=True, text=True)
+
+    def test_matching_merged_pr_on_a_later_api_page(self):
+        result = self.run_gate([[], [self.pull]])
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(f'revision={CHECKED_SHA}\n', (self.path / 'output').read_text())
+        path = f'repos/historyforge/historyforge/commits/{CHECKED_SHA}/pulls?per_page=100'
+        self.assertEqual(f'api --paginate --slurp {path}\n', (self.path / 'gh-calls').read_text())
+
+    def test_missing_and_mismatched_merge_associations_are_visible_skips(self):
+        for pages in [[[]], [[
+                {**self.pull, 'state': 'open'},
+                {**self.pull, 'merged_at': None},
+                {**self.pull, 'merge_commit_sha': 'd' * 40},
+                {**self.pull, 'base': {'ref': 'staging', 'repo': self.repository}},
+                {**self.pull, 'base': {'ref': 'master', 'repo': {'full_name': 'fork/historyforge'}}},
+        ]]]:
+            with self.subTest(pages=pages):
+                result = self.run_gate(pages)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn('GitHub found no pull request merged into canonical master', result.stdout)
+        self.assertFalse((self.path / 'output').exists())
+        self.assertIn('Skipped application image publication', (self.path / 'summary').read_text())
+
+    def test_wrong_run_conclusion_branch_event_repository_and_path_never_call_api(self):
+        original_run = self.run.copy()
+        for field, value in [
+            ('status', 'in_progress'), ('conclusion', 'failure'),
+            ('event', 'pull_request'), ('head_branch', 'feature'),
+            ('head_repository', {'full_name': 'fork/historyforge'}),
+            ('repository', {'full_name': 'fork/historyforge'}),
+            ('path', '.github/workflows/other-checks.yml'),
+            ('path', '.github/workflows/application-checks.yml@refs/heads/other'),
+            ('head_sha', 'invalid'),
+        ]:
+            with self.subTest(field=field, value=value):
+                self.event['workflow_run'] = {**original_run, field: value}
+                result = self.run_gate([[self.pull]])
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn('Skipped application image publication', result.stdout)
+        self.assertFalse((self.path / 'gh-calls').exists())
+        self.assertFalse((self.path / 'output').exists())
+
+    def test_api_failure_does_not_approve_publication(self):
+        self.env['API_FAILURE'] = '1'
+        result = self.run_gate([[self.pull]])
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('Unable to verify pull request associations', result.stderr)
+        self.assertFalse((self.path / 'output').exists())
 
 
 if __name__ == '__main__':
