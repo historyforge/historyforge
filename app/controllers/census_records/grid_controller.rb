@@ -20,7 +20,7 @@ module CensusRecords
         render json: build_search(criteria.except(:from, :to)).refinement_counts
       else
         search = build_search(row_parameters(criteria))
-        navigation = criteria.slice(:s, :scope, :sort, *SearchCriteria::NAVIGATION_FILTERS).merge(results: '1')
+        navigation = grid_navigation(criteria, *SearchCriteria::NAVIGATION_FILTERS)
         rows = CensusGridTranslator.new(search).row_data { |id| census_record_path(**census_route_options, id:, navigation:) }
         render json: rows
       end

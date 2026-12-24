@@ -36,9 +36,14 @@ module GridSearchParameters
     end
 
     params.except(*request.path_parameters.keys, :results).permit(
-      :scope, :from, :to, :s, :f,
+      :scope, :from, :to, :s, :f, :locality_slug,
       { s: {}, g: {}, sort: {}, f: [] }, { f: {} },
       *extra_filters
     ).to_h
+  end
+
+  # Grid links carry search criteria independently of row ranges and columns.
+  def grid_navigation(criteria, *extra_filters)
+    criteria.slice(:s, :scope, :sort, :locality_slug, *extra_filters).merge(results: '1')
   end
 end

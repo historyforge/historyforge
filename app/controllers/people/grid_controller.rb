@@ -10,7 +10,7 @@ module People
     def index
       authorize! :read, Person
       criteria = grid_search_params
-      navigation = criteria.slice(:s, :scope, :sort).merge(results: '1')
+      navigation = grid_navigation(criteria)
       search = PersonSearch.generate(
         params: row_parameters(criteria),
         user: current_user,

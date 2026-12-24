@@ -4,6 +4,7 @@ require 'rails_helper'
 
 RSpec.describe 'Search result navigation', type: :request do
   include Devise::Test::IntegrationHelpers
+  include CensusPublicationSettings
 
   def navigation_links
     page = Nokogiri::HTML(response.body)
@@ -22,6 +23,17 @@ RSpec.describe 'Search result navigation', type: :request do
     get link, params: (navigation ? { navigation: } : {})
     expect(response).to have_http_status(:see_other)
     expect(response).to redirect_to(destination)
+  end
+
+  def expect_shared_locality_next(guest, rows)
+    href = rows.first.fetch('href')
+    navigation = Rack::Utils.parse_nested_query(URI.parse(href).query).fetch('navigation')
+    guest.get href
+    expect(guest.response).to have_http_status(:ok)
+    following = guest.response.parsed_body.at_css('a:has(.fa-chevron-right)')['href']
+    guest.get following, params: { navigation: }
+    expect(guest.response).to have_http_status(:see_other)
+    expect(URI.parse(guest.response.location).request_uri).to eq(rows.last.fetch('href'))
   end
 
   it 'follows the unfiltered Buildings grid in the selected sort order' do
@@ -73,7 +85,9 @@ RSpec.describe 'Search result navigation', type: :request do
     user = create(:active_user)
     sign_in user
     criteria = { s: { name_start: 'Depot' }, sort: { '0' => { colId: 'name', sort: 'asc' } } }
-    user.search_params.create!(model: 'Buildings::MainController', params: criteria)
+    get buildings_path(**criteria)
+    expect(response).to have_http_status(:ok)
+    expect(user.search_params.find_by!(model: 'Buildings::MainController').params).to eq(criteria.deep_stringify_keys)
 
     expect_navigation_redirect(next_building_path(first), building_path(second, navigation: criteria.merge(results: '1')))
     expect_navigation_redirect(return_to_search_building_path(second), buildings_path)
@@ -188,11 +202,21 @@ RSpec.describe 'Search result navigation', type: :request do
 
     sort = { '0' => { colId: 'name', sort: 'asc' } }
     saved = { s: { names_last_name_eq: 'Jones' }, sort: }
-    user.search_params.create!(model: 'People::MainController', params: saved)
+    get people_path(**saved)
+    expect(response).to have_http_status(:ok)
+    preference = user.search_params.find_by!(model: 'People::MainController')
+    expect(preference.params).to eq(saved.deep_stringify_keys)
     navigation = { results: '1', s: { names_last_name_eq: 'Smith' }, sort: }
+    get people_path(**navigation)
+    expect(response).to have_http_status(:ok)
+    get response.parsed_body.at_css('#grid')['data-results-url'], params: { from: 0, to: 2 }
+    expect(response).to have_http_status(:ok)
+    rows = response.parsed_body.map { |row| row.fetch('name') }
+    expect(rows.pluck('id')).to eq([first.id, second.id])
+    expect(preference.reload.params).to eq(saved.deep_stringify_keys)
 
-    get person_path(first, navigation:)
-    expect_navigation_redirect(navigation_links.last, person_path(second, navigation:))
+    get rows.first.fetch('href')
+    expect_navigation_redirect(navigation_links.last, rows.last.fetch('href'))
     expect(response.headers['Cache-Control']).to include('no-store')
     expect(response.headers['X-Robots-Tag']).to include('noindex')
 
@@ -344,8 +368,7 @@ RSpec.describe 'Search result navigation', type: :request do
   end
 
   it 'checks Census schedule visibility before loading a navigation record' do
-    allow(Setting).to receive(:can_view_public?).and_call_original
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(false)
+    set_census_publication(1910, public: false)
     expect(Census1910Record).not_to receive(:find)
     expect(CensusRecordSearch).not_to receive(:generate)
 
@@ -418,6 +441,58 @@ RSpec.describe 'Search result navigation', type: :request do
     navigation = { results: '1', s: { last_name_eq: 'Brown' }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
     get census_record_path(year: 1910, id: first.id, navigation:)
     expect_navigation_redirect(navigation_links.last, census_record_path(year: 1910, id: last.id, navigation:))
+  end
+
+  it 'keeps an explicit Census locality when a guest opens a shared grid result in a fresh session' do
+    locality = create(:locality)
+    other_locality = create(:locality)
+    reviewed_at = Time.current
+    first = create(:census1910_record, locality:, reviewed_at:, last_name: 'Brown')
+    elsewhere = create(:census1910_record, locality: other_locality, reviewed_at:, last_name: 'Brown')
+    last = create(:census1910_record, locality:, reviewed_at:, last_name: 'Brown')
+    criteria = { locality_slug: locality.slug, s: { last_name_eq: 'Brown' },
+                 sort: { '0' => { colId: 'id', sort: 'asc' } } }
+    grid_path = grid_census_records_path(year: 1910, format: :json)
+    get grid_path, params: criteria.merge(from: 0, to: 10)
+    expect(response).to have_http_status(:ok)
+    rows = response.parsed_body.map { |row| row.fetch('name') }
+    expect(rows.pluck('id')).to eq([first.id, last.id])
+
+    guest = open_session
+    expect_shared_locality_next(guest, rows)
+    guest.get grid_path, params: criteria.merge(locality_slug: other_locality.slug)
+    expect(guest.response.parsed_body.map { |row| row.fetch('name').fetch('id') }).to eq([elsewhere.id])
+    expect_shared_locality_next(guest, rows)
+    guest.get grid_path, params: criteria.except(:locality_slug)
+    expect(guest.response.parsed_body.map { |row| row.fetch('name').fetch('id') }).to eq([elsewhere.id])
+
+    get grid_path, params: criteria.merge(locality_slug: other_locality.slug, s: { locality_id_in: [locality.id] })
+    filtered = response.parsed_body.map { |row| row.fetch('name') }
+    expect(filtered.pluck('id')).to eq([first.id, last.id])
+    expect_shared_locality_next(guest, filtered)
+  end
+
+  it 'keeps explicitly selected localities on shared People and Buildings grid links' do
+    locality = create(:locality)
+    other_locality = create(:locality)
+    first_person = create(:person, last_name: 'Alpha', localities: [locality])
+    create(:person, last_name: 'Bravo', localities: [other_locality])
+    last_person = create(:person, last_name: 'Charlie', localities: [locality])
+    first_building = create(:building, :reviewed, name: 'Alpha', locality:)
+    create(:building, :reviewed, name: 'Bravo', locality: other_locality)
+    last_building = create(:building, :reviewed, name: 'Charlie', locality:)
+    grids = [
+      [grid_people_path(format: :json), 'name', [first_person.id, last_person.id]],
+      [grid_buildings_path(format: :json), 'street_address', [first_building.id, last_building.id]]
+    ]
+
+    grids.each do |path, column, ids|
+      get path, params: { locality_slug: locality.slug, sort: { '0' => { colId: 'name', sort: 'asc' } } }
+      expect(response).to have_http_status(:ok)
+      rows = response.parsed_body.map { |row| row.fetch(column) }
+      expect(rows.pluck('id')).to eq(ids)
+      expect_shared_locality_next(open_session, rows)
+    end
   end
 
   it 'explains a Census search on the grid and escapes the filter value' do
