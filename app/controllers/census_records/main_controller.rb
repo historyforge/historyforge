@@ -5,6 +5,7 @@ module CensusRecords
   class MainController < ApplicationController
     include AdvancedRestoreSearch
     include HasCensusDefinition
+    include CensusFormReturns
     include CachesDetailPage
     include SqlInjectionProtection
 
@@ -128,7 +129,7 @@ module CensusRecords
         redirect_to census_records_path(**census_route_options)
       else
         flash[:error] = 'Unable to delete census record.'
-        redirect_back_from_census_record
+        redirect_back_from_census_record(@record)
       end
     end
 
@@ -136,30 +137,6 @@ module CensusRecords
       @record = resource_class.find params[:id]
       authorize! :create, resource_class
       after_saved
-    end
-
-    def reviewed
-      @record = resource_class.find params[:id]
-      authorize! :review, @record
-      @record.review! current_user
-      flash[:notice] = 'The census record is marked as reviewed and available for public view.'
-      redirect_back_from_census_record
-    end
-
-    def bulk_review
-      authorize! :review, resource_class
-      params[:from] = 0
-      params[:to] = 100
-      load_census_records
-
-      @search.scoped.to_a.each do |record|
-        next if record.reviewed?
-
-        record.review! current_user
-      end
-
-      flash[:notice] = 'The census records are marked as reviewed and available for public view.'
-      redirect_back_from_census_search
     end
 
     def bulk_person_match
@@ -177,7 +154,7 @@ module CensusRecords
       end
 
       flash[:notice] = "Person records have been generated for #{count} census records."
-      redirect_back_from_census_search
+      redirect_back_from_census_search(grid_results_path)
     end
 
     def make_person
@@ -191,7 +168,7 @@ module CensusRecords
         error_message += person.errors.full_messages.to_sentence if person.errors.any?
         flash[:error] = error_message
       end
-      redirect_back_from_census_record
+      redirect_back_from_census_record(@record)
     end
 
     helper_method :bulk_update_search_token
@@ -227,30 +204,6 @@ module CensusRecords
     # @return [Boolean] Whether the request needs the visitor's locality selection.
     def use_locality_context?
       action_name != 'show' || !public_detail_document?
-    end
-
-    def redirect_back_from_census_record
-      old_path = legacy_census_record_path(year:, id: @record.id)
-      path = census_record_path(**census_route_options, id: @record.id)
-      redirect_back_to_census(path, legacy_paths: [old_path])
-    end
-
-    def redirect_back_from_census_search
-      old_paths = [legacy_census_records_path(year:), legacy_census_search_path(year:)]
-      redirect_back_to_census(grid_results_path, legacy_paths: old_paths)
-    end
-
-    # Return from forms opened before deploy to the current page, preserving
-    # the old page's search or navigation query.
-    def redirect_back_to_census(path, legacy_paths:)
-      referrer = URI.parse(request.referer.to_s)
-      if legacy_paths.include?(referrer.path)
-        return redirect_to([path, referrer.query].compact.join('?'), allow_other_host: false)
-      end
-
-      redirect_back fallback_location: path
-    rescue URI::InvalidURIError
-      redirect_to path
     end
 
     # Keep filtered landing requests on the HTML search route.

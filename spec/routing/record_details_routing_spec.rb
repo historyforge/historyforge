@@ -119,6 +119,16 @@ RSpec.describe 'Record detail routes', type: :routing do
     expect(post: '/census/us/1910/summary.csv').to route_to('census_records/summaries#show', **options)
   end
 
+  it 'routes both Census review actions to their own controller' do
+    options = { jurisdiction: 'us', year: '1910' }
+    expect(put: reviewed_census_record_path(year: 1910, id: 27)).to route_to(
+      'census_records/reviews#create', **options, id: '27'
+    )
+    expect(post: bulk_review_census_records_path(year: 1910)).to route_to(
+      'census_records/reviews#bulk_create', **options
+    )
+  end
+
   it 'routes canonical Census navigation to its own controller' do
     %w[previous return_to_search next].each do |action|
       path = "/census/us/1910/27/#{action}"
