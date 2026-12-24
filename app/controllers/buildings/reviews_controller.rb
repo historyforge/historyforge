@@ -31,22 +31,10 @@ module Buildings
         creator_scope: method(:creator_search_scope)
       ).buildings
 
-      failures = 0
-      reviewed = 0
-      search.scoped.to_a.uniq(&:id).each do |building|
-        next if building.reviewed?
-
-        building.review!(current_user)
-        if building.reviewed?
-          reviewed += 1
-        else
-          failures += 1
-        end
-      end
-
-      message = helpers.pluralize(reviewed, 'building') + ' marked as reviewed.'
-      if failures.positive?
-        flash[:error] = "#{message} Could not review #{helpers.pluralize(failures, 'building')}."
+      result = BulkReview.call(search.scoped, reviewer: current_user)
+      message = helpers.pluralize(result.reviewed, 'building') + ' marked as reviewed.'
+      if result.failures.positive?
+        flash[:error] = "#{message} Could not review #{helpers.pluralize(result.failures, 'building')}."
         redirect_back fallback_location: buildings_path
       else
         redirect_back fallback_location: buildings_path, notice: message

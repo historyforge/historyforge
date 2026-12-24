@@ -20,10 +20,7 @@ module Buildings
           end
 
           building.assign_attributes(attributes)
-          if reviewer && !building.reviewed?
-            review_staged = true
-            building.assign_attributes(reviewed_by: reviewer, reviewed_at: Time.current)
-          end
+          review_staged = building.assign_review(reviewer) if reviewer
 
           SetSplitOrigin.call(building, **split_origin) if split_origin
           assign_combination_destination(building, **combination_destination) if combination_destination
