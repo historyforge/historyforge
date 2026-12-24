@@ -6,8 +6,6 @@ module CensusRecords
   class HistoricalSummary
     MISSING = %w[blank unknown un un. illegible unreadable n/a na x ? -].freeze
     HOUSEHOLD_ROLES = %w[wife husband spouse son daughter child brother sister mother father grandson granddaughter].freeze
-    WORKPLACES = { 'grocery' => 'in a grocery', 'grocery store' => 'in a grocery store',
-                   'hotel' => 'in a hotel', 'farm' => 'on a farm' }.freeze
     PREVIOUS_WEEK = {
       'working' => 'worked the previous week',
       'keeping house' => 'kept house the previous week',
@@ -75,33 +73,32 @@ module CensusRecords
     end
 
     def work
-      job = work_phrase
+      employment = answer(:worker_class) || answer(:employment)
+      independent = employment&.downcase.in?(['own account', 'own business'])
       time_out = time_without_work
-      return "The census describes #{subject} as #{job}#{", with #{time_out}" if time_out}." if job
-      return "The census records #{time_out} for #{subject}." if time_out
+      details = [
+        recorded_work,
+        ("The census lists #{subject} as self-employed." if independent),
+        ("The census records #{time_out} for #{subject}." if time_out),
+      ].compact
+      return details.join(' ') if details.any?
 
       activity = PREVIOUS_WEEK[answer(:activity_last_week)&.downcase]
       "The census reports that #{subject} #{activity}." if activity
     end
 
-    def work_phrase
+    # Quote the transcribed fields without interpreting their grammar or case.
+    def recorded_work
       occupation = answer(:occupation)
-      employment = answer(:worker_class) || answer(:employment)
-      independent = employment&.downcase.in?(['own account', 'own business'])
-      return ('self-employed' if independent) if occupation.nil? || occupation.casecmp?('none')
-      return occupation.downcase if %w[retired unemployed].include?(occupation.downcase)
-
-      occupation = occupation.sub(/\Amanufacturer (?!of\b)(.+)\z/i) { "manufacturer of #{Regexp.last_match(1).downcase}" }
-      occupation = lower_job_terms(occupation)
-      occupation = "self-employed #{occupation}" if independent
       industry = answer(:industry)
-      setting = industry ? WORKPLACES.fetch(industry.downcase) { "in #{lower_job_terms(industry)}" } : nil
-      article = occupation.match?(/\A[aeiou]/i) ? 'an' : 'a'
-      [article, occupation, setting].compact.join(' ')
-    end
+      fields = []
+      fields << "occupation as “#{occupation}”" if occupation && !occupation.strip.casecmp?('none')
+      fields << "industry as “#{industry}”" if industry && !industry.strip.casecmp?('none')
+      return if fields.empty?
 
-    def lower_job_terms(text)
-      text.gsub(/\b\p{Lu}\p{Ll}*\b/) { |word| word.length == 1 ? word : word.downcase }
+      # Put sentence punctuation inside the final quote, preserving existing punctuation.
+      wording = fields.join(' and ').sub(/(?<![.!?])”\z/, '.”')
+      "The census lists #{subject}’s #{wording}"
     end
 
     def time_without_work

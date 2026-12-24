@@ -26,7 +26,7 @@ RSpec.describe 'Public census record representations', type: :request do
       expect(canonical_url).to eq(canonical)
       description = page.at_css('meta[name="description"]')['content']
       expect(description).to include("The #{definition.name} lists Daisy Drake, age 29,",
-                                     'in Ithaca, Tompkins, New York.', 'a bookkeeper')
+                                     'in Ithaca, Tompkins, New York.', 'Drake’s occupation as “Bookkeeper.”')
       expect(page.at_css('.census-record-summary').text).to eq(description)
       expect(page.at_css('details summary').text).to eq('Cite this census record')
       expect(page.at_css('details p').text).to start_with("Daisy Drake — #{definition.name} |")
@@ -82,7 +82,7 @@ RSpec.describe 'Public census record representations', type: :request do
 
     summary = page.at_css('.census-record-summary').text
     expect(summary).to include('age 68', 'head of household', 'Drake was born in New York',
-                               'both of Drake’s parents were born in Massachusetts', 'a manufacturer of cider',
+                               'both of Drake’s parents were born in Massachusetts', 'Drake’s occupation as “Manufacturer Cider.”',
                                '9 months not employed', '42 years of marriage', 'an owned home')
     expect(summary).not_to include('children', 'White', 'Male', 'owned his')
   end
@@ -97,9 +97,57 @@ RSpec.describe 'Public census record representations', type: :request do
 
     summary = page.at_css('.census-record-summary').text
     expect(summary).to include('Poulos and both parents were born in Greece',
-                               'a self-employed salesman in a grocery',
+                               'Poulos’s occupation as “Salesman” and industry as “Grocery.”',
+                               'The census lists Poulos as self-employed.',
                                'immigrated to the United States in 1893 and was listed as a noncitizen')
     expect(summary).not_to include('Own Account', 'Alien', 'response', 'immigrated from Greece')
+  end
+
+  [
+    ['Herbert H', 'Howell', 'Student', 'Ithaca College', 'Ithaca College.'],
+    ['Ralph', 'Alexander', 'Teaches Mathematics', 'Night School', 'Night School.'],
+    ['Paul', 'Crim', 'Machinist', 'Rock Salt Co.', 'Rock Salt Co.'],
+    ['Marjorie', 'Goodman', 'Secretary', 'Grange League Federation', 'Grange League Federation.'],
+    ['Daisy', 'Drake', 'McIntyre’s Lab Assistant', 'NY State Lab', 'NY State Lab.'],
+  ].each do |first_name, last_name, occupation, industry, final_industry|
+    it "quotes #{first_name} #{last_name}’s occupation and industry as transcribed" do
+      definition = CensusRegistry.for_jurisdiction('us', 1950)
+      record = transcribe(definition, first_name:, last_name:, occupation:, industry:)
+
+      get census_record_path(**definition.route_options, id: record.id)
+
+      summary = page.at_css('.census-record-summary').text
+      expect(summary).to include(
+        "The census lists #{last_name}’s occupation as “#{occupation}” and industry as “#{final_industry}”"
+      )
+    end
+  end
+
+  it 'omits missing work fields and keeps the recorded activity' do
+    definition = CensusRegistry.for_jurisdiction('us', 1950)
+    record = transcribe(definition, occupation: 'None', industry: 'NONE', activity_last_week: 'WK')
+
+    get census_record_path(**definition.route_options, id: record.id)
+
+    summary = page.at_css('.census-record-summary').text
+    expect(summary).to include('The census reports that Drake worked the previous week.')
+    expect(summary).not_to include('occupation as', 'industry as')
+  end
+
+  [
+    ['Machinist', 'none', 'occupation as “Machinist.”', 'industry as'],
+    ['none', 'Night School', 'industry as “Night School.”', 'occupation as'],
+  ].each do |occupation, industry, recorded, omitted|
+    it "quotes only the recorded work field when #{omitted.split.first} is None" do
+      definition = CensusRegistry.for_jurisdiction('us', 1950)
+      record = transcribe(definition, occupation:, industry:)
+
+      get census_record_path(**definition.route_options, id: record.id)
+
+      summary = page.at_css('.census-record-summary').text
+      expect(summary).to include(recorded)
+      expect(summary).not_to include(omitted)
+    end
   end
 
   it 'summarizes historical questions only where the schedule gives them that meaning' do
