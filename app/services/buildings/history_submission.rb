@@ -16,13 +16,13 @@ module Buildings
       @attributes = @attributes.except(:parent_id, :hive_year) if split_origin
     end
 
-    # @return [Boolean] Whether the edits, relationships, and optional review were saved.
+    # @return [Boolean] Whether the edits and relationships were saved.
     # @raise [CanCan::AccessDenied] A submitted relationship points to an unreadable building.
-    def save(building, ability:, reviewer: nil)
+    def save(building, ability:)
       Building.where(id: related_ids).each { |record| ability.authorize!(:read, record) }
       Save.run(
         building, @attributes,
-        split_origin:, combinations:, combination_destination: destination, history_revision: revision, reviewer:
+        split_origin:, combinations:, combination_destination: destination, history_revision: revision
       )
     end
 

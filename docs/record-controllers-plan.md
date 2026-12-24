@@ -123,23 +123,31 @@ Verify HTML index routing and restoration with pre-existing searches and columns
 
 ### Remaining controller work
 
-Slices 0–3 and 6 are complete. People grid (#797), navigation (#798) and CSV (#799) are merged into #789. Finish People in one cleanup PR before starting Buildings. Check the merged integration branch at the start of each session and take only the first unfinished row. David merges each child PR before the next begins.
+People is complete through #800. Buildings grid, navigation and CSV are merged in #801–803. David brought the remaining Buildings work from slice 5 forward. Finish the three Buildings rows below before starting Census.
+
+For these Buildings rows David has authorized stacked drafts. Start the first on #789. After review, branch from the preceding reviewed head and target that branch if still open, otherwise use updated #789. David handles the merge commits. This exception supersedes the per-session branching instructions above for this stack only.
 
 | Order | Scope | What to verify before handoff |
 | --- | --- | --- |
-| 1 | People cleanup | Follow the People cleanup handoff below. Leave the seven REST actions in Main. |
-| 2 | Buildings grid | Follow #797. Keep HTML restoration and the existing preference key. Move rows and columns, preserve address deduplication, locality, map callers and the five-nearest limit. |
-| 3 | Buildings navigation | Apply the navigation contract with Building permissions and filters. Test duplicate addresses, locality, near searches and a sixth building outside the five results. |
-| 4 | Buildings CSV | Follow #799 with Building fields. Preserve challenge, POST, retry and format negotiation. Check locality and reviewed visibility with two sessions. Compare row IDs and order with the full search, including nearby results. |
-| 5 | Census grid | Preserve HTML landing and search, legacy redirects and schedule keys. Trace row, refinement, recorded-value and metadata consumers. Test schedule access, locality, summary filters, and independent preferences across schedules. |
-| 6 | Census navigation | Apply the navigation contract with schedule access and canonical jurisdiction/year paths. Test summary results, sheet order, edit and failed save, and bare return to the correct schedule. |
-| 7 | Census CSV | Verify both existing list entry points, POST and retry destinations, schedule access, full order and field formatting. Leave summary exports alone. |
+| 1 | Buildings lookups and photos | Restrict address suggestions to readable buildings before applying the five-result limit. Preserve history editing, media selection and photo redirects. |
+| 2 | Buildings review | Separate standalone and bulk review. Save and review an edited building atomically. |
+| 3 | Buildings form submission | Move history input handling into a service and finish simplifying Main. |
+| 4 | Census grid | Preserve HTML landing and search, legacy redirects and schedule keys. Trace row, refinement, recorded-value and metadata consumers. Test schedule access, locality, summary filters, and independent preferences across schedules. |
+| 5 | Census navigation | Apply the navigation contract with schedule access and canonical jurisdiction/year paths. Test summary results, sheet order, edit and failed save, and bare return to the correct schedule. |
+| 6 | Census CSV | Verify both existing list entry points, POST and retry destinations, schedule access, full order and field formatting. Leave summary exports alone. |
 
 For each grid, use the HTML page’s actual row URL. Test missing and oversized ranges, old saved columns, a column update and reload, and unchanged preferences after scrolling. With 103 matching rows and one excluded row, compare the two blocks, Next from row 100 to 101, and the verified CSV. Use a normal unrestricted search for this check.
 
-After these seven PRs, evaluate remaining Buildings and Census workflows in slice 5. People autocomplete is covered by the cleanup below. Only extract workflows that simplify the remaining controller. Then perform the final integrated review. Slice 6 needs no additional implementation PR.
+After these six PRs, evaluate the remaining Census workflows in slice 5, then perform the final integrated review. Slice 6 is already complete.
 
-### People cleanup handoff
+### Buildings cleanup handoff
+
+1. Move the media address lookup, predecessor options and photo delivery out of Main. Keep the existing URLs and helpers. Exercise guest, signed-in, owner and privileged lookup visibility, multiple matching addresses, the actual media picker, predecessor permissions and the responsive photo variants used by the site and Forge.
+2. Route the existing PUT review and POST bulk review to `Buildings::ReviewsController#create` and `#bulk_create`. Preserve per-record and bulk permissions, matching criteria, explicit ranges, CSRF and redirects. Verify success and failure messages refer to buildings and reflect actual outcomes.
+3. New and edit forms save normally and return to the detail page without publishing the building. Review from the detail page after checking the building’s position on the map, or use the existing bulk review workflow. Keep the investigation field and preserve submitted values and rollback on failed validation, invalid relationships and stale history revisions.
+4. Move split, combination, destination and revision parsing and related-record checks out of Main. Preserve strong parameters, history locking, form errors, and the MiniForge JSON update response. Keep the seven REST actions in Main. Exercise the history editor and failed submissions alongside the cache, grid, navigation, CSV and Forge regression suites. Do not change cache versions here.
+
+### People cleanup handoff (completed in #800)
 
 Use People as the reference for the next two resources. Keep `index`, `show`, `new`, `create`, `edit`, `update` and `destroy` in `People::MainController`. Keep authorization, form setup, strong parameters, validation errors, detail delivery and saved preferences working. Leave Buildings, Census and cache versions alone.
 
@@ -172,7 +180,7 @@ Run the request specs for grid navigation, People search, search persistence, lo
 
 ## 5 · Extract secondary workflows selectively
 
-Group reviews and bulk reviews, person matching, and autocomplete by real callers. Move photo delivery out of Buildings::MainController if still present. Check who uses Census rebuild before moving it. Leave routine CRUD together. Keep form preparation and validation errors working. Extract complex Building history submission logic into a service where it simplifies the controller.
+The Buildings work is covered by the earlier handoff. Group remaining Census reviews, person matching and autocomplete by real callers. Check who uses Census rebuild before moving it. Leave routine CRUD together. Keep form preparation and validation errors working.
 
 Review each moved action’s authorization, permitted parameters, CSRF behavior, redirect and failure path. Exercise editor and reviewer workflows, bulk scope, Census save-as and Building history edits. Stop when the remaining controller is easy to follow. Avoid creating a controller for every helper.
 

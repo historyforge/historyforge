@@ -72,17 +72,17 @@ RSpec.describe 'Building reviews', type: :request do
     expect(response).to redirect_to(root_path)
     post bulk_review_buildings_path
     expect(response).to redirect_to(root_path)
-    patch building_path(building), params: { commit: 'Review', building: { name: 'Unauthorized edit' } }
-    expect(response).to redirect_to(root_path)
-    expect(building.reload).not_to be_reviewed
+    patch building_path(building), params: { commit: 'Review', building: { name: 'Ordinary edit' } }
+    expect(response).to redirect_to(building_path(building))
+    expect(building.reload).to have_attributes(name: 'Ordinary edit', reviewed_at: nil)
   end
 
-  it 'keeps validation errors and a retryable Review button after a failed form submission' do
+  it 'keeps validation errors and allows an ordinary save after a failed form submission' do
     sign_in reviewer
-    patch building_path(building), params: { commit: 'Review', building: { name: 'X' * 256, notes: 'Submitted notes' } }
+    patch building_path(building), params: { commit: 'Save', building: { name: 'X' * 256, notes: 'Submitted notes' } }
 
     expect(response).to have_http_status(:unprocessable_content)
-    expect(response.parsed_body.at_css('input[type="submit"][value="Review"]')).to be_present
+    expect(response.parsed_body.at_css('input[type="submit"][value="Review"]')).to be_nil
     expect(response.parsed_body.at_css('#building_notes').text).to include('Submitted notes')
     expect(building.reload).not_to be_reviewed
 
@@ -100,7 +100,7 @@ RSpec.describe 'Building reviews', type: :request do
       { revision: 'stale', error: 'Predecessors changed while you were editing' },
     ].each do |scenario|
       patch building_path(building), params: {
-        commit: 'Review',
+        commit: 'Save',
         building: {
           name: 'Submitted edit', architects_list: 'Submitted Architect', history_revision: scenario.fetch(:revision),
           combination_destination: { building_id: destination.id, year: 1920 },

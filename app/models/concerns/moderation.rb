@@ -20,6 +20,7 @@ module Moderation
     end
   end
 
+  # @return [self, nil] The record after a save attempt, or nil if already reviewed.
   def review!(reviewer)
     return if reviewed?
 

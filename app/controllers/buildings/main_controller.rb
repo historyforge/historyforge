@@ -130,14 +130,8 @@ module Buildings
     end
 
     def save_building
-      reviewer = nil
-      if params[:commit] == 'Review'
-        authorize! :review, @building
-        reviewer = current_user
-      end
-
       @submission = HistorySubmission.new(building_params)
-      @submission.save(@building, ability: current_ability, reviewer:)
+      @submission.save(@building, ability: current_ability)
     end
 
     def building_params
