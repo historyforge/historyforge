@@ -21,6 +21,7 @@ class DataDictionary
     instance.lookup(:column, field, year)
   end
 
+  # @return [String, nil] The field for an exact schedule or default label, or nil for an unrelated header.
   def self.field_from_label(label, year)
     instance.field_from_label(label, year)
   end
@@ -56,11 +57,13 @@ class DataDictionary
   end
 
   def field_from_label(label, year)
+    return unless label.is_a?(String)
+
     @dictionary[:fields].each do |key, config|
       return key if config.dig(year.to_s, :label) == label
       return key if config.dig(:defaults, :label) == label
     end
-    raise ArgumentError("Cannot find #{label} for #{year}")
+    nil
   end
 
   def code_from_label(label, field)

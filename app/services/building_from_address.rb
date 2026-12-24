@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class BuildingFromAddress
+  # @param record [CensusRecord] The row supplying the original address.
   # @param latitude [Numeric, String, nil] Optional supplied coordinates for a new building.
   # @param longitude [Numeric, String, nil] Optional supplied coordinates for a new building.
   def initialize(record, latitude: nil, longitude: nil)
@@ -11,6 +12,8 @@ class BuildingFromAddress
 
   attr_reader :record
 
+  # @return [Building, nil] The matching or new building if the address can be resolved.
+  # @raise [ArgumentError] An explicitly supplied coordinate for a new building is invalid.
   def perform
     return if record.street_house_number.blank? || record.street_name.blank?
     return unless original_address

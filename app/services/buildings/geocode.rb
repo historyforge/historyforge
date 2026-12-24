@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Buildings
-  # Geocodes a building and replaces distant results with the available reference center.
+  # Fills missing building coordinates and replaces distant lookup results with the reference center.
   class Geocode
     def self.call(building:)
       new(building:).call
