@@ -93,6 +93,28 @@
 require 'rails_helper'
 
 RSpec.describe Census1910Record do
+  it 'maintains direct name search without accessing multisearch documents' do
+    reviewer = create(:user)
+    document_queries = []
+    capture = lambda do |*args|
+      sql = args.last.fetch(:sql)
+      document_queries << sql if sql.include?('pg_search_documents')
+    end
+
+    ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
+      record = create(:census1910_record, first_name: 'Mabel', middle_name: nil, last_name: 'Quillford')
+      record.review!(reviewer)
+      record.update!(last_name: 'Ashworth')
+
+      expect(record.reload.searchable_name).to eq('Mabel Ashworth')
+      expect(record.sortable_name).to include('Ashworth')
+      expect(described_class.fuzzy_name_search('Mabel Ashworth')).to include(record)
+      record.destroy!
+    end
+
+    expect(document_queries).to be_empty
+  end
+
   context 'with auto generation of person record' do
     context 'when there are multiple censuses going' do
       let(:record) { build(:census1910_record) }

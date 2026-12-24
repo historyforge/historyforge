@@ -10,6 +10,8 @@ module PersonNames
     before_validation :clean_name
     before_save :set_searchable_name
 
+    # Looks up names through the record's trigram-indexed searchable_name column.
+    # @param names [String, Array<String>] Candidate names to match against.
     scope :fuzzy_name_search, lambda { |names|
       Array.wrap(names).map { |name| where('searchable_name % ?', name) }.reduce(:or)
     }
