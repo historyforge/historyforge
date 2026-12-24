@@ -87,7 +87,6 @@ Rails.application.routes.draw do
       post :bulk_person_match, to: 'census_records/people#bulk_create'
     end
     member do
-      put :save_as
       put :reviewed, to: 'census_records/reviews#create'
       put :make_person, to: 'census_records/people#create'
     end
@@ -148,14 +147,11 @@ Rails.application.routes.draw do
 
   # Redirect legacy browser pages before service endpoints and form submissions.
   legacy_html = ->(request) { request.negotiate_mime([Mime[:html], Mime[:json]]) == Mime[:html] }
-  legacy_census_redirect = ->(destination) do
+  legacy_census_redirect = ->(destination, format: nil) do
     redirect(status: :moved_permanently) do |params, request|
-      route = destination
-      if route == :census_records_path && CensusRecords::SearchCriteria.filtered_landing?(request.query_parameters)
-        route = :census_search_path
-      end
       options = params.slice(:jurisdiction, :year, :id).merge(script_name: request.script_name)
-      path = Rails.application.routes.url_helpers.public_send(route, **options)
+      options[:format] = format if format
+      path = Rails.application.routes.url_helpers.public_send(destination, **options)
       [path, request.query_string.presence].compact.join('?')
     end
   end
@@ -184,11 +180,11 @@ Rails.application.routes.draw do
     end
 
     constraints census_csv do
-      get 'census/search/:year', to: 'census_records/exports#search', as: nil
-      get 'census/:year', to: 'census_records/exports#index', as: nil
+      get 'census/search/:year', to: legacy_census_redirect.call(:census_search_path, format: :csv), as: nil
+      get 'census/:year', to: legacy_census_redirect.call(:census_records_path, format: :csv), as: nil
     end
 
-    get 'census/search/:year', to: 'census_records/main#search', as: :legacy_census_search
+    get 'census/search/:year', to: 'census_records/main#index', as: :legacy_census_search
     get 'census/summary/:year', to: 'census_records/summaries#show', as: :legacy_census_summary
     get 'census/:year/summary', to: 'census_records/summaries#show', as: :legacy_year_census_summary
 
@@ -202,12 +198,12 @@ Rails.application.routes.draw do
     get 'grid', to: 'census_records/grid#index', as: :grid_census_records,
                 defaults: { format: :json }, constraints: { format: /json/ }
     constraints census_csv do
-      get 'search', to: 'census_records/exports#search', as: nil
+      get 'search', to: 'census_records/exports#index', as: nil
       get '/', to: 'census_records/exports#index', as: nil
     end
-    get 'search', to: 'census_records/main#search', as: :census_search
+    get 'search', to: 'census_records/main#index', as: :census_search
     get 'summary', to: 'census_records/summaries#show', as: :census_summary
-    post 'search.csv', to: 'census_records/exports#search', format: false, defaults: { format: 'csv' }
+    post 'search.csv', to: 'census_records/exports#index', format: false, defaults: { format: 'csv' }
     post 'summary.csv', to: 'census_records/summaries#show', format: false, defaults: { format: 'csv' }
     resources :bulk, controller: 'census_records/bulk_updates', as: :census_bulk
     resources :census_records, controller: 'census_records/main', path: '',

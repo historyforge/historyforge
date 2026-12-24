@@ -32,6 +32,35 @@ RSpec.describe 'Census record forms', type: :request do
     end
   end
 
+  it 'opens a new form from a readable Census source without copying the person or review' do
+    sign_in create(:census_taker)
+    source = create(:census1910_record, person: create(:person), reviewed_at: Time.current, line_number: 4)
+    path = new_census_record_path(year: 1910, source_id: source.id, continuation: 'family')
+
+    expect { get path }.not_to change(Census1910Record, :count)
+    expect(response).to have_http_status(:ok)
+    form = response.parsed_body
+    expect(form.at_css('#census_record_last_name')['value']).to eq(source.last_name)
+    expect(form.at_css('#census_record_line_number')['value']).to eq('5')
+    expect(form.at_css('input[name="census_record[person_id]"]')).to be_nil
+    expect(form.at_css('input[name="census_record[reviewed_at]"]')).to be_nil
+  end
+
+  it 'requires create permission and read access to the continuation source' do
+    source = create(:census1910_record)
+    path = new_census_record_path(year: 1910, source_id: source.id, continuation: 'family')
+    get path
+    expect(response).to redirect_to(root_path)
+
+    user = create(:census_taker)
+    sign_in user
+    ability = Ability.new(user)
+    ability.cannot :read, Census1910Record, id: source.id
+    allow_any_instance_of(CensusRecords::MainController).to receive(:current_ability).and_return(ability)
+    get path
+    expect(response).to redirect_to(root_path)
+  end
+
   it 'maintains manual person matching from a person page for a census taker who edits people' do
     user = create(:census_taker)
     user.add_role Role.find_by(name: 'person record editor')

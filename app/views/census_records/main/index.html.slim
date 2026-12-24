@@ -3,7 +3,8 @@
 
 - if @search.summary_rows.any?
   - content_for :summary_row_filters do
-    = render 'census_records/shared/summary_row_filters', search: @search, query: grid_results_query.except('summary_rows').merge(year: controller.year, results: '1', action: :search)
+    = render 'census_records/shared/summary_row_filters', search: @search, path_helper: :census_search_path,
+             query: grid_results_query.except('summary_rows').symbolize_keys.merge(**census_route_options, results: '1')
 - content_for :search_fields do
   = hidden_field_tag :results, '1' if params[:facet].present? || @search.summary_rows.any?
   - %i[facet split_by chart_mode order locality_slug].each do |key|

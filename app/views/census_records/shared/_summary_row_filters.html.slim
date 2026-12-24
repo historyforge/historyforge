@@ -5,4 +5,4 @@
     - remaining = search.summary_rows.except(field).presence
     span.btn.btn-sm.btn-light.d-inline-flex.align-items-center.gap-2
       = label
-      = link_to '', url_for(query.merge(summary_rows: remaining)), class: 'btn-close', aria: { label: "Remove #{label} filter" }
+      = link_to '', public_send(path_helper, **query.merge(summary_rows: remaining)), class: 'btn-close', aria: { label: "Remove #{label} filter" }

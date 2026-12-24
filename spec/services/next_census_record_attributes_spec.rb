@@ -44,6 +44,18 @@ RSpec.describe NextCensusRecordAttributes do
       end
     end
 
+    context 'with the same page' do
+      let(:record) { Census1900Record.new }
+
+      include_examples 'common record setup'
+
+      it 'advances the line and carries only the sheet and locality fields' do
+        result = described_class.call(record, 'page')
+        expect(result).to include(page_number: 1, page_side: 'A', line_number: 2, locality_id: 1)
+        expect(result.keys).not_to include(:dwelling_number, :street_name, :family_id, :person_id, :reviewed_at)
+      end
+    end
+
     context 'with the same street' do
       let(:record) { Census1900Record.new }
       let(:action) { 'street' }

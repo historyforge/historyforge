@@ -45,9 +45,12 @@
 
   - if can?(:create, CensusRecord)
     .add-another-form.ml-auto.d-flex.justify-content-right
-      = form_tag([:save_as, record], method: :put, class: 'form-inline') do
-        = select_tag 'then', options_for_select([['In this family', 'family'], ['In this dwelling', 'dwelling'], ['On the same street', 'street'], ['On this page', 'page'], ['In this enumeration district', 'enumeration']], params[:then]), prompt: 'Select', class: 'form-control form-control-sm d-inline-block', style: 'width:120px'
-        = submit_tag 'Add', class: 'btn btn-sm btn-primary'
+      = form_tag(new_census_record_path(**census_route_options), method: :get, class: 'form-inline') do
+        = hidden_field_tag 'source_id', record.id
+        = select_tag 'continuation', options_for_select(NextCensusRecordAttributes::CHOICES),
+                     prompt: 'Select', required: true, aria: { label: 'Add another person' },
+                     class: 'form-control form-control-sm d-inline-block'
+        = submit_tag 'Add another', class: 'btn btn-sm btn-primary'
 
 = render 'shared/flag_resolution', item: record
 = render 'census_records/main/record_content', page: do

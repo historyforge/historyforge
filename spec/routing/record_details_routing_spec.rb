@@ -110,12 +110,18 @@ RSpec.describe 'Record detail routes', type: :routing do
     expect(patch: '/census/us/1910/27').to route_to('census_records/main#update', **record)
   end
 
+  it 'routes only the seven REST actions to Census Main' do
+    routes = Rails.application.routes.routes.select { |route| route.defaults[:controller] == 'census_records/main' }
+    expect(routes.map { |route| route.defaults.fetch(:action) }.uniq)
+      .to contain_exactly('index', 'show', 'new', 'create', 'edit', 'update', 'destroy')
+  end
+
   it 'routes both Census list CSV entry points and the verified POST to ExportsController' do
     options = { jurisdiction: 'us', year: '1910', format: 'csv' }
     expect(census_search_path(year: 1910, format: :csv)).to eq('/census/us/1910/search.csv')
     expect(get: '/census/us/1910.csv').to route_to('census_records/exports#index', **options)
-    expect(get: '/census/us/1910/search.csv').to route_to('census_records/exports#search', **options)
-    expect(post: '/census/us/1910/search.csv').to route_to('census_records/exports#search', **options)
+    expect(get: '/census/us/1910/search.csv').to route_to('census_records/exports#index', **options)
+    expect(post: '/census/us/1910/search.csv').to route_to('census_records/exports#index', **options)
     expect(post: '/census/us/1910/summary.csv').to route_to('census_records/summaries#show', **options)
   end
 
@@ -158,7 +164,7 @@ RSpec.describe 'Record detail routes', type: :routing do
       'census_records/grid#columns', jurisdiction: 'us', year: '1910'
     )
     expect(get: '/census/us/1910/search.json').to route_to(
-      'census_records/main#search', jurisdiction: 'us', year: '1910', format: 'json'
+      'census_records/main#index', jurisdiction: 'us', year: '1910', format: 'json'
     )
   end
 end

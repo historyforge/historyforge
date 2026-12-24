@@ -11,10 +11,8 @@ module CensusRecords
 
     NAVIGATION_FILTERS = SearchCriteria::NAVIGATION_FILTERS
 
-    prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? }
     prepend_before_action :check_access, except: :show
     prepend_around_action :load_settings
-    before_action :restore_search, only: %i[index search], if: -> { request.format.html? }
 
     # Renders the schedule landing page or the configured HTML search.
     def index
@@ -23,12 +21,7 @@ module CensusRecords
 
       @page_title = page_title
       load_census_grid
-      render :index
-    end
-
-    # Serves filtered searches under a route distinct from public record URLs.
-    def search
-      index
+      response.headers['X-Robots-Tag'] ||= 'noindex' if filtered_list?
     end
 
     # Serves the authorized historical document. Unsupported formats return an
@@ -55,7 +48,15 @@ module CensusRecords
       authorize! :create, resource_class
       @record = resource_class.new
       @record.set_defaults
-      @record.attributes = prefill_params if params[:attributes]
+      if params[:source_id].present?
+        return head :bad_request unless NextCensusRecordAttributes.supports?(params[:continuation])
+
+        source = resource_class.find(params[:source_id])
+        authorize! :read, source
+        @record.assign_attributes(NextCensusRecordAttributes.call(source, params[:continuation]))
+      elsif params[:attributes]
+        @record.assign_attributes(prefill_params)
+      end
       @record.locality = Locality.first if Locality.count == 1
     end
 
@@ -101,12 +102,6 @@ module CensusRecords
       end
     end
 
-    def save_as
-      @record = resource_class.find params[:id]
-      authorize! :create, resource_class
-      after_saved
-    end
-
     helper_method :bulk_update_search_token
 
     private
@@ -142,18 +137,8 @@ module CensusRecords
       action_name != 'show' || !public_detail_document?
     end
 
-    # Keep filtered landing requests on the HTML search route.
-    def redirect_filtered_landing
-      return unless request.get? || request.head?
-
-      query = request.query_parameters
-      return unless SearchCriteria.filtered_landing?(query)
-
-      filters = query['s']
-      SearchQueryBuilder.parse_filters(filters) if query.key?('s') && !filters.is_a?(Hash)
-      authorize! :read, resource_class
-      path = census_search_path(**census_route_options, format: request.path_parameters[:format])
-      redirect_to "#{path}?#{request.query_string}", allow_other_host: false, status: :moved_permanently
+    def filtered_list?
+      @search.active? || @search.scope.present? || @search.sort.present? || Current.locality_id.present?
     end
 
     def restored_search_location(options)
@@ -209,7 +194,7 @@ module CensusRecords
     def after_saved
       if params[:context] == 'person' && @record.person
         redirect_to @record.person
-      elsif params[:then].present?
+      elsif NextCensusRecordAttributes.supports?(params[:then])
         attributes = NextCensusRecordAttributes.call(@record, params[:then])
         redirect_to new_census_record_path(**census_route_options, attributes:)
       else

@@ -1,5 +1,5 @@
 .float-right.btn-group
-  button.btn.btn-primary type="button" onclick="document.querySelector('form.simple_form')?.requestSubmit()" Save
+  button.btn.btn-primary type="submit" form="edit_census_record" Save
   = link_to 'View', polymorphic_path(@record, navigation: @navigation_context), class: 'btn btn-light'
   = link_to 'View All', census_grid_path(resource_class, @navigation_context), class: 'btn btn-light'
   - if can?(:destroy, @record)
