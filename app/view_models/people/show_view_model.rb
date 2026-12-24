@@ -11,9 +11,12 @@ module People
     # @param person [Person] The record already authorized by the controller.
     # @param evidence [LoadCensusEvidence::Result] The viewer’s authorized census appearances and peers.
     # @param ability [Ability] The visitor's permissions for associated content and editing.
+    # @param census_readable [Proc] Checks Census schedule and record visibility for a potential match.
     # @param url_options [Hash] Request URL options for canonical and source links.
-    def initialize(person:, evidence:, ability:, url_options:)
+    def initialize(person:, evidence:, ability:, census_readable:, url_options:)
       @person = person
+      @ability = ability
+      @census_readable = census_readable
       @editable = ability.can?(:update, person)
 
       @census_records = evidence.census_records.sort_by { |record| [record.year, record.id] }
@@ -62,11 +65,18 @@ module People
       end
     end
 
-    # @return [Array<CensusRecord>] Matching candidates available to Person editors.
+    # @return [Array<CensusRecord>] Readable candidates available to Person editors.
     def possible_unmatched_records
       return [] unless editable?
 
-      person.possible_unmatched_records || []
+      candidates = person.possible_unmatched_records || []
+      candidates.select(&@census_readable)
+    end
+
+    # @param record [CensusRecord] An unmatched candidate already visible on the page.
+    # @return [Boolean] Whether the editor can save the Person link on this row.
+    def match_census_record?(record)
+      editable? && @ability.can?(:update, record)
     end
 
     private

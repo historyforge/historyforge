@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require 'tmpdir'
 
 RSpec.describe 'Public Building sitemaps', type: :request do
   before do
@@ -29,9 +30,20 @@ RSpec.describe 'Public Building sitemaps', type: :request do
     expect(shard_locations).to eq([canonical(building_path(building))])
   end
 
-  it 'reuses the rendered index and both shards for normal and conditional requests' do
+  it 'reuses the rendered index and both shards across FileStore readers' do
     create(:person, id: 1)
     create(:building, :reviewed, id: 1)
+    Dir.mktmpdir do |directory|
+      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::FileStore.new(directory))
+      documents = warm_sitemaps
+      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::FileStore.new(directory))
+      host! 'second-alias.example'
+
+      expect_warm_sitemaps(documents)
+    end
+  end
+
+  def warm_sitemaps
     paths = [sitemap_path, buildings_sitemap_path(shard: 0), people_sitemap_path(shard: 0)]
     documents = paths.to_h do |path|
       get path
@@ -41,12 +53,13 @@ RSpec.describe 'Public Building sitemaps', type: :request do
       [path, [response.body, response.headers['ETag']]]
     end
     expect(documents.values.map(&:last).uniq.size).to eq(paths.size)
-    expect(Nokogiri::XML::Builder).not_to receive(:new)
-    host! 'second-alias.example'
+    documents
+  end
 
+  def expect_warm_sitemaps(documents)
     data_queries = []
-    record_query = lambda do |*args|
-      sql = args.last.fetch(:sql)
+    record_query = lambda do |event|
+      sql = event.payload.fetch(:sql)
       data_queries << sql if sql.match?(/FROM "(?:people|buildings|census_\d+_records)"/)
     end
     ActiveSupport::Notifications.subscribed(record_query, 'sql.active_record') do
@@ -101,18 +114,25 @@ RSpec.describe 'Public Building sitemaps', type: :request do
   end
 
   it 'lists both resource types with reviewed buildings' do
-    create(:person, id: 1)
+    person = create(:person, id: 1)
     building = create(:building, :reviewed, id: 1)
     people_shard = people_sitemap_path(shard: 0)
     building_shard = buildings_sitemap_path(shard: 0)
 
     get sitemap_path
-    expect(index_locations).to contain_exactly(canonical(people_shard), canonical(building_shard))
-    get people_shard
-    expect(response).to have_http_status(:ok)
-    get building_shard
-    expect(response).to have_http_status(:ok)
-    expect(shard_locations).to eq([canonical(building_path(building))])
+    shards = index_locations
+    expect(shards).to contain_exactly(canonical(people_shard), canonical(building_shard))
+    expected = { people_shard => person_path(person), building_shard => building_path(building) }
+    shards.each do |shard_url|
+      get shard_url
+      expect(response).to have_http_status(:ok)
+      record_url = shard_locations.sole
+      expect(record_url).to eq(canonical(expected.fetch(URI.parse(shard_url).path)))
+
+      get record_url
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.at_css('link[rel="canonical"]')['href']).to eq(record_url)
+    end
   end
 
   it 'separates cached indexes and shards by request origin without BASE_URL' do

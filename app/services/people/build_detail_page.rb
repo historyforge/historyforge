@@ -9,7 +9,7 @@ module People
     def self.call(person:, census_readable:, ability:, url_options:)
       evidence = LoadCensusEvidence.call(person:, readable: census_readable)
       ActiveRecord::Associations::Preloader.new(records: evidence.census_records, associations: %i[building locality]).call
-      ShowViewModel.new(person:, evidence:, ability:, url_options:)
+      ShowViewModel.new(person:, evidence:, ability:, census_readable:, url_options:)
     end
   end
 end
