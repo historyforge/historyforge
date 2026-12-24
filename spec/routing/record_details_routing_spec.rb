@@ -110,6 +110,16 @@ RSpec.describe 'Record detail routes', type: :routing do
     expect(patch: '/census/us/1910/27').to route_to('census_records/main#update', **record)
   end
 
+  it 'routes canonical Census navigation to its own controller' do
+    %w[previous return_to_search next].each do |action|
+      path = "/census/us/1910/27/#{action}"
+      expect(get: path).to route_to(
+        "census_records/navigation##{action}", jurisdiction: 'us', year: '1910', id: '27'
+      )
+      expect(get: "#{path}.json").not_to be_routable
+    end
+  end
+
   it 'routes Census filter metadata separately from the grid and HTML detail' do
     expect(get: '/census/us/1910/advanced_search_filters.json').to route_to(
       'census_records/search_filters#show', jurisdiction: 'us', year: '1910', format: 'json'

@@ -6,7 +6,6 @@ module CensusRecords
   # Serves census records and grids and handles editing and review.
   class MainController < ApplicationController
     include AdvancedRestoreSearch
-    include SearchResultNavigation
     include CensusRoute
     include CachesDetailPage
     include RenderCsv
@@ -244,7 +243,8 @@ module CensusRecords
 
     def redirect_back_from_census_record
       old_path = legacy_census_record_path(year:, id: @record.id)
-      redirect_back_to_census(navigation_detail_path(@record.id), legacy_paths: [old_path])
+      path = census_record_path(**census_route_options, id: @record.id)
+      redirect_back_to_census(path, legacy_paths: [old_path])
     end
 
     def redirect_back_from_census_search
@@ -291,21 +291,6 @@ module CensusRecords
       else
         census_search_path(**query, **census_route_options)
       end
-    end
-
-    # A bare link returns to the schedule landing page so it can restore the search.
-    def return_to_search_path(navigation)
-      navigation ? super : restored_search_location(action: :index)
-    end
-
-    def navigation_search(navigation)
-      CensusRecordSearch.generate(
-        params: navigation, definition: census_definition, user: current_user, creator_scope: creator_search_scope(resource_class)
-      )
-    end
-
-    def navigation_detail_path(id, navigation: nil)
-      census_record_path(**census_route_options, id:, navigation:)
     end
 
     # The schedule must be visible even when an individual record is readable.

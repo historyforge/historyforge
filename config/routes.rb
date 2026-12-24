@@ -20,11 +20,11 @@ Rails.application.routes.draw do
     end
   end
 
-  concern :search_result_navigation do
+  concern :census_navigation do
     member do
-      get :previous, format: false
-      get :return_to_search, format: false
-      get :next, format: false
+      get :previous, to: 'census_records/navigation#previous', format: false
+      get :return_to_search, to: 'census_records/navigation#return_to_search', format: false
+      get :next, to: 'census_records/navigation#next', format: false
     end
   end
 
@@ -188,7 +188,7 @@ Rails.application.routes.draw do
 
     resources :bulk, controller: 'census_records/bulk_updates', path: 'census/:year/bulk', as: :legacy_census_bulk
     resources :census_records, controller: 'census_records/main', path: 'census/:year', as: :legacy_census_records,
-                               concerns: %i[census_directory search_result_navigation]
+                               concerns: %i[census_directory census_navigation]
   end
 
   scope 'census/:jurisdiction/:year', defaults: { jurisdiction: CensusRegistry::FEDERAL_JURISDICTION },
@@ -201,7 +201,7 @@ Rails.application.routes.draw do
     post 'summary.csv', to: 'census_records/summaries#show', format: false, defaults: { format: 'csv' }
     resources :bulk, controller: 'census_records/bulk_updates', as: :census_bulk
     resources :census_records, controller: 'census_records/main', path: '',
-                               concerns: %i[census_directory search_result_navigation]
+                               concerns: %i[census_directory census_navigation]
     get ':id-:slug', to: 'census_records/main#show', as: :slugged_census_record,
                      constraints: { slug: /[a-z0-9]+(?:-[a-z0-9]+)*/ }, format: false
   end

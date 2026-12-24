@@ -71,9 +71,6 @@ RSpec.describe 'Anonymous census record details' do
     within('nav[aria-label="Record navigation"][data-record-navigation]') { click_link 'Previous' }
     expect(page).to have_current_path(census_record_path(year: 1910, id: fallback.id))
 
-    visit census_search_path(year: 1910, s: { last_name_eq: 'Jones' })
-    expect(page).to have_css(%(#grid a[href^="#{census_record_path(year: 1910, id: fallback.id)}?"]))
-
     visit search
     record_link = find(%(#grid a[href^="#{first_path}?"]))
     criteria = Rack::Utils.parse_nested_query(URI.parse(record_link[:href]).query).fetch('navigation')
@@ -81,6 +78,12 @@ RSpec.describe 'Anonymous census record details' do
     record_link.click
 
     expect(page).to have_current_path(first_path, ignore_query: true)
+    other_tab = open_new_window
+    within_window(other_tab) do
+      visit census_search_path(year: 1910, s: { last_name_eq: 'Jones' })
+      expect(page).to have_css(%(#grid a[href^="#{census_record_path(year: 1910, id: fallback.id)}?"]))
+    end
+
     within(navigation_bar) { click_link 'Next' }
     expect(page).to have_current_path(second_path, ignore_query: true)
     expect(page).to have_css("h1", text: second.first_name)
