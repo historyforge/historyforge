@@ -7,7 +7,6 @@ RSpec.describe 'Public Building sitemaps', type: :request do
     allow(ENV).to receive(:[]).and_call_original
     allow(ENV).to receive(:[]).with('BASE_URL').and_return('https://history.example:444')
     allow(ENV).to receive(:[]).with('DISALLOW_INDEXING').and_return(nil)
-    allow(Setting).to receive(:can_people_public?).and_return(true)
     allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
     host! 'alias.example'
     https!
@@ -101,7 +100,7 @@ RSpec.describe 'Public Building sitemaps', type: :request do
     end
   end
 
-  it 'lists both resource types and keeps buildings indexable when People visibility is private' do
+  it 'lists both resource types with reviewed buildings' do
     create(:person, id: 1)
     building = create(:building, :reviewed, id: 1)
     people_shard = people_sitemap_path(shard: 0)
@@ -109,18 +108,8 @@ RSpec.describe 'Public Building sitemaps', type: :request do
 
     get sitemap_path
     expect(index_locations).to contain_exactly(canonical(people_shard), canonical(building_shard))
-    index_etag = response.headers['ETag']
     get people_shard
     expect(response).to have_http_status(:ok)
-    people_etag = response.headers['ETag']
-
-    allow(Setting).to receive(:can_people_public?).and_return(false)
-    get sitemap_path, headers: { 'If-None-Match' => index_etag }
-    expect(response).to have_http_status(:ok)
-    expect(index_locations).to eq([canonical(building_shard)])
-    get people_shard, headers: { 'If-None-Match' => people_etag }
-    expect(response).to have_http_status(:not_found)
-    expect(response.headers['Cache-Control']).to eq('no-store')
     get building_shard
     expect(response).to have_http_status(:ok)
     expect(shard_locations).to eq([canonical(building_path(building))])

@@ -99,14 +99,6 @@ class Setting < ApplicationRecord
                 'such as age, birthplace, or occupation. Visitors can view summaries for census years they can already access.'
     end
 
-    def can_people_public?
-      value_of 'people_public'
-    end
-
-    def can_people_private?
-      value_of 'people_private'
-    end
-
     private
 
     def load_values

@@ -4,7 +4,7 @@ module DetailPages
   # Refreshes shared public layout and visibility settings from the primary database.
   module PublicSettings
     KEYS = (CensusYears::YEARS.map { |year| "enabled_public_#{year}" } +
-      %w[people_public document_page_title google_analytics]).freeze
+      %w[document_page_title google_analytics]).freeze
 
     # Replace publication settings in the request snapshot with their current values.
     # @return [Hash] The refreshed settings snapshot, including unrelated settings.

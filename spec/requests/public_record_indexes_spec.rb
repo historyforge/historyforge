@@ -11,7 +11,6 @@ RSpec.describe 'Public record API indexes', type: :request do
 
   before do
     allow(People::PublicUrlOptions).to receive(:call).and_return({})
-    allow(Setting).to receive(:can_people_public?).and_return(true)
   end
 
   it 'returns a shallow Building item with address, locality, and separate HTML and API links' do
@@ -264,25 +263,6 @@ RSpec.describe 'Public record API indexes', type: :request do
     expect(response).to have_http_status(:ok)
     expect(item_ids).to eq([visible.id])
     expect(response.parsed_body['next_cursor']).to be_nil
-  end
-
-  it 'requires public People access independently of Building access' do
-    allow(Setting).to receive(:can_people_public?).and_return(false)
-    allow(Setting).to receive(:can_people_private?).and_return(true)
-
-    get people_url
-    expect(response).to have_http_status(:forbidden)
-    expect(response.parsed_body).to eq('error' => 'forbidden')
-
-    sign_in create(:administrator)
-    get people_url
-    expect(response).to have_http_status(:forbidden)
-    expect(response.parsed_body).to eq('error' => 'forbidden')
-    expect(response.headers['Cache-Control']).to include('no-store')
-
-    get buildings_url
-    expect(response).to have_http_status(:ok)
-    expect(response.parsed_body).to eq('items' => [], 'next_cursor' => nil)
   end
 
   it 'enforces one quota for collection GET and HEAD and detail requests' do

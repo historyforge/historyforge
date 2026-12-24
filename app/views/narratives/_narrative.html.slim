@@ -28,7 +28,7 @@ article class=(as_card ? "person-narrative-card border rounded p-3 p-md-4 shadow
     - buildings = narrative.buildings.accessible_by(current_ability).to_a
     - if buildings.any?
       p= safe_join(buildings.map { |building| link_to(building.street_address, building) }, tag.br)
-  - elsif parent.is_a?(Building) && can_people?
+  - elsif parent.is_a?(Building)
     p= safe_join(narrative.people.accessible_by(current_ability).map { |person| link_to(person.name, person) }, tag.br)
 
   - if can?(:update, narrative)

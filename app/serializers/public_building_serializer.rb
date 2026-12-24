@@ -2,10 +2,9 @@
 
 # Represents a building using the evidence authorized by the caller.
 class PublicBuildingSerializer < BuildingIndexSerializer
-  def initialize(building, evidence:, url_options:, people_visible:)
+  def initialize(building, evidence:, url_options:)
     super(building, url_options:)
     @evidence = evidence
-    @people_visible = people_visible
   end
 
   def serializable_hash
@@ -132,7 +131,7 @@ class PublicBuildingSerializer < BuildingIndexSerializer
   end
 
   def person_url(person_id)
-    return unless @people_visible && person_id && @evidence.people_by_id.key?(person_id)
+    return unless person_id && @evidence.people_by_id.key?(person_id)
 
     routes.person_url(person_id, **canonical_url_options)
   end

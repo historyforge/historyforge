@@ -79,6 +79,16 @@ Choose a stable domain: changing it later can affect saved passkeys (the login
 credentials stored on users' devices). SMTP being unset does not disable mail.
 Test delivery to an address you control before inviting community members.
 
+## People publication
+
+People is publicly readable across the finder, profiles, grid, exports, Forge,
+and public API. Person URLs are eligible for the sitemap under the site's
+indexing policy. Sites that previously disabled People should plan for API
+and sitemap exposure when upgrading. The upgrade removes the former
+**Enabled Public** and **Enabled Private** settings and expires cached menus and
+detail pages. Deploy the migration with the application code. Census records
+and media linked from People still have their own access rules.
+
 ## Search engine visibility
 
 For a public community collection, leave `DISALLOW_INDEXING` unset. Search
@@ -107,8 +117,7 @@ the proxy file to apply the same policy.
 
 The application generates the index and each file on demand. Each file covers
 a fixed range of up to 50,000 IDs for one resource type. The index skips empty
-ranges. All Person records are eligible when **Enabled Public** is on for
-People. Building files list reviewed Buildings. Each URL uses the same
+ranges. All Person records are eligible. Building files list reviewed Buildings. Each URL uses the same
 canonical origin as its public page. Set `BASE_URL` to pin the origin across
 hostname aliases. A bare hostname uses HTTPS, an explicit scheme and port are
 preserved, and an unset value uses the request origin.
@@ -116,7 +125,7 @@ preserved, and an unset value uses the request origin.
 The index and each file cache their rendered XML and ETag independently for
 24 hours. Keys distinguish the installation database and canonical origin,
 and separate resource types and shard numbers. The index varies with public
-People access, and Person shards vary with the publicly visible census years.
+Census access, and Person shards vary with the publicly visible census years.
 Routine record changes appear when the affected entries refresh. The first
 request after expiry regenerates an entry. For a recently expired entry,
 Rails FileStore can serve the previous representation to overlapping requests
@@ -125,10 +134,8 @@ for longer than the race window can still regenerate concurrently.
 
 Successful responses use `Cache-Control: public, no-cache`. Crawlers can
 store the XML and reuse it after a matching `If-None-Match` returns an empty
-HTTP 304. Revalidation checks current visibility on every request. Turning
-off public People access removes Person shards from the index and returns 404
-for direct requests. Setting `DISALLOW_INDEXING=true` disables the whole
-sitemap. Empty indexes and shard ranges also return HTTP 404.
+HTTP 304. Revalidation honors the site indexing policy. Setting
+`DISALLOW_INDEXING=true` disables the whole sitemap. Empty indexes and shard ranges also return HTTP 404.
 
 Each Person entry's `lastmod` uses the latest available Person update or public
 reviewed census update or review time. It never uses sitemap generation time.

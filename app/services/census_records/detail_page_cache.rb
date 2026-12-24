@@ -22,7 +22,7 @@ module CensusRecords
         cache.generations(generation_keys(definition:, id:))
       end
 
-      # Takes the generation snapshot before the controller refreshes public settings.
+      # Captures the document generations and versions HTML by the request publication settings.
       # @param definition [CensusDefinition] The schedule selected by the request.
       # @param context [Array] URL origin, mount path, locale, and publication configuration.
       # @param read_only [Boolean] Leave missing generation markers untouched.
@@ -31,7 +31,7 @@ module CensusRecords
         path = record_path(definition, id)
         html_key = [*namespace, path, 'html', HTML_CACHE_VERSION, context]
         cache.capture(key: html_key, generation_keys: document_generation_keys(definition, path), read_only:) do
-          Setting.can_people_public?
+          DetailPages::PublicSettings.version
         end
       end
 

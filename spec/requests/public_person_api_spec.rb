@@ -83,20 +83,6 @@ RSpec.describe 'Public Person API v1', type: :request do
     expect(response.parsed_body['source_links'].pluck('url')).to eq([polymorphic_url(hidden, **People::PublicUrlOptions.call)])
   end
 
-  it 'returns a JSON 403 when public People access is disabled, including for signed-in callers' do
-    person = create(:person)
-    allow(Setting).to receive(:can_people_public?).and_return(false)
-
-    get api_v1_person_path(person)
-    expect(response).to have_http_status(:forbidden)
-    expect(response.parsed_body).to eq('error' => 'forbidden')
-
-    sign_in create(:administrator)
-    get api_v1_person_path(person)
-    expect(response).to have_http_status(:forbidden)
-    expect(response.parsed_body).to eq('error' => 'forbidden')
-  end
-
   it 'returns a JSON 404 for a missing person' do
     get api_v1_person_path(0)
 

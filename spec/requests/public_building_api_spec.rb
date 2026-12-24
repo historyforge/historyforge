@@ -10,7 +10,6 @@ RSpec.describe 'Public Building API v1', type: :request do
   before do
     allow(People::PublicUrlOptions).to receive(:call).and_return({})
     allow(CensusRecords::OnlyOneCensusYear).to receive(:call).and_return(false)
-    allow(Setting).to receive(:can_people_public?).and_return(true)
     allow(Setting).to receive(:can_view_public?).and_return(false)
     allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
   end
@@ -56,12 +55,10 @@ RSpec.describe 'Public Building API v1', type: :request do
     expect(observation_keys).to eq([[1910, public_row.id], [1910, draft_row.id], [1920, private_row.id]])
   end
 
-  it 'keeps the building and census source available when People links are hidden' do
+  it 'links readable People in public census observations' do
     person = create(:person)
     row = census_row(1910)
     row.update_columns(person_id: person.id)
-    allow(Setting).to receive(:can_people_public?).and_return(false)
-    allow(Setting).to receive(:can_people_private?).and_return(true)
     path = api_v1_building_path(building)
 
     get path
@@ -69,22 +66,15 @@ RSpec.describe 'Public Building API v1', type: :request do
     expect(response).to have_http_status(:ok)
     observation = response.parsed_body.fetch('census_observations').sole
     expect(observation).to include(
-      'source_url' => "#{request.base_url}#{polymorphic_path(row)}", 'person_url' => nil,
+      'source_url' => "#{request.base_url}#{polymorphic_path(row)}",
+      'person_url' => "#{request.base_url}#{person_path(person)}",
     )
 
-    sign_in create(:active_user)
+    ability = Ability.new(nil)
+    ability.cannot(:read, Person, id: person.id)
+    allow(Ability).to receive(:new).with(nil).and_return(ability)
     get path
-
-    expect(response).to have_http_status(:ok)
-    expect(response.parsed_body.fetch('census_observations')).to eq(
-      [observation.merge('person_url' => "#{request.base_url}#{person_path(person)}")],
-    )
-
-    allow(Setting).to receive(:can_people_private?).and_return(false)
-    get path
-
-    expect(response).to have_http_status(:ok)
-    expect(response.parsed_body.fetch('census_observations')).to eq([observation])
+    expect(response.parsed_body.fetch('census_observations')).to eq([observation.merge('person_url' => nil)])
   end
 
   it 'returns a JSON 403 for an unreviewed building unless the caller can read it' do

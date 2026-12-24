@@ -48,15 +48,13 @@ several addresses or names match. An empty response has `items: []` and a null
 cursor. A null `next_cursor` also marks the last page. A multi-page crawl can
 observe record changes made between requests.
 
-Both indexes apply the read permissions of their detail endpoints. Building
-access is independent of the People setting. The People index requires public
-People access. Signed-in responses use `Cache-Control: no-store`.
+Both indexes apply the read permissions of their detail endpoints. Signed-in
+responses use `Cache-Control: no-store`.
 
 | Status | Response |
 | --- | --- |
 | `400 Bad Request` | `{"error":"invalid_query"}` for unsupported query parameters, malformed filters, or an invalid page size. |
 | `400 Bad Request` | `{"error":"invalid_cursor"}` for an invalid cursor or one issued for another resource or filter set. |
-| `403 Forbidden` | `{"error":"forbidden"}` when public People access is disabled for the People index. |
 | `429 Too Many Requests` | `{"error":"rate_limit_exceeded"}` with a `Retry-After` header. |
 
 GET and HEAD share the existing public API quota with both detail endpoints.

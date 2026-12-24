@@ -10,9 +10,8 @@ module CensusRecords
     # @param source [PublicRecord] The summary, citation, and canonical identity of that record.
     # @param evidence [LoadDetailEvidence::Result] Readable household and optional matching evidence.
     # @param ability [Ability] Determines which linked records the visitor may read.
-    # @param people_visible [Boolean] Whether this request can link to People records.
     # @param publish_metadata [Boolean] Whether this response may include discovery metadata.
-    def initialize(record:, source:, evidence:, ability:, people_visible:, publish_metadata:)
+    def initialize(record:, source:, evidence:, ability:, publish_metadata:)
       @record = record
       @fields = DisplayFields.new(record)
       @source = source
@@ -26,7 +25,7 @@ module CensusRecords
       @fellows = evidence.fellows.map { |fellow| DisplayFields.new(fellow) }
       @match_suggestions = evidence.match_suggestions
 
-      person = record.person if people_visible && record.person_id
+      person = record.person if record.person_id
       @linked_person = person if person && ability.can?(:read, person)
       building = record.building
       @linked_building = building if building && ability.can?(:read, building)

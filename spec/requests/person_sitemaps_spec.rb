@@ -83,7 +83,7 @@ RSpec.describe 'Public Person sitemaps', type: :request do
     expect(xml_values('/s:urlset/s:url/s:loc')).to eq([canonical_url])
   end
 
-  it 'refreshes cached shards after the TTL and gates cached sitemaps on public access' do
+  it 'refreshes cached shards after the TTL and honors the site indexing switch' do
     stub_const('People::Sitemap::SHARD_SIZE', 2)
     allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
     person = create(:person, id: 1)
@@ -113,13 +113,6 @@ RSpec.describe 'Public Person sitemaps', type: :request do
       expect(response.headers['ETag']).not_to eq(shard_etag)
     end
 
-    allow(Setting).to receive(:can_people_public?).and_return(false)
-    [sitemap_path, shard].each do |path|
-      get path
-      expect(response).to have_http_status(:not_found)
-    end
-
-    allow(Setting).to receive(:can_people_public?).and_return(true)
     allow(ENV).to receive(:[]).with('DISALLOW_INDEXING').and_return('true')
     get sitemap_path
     expect(response).to have_http_status(:not_found)

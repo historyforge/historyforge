@@ -18,7 +18,6 @@ RSpec.describe 'Traveling links', type: :request do
   before do
     allow(Setting).to receive(:can_view_public?).and_call_original
     allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
-    allow(Setting).to receive(:can_people_public?).and_return(true)
   end
 
   def census_selection(record = census_record)

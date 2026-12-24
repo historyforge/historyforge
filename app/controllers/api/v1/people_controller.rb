@@ -15,14 +15,10 @@ module Api
       rescue_from CanCan::AccessDenied, with: :permission_denied
 
       def index
-        return permission_denied unless Setting.can_people_public?
-
         render_record_index(Person.accessible_by(current_ability), PersonIndexSerializer)
       end
 
       def show
-        return permission_denied unless Setting.can_people_public?
-
         person = Person.find_by(id: params[:id])
         return render json: { error: 'not_found' }, status: :not_found unless person
 

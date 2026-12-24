@@ -29,7 +29,6 @@ module Buildings
           building:,
           user: current_user,
           ability: current_ability,
-          people_visible: can_people?,
           map_locality_id: Current.locality_id,
           url_options: url_options.except(:_recall),
           **detail_filters

@@ -10,7 +10,6 @@ RSpec.describe 'Public census record representations', type: :request do
   before do
     allow(People::PublicUrlOptions).to receive(:call).and_return(host: 'census.example', protocol: 'https')
     allow(Setting).to receive(:can_view_public?).and_return(true)
-    allow(Setting).to receive(:can_people_public?).and_return(true)
   end
 
   CensusRegistry.all.each do |definition|
@@ -168,7 +167,9 @@ RSpec.describe 'Public census record representations', type: :request do
     expect(payload.fetch('fields').keys).not_to include('person_id', 'building_id', 'street_name', 'notes', 'foreign_born')
 
     building.update!(reviewed_at: nil)
-    allow(Setting).to receive(:can_people_public?).and_return(false)
+    ability = Ability.new(nil)
+    ability.cannot(:read, Person, id: person.id)
+    allow(Ability).to receive(:new).with(nil).and_return(ability)
 
     get path
 

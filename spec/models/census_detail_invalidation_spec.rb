@@ -203,24 +203,12 @@ RSpec.describe 'Census detail page invalidation', type: :model do
     setting&.update!(value: original_value)
   end
 
-  it 'expires bodies across years when public People access changes' do
-    setting = Setting.find_by!(key: 'people_public')
-    original_value = setting.value
-    record = create_record
-    other_year = create_record(:census1940_record)
-
-    expect { setting.update!(value: original_value == '1' ? '0' : '1') }
-      .to change { version(record) }.and(change { version(other_year) })
-  ensure
-    setting&.update!(value: original_value)
-  end
-
   %w[document_page_title google_analytics].each do |key|
     it "expires the cached page when the layout setting #{key} changes" do
       setting = Setting.find_or_initialize_by(key:)
       existed = setting.persisted?
       original_value = setting.value
-      setting.group ||= Setting.find_by!(key: 'people_public').group
+      setting.group ||= Setting.find_by!(key: 'enabled_public_1910').group
       record = create_record
 
       expect { setting.update!(value: 'Updated layout setting') }.to(change { version(record) })
@@ -244,16 +232,20 @@ RSpec.describe 'Census detail page invalidation', type: :model do
   it 'cannot serve an old render that finishes writing after a different thread commits an edit' do
     Dir.mktmpdir('census-in-flight') do |directory|
       allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::FileStore.new(directory))
+      Setting.load
       record = create_record(notes: 'old transcription')
       attributes = { definition: record.census_definition, id: record.id, context: ['http://example.test', '', :en] }
       rendered = Queue.new
       resume = Queue.new
       late_writer = Thread.new do
+        Setting.load
         original_request = detail_cache.capture(**attributes)
         old_html = record.class.find(record.id).notes
         rendered << true
         resume.pop
         original_request.write(old_html)
+      ensure
+        Setting.unload
       end
 
       begin

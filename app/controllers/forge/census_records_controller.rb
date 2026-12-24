@@ -36,7 +36,7 @@ module Forge
     def build_page(record)
       ::CensusRecords::BuildDetailPage.call(
         record:, ability: current_ability, readable: method(:census_record_readable?),
-        people_visible: can_people?, public_document: false, url_options: url_options.except(:_recall)
+        public_document: false, url_options: url_options.except(:_recall)
       ).page
     end
   end

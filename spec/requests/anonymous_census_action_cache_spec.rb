@@ -90,9 +90,11 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     end
     context = ['http://www.example.com', '', I18n.locale, *ENV.values_at('BASE_URL', 'APP_NAME', 'CENSUS_DATA_LICENSE_URL')]
     key = [*namespace, record_path, 'html', CensusRecords::DetailPageCache::HTML_CACHE_VERSION, context]
-    people_public = Setting.find_by!(key: 'people_public').cast_value == true
     html = '<html><body>Previously cached Census document</body></html>'
-    store.write(key, html, version: [*generations, people_public].join('/'))
+    Setting.load
+    version = [*generations, DetailPages::PublicSettings.version].join('/')
+    Setting.unload
+    store.write(key, html, version:)
 
     get record_path
 

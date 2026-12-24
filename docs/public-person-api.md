@@ -1,9 +1,8 @@
 # Public Person API v1
 
 `GET /api/v1/people/:id` returns one Person as `application/json`. The `.json`
-suffix is optional. The endpoint requires the installation's **Enabled Public**
-People setting. It requires no login and uses the same census permissions as
-the HTML Person page. Anonymous callers receive reviewed records from public
+suffix is optional. It requires no login and uses the same census permissions
+as the HTML Person page. Anonymous callers receive reviewed records from public
 census years. Signed-in callers may receive additional records their permissions
 allow. Signed-in responses are marked `Cache-Control: no-store`. The endpoint
 has no write operations.

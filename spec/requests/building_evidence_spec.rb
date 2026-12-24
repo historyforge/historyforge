@@ -185,21 +185,12 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     expect(payload.fetch('photo')).to eq(hidden_photo.id)
   end
 
-  it 'gates Person links in census evidence and narratives on People visibility' do
+  it 'links readable People in public census evidence and narratives' do
     census_person, narrative_person = create_list(:person, 2)
     record = resident(1910, 'Recorded Name')
     record.update_columns(person_id: census_person.id)
     Narrative.create!(created_by: create(:active_user), buildings: [building], people: [narrative_person],
                       story: 'Reviewed story', sources: 'Public source', reviewed_at: Time.current)
-    allow(Setting).to receive(:can_people_public?).and_return(false)
-    allow(Setting).to receive(:can_people_private?).and_return(true)
-
-    page, = expect_evidence building, visible: [record]
-    [census_person, narrative_person].each do |person|
-      expect(page.at_css("a[href='#{person_path(person)}']")).to be_nil
-    end
-
-    sign_in create(:active_user)
     page, = expect_evidence building, visible: [record]
     [census_person, narrative_person].each do |person|
       expect(page.at_css("a[href='#{person_path(person)}']")).to be_present
