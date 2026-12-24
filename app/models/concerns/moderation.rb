@@ -20,19 +20,12 @@ module Moderation
     end
   end
 
-  # @param reviewer [User] The user who approved the record.
-  # @return [Boolean] Whether review metadata was staged without saving.
-  def assign_review(reviewer)
-    return false if reviewed?
+  # @return [self, nil] The record after a save attempt, or nil if already reviewed.
+  def review!(reviewer)
+    return if reviewed?
 
     self.reviewed_at = Time.current
     self.reviewed_by = reviewer
-    true
-  end
-
-  # @return [self, nil] The record after a save attempt, or nil if already reviewed.
-  def review!(reviewer)
-    return unless assign_review(reviewer)
 
     unless save
       self.reviewed_at = nil

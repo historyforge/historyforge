@@ -147,12 +147,6 @@ module Buildings
     end
 
     def save_building
-      reviewer = nil
-      if params[:commit] == 'Review'
-        authorize! :review, @building
-        reviewer = current_user
-      end
-
       attributes = building_params
       @submitted_split = attributes.delete(:split_origin)&.to_h&.symbolize_keys
       @submitted_combinations = attributes.delete(:combinations)&.values&.map { |group| group.to_h.symbolize_keys }
@@ -169,7 +163,7 @@ module Buildings
       ids << @submitted_destination[:building_id] if @submitted_destination
       Building.where(id: ids.compact_blank).each { |record| authorize! :read, record }
       Save.run(@building, attributes, split_origin: @submitted_split, combinations: @submitted_combinations,
-                                     combination_destination: @submitted_destination, history_revision: @submitted_revision, reviewer:)
+                                     combination_destination: @submitted_destination, history_revision: @submitted_revision)
     end
 
     def building_params
