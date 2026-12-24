@@ -19,4 +19,18 @@ RSpec.describe BulkReview do
     expect(valid.reload.reviewed_by).to eq(reviewer)
     expect(invalid.reload).not_to be_reviewed
   end
+
+  it 'preserves the first reviewer and timestamp when a bulk selection becomes stale' do
+    stale_record = create(:census1910_record)
+    first_reviewer = create(:administrator)
+    first_review = Census1910Record.find(stale_record.id).review!(first_reviewer).reload
+
+    result = described_class.call([stale_record], reviewer: create(:administrator))
+
+    expect(result).to have_attributes(reviewed: 0, already_reviewed: 1, failures: 0)
+    expect(stale_record.reload).to have_attributes(
+      reviewed_by: first_reviewer,
+      reviewed_at: first_review.reviewed_at
+    )
+  end
 end

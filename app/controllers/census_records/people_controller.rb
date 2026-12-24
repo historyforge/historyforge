@@ -13,12 +13,16 @@ module CensusRecords
     def create
       authorize! :create, resource_class
       record = resource_class.find(params[:id])
-      person = ::People::GenerateFromCensusRecord.call(record:)
-      if person.persisted?
+      authorize! :read, record
+      result = ::People::GenerateFromCensusRecord.call(record:)
+      case result.status
+      when :created
         flash[:notice] = 'A new person record has been created from this census record.'
-      else
-        message = 'Unable to create a person record from this census record.'
-        flash[:error] = [message, person.errors.full_messages.to_sentence.presence].compact.join(' ')
+      when :already_linked
+        flash[:notice] = 'This census record is already linked to a person.'
+      when :invalid
+        flash[:error] = 'Unable to create a person record from this census record. ' \
+                        "#{result.person.errors.full_messages.to_sentence}"
       end
 
       redirect_back_from_census_record(record)
@@ -35,11 +39,15 @@ module CensusRecords
         user: current_user,
         creator_scope: creator_search_scope(resource_class)
       )
-      count = search.results.count do |record|
-        record.person_id.nil? && ::People::GenerateFromCensusRecord.call(record:).persisted?
-      end
+      counts = search.results.map { |record| ::People::GenerateFromCensusRecord.call(record:).status }.tally
+      created = counts.fetch(:created, 0)
+      already_linked = counts.fetch(:already_linked, 0)
+      failed = counts.fetch(:invalid, 0)
 
-      flash[:notice] = "Person records have been generated for #{count} census records."
+      message = "Person records have been generated for #{created} census records."
+      message += " #{already_linked} already linked." if already_linked.positive?
+      message += " #{failed} failed validation." if failed.positive?
+      flash[failed.positive? ? :error : :notice] = message
       redirect_back_from_census_search(census_search_path(**census_definition.route_options))
     end
 

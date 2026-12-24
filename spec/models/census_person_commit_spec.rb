@@ -64,6 +64,18 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
     expect(@person.reload.birth_year).to be_nil
   end
 
+  it 'records the connection after generating a person from the census row' do
+    result = PaperTrail.request(whodunnit: @user.id.to_s) do
+      People::GenerateFromCensusRecord.call(record: @record)
+    end
+    @other_person = result.person
+
+    expect(@record.reload.person).to eq(@other_person)
+    logs = @other_person.audit_logs.where('message LIKE ?', 'Connected to 1910%')
+    expect(logs.count).to eq(1)
+    expect(logs.first.user_id).to eq(@user.id)
+  end
+
   it 'refreshes only the birth-year estimate after an age correction commits' do
     @record.update!(person: @person, pob: 'New York')
     @other_record = create(:census1920_record, person: @person, age: 36, locality: @record.locality)

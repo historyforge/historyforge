@@ -47,8 +47,6 @@ class Person < ApplicationRecord
   SEXES = %w[M F].freeze
   RACES = %w[W B Mu Mex In Ch Jp Fil Hin Kor AsiInd].freeze
 
-  attr_accessor :match_score
-
   define_enumeration :sex, SEXES
   define_enumeration :race, RACES
   enable_race_write_in_filter
