@@ -319,6 +319,21 @@ RSpec.describe 'Media display', type: :request do
     expect(index_row(unrelated)).to be_nil
   end
 
+  it 'requires every punctuation-normalized prefix and orders matches by relevance and ID' do
+    attributes = { created_by: editor, reviewed_at: Time.current }
+    distant = Audio.create!(**attributes, caption: 'Lantern from the winter festival archive at Gooseberry Hall')
+    first = Audio.create!(**attributes, caption: 'Lantern Gooseberry')
+    second = Audio.create!(**attributes, caption: 'Lantern Gooseberry')
+    Audio.create!(**attributes, caption: 'Lantern festival')
+    sign_out editor
+
+    get audios_path, params: { q: { full_text_search: 'lanter: goose?' } }
+
+    expect(response).to have_http_status(:ok)
+    links = response.parsed_body.css('#photographs .list-group-item a').map { |link| link['href'] }
+    expect(links.grep(%r{\A/audios/\d+\z})).to eq([audio_path(first), audio_path(second), audio_path(distant)])
+  end
+
   it 'rejects a structured recording search with a non-text full-text filter' do
     [['Lantern'], { term: 'Lantern' }].each do |value|
       get audios_path, params: { q: { full_text_search: value } }

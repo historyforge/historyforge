@@ -53,16 +53,15 @@ class MediaSearch
   def full_text(records, text)
     return records.none unless text.is_a?(String) && text.present?
 
-    query = prefix_query(records.klass, text)
-    media_table = records.klass.quoted_table_name
-    document = "to_tsvector('simple', concat_ws(' | ', #{media_table}.searchable_text, media_building_terms.document))"
-    building_text = building_documents(records.klass)
-    join = <<~SQL.squish
-      LEFT JOIN (#{building_text.to_sql}) AS media_building_terms ON media_building_terms.asset_id = #{media_table}.id
-    SQL
-    records.joins(join).where("#{document} @@ (#{query})")
-           .order(Arel.sql("ts_rank(#{document}, (#{query}), 0) DESC"))
-           .order(records.klass.arel_table[:id].asc)
+    media = records.klass.arel_table
+    terms = building_documents(records.klass).arel.as('media_building_terms')
+    join = media.join(terms, Arel::Nodes::OuterJoin).on(terms[:asset_id].eq(media[:id]))
+    document = search_document(media[:searchable_text], terms[:document])
+    query = Arel::Nodes::Grouping.new(prefix_query(text))
+    predicate = Arel::Nodes::InfixOperation.new('@@', document, query)
+    rank = Arel::Nodes::NamedFunction.new('ts_rank', [document, query, Arel::Nodes.build_quoted(0)])
+
+    records.joins(join.join_sources).where(predicate).order(rank.desc, media[:id].asc)
   end
 
   # @return [ActiveRecord::Relation] Narratives with a matching Person name or readable Building name.
@@ -79,6 +78,11 @@ class MediaSearch
   end
 
   private
+
+  def search_document(media_text, building_text)
+    combined = Arel::Nodes::NamedFunction.new('concat_ws', [Arel::Nodes.build_quoted(' | '), media_text, building_text])
+    Arel::Nodes::NamedFunction.new('to_tsvector', [Arel::Nodes.build_quoted('simple'), combined])
+  end
 
   # Aggregate the distinct links in one query, with a single search document per asset.
   def building_documents(model)
@@ -102,12 +106,10 @@ class MediaSearch
 
   # Mirrors pg_search's default simple dictionary, prefix matching and word conjunction.
   # Each quoted lexeme treats punctuation as search text rather than tsquery syntax.
-  def prefix_query(model, text)
-    model.with_connection do |connection|
-      text.split.map do |word|
-        lexeme = "' #{word.gsub(/['?\\:]/, ' ')} ':*"
-        "to_tsquery('simple', #{connection.quote(lexeme)})"
-      end.join(' && ')
-    end
+  def prefix_query(text)
+    text.split.map do |word|
+      lexeme = "' #{word.gsub(/['?\\:]/, ' ')} ':*"
+      Arel.sql("to_tsquery('simple', ?)", lexeme)
+    end.reduce { |query, term| Arel::Nodes::InfixOperation.new('&&', query, term) }
   end
 end
