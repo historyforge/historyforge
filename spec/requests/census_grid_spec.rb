@@ -4,6 +4,7 @@ require 'rails_helper'
 require 'csv'
 
 RSpec.describe 'Census grid', type: :request do
+  include Devise::Test::IntegrationHelpers
   include_context 'CSV download verification'
 
   def query(url)
@@ -14,6 +15,36 @@ RSpec.describe 'Census grid', type: :request do
     get url, params: range
     expect(response).to have_http_status(:ok)
     response.parsed_body.pluck('name')
+  end
+
+  it 'applies detail row permissions to rows, refinements, value suggestions, and CSV' do
+    viewer = create(:active_user)
+    reviewed = create(:census1910_record, occupation: 'Bookbinder', reviewed_at: Time.current)
+    own = create(:census1910_record, occupation: 'Bookkeeper', created_by: viewer)
+    hidden = create(:census1910_record, occupation: 'Bookseller', created_by: create(:census_taker))
+    sign_in viewer
+
+    get census_record_path(year: 1910, id: hidden.id)
+    expect(response).to redirect_to(root_path)
+    path = grid_census_records_path(year: 1910, format: :json)
+    expect(grid_rows(path).pluck('id')).to contain_exactly(reviewed.id, own.id)
+
+    get path, params: { query_values: 'occupation', term: 'Book' }
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body).to contain_exactly('Bookbinder', 'Bookkeeper')
+
+    get path, params: { refine: '1' }
+    expect(response).to have_http_status(:ok)
+    occupations = response.parsed_body.find { |field| field.fetch('field') == 'occupation' }
+    expect(occupations.fetch('values')).to contain_exactly(['Bookbinder', 1], ['Bookkeeper', 1])
+
+    download_csv census_search_path(year: 1910, format: :csv), f: ['occupation']
+    expect(CSV.parse(response.body).drop(1)).to contain_exactly(
+      ['Bookbinder', reviewed.id.to_s], ['Bookkeeper', own.id.to_s]
+    )
+
+    sign_in create(:census_taker)
+    expect(grid_rows(path).pluck('id')).to contain_exactly(reviewed.id, own.id, hidden.id)
   end
 
   it 'bounds rows from the rendered URL while Next and CSV use the full ordered list' do

@@ -66,6 +66,20 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     end
   end
 
+  it 'returns Forge markers only for buildings a signed-in viewer can open' do
+    viewer = create(:active_user)
+    reviewed = create(:building, :reviewed, locality:)
+    own = create(:building, locality:, created_by: viewer)
+    hidden = create(:building, locality:, created_by: create(:active_user))
+    sign_in viewer
+
+    get forge_building_path(hidden, format: :json)
+    expect(response).to redirect_to(root_path)
+    get forge_buildings_path(format: :json)
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch('buildings').pluck('id')).to contain_exactly(reviewed.id, own.id)
+  end
+
   it 'uses the exact census ID for Forge map and resident searches when jurisdictions share a year' do
     state = CensusRegistry.for_jurisdiction('us', 1940).with(id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910)
     allow(CensusRegistry).to receive(:find).with(state.id).and_return(state)

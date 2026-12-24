@@ -3,28 +3,12 @@
 class Ability
   include CanCan::Ability
 
+  # Types with a review gate for public read access.
+  REVIEWABLE = [Audio, Building, CensusRecord, Narrative, Photograph, Video].freeze
+
   def initialize(user)
-    can :read, Person
-
-    # Everybody can read these things if they've been reviewed
-    can :read, [
-      Architect,
-      Audio,
-      Building,
-      CensusRecord,
-      Narrative,
-      Photograph,
-      Video,
-    ]
-
-    cannot :read, [
-      Audio,
-      Building,
-      CensusRecord,
-      Narrative,
-      Photograph,
-      Video,
-    ], reviewed_at: nil
+    can :read, [Person, Architect, *REVIEWABLE]
+    cannot :read, REVIEWABLE, reviewed_at: nil
 
     if user.blank?
       # a guest user can only do this stuff
@@ -44,9 +28,8 @@ class Ability
       end
 
       if user.has_role?("reviewer")
-        can :review, CensusRecord
-        can :review, Building
-        can :review, [Photograph, Audio, Video, Narrative]
+        can :read, REVIEWABLE, reviewed_at: nil
+        can :review, REVIEWABLE
         can :search_by_creator, [CensusRecord, Building, Person]
       end
 

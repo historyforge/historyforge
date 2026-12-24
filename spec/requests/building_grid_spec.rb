@@ -107,6 +107,27 @@ RSpec.describe 'Building grid', type: :request do
     expect(csv_ids(page)).to eq([published.id, owned.id, private_building.id])
   end
 
+  it 'shows another user’s draft building to a reviewer on the detail page and grid' do
+    owner = create(:active_user)
+    building = create(:building, created_by: owner, name: 'Draft Foundry')
+    reviewer = create(:active_user)
+    reviewer.add_role(Role.find_by(name: 'reviewer'))
+    reader = create(:active_user)
+    grid_url = grid_buildings_path(format: :json)
+
+    sign_in reader
+    get building_path(building)
+    expect(response).to redirect_to(root_path)
+    expect(rows(grid_url)).to be_empty
+
+    sign_out reader
+    sign_in reviewer
+    get building_path(building)
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.text).to include('Draft Foundry')
+    expect(rows(grid_url).pluck('id')).to eq([building.id])
+  end
+
   it 'authorizes rows, column changes, and metadata' do
     ability = Ability.new(nil)
     ability.cannot :read, Building

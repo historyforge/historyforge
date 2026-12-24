@@ -7,7 +7,8 @@ class ForgeQuery
   include ActionView::Helpers::NumberHelper
   include ActionView::Helpers::TextHelper
 
-  def initialize(search, photo_scope: nil, ability: nil)
+  # @param ability [Ability] The map viewer's building read permissions.
+  def initialize(search, ability:, photo_scope: nil)
     @search = search
     @photo_scope = photo_scope
     @ability = ability
@@ -41,10 +42,10 @@ class ForgeQuery
   end
 
   def query
-    records = scoped
+    records = scoped.merge(Building.accessible_by(@ability, :read))
     if @photo_scope
-      records = records.merge(Building.accessible_by(@ability))
-                       .where(id: Building.joins(:photos).where(photographs: { id: @photo_scope.select(:id) }).select(:id))
+      photographed = Building.joins(:photos).where(photographs: { id: @photo_scope.select(:id) })
+      records = records.where(id: photographed.select(:id))
     end
     sql = records.select('buildings.id,buildings.lat,buildings.lon').to_sql
     sql = "select array_to_json(array_agg(row_to_json(t))) as data, count(*) as meta from (#{sql}) t"

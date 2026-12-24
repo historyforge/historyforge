@@ -14,7 +14,8 @@ module CensusRecords
         attribute: params[:attribute],
         term: params[:term],
         year: census_definition.year,
-        resource_class: census_definition.model
+        resource_class: census_definition.model,
+        ability: current_ability
       ).perform
       render json: results
     end
@@ -29,7 +30,7 @@ module CensusRecords
         locality_id: params[:locality_id]
       )
       record.auto_strip_attributes
-      render json: Buildings::PossibleMatches.perform(record)
+      render json: Buildings::PossibleMatches.perform(record, scope: Building.accessible_by(current_ability, :read))
     end
 
     private

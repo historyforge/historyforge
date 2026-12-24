@@ -14,11 +14,12 @@ module Buildings
 
     attr_reader :building_id, :street_house_number, :street_name, :street_prefix, :street_suffix, :locality_id, :year, :is_building
 
-    def self.perform(record)
-      new(record).buildings_on_street
+    # @param scope [ActiveRecord::Relation<Building>] Buildings the caller may offer as matches.
+    def self.perform(record, scope:)
+      new(record).buildings_on_street(scope:)
     end
 
-    def buildings_on_street(scope: Building.all)
+    def buildings_on_street(scope:)
       items = scope.where(locality_id:)
                       .left_outer_joins(:addresses)
                       .includes(:addresses)
@@ -29,7 +30,7 @@ module Buildings
       items = items.where(addresses: { suffix: street_suffix }) if street_suffix.present?
       items = add_block_filter(items) if street_house_number.present?
       if !is_building && building_id && !items.exists?(id: building_id)
-        items = items.to_a.unshift(Building.find(building_id))
+        items = scope.where(id: building_id).to_a + items.to_a
       else
         items = items.to_a
       end

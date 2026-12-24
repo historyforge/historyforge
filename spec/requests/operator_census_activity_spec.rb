@@ -90,7 +90,11 @@ RSpec.describe 'Operator census activity', type: :request do
       get response.parsed_body.at_css('#grid')['data-results-url']
 
       expect(response).to have_http_status(:ok)
-      expect(response.parsed_body.pluck('name').pluck('id')).to match_array(records.map(&:id))
+      links = response.parsed_body.pluck('name')
+      expect(links.pluck('id')).to match_array(records.map(&:id))
+
+      get links.first.fetch('href')
+      expect(response).to have_http_status(:ok)
     end
   end
 

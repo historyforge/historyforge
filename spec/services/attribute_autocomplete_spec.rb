@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe AttributeAutocomplete do
-  let(:result) { described_class.new(attribute:, term:, year:).perform }
+  let(:result) { described_class.new(attribute:, term:, year:, ability: Ability.new(nil)).perform }
 
   let(:year) { 1900 }
 
@@ -13,8 +13,8 @@ RSpec.describe AttributeAutocomplete do
       let(:term) { 'Ba' }
 
       before do
-        create(:census1900_record, occupation: 'Barber')
-        create(:census1900_record, occupation: 'Baker')
+        create(:census1900_record, occupation: 'Barber', reviewed_at: Time.current)
+        create(:census1900_record, occupation: 'Baker', reviewed_at: Time.current)
       end
 
       it 'finds the barber and the baker' do
@@ -123,10 +123,10 @@ RSpec.describe AttributeAutocomplete do
       let(:term) { 'Ti' }
 
       before do
-        create(:building, addresses: [build(:address, name: 'Cayuga')])
-        create(:building, addresses: [build(:address, name: 'Tioga')])
-        create(:building, addresses: [build(:address, name: 'Tioga')])
-        create(:building, addresses: [build(:address, name: 'Titus')])
+        create(:building, :reviewed, addresses: [build(:address, name: 'Cayuga')])
+        create(:building, :reviewed, addresses: [build(:address, name: 'Tioga')])
+        create(:building, :reviewed, addresses: [build(:address, name: 'Tioga')])
+        create(:building, :reviewed, addresses: [build(:address, name: 'Titus')])
       end
 
       it 'has matching streets' do
@@ -145,10 +145,10 @@ RSpec.describe AttributeAutocomplete do
       let(:term) { '405' }
 
       before do
-        create(:building, addresses: [build(:address, house_number: '405')])
-        create(:building, addresses: [build(:address, house_number: '405')])
-        create(:building, addresses: [build(:address, house_number: '4050')])
-        create(:building, addresses: [build(:address, house_number: '407')])
+        create(:building, :reviewed, addresses: [build(:address, house_number: '405')])
+        create(:building, :reviewed, addresses: [build(:address, house_number: '405')])
+        create(:building, :reviewed, addresses: [build(:address, house_number: '4050')])
+        create(:building, :reviewed, addresses: [build(:address, house_number: '407')])
       end
 
       it 'has matching streets' do
@@ -167,10 +167,14 @@ RSpec.describe AttributeAutocomplete do
       let(:term) { '405 N Ti' }
 
       before do
-        create(:building, addresses: [build(:address, house_number: '405', name: 'Tioga', prefix: 'N', suffix: 'St')])
-        create(:building, addresses: [build(:address, house_number: '405', name: 'Titus', prefix: 'N', suffix: 'Ave')])
-        create(:building, addresses: [build(:address, house_number: '405', name: 'Tioga', prefix: 'S', suffix: 'St')])
-        create(:building, addresses: [build(:address, house_number: '405', name: 'Cayuga', prefix: 'N', suffix: 'St')])
+        create(:building, :reviewed,
+               addresses: [build(:address, house_number: '405', name: 'Tioga', prefix: 'N', suffix: 'St')])
+        create(:building, :reviewed,
+               addresses: [build(:address, house_number: '405', name: 'Titus', prefix: 'N', suffix: 'Ave')])
+        create(:building, :reviewed,
+               addresses: [build(:address, house_number: '405', name: 'Tioga', prefix: 'S', suffix: 'St')])
+        create(:building, :reviewed,
+               addresses: [build(:address, house_number: '405', name: 'Cayuga', prefix: 'N', suffix: 'St')])
       end
 
       it 'has matching streets' do
