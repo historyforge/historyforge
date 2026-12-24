@@ -119,6 +119,14 @@ RSpec.describe 'Record detail routes', type: :routing do
     expect(post: '/census/us/1910/summary.csv').to route_to('census_records/summaries#show', **options)
   end
 
+  it 'keeps the Census transcription suggestion paths on their schedule' do
+    options = { jurisdiction: 'us', year: '1880' }
+    expect(get: autocomplete_census_records_path(year: 1880)).to route_to('census_records/autocomplete#index', **options)
+    expect(get: building_autocomplete_census_records_path(year: 1880)).to route_to(
+      'census_records/autocomplete#buildings', **options
+    )
+  end
+
   it 'routes both Census review actions to their own controller' do
     options = { jurisdiction: 'us', year: '1910' }
     expect(put: reviewed_census_record_path(year: 1910, id: 27)).to route_to(
