@@ -3,6 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Anonymous Census detail pages', type: :request do
+  include CensusPublicationSettings
   include Devise::Test::IntegrationHelpers
 
   let(:record) { create(:census1910_record, reviewed_at: Time.current, first_name: 'Mabel', middle_name: nil, last_name: 'Brown') }
@@ -157,8 +158,7 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
   it 'applies record and census year authorization to details and navigation' do
     unreviewed = create(:census1910_record)
     disabled_year = create(:census1920_record, reviewed_at: Time.current)
-    allow(Setting).to receive(:can_view_public?).and_call_original
-    allow(Setting).to receive(:can_view_public?).with(1920).and_return(false)
+    set_census_publication(1920, public: false)
 
     [unreviewed, disabled_year].each do |inaccessible|
       year = inaccessible.year

@@ -3,13 +3,14 @@
 require 'rails_helper'
 
 RSpec.describe 'Operator census activity' do
+  include CensusPublicationSettings
+
   scenario 'opens a census grid filtered to the operator selected by login', :js do
-    allow(Setting).to receive(:can_view_private?).and_call_original
-    allow(Setting).to receive(:can_view_private?).with(1910).and_return(true)
+    set_census_publication(1910, public: false, private: true)
     reviewer = create(:active_user)
     reviewer.add_role Role.find_by(name: 'reviewer')
     operator = create(:census_taker, login: 'canal_operator', full_name: 'Marisol Ruiz')
-    create(:census1910_record, first_name: 'Ada', last_name: 'Smith', created_by: operator, reviewed_at: Time.current)
+    create(:census1910_record, first_name: 'Ada', last_name: 'Smith', created_by: operator)
     create(:census1910_record, first_name: 'Ada', last_name: 'Brown', created_by: reviewer, reviewed_at: Time.current)
     sign_in reviewer
 

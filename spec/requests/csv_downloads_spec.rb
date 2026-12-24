@@ -5,6 +5,7 @@ require 'csv'
 
 RSpec.describe 'CSV downloads', type: :request do
   include CensusRegistryFixture
+  include CensusPublicationSettings
   include Devise::Test::IntegrationHelpers
   include_context 'CSV download verification'
 
@@ -43,8 +44,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'checks Census schedule access before a challenge or verified export' do
-    allow(Setting).to receive(:can_view_public?).and_call_original
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(false)
+    set_census_publication(1910, public: false)
     expect(CensusRecordSearch).not_to receive(:generate)
 
     get census_records_path(year: 1910, format: :csv)
