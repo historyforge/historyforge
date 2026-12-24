@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class BuildingSearch < SearchQueryBuilder
+  NEARBY_LIMIT = 5
+
   attr_reader :num_residents, :near, :building_params
   attr_accessor :people, :expanded
 
@@ -79,9 +81,7 @@ class BuildingSearch < SearchQueryBuilder
   # @param record_id [Integer] The current building's ID.
   # @return [Hash, nil] Adjacent building IDs with wraparound, or nil when the building is outside the results.
   def adjacent_record_ids(record_id)
-    # The distance search already limits the ordered result to five rows. The
-    # limit applies before deduplication, and distance is a Geocoder SQL alias.
-    return navigation_neighbors(record_id, unique: true) if near
+    return nearby_neighbors(record_id) if near
 
     @navigation = true
     # Address joins can repeat a building. The neighbor query deduplicates the
@@ -129,6 +129,29 @@ class BuildingSearch < SearchQueryBuilder
 
   private
 
+  # Geocoder orders by a distance alias in its projection. Keep that projection
+  # in the limited query and read the IDs from the outer query.
+  # @return [Hash, nil] Wrapped neighbors among the first five rows after deduplication.
+  def nearby_neighbors(record_id)
+    return unless record_id
+
+    @navigation = true
+    nearby = scoped.except(:offset).limit(NEARBY_LIMIT)
+    navigation_id = Building.arel_table[:id].as('navigation_id')
+    sql = "SELECT navigation_id FROM (#{nearby.select(navigation_id).to_sql}) AS nearby_buildings"
+    ordered_ids = Building.with_connection do |connection|
+      connection.select_values(sql, 'Nearby building navigation')
+    end.uniq
+
+    index = ordered_ids.index(record_id)
+    return unless index
+
+    {
+      previous_id: ordered_ids.fetch(index - 1),
+      next_id: ordered_ids.fetch((index + 1) % ordered_ids.length),
+    }
+  end
+
   def filter_column(field)
     {
       'locality_id' => 'locality',
@@ -144,7 +167,7 @@ class BuildingSearch < SearchQueryBuilder
     coordinates = near.split('+').map(&:to_d)
     builder.near(coordinates)
     # A grid block can only slice the first five results in distance order.
-    limit = @list_ability && from ? [[to, 5].min - from, 0].max : 5
+    limit = @list_ability && from ? [[to, NEARBY_LIMIT].min - from, 0].max : NEARBY_LIMIT
     builder.limit(limit)
   end
 
