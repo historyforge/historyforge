@@ -4,6 +4,7 @@ require 'rails_helper'
 
 RSpec.describe 'Person merging', type: :request do
   include Devise::Test::IntegrationHelpers
+  include CensusPublicationSettings
 
   let(:source) { create(:person) }
   let(:target) { create(:person) }
@@ -15,13 +16,9 @@ RSpec.describe 'Person merging', type: :request do
     sign_in editor
 
     unreviewed = create(:census1910_record, person: source)
-    restricted = create(:census1930_record)
-    restricted.update_columns(person_id: target.id, reviewed_at: Time.current)
-    allow(Setting).to receive(:can_view_public?).and_call_original
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(true)
-    allow(Setting).to receive(:can_view_public?).with(1930).and_return(false)
-    allow(Setting).to receive(:can_view_private?).and_call_original
-    allow(Setting).to receive(:can_view_private?).with(1930).and_return(false)
+    restricted = create(:census1930_record, person: target, reviewed_at: Time.current)
+    set_census_publication(1910, public: true)
+    set_census_publication(1930, public: false, private: false)
 
     get preview_path
 
@@ -29,11 +26,21 @@ RSpec.describe 'Person merging', type: :request do
     page = Nokogiri::HTML(response.body)
     expect(page.css('.card-body tbody a').map { |link| link['href'] })
       .to eq([polymorphic_path(unreviewed), polymorphic_path(restricted)])
+    form = page.at_css("form[action$='#{person_merges_path(target)}']")
+    expect(form['method']).to eq('post')
+    source_id = form.at_css('input[type="hidden"][name="merge_id"]')['value']
+    expect(source_id).to eq(source.id.to_s)
 
     [unreviewed, restricted].each do |record|
       get polymorphic_path(record)
       expect(response).to redirect_to(root_path)
     end
+
+    post form['action'], params: { merge_id: source_id }
+    expect(response).to redirect_to(person_path(target))
+    expect(Person.exists?(source.id)).to be(false)
+    expect(unreviewed.reload.person_id).to eq(target.id)
+    expect(restricted.reload.person_id).to eq(target.id)
   end
 
   it 'denies the preview to signed-in readers without merge permission' do
@@ -59,8 +66,7 @@ RSpec.describe 'Person merging', type: :request do
       create(factory, **household.merge(enum_dist: '53'), first_name: 'Walter', last_name: 'Jones',
                page_number: 13, line_number: 1, relation_to_head: 'Head')
       create(:census1930_record, person: john)
-      allow(Setting).to receive(:can_view_private?).and_call_original
-      allow(Setting).to receive(:can_view_private?).with(year).and_return(true)
+      set_census_publication(year, private: true)
       sign_in create(:administrator)
 
       post person_merges_path(john), params: { merge_id: jack.id }

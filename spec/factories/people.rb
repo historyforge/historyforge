@@ -38,21 +38,6 @@ FactoryBot.define do
     sex { 'M' }
     race { 'W' }
 
-    after(:build) do |person, evaluator|
-      if evaluator.first_name || evaluator.middle_name || evaluator.last_name
-        name_attrs = {
-          first_name: evaluator.first_name,
-          middle_name: evaluator.middle_name,
-          last_name: evaluator.last_name,
-          name_prefix: evaluator.name_prefix,
-          name_suffix: evaluator.name_suffix
-        }.compact_blank
-        person.names << FactoryBot.build(:person_name, is_primary: true, **name_attrs)
-      elsif evaluator.name
-        person.names << evaluator.name
-      end
-    end
-
     after(:create) do |person|
       person.remove_instance_variable :@census_records if person.instance_variable_defined?(:@census_records)
     end

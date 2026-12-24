@@ -35,18 +35,27 @@ require 'rails_helper'
 
 RSpec.describe Person do
   context 'when creating a record' do
-    let(:person) { build(:person, middle_name: 'Jimmy', name_suffix: 'Jr', name_prefix: 'Dr') }
+    it 'persists a primary name with all of the name parts' do
+      person = Person.create!(first_name: 'Sophie', middle_name: 'June', last_name: 'Marsh',
+                              name_prefix: 'Dr', name_suffix: 'Jr', sex: 'F')
+      primary_name = person.reload.names.sole
 
-    it 'automatically creates a name variant with all the name parts' do
-      primary_name = person.names.first
-      expect(primary_name.first_name).to eq person.first_name
-      expect(primary_name.last_name).to eq person.last_name
-      expect(primary_name.middle_name).to eq person.middle_name
-      expect(primary_name.name_prefix).to eq person.name_prefix
-      expect(primary_name.name_suffix).to eq person.name_suffix
+      expect(primary_name).to have_attributes(is_primary: true, first_name: 'Sophie', middle_name: 'June',
+                                             last_name: 'Marsh', name_prefix: 'Dr', name_suffix: 'Jr')
+      expect(person.variant_names).to be_empty
+    end
+
+    it 'preserves missing optional name parts in the primary name' do
+      person = create(:person, first_name: 'Sophie', last_name: 'Marsh')
+      primary_name = person.names.reload.sole
+
+      expect(primary_name).to have_attributes(is_primary: true, name: 'Sophie Marsh',
+                                             middle_name: nil, name_prefix: nil, name_suffix: nil)
+      expect(person.reload.variant_names).to be_empty
     end
 
     it 'assigns default values to boolean fields' do
+      person = Person.new
       expect(person.ever_enslaved).to be false
       expect(person.is_birth_year_estimated).to be true
       expect(person.is_pob_estimated).to be true

@@ -300,10 +300,11 @@ class Person < ApplicationRecord
     census_records.blank? && photos.blank?
   end
 
+  # Adds a missing name entry and keeps an existing primary name selected.
   def ensure_primary_name
     return if first_name.blank? || last_name.blank?
     return if names.detect { |name| name.same_name_as?(self) }
 
-    names.build(first_name:, last_name:)
+    names.build(attributes.slice(*PRIMARY_NAME_ATTRIBUTES).merge(is_primary: names.none?(&:is_primary?)))
   end
 end
