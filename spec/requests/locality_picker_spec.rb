@@ -69,6 +69,38 @@ RSpec.describe 'Header locality picker' do
     expect(response.parsed_body.at_css('[aria-current="true"]')).to be_nil
   end
 
+  it 'recovers when an administrator deletes the locality selected in another session' do
+    selected = create(:locality)
+    replacement = create(:locality)
+    create(:locality)
+    picker = picker_localities_path(return_to: root_path)
+    get picker
+    selection = response.parsed_body.at_css("form[action='#{set_locality_path(selected)}']")
+    put selection['action'], params: { return_to: selection.at_css('input[name="return_to"]')['value'] }
+    expect(response).to redirect_to(root_path)
+    get picker
+    expect(response.parsed_body.at_css('[aria-current="true"]').text.strip).to eq("#{selected.short_name} (current)")
+
+    administrator = create(:administrator)
+    admin = open_session
+    admin.post user_session_path, params: { user: { email: administrator.email, password: 'b1g_sekrit' } }
+    admin.delete locality_path(selected)
+    expect(admin.response).to have_http_status(:redirect)
+    expect(Locality.exists?(selected.id)).to be(false)
+
+    get root_path
+    expect(response).to have_http_status(:ok)
+    expect(session[:locality]).to be_nil
+    get picker
+    expect(response.parsed_body.at_css('[aria-current="true"]')).to be_nil
+    expect(response.parsed_body.at_css("form[action='#{set_locality_path(selected)}']")).to be_nil
+    selection = response.parsed_body.at_css("form[action='#{set_locality_path(replacement)}']")
+    put selection['action'], params: { return_to: selection.at_css('input[name="return_to"]')['value'] }
+    expect(response).to redirect_to(root_path)
+    get picker
+    expect(response.parsed_body.at_css('[aria-current="true"]').text.strip).to eq("#{replacement.short_name} (current)")
+  end
+
   it 'accepts only local paths as return destinations' do
     locality = create(:locality)
     external = 'https://other.example/people/1'

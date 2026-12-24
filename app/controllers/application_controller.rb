@@ -145,8 +145,9 @@ class ApplicationController < ActionController::Base
       Current.locality_id = Current.locality&.id
       session[:locality] = Current.locality_id
     elsif session[:locality]
-      Current.locality_id = session[:locality]
-      Current.locality = Locality.find Current.locality_id
+      Current.locality = Locality.find_by(id: session[:locality])
+      Current.locality_id = Current.locality&.id
+      session.delete(:locality) unless Current.locality
     end
   end
 end

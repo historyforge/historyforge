@@ -22,11 +22,13 @@ RSpec.describe 'Census detail page invalidation', type: :model do
     # The single-year callback can link a generated Person on create or review.
     # Capture IDs before deleting the corresponding rows.
     linked_ids = @records.filter_map { |record| record.destroyed? ? record.person_id : record.reload.person_id }
+    people = Person.where(id: linked_ids).to_a | [@person].compact
     @records.reverse_each { |record| record.destroy! unless record.destroyed? }
-    Person.where(id: linked_ids).find_each(&:destroy!)
+    people.each do |person|
+      person.destroy! if person.persisted?
+      AuditLog.where(loggable: person).delete_all
+    end
     @building.destroy! if @building&.persisted?
-    AuditLog.where(loggable: @person).delete_all if @person
-    @person.destroy! if @person&.persisted?
     @locality&.destroy!
     Current.reset
   end
