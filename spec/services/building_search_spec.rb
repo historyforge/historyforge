@@ -35,6 +35,22 @@ RSpec.describe BuildingSearch do
   end
 
   context 'when near argument is passed' do
+    it 'deduplicates nearby rows after applying the five-row distance limit' do
+      closest = create(:building, :reviewed, lat: -42.5, lon: 71.2, addresses: [
+                         build(:address, name: 'Cayuga', house_number: '10', is_primary: true),
+                         build(:address, name: 'Cayuga', house_number: '12', is_primary: false),
+                       ])
+      farther = (1..4).map do |distance|
+        create(:building, :reviewed, lat: -42.5, lon: 71.2 + distance * 0.0001,
+               addresses: [build(:address, name: 'Cayuga', house_number: (20 + distance).to_s)])
+      end
+      search = described_class.generate(params: { near: '-42.5+71.2', s: { street_name_eq: 'Cayuga' } })
+
+      expect(search.adjacent_record_ids(closest.id)).to eq(previous_id: farther[2].id, next_id: farther[0].id)
+      expect(search.adjacent_record_ids(farther[2].id)).to eq(previous_id: farther[1].id, next_id: closest.id)
+      expect(search.adjacent_record_ids(farther[3].id)).to be_nil
+    end
+
     it 'applies a distance query' do
       building1 = create(:building, lat: -42.50002, lon: 71.20003)
       building2 = create(:building, lat: -42.50002, lon: 71.20002)

@@ -61,40 +61,6 @@ class SearchQueryBuilder
     count
   end
 
-  # Finds adjacent IDs in searches that carry their own ordering and result limit.
-  # @param current_id [Integer] The current record's ID.
-  # @param unique [Boolean] Keep the first occurrence of each ID in result order.
-  # @return [Hash, nil] Adjacent IDs with wraparound, or nil when the current record is outside the results.
-  def navigation_neighbors(current_id, unique: false)
-    return nil unless current_id
-
-    @navigation = true
-
-    # Get the ordered list of IDs from the main query (respects all filters and sorting)
-    base_query = scoped
-    base_query = base_query.offset(nil).limit(nil) if from || to
-
-    # Ensure the base query includes id in its select list
-    base_query = base_query.select("#{entity_class.table_name}.*") unless base_query.select_values.include?("#{entity_class.table_name}.id")
-
-    # A custom projection such as Geocoder's can already include the record ID.
-    # Give the navigation column its own name so PostgreSQL can address it.
-    navigation_id = entity_class.arel_table[:id].as('navigation_id')
-    sql = "SELECT navigation_id FROM (#{base_query.select(navigation_id).to_sql}) AS subquery"
-    ordered_ids = entity_class.with_connection { |connection| connection.select_values(sql, 'Limited search navigation') }
-    ordered_ids.uniq! if unique
-
-    # Find the current position in the ordered list
-    current_index = ordered_ids.index(current_id)
-    return nil unless current_index
-
-    last_index = ordered_ids.length - 1
-    {
-      previous_id: ordered_ids.fetch(current_index.zero? ? last_index : current_index - 1),
-      next_id: ordered_ids.fetch(current_index == last_index ? 0 : current_index + 1),
-    }
-  end
-
   class Builder
     def initialize(relation)
       @scoped = relation

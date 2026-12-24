@@ -37,6 +37,9 @@ RSpec.describe 'Census coverage import', type: :request do
     expect(response).to have_http_status(:ok)
     html = Nokogiri::HTML(response.body)
     expect(html.at_css('input[type="file"]')['name']).to eq('file')
+    template_link = html.at_css("a[href='#{census_coverage_template_localities_path}']")
+    expect(template_link.text).to eq('Download the CSV template')
+    expect(template_link['rel']).to be_nil
     prompt = html.at_css('textarea[readonly]').text
     expect(prompt).to include('Published population', 'scope_note', CensusYears::YEARS.join(', '))
     expect(prompt).to include("#{locality.name} (`#{locality.slug}`)", 'Town of Caroline (`town-of-caroline`)')

@@ -122,7 +122,8 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'requires a verified POST for each public and administrative download' do
-    sign_in create(:administrator)
+    administrator = create(:administrator)
+    sign_in administrator
     vocabulary = Vocabulary.create!(name: 'Test terms', machine_name: 'test_terms')
     vocabulary.terms.create!(name: 'Mill worker')
 
@@ -155,9 +156,22 @@ RSpec.describe 'CSV downloads', type: :request do
     end
     expect(Recaptcha).not_to have_received(:api_verification_free)
 
+    get vocabulary_terms_path(vocabulary)
+    expect(response).to have_http_status(:ok)
+    csv_link = response.parsed_body.at_css("a[href='#{vocabulary_terms_path(vocabulary, format: :csv)}']")
+    expect(csv_link).to be_present
+    expect(csv_link['rel']).to be_nil
+
     download_csv vocabulary_terms_path(vocabulary, format: :csv)
     expect(response.media_type).to eq('text/csv')
     expect(CSV.parse(response.body)).to eq([['Mill worker']])
+
+    sign_out administrator
+    get vocabulary_terms_path(vocabulary, format: :csv)
+    expect(response).to redirect_to(root_path)
+
+    get people_path
+    expect(response.parsed_body.at_css('a[data-grid-csv]')['rel']).to eq('nofollow')
   end
 
   it 'does not accept a token carried only in the query string' do

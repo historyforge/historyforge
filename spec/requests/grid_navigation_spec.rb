@@ -234,7 +234,7 @@ RSpec.describe 'Search result navigation', type: :request do
     expect(Person).not_to receive(:find)
 
     [previous_person_path(1), next_person_path(1), return_to_search_person_path(1)].each do |path|
-      get path, headers: { 'User-Agent' => 'Googlebot' }
+      get path, headers: { 'User-Agent' => 'PeRpLeXiTy/1.0' }
 
       expect(response).to have_http_status(:not_found)
       expect(response.headers['Cache-Control']).to include('no-store')
@@ -362,7 +362,7 @@ RSpec.describe 'Search result navigation', type: :request do
     ]
 
     routes.each do |path|
-      get path, headers: { 'User-Agent' => 'Googlebot' }
+      get path, headers: { 'User-Agent' => 'BingPreview/1.0' }
       expect(response).to have_http_status(:not_found)
       expect(response.headers['Cache-Control']).to include('no-store')
       expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
