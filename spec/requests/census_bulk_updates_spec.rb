@@ -3,6 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Census bulk updates', type: :request do
+  include CensusPublicationSettings
   include CensusRegistryFixture
   let(:user) { create(:administrator) }
   let(:bulk_update) { BulkUpdate.create!(user: user, year: 1920, field: 'family_id') }
@@ -82,6 +83,73 @@ RSpec.describe 'Census bulk updates', type: :request do
     expect(version.whodunnit).to eq(user.id.to_s)
     expect(version.comment).to eq('Bulk Update of family_id from "1" to "2".')
     expect(version.changeset.fetch('family_id')).to eq(%w[1 2])
+  end
+
+  it 'preserves the completed update when an earlier preview submits Never Mind', :versioning do
+    matching = create(:census1920_record)
+    path = census_bulk_path(year: 1920, id: bulk_update.id)
+    patch path, params: { bulk_update: changes }
+    expect(response).to have_http_status(:unprocessable_content)
+    cancel_path = preview_cancel_path
+    token = preview_token
+
+    patch path, params: { bulk_update: changes.merge(confirm: '1', preview_token: token) }
+    expect(response).to redirect_to(path)
+    audit_link = bulk_update.records.reload.sole
+    version = matching.versions.where(event: 'update').sole
+
+    delete cancel_path
+
+    expect(BulkUpdate.exists?(bulk_update.id)).to be(true)
+    expect(bulk_update.reload.records.reload).to eq([audit_link])
+    expect(audit_link.record).to eq(matching)
+    expect(matching.reload.family_id).to eq('2')
+    expect(matching.versions.where(event: 'update').sole).to eq(version)
+    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(path)
+    follow_redirect!
+    expect(response.parsed_body.at_css('#alerts').text).to include('completed bulk update cannot be canceled')
+  end
+
+  it 'cancels an unconfirmed draft through its preview link' do
+    matching = create(:census1920_record)
+    id = bulk_update.id
+    patch census_bulk_path(year: 1920, id:), params: { bulk_update: changes }
+    expect(response).to have_http_status(:unprocessable_content)
+
+    delete preview_cancel_path
+
+    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(census_bulk_index_path(year: 1920))
+    expect(BulkUpdate.exists?(id)).to be(false)
+    expect(matching.reload.family_id).to eq('1')
+  end
+
+  it 'denies viewing or modifying bulk updates after the selected schedule is disabled' do
+    set_census_publication(1920, public: true, private: true)
+    matching = create(:census1920_record)
+    path = census_bulk_path(year: 1920, id: bulk_update.id)
+    patch path, params: { bulk_update: changes }
+    expect(response).to have_http_status(:unprocessable_content)
+    token = preview_token
+    cancel_path = preview_cancel_path
+    set_census_publication(1920, public: false, private: false)
+
+    [census_bulk_index_path(year: 1920), path, edit_census_bulk_path(year: 1920, id: bulk_update.id)].each do |url|
+      get url
+      expect(response).to redirect_to(root_path)
+    end
+    expect do
+      post census_bulk_index_path(year: 1920), params: { bulk_update: { field: 'family_id' } }
+    end.not_to change(BulkUpdate, :count)
+    expect(response).to redirect_to(root_path)
+
+    patch path, params: { bulk_update: changes.merge(confirm: '1', preview_token: token) }
+    expect(response).to redirect_to(root_path)
+    delete cancel_path
+    expect(response).to redirect_to(root_path)
+    expect(bulk_update.reload.records).to be_empty
+    expect(matching.reload.family_id).to eq('1')
   end
 
   it 'shows a validation error when the confirmed replacement cannot be saved', :versioning do
@@ -265,5 +333,11 @@ RSpec.describe 'Census bulk updates', type: :request do
     input = Nokogiri::HTML(response.body).at_css('input[type="hidden"][name="bulk_update[preview_token]"]')
     expect(input&.[]('value')).to be_present
     input['value']
+  end
+
+  def preview_cancel_path
+    link = response.parsed_body.at_css('form#edit_census_record a[data-turbo-method="delete"]')
+    expect(link.text).to eq('Never Mind')
+    link['href']
   end
 end

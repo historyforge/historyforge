@@ -27,7 +27,7 @@ class BulkUpdate < ApplicationRecord
   has_many :records, class_name: 'BulkUpdatedRecord', dependent: :destroy, inverse_of: :bulk_update
   has_many :census_records, through: :records, source: :record, inverse_of: :bulk_updates
 
-  validates :field, presence: true
+  validates :field, inclusion: { in: :editable_fields }
 
   # @param definition [CensusDefinition] The exact census whose bulk updates may be read or created.
   scope :for_census, ->(definition) { where(jurisdiction: definition.jurisdiction, year: definition.year) }
@@ -76,6 +76,14 @@ class BulkUpdate < ApplicationRecord
 
   def resource_class
     census_definition&.model
+  end
+
+  # @return [Array<String>] persisted Census fields available on this schedule's transcription form
+  def editable_fields
+    definition = census_definition
+    return [] unless definition
+
+    definition.form_fields.editable_fields.map(&:to_s) & definition.model.column_names
   end
 
   private
