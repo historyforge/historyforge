@@ -6,7 +6,7 @@ class AttributeAutocomplete
   STREET_COLUMNS = { 'street_name' => :name, 'street_house_number' => :house_number }.freeze
   NAME_COLUMNS = { 'first_name' => :first_name, 'middle_name' => :middle_name, 'last_name' => :last_name }.freeze
 
-  # @param ability [Ability] The viewer's access to census rows and building addresses.
+  # @param ability [Ability] The viewer's census read and transcription permissions.
   def initialize(attribute:, term:, year:, ability:,
                  resource_class: CensusRegistry.for_jurisdiction(CensusRegistry::FEDERAL_JURISDICTION, year)&.model)
     @attribute = attribute
@@ -23,7 +23,7 @@ class AttributeAutocomplete
     return [] unless attribute.is_a?(String)
 
     results = if STREET_COLUMNS.key?(attribute)
-                suggestions(readable_addresses, STREET_COLUMNS.fetch(attribute))
+                suggestions(transcription_addresses, STREET_COLUMNS.fetch(attribute))
               elsif attribute == 'street_address'
                 search_address
               elsif NAME_COLUMNS.key?(attribute)
@@ -58,11 +58,12 @@ class AttributeAutocomplete
   end
 
   def search_address
-    readable_addresses.ransack(street_address_cont: term).result.distinct.limit(15).map(&:address)
+    transcription_addresses.ransack(street_address_cont: term).result.distinct.limit(15).map(&:address)
   end
 
-  # @return [ActiveRecord::Relation<Address>] Addresses on buildings the viewer may read.
-  def readable_addresses
-    Address.where(building_id: Building.accessible_by(@ability, :read).select(:id))
+  # @return [ActiveRecord::Relation<Address>] Addresses available for Census autocomplete.
+  def transcription_addresses
+    buildings = CensusRecords::TranscriptionBuildingScope.call(ability: @ability, resource_class:)
+    Address.where(building_id: buildings.select(:id))
   end
 end

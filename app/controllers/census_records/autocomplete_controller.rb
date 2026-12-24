@@ -30,7 +30,8 @@ module CensusRecords
         locality_id: params[:locality_id]
       )
       record.auto_strip_attributes
-      render json: Buildings::PossibleMatches.perform(record, scope: Building.accessible_by(current_ability, :read))
+      scope = TranscriptionBuildingScope.call(ability: current_ability, resource_class: census_definition.model)
+      render json: Buildings::PossibleMatches.perform(record, scope:)
     end
 
     private

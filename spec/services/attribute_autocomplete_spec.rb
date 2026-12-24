@@ -3,8 +3,9 @@
 require 'rails_helper'
 
 RSpec.describe AttributeAutocomplete do
-  let(:result) { described_class.new(attribute:, term:, year:, ability: Ability.new(nil)).perform }
+  let(:result) { described_class.new(attribute:, term:, year:, ability:).perform }
 
+  let(:ability) { Ability.new(nil) }
   let(:year) { 1900 }
 
   context 'with attributes' do
@@ -118,6 +119,29 @@ RSpec.describe AttributeAutocomplete do
   end
 
   context 'with address fields' do
+    describe 'an address on a draft building' do
+      let(:attribute) { 'street_name' }
+      let(:term) { 'Ti' }
+      let!(:building) { create(:building, addresses: [build(:address, name: 'Titus')]) }
+
+      it 'omits the draft from guest suggestions' do
+        expect(result).to be_empty
+      end
+
+      context 'when the viewer can create Census records' do
+        let(:ability) do
+          editor = create(:active_user)
+          editor.add_role(Role.find_by(name: 'Editor'))
+          Ability.new(editor)
+        end
+
+        it 'suggests the draft building address for reuse' do
+          expect(ability.can?(:read, building)).to be(false)
+          expect(result).to eq(['Titus'])
+        end
+      end
+    end
+
     describe 'street_name' do
       let(:attribute) { 'street_name' }
       let(:term) { 'Ti' }

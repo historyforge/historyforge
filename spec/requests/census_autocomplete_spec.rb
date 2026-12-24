@@ -47,6 +47,75 @@ RSpec.describe 'Census transcription autocomplete', type: :request do
     expect(response.parsed_body).to eq(['405'])
   end
 
+  it 'lets transcribers reuse a draft building created by another census taker' do
+    creator, transcriber = create_list(:census_taker, 2)
+    editor = create(:active_user)
+    editor.add_role(Role.find_by(name: 'editor'))
+    reader = create(:active_user)
+    locality = create(:locality)
+    street = 'Lantern Walk'
+    household = {
+      last_name: 'Bell', county: 'Tompkins', page_number: 3, page_side: 'A',
+      enum_dist: '12', locality_id: locality.id, family_id: '15', dwelling_number: '8',
+      city: 'Ithaca', street_house_number: '405', street_name: street, street_suffix: 'St'
+    }
+    street_path = autocomplete_census_records_path(year: 1910)
+    building_path_for_census = building_autocomplete_census_records_path(year: 1910)
+    street_query = { attribute: 'street_name', term: 'Lantern' }
+    building_query = { street:, house: '405', locality_id: locality.id }
+
+    sign_in creator
+    first_attributes = household.merge(
+      first_name: 'Clara', line_number: 1, relation_to_head: 'Head', ensure_building: '1'
+    )
+    expect do
+      post census1910_records_path, params: { census_record: first_attributes }
+    end.to change(Building, :count).by(1)
+    expect(response).to have_http_status(:redirect)
+    first_resident = Census1910Record.find_by!(created_by: creator, first_name: 'Clara')
+    building = first_resident.building
+    expect(building).to be_present
+    expect(building).not_to be_reviewed
+    sign_out creator
+
+    [[transcriber, 'Alice', 2, 'Daughter'], [editor, 'Henry', 3, 'Son']].each do |operator, first_name, line_number, relation|
+      sign_in operator
+      get street_path, params: street_query
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to eq([street])
+      get building_path_for_census, params: building_query
+      expect(response).to have_http_status(:ok)
+      selected_id = response.parsed_body.sole.fetch('id')
+      expect(selected_id).to eq(building.id)
+
+      attributes = household.merge(first_name:, line_number:, relation_to_head: relation, building_id: selected_id)
+      expect do
+        post census1910_records_path, params: { census_record: attributes }
+      end.not_to change(Building, :count)
+      resident = Census1910Record.find_by!(created_by: operator, first_name:)
+      expect(response).to redirect_to(census1910_record_path(resident))
+      expect(resident.building).to eq(building)
+      expect(resident).not_to be_reviewed
+      sign_out operator
+    end
+
+    expect(building.reload).not_to be_reviewed
+    sign_in editor
+    get building_path(building)
+    expect(response).to redirect_to(root_path)
+    sign_out editor
+
+    [nil, reader].each do |viewer|
+      sign_in viewer if viewer
+      get street_path, params: street_query
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to eq([])
+      get building_path_for_census, params: building_query
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to eq([])
+    end
+  end
+
   it 'checks schedule visibility before invoking either suggestion service' do
     allow(Setting).to receive(:can_view_public?).and_call_original
     allow(Setting).to receive(:can_view_public?).with(1880).and_return(false)
