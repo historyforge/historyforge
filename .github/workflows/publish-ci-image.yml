@@ -1,0 +1,53 @@
+name: Publish CI dependency image
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - Dockerfile.ci
+      - Dockerfile.ci.dockerignore
+      - Gemfile
+      - Gemfile.lock
+      - package.json
+      - yarn.lock
+      - .yarnrc.yml
+      - .github/workflows/publish-ci-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 'historyforge/historyforge' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: publish-ci-dependency-image
+      cancel-in-progress: true
+    env:
+      CI_IMAGE: ghcr.io/historyforge/historyforge-ci
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build dependency image
+        env:
+          FINGERPRINT: ${{ hashFiles('Dockerfile.ci', 'Dockerfile.ci.dockerignore', 'Gemfile', 'Gemfile.lock', 'package.json', 'yarn.lock', '.yarnrc.yml') }}
+        run: |
+          ruby_version=$(awk '$1 == "ruby" { print $2; exit }' Gemfile.lock)
+          docker build --file Dockerfile.ci --build-arg "RUBY_VERSION=$ruby_version" \
+            --tag "$CI_IMAGE:deps-$FINGERPRINT" --tag "$CI_IMAGE:stable" .
+      - name: Sign in to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Publish image tags
+        env:
+          FINGERPRINT: ${{ hashFiles('Dockerfile.ci', 'Dockerfile.ci.dockerignore', 'Gemfile', 'Gemfile.lock', 'package.json', 'yarn.lock', '.yarnrc.yml') }}
+        run: |
+          docker push "$CI_IMAGE:deps-$FINGERPRINT"
+          docker push "$CI_IMAGE:stable"

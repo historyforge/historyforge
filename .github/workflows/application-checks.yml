@@ -58,7 +58,43 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Pull CI dependency image
+        id: image
+        env:
+          FINGERPRINT: ${{ hashFiles('Dockerfile.ci', 'Dockerfile.ci.dockerignore', 'Gemfile', 'Gemfile.lock', 'package.json', 'yarn.lock', '.yarnrc.yml') }}
+        run: |
+          image="ghcr.io/historyforge/historyforge-ci:deps-$FINGERPRINT"
+          pull_log=$(mktemp)
+          if docker pull "$image" 2>"$pull_log"; then
+            echo "image=$image" >> "$GITHUB_OUTPUT"
+          else
+            cat "$pull_log" >&2
+            if ! grep -Eiq 'manifest unknown|manifest .*not found|denied|unauthorized' "$pull_log"; then
+              exit 1
+            fi
+            echo "::notice::Dependency image is missing or not public for this checkout. Installing on the runner."
+          fi
+      - name: Run Rails checks in the CI image
+        shell: bash
+        if: steps.image.outputs.image != ''
+        env:
+          CI_IMAGE: ${{ steps.image.outputs.image }}
+          POSTGRES_NETWORK: ${{ job.services.postgres.network }}
+          SPEC_GROUP: ${{ matrix.group }}
+        run: |
+          git archive HEAD | docker run --rm -i --shm-size=1g --network "$POSTGRES_NETWORK" \
+            -e DATABASE_HOST=postgres -e DATABASE_USERNAME -e DATABASE_PASSWORD \
+            -e RAILS_ENV -e BASE_URL -e RECAPTCHA_SITE_KEY -e SPEC_GROUP \
+            "$CI_IMAGE" bash -euo pipefail -c '
+              tar -xf -
+              bundle check || bundle install --jobs 4 --retry 3
+              yarn install --immutable
+              bash bin/ci-check "$SPEC_GROUP"
+            '
       - name: Install system dependencies
+        if: steps.image.outputs.image == ''
         timeout-minutes: 6
         run: |
           # Stop on a failed index refresh instead of downloading from stale indexes.
@@ -69,35 +105,29 @@ jobs:
           fi
           sudo apt-get install -y libpq-dev libvips imagemagick postgresql-client
       - name: Read the Ruby version
+        if: steps.image.outputs.image == ''
         id: ruby
         run: awk '$1 == "ruby" { print "version=" $2; exit }' Gemfile.lock >> "$GITHUB_OUTPUT"
       - uses: ruby/setup-ruby@v1
+        if: steps.image.outputs.image == ''
         with:
           ruby-version: ${{ steps.ruby.outputs.version }}
           bundler-cache: true
       - uses: actions/setup-node@v6
+        if: steps.image.outputs.image == ''
         with:
           node-version: '22'
           package-manager-cache: false
       - name: Install JavaScript dependencies
+        if: steps.image.outputs.image == ''
         run: |
           corepack enable
           yarn install --immutable
-      - name: Prepare test database
-        run: |
-          cp config/database.example.yml config/database.yml
-          bin/rails db:prepare
-      - name: Run Rails checks
+      - name: Run Rails checks on the runner
+        if: steps.image.outputs.image == ''
         env:
           SPEC_GROUP: ${{ matrix.group }}
-        run: |
-          specs=$(ruby bin/ci-specs "$SPEC_GROUP")
-          if [[ -z "$specs" ]]; then
-            echo "No specs in $SPEC_GROUP"
-            exit 0
-          fi
-          mapfile -t spec_files <<< "$specs"
-          bin/check "${spec_files[@]}"
+        run: bash bin/ci-check "$SPEC_GROUP"
 
   javascript:
     name: JavaScript
