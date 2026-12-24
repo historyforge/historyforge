@@ -14,21 +14,18 @@ module CachesDetailPage
   # @yieldparam public_document [Boolean] Whether the page is the shared public document.
   # @yieldreturn [Object] The authorized page view model, built only for live renders.
   def serve_detail_page(cache:, check_access: nil)
-    respond_to do |format|
-      format.html do
-        @detail_cache_family = cache
-        public_document = public_detail_document?
-        prepare_detail_cache(cacheable: public_document)
-        check_access&.call
-        next if performed? || render_cached_detail
+    return head :not_acceptable unless request.negotiate_mime([Mime[:html]]) == Mime[:html]
 
-        render_detail_page(yield(public_document), public_document:)
-      end
-      format.any { head :not_acceptable }
-    end
+    @detail_cache_family = cache
+    public_document = public_detail_document?
+    prepare_detail_cache(cacheable: public_document)
+    check_access&.call
+    return if performed? || render_cached_detail
+
+    render_detail_page(yield(public_document), public_document:)
   end
 
-  # Call inside the HTML responder before loading records or checking publication
+  # Call after negotiating HTML before loading records or checking publication
   # settings. Capture generations before refreshing the settings used for the cache version.
   # @param cacheable [Boolean] Whether the request can use shared HTML.
   def prepare_detail_cache(cacheable:)
@@ -76,9 +73,9 @@ module CachesDetailPage
     @public_detail_document = public_document
     request.session_options[:skip] = true if public_document
     locals = { page: }
-    return render(:show, locals:) unless @detail_cache&.ready?
+    return render(:show, formats: [:html], locals:) unless @detail_cache&.ready?
 
-    html = render_to_string(action: :show, layout: 'application', locals:)
+    html = render_to_string(action: :show, formats: [:html], layout: 'application', locals:)
     status = response.status == 200 && @detail_cache.write(html) ? 'MISS' : 'ERROR'
     report_detail_cache(status)
     render html: html.html_safe, layout: false
