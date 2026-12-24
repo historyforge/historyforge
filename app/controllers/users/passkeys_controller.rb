@@ -31,13 +31,16 @@ module Users
       end
     end
 
-    # Override new_create_challenge to ensure proper format
+    # Stores the registration challenge in the session and returns WebAuthn
+    # creation options. Sign-in has no email or credential list, so the
+    # authenticator must be able to discover the credential on its own.
     def new_create_challenge
       # Ensure user has webauthn_id
       current_user.generate_webauthn_id if current_user.webauthn_id.blank?
       current_user.save if current_user.changed?
 
       challenge = WebAuthn::Credential.options_for_create(
+        authenticator_selection: { resident_key: 'required', require_resident_key: true, user_verification: 'required' },
         user: {
           id: current_user.webauthn_id,
           name: current_user.email,
