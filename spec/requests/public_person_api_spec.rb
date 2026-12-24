@@ -4,20 +4,25 @@ require 'rails_helper'
 
 RSpec.describe 'Public Person API v1', type: :request do
   include Devise::Test::IntegrationHelpers
+  include CensusPublicationSettings
+
+  before do
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with('BASE_URL').and_return(nil)
+  end
 
   it 'returns the public representation with source links and shallow household relationships' do
-    allow(People::PublicUrlOptions).to receive(:call).and_return({})
     person = create(:person, notes: 'Private editor notes')
     relative = create(:person, sex: 'M', notes: 'Private relative notes')
     locality = create(:locality)
     person.names.create!(first_name: 'Mary', last_name: 'Jones')
-    record = create(:census1910_record, locality:, age: 15, pob: 'New York', relation_to_head: 'Daughter',
+    record = create(:census1910_record, locality:, person:, reviewed_at: Time.current,
+                                        first_name: person.first_name, middle_name: person.middle_name,
+                                        last_name: person.last_name, age: 15, pob: 'New York', relation_to_head: 'Daughter',
                                         street_name: 'Coddington', street_suffix: 'Rd', notes: 'Private census notes')
-    fellow = create(:census1910_record, locality:, sex: 'M', relation_to_head: 'Head')
-    unreviewed = create(:census1910_record, locality:, relation_to_head: 'Son')
-    record.update_columns(person_id: person.id, reviewed_at: Time.current)
-    fellow.update_columns(person_id: relative.id, reviewed_at: Time.current)
-    unreviewed.update_columns(person_id: create(:person).id)
+    fellow = create(:census1910_record, locality:, person: relative, reviewed_at: Time.current, sex: 'M',
+                                        relation_to_head: 'Head')
+    unreviewed = create(:census1910_record, locality:, person: create(:person), relation_to_head: 'Son')
 
     get api_v1_person_path(person)
 
@@ -52,10 +57,8 @@ RSpec.describe 'Public Person API v1', type: :request do
   it 'uses the caller’s census-year and record permissions' do
     person = create(:person)
     unreviewed = create(:census1910_record, person:, occupation: 'Carpenter')
-    hidden = create(:census1930_record, occupation: 'Banker')
-    hidden.update_columns(person_id: person.id, reviewed_at: Time.current)
-    allow(Setting).to receive(:can_view_public?).and_call_original
-    allow(Setting).to receive(:can_view_public?).with(1930).and_return(false)
+    hidden = create(:census1930_record, person:, reviewed_at: Time.current, occupation: 'Banker')
+    set_census_publication(1930, public: false, private: true)
     get api_v1_person_path(person, format: :json)
 
     expect(response).to have_http_status(:ok)
@@ -70,8 +73,8 @@ RSpec.describe 'Public Person API v1', type: :request do
     expect(response).to have_http_status(:ok)
     expect(response.headers['Cache-Control']).to include('no-store')
     expect(response.parsed_body['source_links'].pluck('url')).to eq([
-      polymorphic_url(unreviewed, **People::PublicUrlOptions.call),
-      polymorphic_url(hidden, **People::PublicUrlOptions.call),
+      "#{request.base_url}/census/us/1910/#{unreviewed.id}",
+      "#{request.base_url}/census/us/1930/#{hidden.id}",
     ])
 
     put mask_user_path(create(:user))
@@ -80,7 +83,32 @@ RSpec.describe 'Public Person API v1', type: :request do
     get api_v1_person_path(person)
 
     expect(response).to have_http_status(:ok)
-    expect(response.parsed_body['source_links'].pluck('url')).to eq([polymorphic_url(hidden, **People::PublicUrlOptions.call)])
+    expect(response.parsed_body['source_links'].pluck('url')).to eq(["#{request.base_url}/census/us/1930/#{hidden.id}"])
+  end
+
+  it 'exposes relationships only for unambiguous household members in the same ward' do
+    person = create(:person)
+    locality = create(:locality)
+    published = { locality:, reviewed_at: Time.current }
+    anchor = create(:census1910_record, **published, person:, ward: 1, family_id: 10, relation_to_head: 'Head')
+    member = create(:census1910_record, **published, person: create(:person), ward: 1, family_id: 10,
+                                       relation_to_head: 'Daughter')
+    create(:census1910_record, **published, person: create(:person), ward: 2, family_id: 10, relation_to_head: 'Head')
+    create(:census1910_record, **published, person:, ward: 1, family_id: 20, relation_to_head: 'Daughter')
+    2.times do
+      create(:census1910_record, **published, person: create(:person), ward: 1, family_id: 20, relation_to_head: 'Head')
+    end
+
+    get api_v1_person_path(person)
+
+    expect(response).to have_http_status(:ok)
+    sources = [anchor, member].map do |record|
+      { 'year' => 1910, 'record_id' => record.id, 'url' => "#{request.base_url}/census/us/1910/#{record.id}" }
+    end
+    expect(response.parsed_body.fetch('relationships')).to eq([
+      { 'type' => 'census_household_member', 'person_id' => member.person_id,
+        'person_url' => "#{request.base_url}/people/#{member.person_id}", 'source_links' => sources },
+    ])
   end
 
   it 'returns a JSON 404 for a missing person' do
