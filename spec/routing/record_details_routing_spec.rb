@@ -69,6 +69,12 @@ RSpec.describe 'Record detail routes', type: :routing do
     )
   end
 
+  it 'keeps the Buildings main controller to the seven REST actions' do
+    routes = Rails.application.routes.routes.select { |route| route.defaults[:controller] == 'buildings/main' }
+    actions = routes.map { |route| route.defaults.fetch(:action) }.uniq
+    expect(actions).to contain_exactly('index', 'show', 'new', 'create', 'edit', 'update', 'destroy')
+  end
+
   it 'routes standalone and bulk building review to the reviews controller' do
     expect(put: review_building_path(27)).to route_to('buildings/reviews#create', id: '27')
     expect(post: bulk_review_buildings_path).to route_to('buildings/reviews#bulk_create')
