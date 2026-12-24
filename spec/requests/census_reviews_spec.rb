@@ -61,7 +61,7 @@ RSpec.describe 'Census reviews', type: :request do
     invalid.update_columns(relation_to_head: nil)
     original_reviewer = create(:active_user)
     existing = create(:census1910_record, **attributes, reviewed_by: original_reviewer, reviewed_at: 1.day.ago)
-    published_at = existing.reviewed_at
+    published_at = existing.reload.reviewed_at
     outsider = create(:census1910_record, last_name: 'Jones')
 
     criteria = { s: { last_name_eq: 'Smith' } }
