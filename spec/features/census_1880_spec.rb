@@ -65,6 +65,24 @@ RSpec.describe "1880 US Census" do
     expect(page).to have_no_css(".census_record_ensure_building", visible: true)
   end
 
+  scenario 'generates a person from the Census Manage records menu', :js do
+    sign_in create(:administrator)
+    record = create(:census1880_record, locality: create(:locality), first_name: 'Beatrice', last_name: 'Brown',
+                                       family_id: '1', page_number: 1, page_side: 'A', line_number: 1,
+                                       relation_to_head: 'Head', sex: 'F', race: 'W', enum_dist: '1')
+    filters = { enum_dist_eq: record.enum_dist, page_number_eq: record.page_number, page_side_eq: record.page_side }
+    visit census_search_path(year: 1880, s: filters)
+
+    click_button 'Manage records'
+    action = find_link('Make 1 Persons')
+    destination = URI.parse(action[:href])
+    expect(destination.path).to eq(bulk_person_match_census_records_path(year: 1880))
+    expect(Rack::Utils.parse_nested_query(destination.query)).to eq('s' => filters.stringify_keys.transform_values(&:to_s))
+    page.accept_confirm { action.click }
+    expect(page).to have_content('Person records have been generated for 1 census records.')
+    expect(record.reload.person).to be_present
+  end
+
   scenario "record life cycle", :js do
     user = create(:census_taker)
     user.add_role Role.find_by(name: "reviewer")

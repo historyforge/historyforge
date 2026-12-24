@@ -84,12 +84,12 @@ Rails.application.routes.draw do
       get :building_autocomplete
       get :autocomplete
       post :bulk_review, to: 'census_records/reviews#bulk_create'
-      post :bulk_person_match
+      post :bulk_person_match, to: 'census_records/people#bulk_create'
     end
     member do
       put :save_as
       put :reviewed, to: 'census_records/reviews#create'
-      put :make_person
+      put :make_person, to: 'census_records/people#create'
     end
   end
 
