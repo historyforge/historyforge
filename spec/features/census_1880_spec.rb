@@ -57,7 +57,9 @@ RSpec.describe "1880 US Census" do
 
     fill_in "House No.", with: "405"
     select "N", from: "Prefix"
-    fill_in "Street Name", with: "Tioga"
+    fill_in "Street Name", with: "Tio"
+    find('[role="option"]', text: 'Tioga', exact_text: true).click
+    expect(page).to have_field('Street Name', with: 'Tioga')
     select "St", from: "Suffix", match: :first
     select locality.name, from: "Locality"
     option = find(%(select#building_id option[value="#{building.id}"]))

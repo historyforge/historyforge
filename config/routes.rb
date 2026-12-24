@@ -81,8 +81,8 @@ Rails.application.routes.draw do
     collection do
       post :columns, to: 'census_records/grid#columns'
       get :advanced_search_filters, to: 'census_records/search_filters#show'
-      get :building_autocomplete
-      get :autocomplete
+      get :building_autocomplete, to: 'census_records/autocomplete#buildings'
+      get :autocomplete, to: 'census_records/autocomplete#index'
       post :bulk_review, to: 'census_records/reviews#bulk_create'
       post :bulk_person_match, to: 'census_records/people#bulk_create'
     end

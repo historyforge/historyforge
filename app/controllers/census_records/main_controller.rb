@@ -68,29 +68,6 @@ module CensusRecords
       @record.locality = Locality.first if Locality.count == 1
     end
 
-    # Used to populate the building_id field on census forms
-    def building_autocomplete
-      record = resource_class.new street_house_number: params[:house],
-                                  street_prefix: params[:prefix],
-                                  street_name: params[:street],
-                                  street_suffix: params[:suffix],
-                                  locality_id: params[:locality_id]
-      record.auto_strip_attributes
-      buildings = Buildings::PossibleMatches.perform(record)
-      render json: buildings.to_json
-    end
-
-    # Any text field that has autocomplete=off is hooked up to autocomplete based on controlled vocabulary and other
-    # entries for that field for that year.
-    def autocomplete
-      results = AttributeAutocomplete.new(
-        attribute: params[:attribute],
-        term: params[:term],
-        year:, resource_class:,
-      ).perform
-      render json: results
-    end
-
     def edit
       @navigation_context = explicit_grid_navigation(*NAVIGATION_FILTERS)
       @record = resource_class.find params[:id]

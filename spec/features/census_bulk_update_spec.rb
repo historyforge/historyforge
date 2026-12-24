@@ -100,6 +100,7 @@ RSpec.describe 'Bulk updates of census records' do
     empty_place.update_column(:city, '') # Simulate stored data that predates blank-to-NULL normalization.
     filled_place = create(:census1920_record, locality:, last_name: 'Smith', city: 'Ithaca')
     outside_search = create(:census1920_record, locality:, last_name: 'Jones', city: nil)
+    create(:census1920_record, locality:, last_name: 'Other', city: 'Trumansburg')
     sign_in user
 
     visit census_records_path(year: 1920, locality_slug: locality.slug, s: { last_name_eq: 'Smith' })
@@ -110,7 +111,8 @@ RSpec.describe 'Bulk updates of census records' do
     click_on 'Select Field'
 
     expect(page).to have_no_content('These records would be affected')
-    fill_in 'To', with: 'Trumansburg'
+    fill_in 'To', with: 'Trum'
+    find('[role="option"]', text: 'Trumansburg', exact_text: true).click
     click_on 'Submit'
 
     expect(page).to have_content('Confirm that you want to update 2 records.')
