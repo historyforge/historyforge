@@ -27,6 +27,53 @@ RSpec.describe 'CSV downloads', type: :request do
     expect(CensusRecordSearch).not_to have_received(:generate)
   end
 
+  it 'negotiates Census CSV without taking HTML or unsupported formats from the list' do
+    [census_records_path(year: 1910), census_search_path(year: 1910)].each do |path|
+      get path, headers: { 'Accept' => 'text/csv, text/html' }
+      form = response.parsed_body.at_css('form[data-controller="csv-download"]')
+      expect(form['action']).to eq(census_search_path(year: 1910, format: :csv))
+
+      get path, headers: { 'Accept' => 'text/html, text/csv' }
+      expect(response.parsed_body.at_css('#grid')).to be_present
+
+      get path, headers: { 'Accept' => 'application/json' }
+      expect(response).to have_http_status(:not_acceptable)
+    end
+  end
+
+  it 'checks Census schedule access before a challenge or verified export' do
+    allow(Setting).to receive(:can_view_public?).and_call_original
+    allow(Setting).to receive(:can_view_public?).with(1910).and_return(false)
+    expect(CensusRecordSearch).not_to receive(:generate)
+
+    get census_records_path(year: 1910, format: :csv)
+    expect(response).to redirect_to(root_path)
+    path = census_search_path(year: 1910, format: :csv)
+    get path
+    expect(response).to redirect_to(root_path)
+    post path, params: { csv_recaptcha_token: csv_token }
+    expect(response).to redirect_to(root_path)
+  end
+
+  it 'uses the canonical schedule model and post path for the same year in a different jurisdiction' do
+    state = CensusRegistry.for_jurisdiction('us', 1940).with(
+      id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910, year_in_words: nil
+    )
+    allow(CensusRegistry).to receive(:for_jurisdiction).and_call_original
+    allow(CensusRegistry).to receive(:for_jurisdiction).with('us-ny', '1910').and_return(state)
+    allow(CensusRegistry).to receive(:for_model).and_call_original
+    allow(CensusRegistry).to receive(:for_model).with(Census1940Record).and_return(state)
+    federal = create(:census1910_record, last_name: 'Federal', reviewed_at: Time.current)
+    row = create(:census1940_record, id: federal.id, last_name: 'State', reviewed_at: Time.current)
+    scope = { jurisdiction: 'us-ny', year: 1910, format: :csv }
+    get census_records_path(**scope)
+    expect(response.parsed_body.at_css('form[data-controller="csv-download"]')['action'])
+      .to eq(census_search_path(**scope))
+
+    download_csv census_search_path(**scope), f: ['name']
+    expect(CSV.parse(response.body).last).to eq([CensusRecords::DisplayFields.new(row).name, row.id.to_s])
+  end
+
   it 'builds the filtered Census search for a verified CSV export' do
     path = census_search_path(year: 1910, format: :csv)
     allow(CensusRecordSearch).to receive(:generate).and_call_original

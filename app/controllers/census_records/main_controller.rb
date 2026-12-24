@@ -1,19 +1,16 @@
 # frozen_string_literal: true
 
-require 'csv'
-
 module CensusRecords
   # Serves census records and grids and handles editing and review.
   class MainController < ApplicationController
     include AdvancedRestoreSearch
     include CensusRoute
     include CachesDetailPage
-    include RenderCsv
     include SqlInjectionProtection
 
     NAVIGATION_FILTERS = CensusRoute::NAVIGATION_FILTERS
 
-    prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? || request.format.csv? }
+    prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? }
     prepend_before_action :check_access, except: %i[rebuild show]
     prepend_around_action :load_settings
     before_action :restore_search, only: %i[index search], if: -> { request.format.html? }
@@ -27,25 +24,14 @@ module CensusRecords
       redirect_back_or_to(root_path)
     end
 
-    # Serves the HTML landing page and verified CSV downloads.
+    # Renders the schedule landing page or the configured HTML search.
     def index
-      @page_title = page_title
       authorize! :read, resource_class
-      respond_to do |format|
-        format.html do
-          load_census_grid
-          render action: :index
-        end
-        format.csv do
-          render_csv(
-            "census-records-#{year}", resource_class, path: census_search_path(**census_route_options, format: :csv),
-            values_for: DisplayFields.method(:values)
-          ) do
-            @search = build_census_search
-          end
-        end
-        format.any { head :not_acceptable }
-      end
+      return head :not_acceptable unless request.negotiate_mime([Mime[:html]]) == Mime[:html]
+
+      @page_title = page_title
+      load_census_grid
+      render :index
     end
 
     # Serves filtered searches under a route distinct from public record URLs.
@@ -265,9 +251,9 @@ module CensusRecords
       redirect_to path
     end
 
-    # Keep filtered landing requests on the search route, including CSV challenges.
+    # Keep filtered landing requests on the HTML search route.
     def redirect_filtered_landing
-      return unless (request.get? || request.head?) && (request.format.html? || request.format.csv?)
+      return unless request.get? || request.head?
 
       query = request.query_parameters
       return unless CensusRoute.filtered_landing?(query)
@@ -275,7 +261,6 @@ module CensusRecords
       filters = query['s']
       SearchQueryBuilder.parse_filters(filters) if query.key?('s') && !filters.is_a?(Hash)
       authorize! :read, resource_class
-      response.headers['X-Robots-Tag'] = VerifyCsvDownload::ROBOTS_TAG if request.format.csv?
       path = census_search_path(**census_route_options, format: request.path_parameters[:format])
       redirect_to "#{path}?#{request.query_string}", allow_other_host: false, status: :moved_permanently
     end

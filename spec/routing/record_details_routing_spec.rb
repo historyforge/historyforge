@@ -110,6 +110,15 @@ RSpec.describe 'Record detail routes', type: :routing do
     expect(patch: '/census/us/1910/27').to route_to('census_records/main#update', **record)
   end
 
+  it 'routes both Census list CSV entry points and the verified POST to ExportsController' do
+    options = { jurisdiction: 'us', year: '1910', format: 'csv' }
+    expect(census_search_path(year: 1910, format: :csv)).to eq('/census/us/1910/search.csv')
+    expect(get: '/census/us/1910.csv').to route_to('census_records/exports#index', **options)
+    expect(get: '/census/us/1910/search.csv').to route_to('census_records/exports#search', **options)
+    expect(post: '/census/us/1910/search.csv').to route_to('census_records/exports#search', **options)
+    expect(post: '/census/us/1910/summary.csv').to route_to('census_records/summaries#show', **options)
+  end
+
   it 'routes canonical Census navigation to its own controller' do
     %w[previous return_to_search next].each do |action|
       path = "/census/us/1910/27/#{action}"
