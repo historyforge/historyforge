@@ -36,18 +36,18 @@ class TravelingLinksController < ApplicationController
   private
 
   def link_params
-    @link_params ||= params.permit(:person_id, :census_id, :census_year)
+    @link_params ||= params.permit(:person_id, :census_id, :census_definition_id)
   end
 
   def requested_census_record
-    traveling_census_lookup(link_params[:census_year], link_params[:census_id])
+    traveling_census_lookup(link_params[:census_definition_id], link_params[:census_id])
   end
 
   def carry(person: nil, record: nil)
-    session[TravelingLink::SESSION_KEY] = {
-      'user_id' => current_user.id, 'person_id' => person&.id,
-      'census_year' => record&.year, 'census_id' => record&.id
-    }.compact
+    selection = { user_id: current_user.id }
+    selection[:person_id] = person.id if person
+    selection.merge!(traveling_census_identity(record)) if record
+    session[TravelingLink::SESSION_KEY] = selection.stringify_keys
   end
 
   def selected_pair?(record, person)
@@ -57,7 +57,8 @@ class TravelingLinksController < ApplicationController
     if selection.key?('person_id')
       selection['person_id'] == person.id
     else
-      selection.values_at('census_year', 'census_id') == [record.year, record.id]
+      identity = traveling_census_identity(record).stringify_keys
+      selection.slice(*identity.keys) == identity
     end
   end
 
@@ -67,7 +68,7 @@ class TravelingLinksController < ApplicationController
     return flash[:error] = record.errors.full_messages.to_sentence unless record.update(person:)
 
     carry(person:, record:)
-    flash[:notice] = "Linked #{record.name} (#{record.year}) to #{person.name}."
+    flash[:notice] = "Linked #{traveling_census_label(record)} to #{person.name}."
   end
 
   def link_conflict(record, person)
@@ -77,6 +78,7 @@ class TravelingLinksController < ApplicationController
   end
 
   def return_to_record(record)
-    redirect_back_or_to(polymorphic_path(record), allow_other_host: false, status: :see_other)
+    path = record.is_a?(CensusRecord) ? traveling_census_path(record) : person_path(record)
+    redirect_back_or_to(path, allow_other_host: false, status: :see_other)
   end
 end
