@@ -24,9 +24,8 @@ RSpec.describe 'Census record visibility on Person pages', type: :request do
 
   def census_record(year, linked_person, reviewed:)
     relation_to_head = linked_person == person ? 'Head' : 'Boarder'
-    create(:"census#{year}_record", locality:, relation_to_head:).tap do |record|
-      record.update_columns(person_id: linked_person.id, reviewed_at: reviewed ? Time.current : nil)
-    end
+    create(:"census#{year}_record", locality:, relation_to_head:, person: linked_person,
+                                   reviewed_at: reviewed ? Time.current : nil)
   end
 
   def photograph(author:, **attributes)
@@ -77,10 +76,9 @@ RSpec.describe 'Census record visibility on Person pages', type: :request do
   it 'links census table addresses to readable building records' do
     address = '731 Lake Rd'
     building = create(:building, :reviewed, locality:)
-    public_record.update_columns(building_id: building.id, street_house_number: '731', street_name: 'Lake',
-                                 street_suffix: 'Rd')
-    unreviewed_record.update_columns(reviewed_at: Time.current, street_house_number: '723', street_name: 'Lake',
-                                     street_suffix: 'Rd')
+    public_record.update!(building:, street_house_number: '731', street_name: 'Lake', street_suffix: 'Rd')
+    unreviewed_record.update!(reviewed_at: Time.current, street_house_number: '723', street_name: 'Lake',
+                              street_suffix: 'Rd')
 
     get person_path(person)
     expect(response).to have_http_status(:ok)
