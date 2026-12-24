@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require 'rake'
+require 'stringio'
 require 'tmpdir'
 
 RSpec.describe 'Public detail cache after committed record changes', type: :request do
@@ -90,6 +92,27 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     expect(setting.reload.value).to eq(value)
   end
 
+  def run_people_task(name, people:, apply:, before: nil)
+    previous_apply, previous_before = ENV.values_at('APPLY', 'BEFORE')
+    previous_stdout = $stdout
+    ENV['APPLY'] = apply
+    ENV['BEFORE'] = before
+    $stdout = output = StringIO.new
+    # Scope all reads and writes by the task to records owned by this example.
+    Person.where(id: people.map(&:id)).scoping(all_queries: true) do
+      Rake.with_application do
+        Rake::Task.define_task(:environment)
+        load Rails.root.join('lib/tasks/people.rake')
+        Rake::Task["people:#{name}"].invoke
+      end
+    end
+    output.string
+  ensure
+    ENV['APPLY'] = previous_apply
+    ENV['BEFORE'] = previous_before
+    $stdout = previous_stdout
+  end
+
   it 'uses warm People, Building and Census GET and HEAD without any SQL' do
     locality = track(create(:locality))
     person = track(create(:person))
@@ -101,6 +124,87 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
       warm(path)
       expect_no_sql(path)
     end
+  end
+
+  it 'refreshes only the changed Person across FileStore instances when birth-year recalculation is applied' do
+    directory = @lookup_directory.join('detail-pages').to_s
+    reader = ActiveSupport::Cache::FileStore.new(directory)
+    writer = ActiveSupport::Cache::FileStore.new(directory)
+    allow(Rails).to receive(:cache).and_return(reader)
+    locality = track(create(:locality))
+    shifted = track(create(:person))
+    unrelated = track(create(:person))
+    track(create(:census1910_record, locality:, person: shifted, age: 30, reviewed_at: Time.current))
+    shifted.reload.update_columns(birth_year: 1870)
+    person_url = person_path(shifted)
+    unrelated_url = person_path(unrelated)
+
+    expect(warm(person_url)).to include('About 1870')
+    warm(unrelated_url)
+    people = [shifted, unrelated]
+
+    allow(Rails).to receive(:cache).and_return(writer)
+    dry_run = JSON.parse(run_people_task('recalculate_birth_years', people:, apply: nil))
+    expect(dry_run).to include('mode' => 'dry_run', 'examined' => 2, 'changed' => 1)
+    expect(shifted.reload.birth_year).to eq(1870)
+
+    allow(Rails).to receive(:cache).and_return(reader)
+    expect_no_sql(person_url)
+    expect_no_sql(unrelated_url)
+
+    allow(Rails).to receive(:cache).and_return(writer)
+    apply = JSON.parse(run_people_task('recalculate_birth_years', people:, apply: '1'))
+    expect(apply).to include('mode' => 'apply', 'examined' => 2, 'changed' => 1, 'skipped_concurrent_changes' => 0)
+    expect(shifted.reload.birth_year).to eq(1880)
+
+    allow(Rails).to receive(:cache).and_return(reader)
+    expect_no_sql(unrelated_url)
+    refreshed = warm(person_url)
+    expect(refreshed).to include('About 1880')
+    expect(refreshed).not_to include('About 1870')
+    expect_no_sql(person_url)
+  end
+
+  it 'refreshes only the legacy Person whose death year was marked exact across FileStore instances' do
+    directory = @lookup_directory.join('detail-pages').to_s
+    reader = ActiveSupport::Cache::FileStore.new(directory)
+    writer = ActiveSupport::Cache::FileStore.new(directory)
+    allow(Rails).to receive(:cache).and_return(reader)
+    cutoff = Time.utc(2015, 1, 1)
+    legacy_time = cutoff - 1.day
+    legacy = track(create(:person, death_year: 1930, is_death_year_estimated: true, updated_at: legacy_time))
+    exact = track(create(:person, death_year: 1940, is_death_year_estimated: false, updated_at: legacy_time))
+    boundary = track(create(:person, death_year: 1950, is_death_year_estimated: true, updated_at: cutoff))
+    later = track(create(:person, death_year: 1960, is_death_year_estimated: true, updated_at: cutoff + 1.day))
+    people = [legacy, exact, boundary, later]
+    unchanged_urls = [exact, boundary, later].map { |person| person_path(person) }
+    person_url = person_path(legacy)
+
+    expect(warm(person_url)).to include('About 1930')
+    unchanged_urls.each { |path| warm(path) }
+
+    allow(Rails).to receive(:cache).and_return(writer)
+    dry_run = run_people_task('mark_legacy_death_years_exact', people:, apply: nil, before: cutoff.iso8601)
+    expect(dry_run.strip).to eq('1 death years would be marked exact.')
+    expect(legacy.reload).to have_attributes(is_death_year_estimated: true, updated_at: legacy_time)
+
+    allow(Rails).to receive(:cache).and_return(reader)
+    [person_url, *unchanged_urls].each { |path| expect_no_sql(path) }
+
+    allow(Rails).to receive(:cache).and_return(writer)
+    applied = run_people_task('mark_legacy_death_years_exact', people:, apply: '1', before: cutoff.iso8601)
+    expect(applied.strip).to eq('Marked 1 death years exact.')
+    expect(legacy.reload).to have_attributes(death_year: 1930, is_death_year_estimated: false)
+    expect(exact.reload).to have_attributes(is_death_year_estimated: false, updated_at: legacy_time)
+    expect(boundary.reload).to have_attributes(is_death_year_estimated: true, updated_at: cutoff)
+    expect(later.reload).to have_attributes(is_death_year_estimated: true, updated_at: cutoff + 1.day)
+
+    allow(Rails).to receive(:cache).and_return(reader)
+    rendered = Nokogiri::HTML(warm(person_url))
+    death_row = rendered.css('table[aria-label="Person details"] tr').find { |row| row.at_css('th').text == 'Died' }
+    expect(death_row.at_css('td').text).to eq('1930')
+    expect_no_sql(person_url)
+    unchanged_urls.each { |path| expect_no_sql(path) }
   end
 
   it 'denies guest GET and HEAD after Building and Census review withdrawals commit in FileStore' do

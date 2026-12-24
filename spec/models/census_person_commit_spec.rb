@@ -24,6 +24,7 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
       person.delete
     end
     @record.locality.destroy!
+    @other_locality&.destroy!
     @user.destroy!
     Current.reset
   end
@@ -74,6 +75,31 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
     logs = @other_person.audit_logs.where('message LIKE ?', 'Connected to 1910%')
     expect(logs.count).to eq(1)
     expect(logs.first.user_id).to eq(@user.id)
+  end
+
+  it 'runs the persisted link effects once when the queued match job is retried' do
+    @other_locality = create(:locality)
+    name = { first_name: @person.first_name, last_name: @person.last_name, sex: @person.sex }
+    @other_record = create(:census1900_record, **name, person: @person, age: 20, locality: @other_locality)
+    @record.update!(**name, middle_name: 'June', age: 26)
+    expect(@person.reload.birth_year).to eq(1880)
+    expect(@person.localities).to contain_exactly(@other_locality)
+
+    MatchCensusToPersonRecordJob.perform_later(1910, @record.id)
+
+    expect(@record.reload.person).to eq(@person)
+    expect(@person.reload.birth_year).to eq(1882)
+    expect(@person.localities).to contain_exactly(@other_locality, @record.locality)
+    variant = @person.variant_names.sole
+    expect(variant).to have_attributes(name: @record.name, searchable_name: @record.name, is_primary: false)
+    audits = @person.audit_logs.where(message: "Connected to 1910 Census Record for #{@record.name}")
+    audit = audits.sole
+
+    MatchCensusToPersonRecordJob.perform_later(1910, @record.id)
+
+    expect(audits.reload).to eq([audit])
+    expect(@record.reload.person).to eq(@person)
+    expect(@person.reload.variant_names).to eq([variant])
   end
 
   it 'refreshes only the birth-year estimate after an age correction commits' do

@@ -22,7 +22,7 @@ module People
           Rails.logger.warn("Ambiguous person match for census #{record.census_definition.id} row #{record.id}")
           :ambiguous
         when Person
-          link_person!(match)
+          record.update!(person: match)
           :linked
         else
           GenerateFromCensusRecord.call(record:)
@@ -82,21 +82,6 @@ module People
 
       value = left[field]
       value.present? && value == right[field]
-    end
-
-    # Preserves the callback-free link write for existing matches and schedules
-    # invalidation of the affected Census, Person, and Building pages after commit.
-    # @raise [ActiveRecord::RecordNotSaved] The row could not be linked.
-    def link_person!(person)
-      unless record.update_column(:person_id, person.id)
-        message = "Could not link census row #{record.id} to a person"
-        raise ActiveRecord::RecordNotSaved.new(message, record)
-      end
-
-      ActiveRecord.after_all_transactions_commit { record.expire_public_detail_page }
-      DetailPageDependencies.census_linked(record)
-      Buildings::DetailPageDependencies.expire_resident_buildings(record.building_id)
-      person.reload.save!
     end
   end
 end
