@@ -3,6 +3,8 @@
 module People
   # Supplies person suggestions to media forms.
   class AutocompleteController < ApplicationController
+    before_action :require_people_visibility
+
     # Returns up to ten matches by primary or alternate name as JSON.
     def index
       authorize! :read, Person

@@ -3,6 +3,7 @@
 module Forge
   class PeopleController < ApplicationController
     layout 'forge_record'
+    before_action :require_people_visibility
 
     # Renders a readable person and their authorized census evidence for the map.
     # The response can contain editor controls and always bypasses shared caching.

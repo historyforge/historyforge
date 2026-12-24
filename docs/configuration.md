@@ -79,6 +79,18 @@ Choose a stable domain: changing it later can affect saved passkeys (the login
 credentials stored on users' devices). SMTP being unset does not disable mail.
 Test delivery to an address you control before inviting community members.
 
+## People publication
+
+In **Settings → All People**, **Enabled Public** allows guests and signed-in
+users to browse People. With public access off, **Enabled Private** allows
+signed-in users to browse. With both off, browsing is unavailable. This
+applies to the list, details, grid, navigation, downloads, suggestions, and
+People profiles embedded in Forge. Cached detail pages follow the same rule.
+
+If a homepage uses the CMS People finder, check the **Enabled Public**
+setting before rolling out these rules. A literal search input saved in a
+CMS template can remain visible even when the search endpoint denies access.
+
 ## Search engine visibility
 
 For a public community collection, leave `DISALLOW_INDEXING` unset. Search

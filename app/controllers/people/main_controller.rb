@@ -3,6 +3,10 @@
 module People
   class MainController < ApplicationController
     include CachesDetailPage
+
+    # Deny the list before AdvancedRestoreSearch can redirect or save criteria.
+    before_action :require_people_visibility, only: :index
+
     include AdvancedRestoreSearch
     include SqlInjectionProtection
 
@@ -23,7 +27,7 @@ module People
 
     # Serves the authorized HTML detail document. The page builder runs on live renders.
     def show
-      serve_detail_page(cache: DetailPageCache) do
+      serve_detail_page(cache: DetailPageCache, check_access: method(:require_people_visibility)) do
         person = Person.find(params[:id])
         authorize! :read, person
         BuildDetailPage.call(

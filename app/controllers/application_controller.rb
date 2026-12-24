@@ -102,6 +102,14 @@ class ApplicationController < ActionController::Base
     users_path
   end
 
+  # Stops People browsing when the installation has disabled it for this visitor.
+  def require_people_visibility
+    return if can_people?
+
+    no_store
+    permission_denied
+  end
+
   # @return [Boolean] Whether this request uses the visitor's locality selection.
   def use_locality_context?
     true

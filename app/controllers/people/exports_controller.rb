@@ -7,6 +7,8 @@ module People
     include RenderCsv
     include SqlInjectionProtection
 
+    before_action :require_people_visibility
+
     # Authorizes both the challenge and the verified download before constructing the search.
     def index
       authorize! :read, Person

@@ -4,6 +4,7 @@ class HomeController < ApplicationController
   include CmsHandling
 
   before_action :load_announcement, only: :index
+  before_action :require_people_visibility, only: :search_people
 
   # Serves the HTML landing page and returns HTTP 406 for unsupported formats.
   def index

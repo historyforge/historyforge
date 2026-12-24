@@ -6,6 +6,8 @@ module People
     include GridSearchParameters
     include SqlInjectionProtection
 
+    before_action :require_people_visibility
+
     # @return [void] One block of rows in search order, without changing the saved search.
     def index
       authorize! :read, Person

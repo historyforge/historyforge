@@ -5,6 +5,8 @@ module People
   class NavigationController < ApplicationController
     include SearchResultNavigation
 
+    before_action :require_people_visibility
+
     NAVIGATION_FILTERS = [].freeze
 
     private
