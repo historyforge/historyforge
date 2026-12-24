@@ -192,7 +192,10 @@ RSpec.describe 'people' do
     end
 
     expect(page).to have_current_path(person_path(relative))
-    expect(page).to have_css('#person-census-table')
+    # Turbo can change the URL while the first person's table is still visible.
+    within('#person-census-table') do
+      expect(page).to have_link(href: polymorphic_path(relative_record))
+    end
     click_button 'Cards'
     expect(page).to have_css('#person-census-cards')
     expect(page).to have_no_css('#person-census-table')
