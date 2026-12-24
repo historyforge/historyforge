@@ -25,6 +25,17 @@ jobs:
         run: bin/brakeman
 
   test:
+    name: ${{ matrix.group }}
+    strategy:
+      fail-fast: false
+      matrix:
+        group:
+          - Requests A
+          - Requests B
+          - Other Rails specs
+          - Census browser
+          - Other browser A
+          - Other browser B
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -77,21 +88,32 @@ jobs:
           cp config/database.example.yml config/database.yml
           bin/rails db:prepare
       - name: Run Rails checks
-        run: bin/check --exclude-pattern 'spec/features/**/*_spec.rb'
+        env:
+          SPEC_GROUP: ${{ matrix.group }}
+        run: |
+          specs=$(ruby bin/ci-specs "$SPEC_GROUP")
+          if [[ -z "$specs" ]]; then
+            echo "No specs in $SPEC_GROUP"
+            exit 0
+          fi
+          mapfile -t spec_files <<< "$specs"
+          bin/check "${spec_files[@]}"
+
+  javascript:
+    name: JavaScript
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install JavaScript dependencies
+        run: |
+          corepack enable
+          yarn install --immutable
       - name: Lint JavaScript
         run: yarn lint:js
-      - name: Run browser smoke tests
-        run: |
-          bundle exec rspec \
-            spec/features/bootstrap_components_spec.rb \
-            spec/features/native_autocomplete_spec.rb \
-            spec/features/operator_census_activity_spec.rb \
-            spec/features/buildings_spec.rb \
-            spec/features/building_predecessors_spec.rb \
-            spec/features/building_combinations_spec.rb \
-            spec/features/census_bulk_update_spec.rb \
-            spec/features/forge_spec.rb \
-            spec/features/census_1880_spec.rb \
-            spec/features/media_spec.rb
       - name: Run JavaScript tests
         run: node --test spec/javascript/*.test.cjs
