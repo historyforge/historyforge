@@ -26,9 +26,15 @@ let widgetSequence = 0
 function addWidget(widget, name) {
   const codeName = name.toLowerCase().replace(/\W+/g, '-')
   const id = `new-widget-${++widgetSequence}`
-  const template = document.createElement('template')
-  template.innerHTML = document.getElementById(`new_${widget}_fields`).textContent.replaceAll('new_widgets', Date.now() + widgetSequence)
-  const pane = template.content.querySelector('.tab-pane')
+  const template = document.getElementById(`new_${widget}_fields`)
+  const pane = template.content.querySelector('.tab-pane').cloneNode(true)
+  const index = String(Date.now() + widgetSequence)
+  // Keep Rails field names, label targets and Trix input references in sync.
+  for (const attribute of ['name', 'id', 'for', 'input', 'aria-describedby']) {
+    pane.querySelectorAll(`[${attribute}*="new_widgets"]`).forEach(field => {
+      field.setAttribute(attribute, field.getAttribute(attribute).replaceAll('new_widgets', index))
+    })
+  }
   pane.id = id
   pane.querySelector('input.id')?.remove()
   pane.querySelector('input.human_name').value = name

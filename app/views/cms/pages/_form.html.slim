@@ -15,11 +15,10 @@
 
 = simple_form_for @page, wrapper: :horizontal_form, html: { id: 'cms-page-form' } do |form|
   - if @page.persisted?
-    = page_text_fields(form)
-    = page_embed_fields(form)
-    = page_picture_fields(form)
-    = page_document_fields(form)
-    = page_audio_fields(form)
+    - content_for :html_end do
+      link rel="stylesheet" type="text/css" href="https://unpkg.com/trix@2.1.19/dist/trix.css"
+      script src="https://unpkg.com/trix@2.1.19/dist/trix.umd.min.js"
+    - page_widget_templates(form)
 
   = form.hidden_field :controller
   = form.hidden_field :action
