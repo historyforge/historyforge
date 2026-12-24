@@ -24,7 +24,36 @@ jobs:
       - name: Run Brakeman
         run: bin/brakeman
 
+  assets:
+    name: Build test assets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      RAILS_ENV: test
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Build JavaScript and CSS
+        run: |
+          corepack enable
+          yarn install --immutable
+          yarn build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-assets
+          path: app/assets/builds/
+          if-no-files-found: error
+          # A full workflow rerun replaces the artifact. Retried Rails jobs reuse it.
+          overwrite: true
+
   test:
+    needs: assets
     name: ${{ matrix.group }}
     strategy:
       fail-fast: false
@@ -60,6 +89,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-assets
+          path: app/assets/builds
       - name: Pull CI dependency image
         id: image
         env:
@@ -85,12 +118,12 @@ jobs:
           SPEC_GROUP: ${{ matrix.group }}
         run: |
           git archive HEAD | docker run --rm -i --shm-size=1g --network "$POSTGRES_NETWORK" \
+            --mount "type=bind,source=$PWD/app/assets/builds,target=/opt/historyforge-ci/app/assets/builds,readonly" \
             -e DATABASE_HOST=postgres -e DATABASE_USERNAME -e DATABASE_PASSWORD \
             -e RAILS_ENV -e BASE_URL -e RECAPTCHA_SITE_KEY -e SPEC_GROUP \
             "$CI_IMAGE" bash -euo pipefail -c '
               tar -xf -
               bundle check || bundle install --jobs 4 --retry 3
-              yarn install --immutable
               bash bin/ci-check "$SPEC_GROUP"
             '
       - name: Install system dependencies
@@ -113,16 +146,6 @@ jobs:
         with:
           ruby-version: ${{ steps.ruby.outputs.version }}
           bundler-cache: true
-      - uses: actions/setup-node@v6
-        if: steps.image.outputs.image == ''
-        with:
-          node-version: '22'
-          package-manager-cache: false
-      - name: Install JavaScript dependencies
-        if: steps.image.outputs.image == ''
-        run: |
-          corepack enable
-          yarn install --immutable
       - name: Run Rails checks on the runner
         if: steps.image.outputs.image == ''
         env:
