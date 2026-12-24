@@ -123,6 +123,34 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     end
   end
 
+  it 'refreshes cached Person and Census links after publishing a building through its review action' do
+    reviewer = track(create(:builder))
+    locality = track(create(:locality))
+    person = track(create(:person))
+    building = track(create(:building, locality:))
+    row = track(create(:census1910_record, locality:, person:, building:, reviewed_at: Time.current,
+                                          street_house_number: '123', street_name: 'Main', street_suffix: 'St'))
+    person_url, census_url = [person, row].map { |record| polymorphic_path(record) }
+    building_link = "a[href='#{building_path(building)}']"
+    person_page = Nokogiri::HTML(warm(person_url))
+    census_page = Nokogiri::HTML(warm(census_url))
+
+    expect(person_page.at_css("a[href='#{census_url}']")).to be_present
+    expect(person_page.at_css(building_link)).to be_nil
+    expect(census_page.text).to include(row.street_address)
+    expect(census_page.at_css(building_link)).to be_nil
+
+    sign_in reviewer
+    put review_building_path(building)
+    expect(response).to redirect_to(building_path(building))
+    expect(building.reload).to be_reviewed
+    expect(building.reviewed_by).to eq(reviewer)
+
+    expect(Nokogiri::HTML(warm(person_url)).at_css(building_link).text).to eq(row.street_address)
+    expect(Nokogiri::HTML(warm(census_url)).at_css(building_link).text).to eq(building.name)
+    [person_url, census_url].each { |path| expect_no_sql(path) }
+  end
+
   it 'applies committed Census publication changes to the next guest request' do
     locality = track(create(:locality))
     person = track(create(:person))
