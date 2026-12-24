@@ -240,14 +240,14 @@ class Person < ApplicationRecord
 
   memoize :possible_unmatched_records
 
-  # Takes a census record and returns whether this person's age is within two years of the census record's age
-  # @param year [Integer]
-  # @param age [Integer]
-  # @return [Boolean]
+  # Checks the five-year tolerance only when both ages can be compared.
+  # @param year [Integer] The census year.
+  # @param age [Integer, nil] Age implied by the census birth evidence, or nil when unavailable.
+  # @return [Boolean] Whether this person remains a candidate after applying any available age evidence.
   def similar_in_age?(year, age)
-    return true if birth_year.blank?
+    return true if birth_year.blank? || age.nil?
 
-    (age_in_year(year) - (age || 0)).abs <= 5
+    (age_in_year(year) - age).abs <= 5
   end
 
   def age_in_year(year)

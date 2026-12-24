@@ -223,6 +223,11 @@ RSpec.describe Person do
   describe '#similar_in_age?' do
     let(:person) { build(:person, birth_year: 1872) }
 
+    it 'distinguishes missing age from a recorded zero' do
+      expect(person.similar_in_age?(1900, nil)).to be(true)
+      expect(person.similar_in_age?(1900, 0)).to be(false)
+    end
+
     context 'when the person has no age' do
       let(:person) { build(:person, birth_year: nil) }
 
