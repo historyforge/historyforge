@@ -115,10 +115,6 @@ module Buildings
       LoadEvidence.new(building: @building, user: current_user, ability: current_ability)
     end
 
-    def resource_class
-      Building
-    end
-
     # Builds editor state after assignment so failed submissions retain their fields.
     def prepare_history_form
       @history_form = HistoryForm.new(building: @building, ability: current_ability, submission: @submission)

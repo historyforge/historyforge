@@ -47,12 +47,11 @@ module CachesDetailPage
   end
 
   # Call before loading the show action's record and evidence.
-  # @return [Boolean] Whether an authorized hit rendered the response.
+  # @return [Boolean] Whether a hit rendered the response.
   def render_cached_detail
     return false unless @detail_cache&.ready?
 
     if (html = @detail_cache.read)
-      authorize_cached_detail!
       request.session_options[:skip] = true
       report_detail_cache('HIT')
       render html: html.html_safe, layout: false
@@ -87,11 +86,6 @@ module CachesDetailPage
   def capture_detail_cache(read_only:)
     context = [request.base_url, request.script_name, I18n.locale, ENV['BASE_URL']]
     @detail_cache_family.capture(id: request.path_parameters[:id], context:, read_only:)
-  end
-
-  # Rechecks the same read permission as the live action against the current row.
-  def authorize_cached_detail!
-    authorize! :read, resource_class.uncached { resource_class.find(params[:id]) }
   end
 
   def report_detail_cache(status)

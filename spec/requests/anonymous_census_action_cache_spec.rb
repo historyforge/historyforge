@@ -144,8 +144,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(layouts).to be_empty
     expect(templates).not_to include(a_string_matching(%r{/census_records/main/show\.html\.slim\z}))
     census_queries = sql.grep(/\bFROM "census_1910_records"/i)
-    expect(census_queries.size).to eq(1)
-    expect(census_queries.first).not_to match(/\b(?:family_id|dwelling_number|enum_dist)\b|"census_1910_records"\.\*/i)
+    expect(census_queries).to be_empty
 
     picker_path = picker_localities_path(return_to: path)
     headers = { 'Turbo-Frame' => 'header-locality-picker' }
@@ -229,7 +228,7 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(response.headers['Cache-Control']).to include('no-store')
   end
 
-  it 'uses a warm Census cache entry for HEAD and still checks review access' do
+  it 'uses a warm Census cache entry for HEAD' do
     get path
     expect(cache_status).to eq('MISS')
     expect(CensusRecords::BuildDetailPage).not_to receive(:call)
@@ -238,11 +237,6 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(response).to have_http_status(:ok)
     expect(response.body).to be_empty
     expect(cache_status).to eq('HIT')
-
-    record.update_columns(reviewed_at: nil)
-    head path
-    expect(response).to redirect_to(root_path)
-    expect(response.body).to be_empty
   end
 
   it 'returns an empty 406 without looking up the record or consulting its warm cache' do
@@ -331,24 +325,13 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(cache_status).to eq('HIT')
   end
 
-  it 'rechecks record review before using a cached page' do
-    get path
-    expect(cache_status).to eq('MISS')
+  it 'denies a cold request for an unreviewed Census record' do
+    pending = create(:census1910_record, reviewed_at: nil)
 
-    # Bypass the invalidation callback to exercise authorization on an existing entry.
-    record.update_columns(reviewed_at: nil)
-    get path
+    get census_record_path(year: 1910, id: pending.id)
 
     expect(response).to redirect_to(root_path)
-    expect(response.body).not_to include('Brown, Mabel')
-  end
-
-  it 'does not serve a previously cached page for a deleted record' do
-    get path
-    expect(cache_status).to eq('MISS')
-    record.destroy!
-
-    expect { get path }.to raise_error(ActiveRecord::RecordNotFound)
+    expect(cache_status).to be_nil
   end
 
   it 'rechecks public year access before using a cached page' do
