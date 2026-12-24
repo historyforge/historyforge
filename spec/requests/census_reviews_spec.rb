@@ -4,6 +4,7 @@ require 'rails_helper'
 
 RSpec.describe 'Census reviews', type: :request do
   include Devise::Test::IntegrationHelpers
+  include CensusPublicationSettings
 
   let(:schedule) { { jurisdiction: 'us', year: 1910 } }
   let(:reviewer) do
@@ -83,13 +84,63 @@ RSpec.describe 'Census reviews', type: :request do
     sign_in reviewer
     locality = create(:locality)
     records = 101.times.map do |index|
-      create(:census1910_record, locality:, page_number: index / 50 + 1, line_number: index % 50 + 1)
+      create(:census1910_record, locality:, page_number: 1, line_number: index + 1, age: index)
     end
+    filters = { enum_dist_eq: '1', page_number_eq: '1', page_side_eq: 'A' }
+    search = census_search_path(**schedule, locality_slug: locality.slug, s: filters,
+                                           sort: { '0' => { colId: 'age', sort: 'desc' } })
+    get search
+    page = response.parsed_body
+    actions = page.css('a[data-turbo-method="post"]')
+    review_action = actions.find { |link| link.text == 'Review unreviewed records in the first 100 results' }
+    expect(review_action).to be_present
+    expect(actions.map(&:text)).to include('Make Persons for unmatched records in the first 100 results')
+    review_path = review_action['href']
+    get page.at_css('#grid')['data-results-url'], params: { from: 0, to: 101 }
+    displayed_ids = response.parsed_body.map { |row| row.fetch('name').fetch('id') }
+    expect(displayed_ids).to eq(records.reverse.first(100).map(&:id))
 
-    post bulk_review_census_records_path(**schedule), params: { to: 101 }
+    post review_path, params: { to: 101 }, headers: { 'HTTP_REFERER' => search }
     expect(response).to have_http_status(:redirect)
-    expect(Census1910Record.where(id: records.first(100).map(&:id)).reviewed.count).to eq(100)
-    expect(records.last.reload).not_to be_reviewed
+    expect(Census1910Record.where(id: records.map(&:id)).reviewed.ids).to match_array(displayed_ids)
+    expect(records.first.reload).not_to be_reviewed
+  end
+
+  it 'reviews the records displayed by the filtered Census grid through its rendered action' do
+    sign_in reviewer
+    locality = create(:locality)
+    elsewhere = create(:locality)
+    sheet = { locality:, enum_dist: '15', page_number: 2, page_side: 'A', last_name: 'Bell' }
+    younger = create(:census1910_record, **sheet, age: 20, line_number: 1)
+    older = create(:census1910_record, **sheet, age: 40, line_number: 2)
+    prior_reviewer = create(:active_user)
+    published = create(:census1910_record, **sheet, age: 30, line_number: 3,
+                                          reviewed_at: 1.day.ago, reviewed_by: prior_reviewer)
+    off_sheet = create(:census1910_record, **sheet.merge(page_side: 'B'), line_number: 1)
+    off_locality = create(:census1910_record, **sheet.merge(locality: elsewhere), line_number: 1)
+    off_filter = create(:census1910_record, **sheet.merge(last_name: 'Jones'), line_number: 4)
+    filters = { enum_dist_eq: '15', page_number_eq: '2', page_side_eq: 'A', last_name_eq: 'Bell' }
+    criteria = { locality_slug: locality.slug, s: filters,
+                 sort: { '0' => { colId: 'age', sort: 'desc' } } }
+    search = census_search_path(**schedule, **criteria)
+    get search
+    expect(response).to have_http_status(:ok)
+    page = response.parsed_body
+    action = page.css('a[data-turbo-method="post"]').find { |link| link.text == 'Mark 2 Reviewed' }
+    expect(action).to be_present
+    review_path = action['href']
+    grid_path = page.at_css('#grid')['data-results-url']
+    get grid_path, params: { from: 0, to: 100 }
+    expect(response.parsed_body.map { |row| row.fetch('name').fetch('id') }).to eq([older.id, published.id, younger.id])
+
+    post review_path, headers: { 'HTTP_REFERER' => search }
+    expect(response).to redirect_to(search)
+    follow_redirect!
+    expect(response.parsed_body.at_css('#alerts').text)
+      .to include('2 census records marked as reviewed.', '1 already reviewed.')
+    [younger, older].each { |record| expect(record.reload.reviewed_by).to eq(reviewer) }
+    expect(published.reload.reviewed_by).to eq(prior_reviewer)
+    [off_sheet, off_locality, off_filter].each { |record| expect(record.reload).not_to be_reviewed }
   end
 
   it 'restricts ordinary users and hidden schedules before any review is attempted' do
@@ -98,12 +149,11 @@ RSpec.describe 'Census reviews', type: :request do
     sign_in create(:active_user)
     put path
     expect(response).to redirect_to(root_path)
+    post bulk_review_census_records_path(**schedule)
+    expect(response).to redirect_to(root_path)
 
     sign_in reviewer
-    allow(Setting).to receive(:can_view_public?).and_call_original
-    allow(Setting).to receive(:can_view_private?).and_call_original
-    allow(Setting).to receive(:can_view_public?).with(1910).and_return(false)
-    allow(Setting).to receive(:can_view_private?).with(1910).and_return(false)
+    set_census_publication(1910, public: false, private: false)
     expect(Census1910Record).not_to receive(:find)
     put path
     expect(response).to redirect_to(root_path)

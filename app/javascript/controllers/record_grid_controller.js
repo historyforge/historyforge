@@ -68,10 +68,11 @@ export default class extends Controller {
     writeGridSort(url.searchParams, sortModel)
     history.replaceState(history.state, '', url)
 
-    const csv = document.querySelector('[data-grid-csv]')
-    const csvURL = new URL(csv.href)
-    writeGridSort(csvURL.searchParams, sortModel)
-    csv.href = csvURL
+    for (const link of document.querySelectorAll('[data-grid-csv], [data-grid-sort-link]')) {
+      const actionURL = new URL(link.href)
+      writeGridSort(actionURL.searchParams, sortModel)
+      link.href = actionURL
+    }
 
     const columns = document.getElementById('grid-columns-form')
     const action = new URL(columns.action)

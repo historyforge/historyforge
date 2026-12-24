@@ -45,20 +45,38 @@ RSpec.describe 'Building reviews', type: :request do
     expect(invalid.reload).not_to be_reviewed
   end
 
-  it 'reviews a building only once within the requested range when two addresses match' do
+  it 'reviews the same unique, ordered Buildings as the displayed grid range' do
     sign_in reviewer
-    first = create(:building, addresses: [
+    locality = create(:locality)
+    other_locality = create(:locality)
+    first = create(:building, name: 'Alfa', locality:, addresses: [
       build(:address, name: 'Quincy', is_primary: true, house_number: '10'),
       build(:address, name: 'Quincy', is_primary: false, house_number: '12'),
     ])
-    second = create(:building, addresses: [build(:address, name: 'Quincy')])
-    sort = { '0' => { colId: 'id', sort: 'asc' } }
+    second, third, fourth, fifth = %w[Bravo Charlie Delta Echo].map do |name|
+      addresses = [build(:address, name: 'Quincy')]
+      addresses << build(:address, name: 'Quincy', is_primary: false) if name == 'Charlie'
+      create(:building, name:, locality:, addresses:)
+    end
+    elsewhere = create(:building, name: 'Foxtrot', locality: other_locality,
+                                  addresses: [build(:address, name: 'Quincy')])
+    off_filter = create(:building, name: 'Golf', locality:, addresses: [build(:address, name: 'Cayuga')])
+    sort = { '0' => { colId: 'name', sort: 'desc' } }
+    search = buildings_path(locality_slug: locality.slug, s: { street_name_eq: 'Quincy' }, sort:)
+    get search
+    expect(response).to have_http_status(:ok)
+    grid_url = URI.parse(response.parsed_body.at_css('#grid')['data-results-url'])
+    query = Rack::Utils.parse_nested_query(grid_url.query).merge('from' => '1', 'to' => '3')
+    get grid_url.path, params: query
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.map { |row| row.fetch('street_address').fetch('id') }).to eq([fourth.id, third.id])
 
-    post bulk_review_buildings_path, params: { s: { street_name_eq: 'Quincy' }, sort:, from: 0, to: 2 }
+    post bulk_review_buildings_path, params: query, headers: { 'HTTP_REFERER' => search }
+    expect(response).to redirect_to(search)
+    [third, fourth].each { |record| expect(record.reload.reviewed_by).to eq(reviewer) }
+    [first, second, fifth, elsewhere, off_filter].each { |record| expect(record.reload).not_to be_reviewed }
     follow_redirect!
-    expect(response.parsed_body.at_css('#alerts').text).to include('1 building marked as reviewed.')
-    expect(first.reload).to be_reviewed
-    expect(second.reload).not_to be_reviewed
+    expect(response.parsed_body.at_css('#alerts').text).to include('2 buildings marked as reviewed.')
   end
 
   it 'requires review permission independently of edit permission' do

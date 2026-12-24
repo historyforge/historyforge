@@ -29,11 +29,11 @@ module CensusRecords
       redirect_back_from_census_record(record)
     end
 
-    # Generates people for unmatched rows in the first 100 results.
+    # Generates people for unmatched rows in the bounded first page of results.
     def bulk_create
       authorize! :review, resource_class
       authorize! :read, resource_class
-      criteria = grid_search_params(*SearchCriteria::GRID_PARAMETERS).merge(from: 0, to: 100)
+      criteria = grid_search_params(*SearchCriteria::GRID_PARAMETERS).merge(from: 0, to: SearchCriteria::BULK_LIMIT)
       search = CensusRecordSearch.generate(
         params: criteria,
         definition: census_definition,
