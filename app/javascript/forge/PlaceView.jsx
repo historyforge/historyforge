@@ -2,10 +2,11 @@ import React, { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import axios from 'axios'
 import { Residents } from './Building/Residents'
+import { buildParams } from './actions'
 
 export default function PlaceView({ id, selectedBuilding, onNavigate, onTitle, onRecord, kiosk }) {
   const dispatch = useDispatch()
-  const census = useSelector(state => state.search.params?.census)
+  const search = useSelector(state => state.search)
   const [tab, setTab] = useState('History')
   useEffect(() => { setTab('History') }, [id])
   const [place, setPlace] = useState(null)
@@ -16,12 +17,12 @@ export default function PlaceView({ id, selectedBuilding, onNavigate, onTitle, o
     setPlace(null); setError(false)
     const building = selectedBuilding
       ? Promise.resolve(selectedBuilding)
-      : axios.get(`/forge/buildings/${id}.json`, { params: { census } }).then(response => response.data)
+      : axios.get(`/forge/buildings/${id}.json`, { params: buildParams(search) }).then(response => response.data)
     Promise.all([axios.get(`/forge/buildings/${id}/photos.json`), building])
       .then(([response, record]) => { if (active) setPlace({ ...record, ...response.data }) })
       .catch(() => { if (active) setError(true) })
     return () => { active = false }
-  }, [id, selectedBuilding, census, attempt])
+  }, [id, selectedBuilding, search, attempt])
   useEffect(() => {
     if (place) dispatch({ type: 'PLACE_FOCUSED', place })
     return () => { dispatch({ type: 'PLACE_FOCUSED', place: null }) }
@@ -69,7 +70,7 @@ export default function PlaceView({ id, selectedBuilding, onNavigate, onTitle, o
           {activeTab === 'History' && <div className="forge-place-description"
             dangerouslySetInnerHTML={{ __html: place.description_html }} />}
           {activeTab === 'Residents' && <div className="forge-place-residents">
-            {years.length === 1 ? <Residents buildingId={id} residents={residents} years={years} /> : years.map(year => <details key={year}><summary>{year} census</summary><Residents buildingId={id} residents={residents} years={[year]} showYearHeading={false} /></details>)}
+            {years.length === 1 ? <Residents buildingId={id} residents={residents} years={years} search={search} /> : years.map(year => <details key={year}><summary>{year} census</summary><Residents buildingId={id} residents={residents} years={[year]} search={search} showYearHeading={false} /></details>)}
           </div>}
           {activeTab === 'Building' && <dl className="forge-building-stats">
             {buildingStats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}

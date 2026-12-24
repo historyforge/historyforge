@@ -7,7 +7,7 @@
   forges: { forges: Locality.where.not(latitude: nil).map { |forge|
     { name: forge.name, slug: forge.slug, path: @kiosk ? local_kiosk_path(forge.slug) : local_forge_path(forge.slug) }
   } },
-  search: { params: @search_params.slice(:f, :s, :census, :people, :buildings, :scope, :summary_rows, :facet, :split_by, :chart_mode, :order),
+  search: { params: @search_params.slice(:f, :s, :census, :people, :buildings, :scope, :summary_rows, :facet, :split_by, :chart_mode, :order, :sort, :locality_slug),
             returnLink: @census_return,
             censuses: @censuses }
 } %>

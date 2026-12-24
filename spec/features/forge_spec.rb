@@ -4,6 +4,7 @@ require "rails_helper"
 
 RSpec.describe "The Forge" do
   include CensusRegistryFixture
+  include CensusPublicationSettings
   scenario "opens header links as normal page navigation", :js do
     visit forge_path
     find("#near-me-button", wait: 10)
@@ -187,6 +188,8 @@ RSpec.describe "The Forge" do
   end
 
   scenario "filters census buildings and opens the matching building details", :js do
+    set_census_publication(1880, public: true)
+    set_census_publication(1910, public: true)
     user = create(:census_taker)
     sign_in user
     address = build(:address, house_number: "92", prefix: nil, name: "Foundry", suffix: "St")
@@ -226,7 +229,9 @@ RSpec.describe "The Forge" do
       find('[role="tab"]', text: "Residents", exact_text: true).click
       expect(page).to have_css("h5", text: "1880 census", exact_text: true)
       expect(page).to have_no_css("summary", text: "1880 census")
-      resident = find_link("Foundry, Beatrice", href: %r{/census/us/1880/\d+\z})
+      resident = find_link("Foundry, Beatrice", href: %r{/census/us/1880/\d+\?})
+      navigation = Rack::Utils.parse_nested_query(URI.parse(resident[:href]).query).fetch('navigation')
+      expect(navigation).to include('results' => '1', 's' => { 'last_name_eq' => 'Foundry' })
       expect(page).to have_no_content("Miller, Eleanor")
       expect(page).to have_no_content("Foundry, Eleanor")
       resident.click
@@ -237,7 +242,13 @@ RSpec.describe "The Forge" do
       find_link(href: building_path(building), match: :first).click
     end
     expect(page).to have_css('.forge-record-overlay .forge-overlay-content')
-    within('dialog[aria-label="Record details"][open]') { click_button 'Back' }
+    within('dialog[aria-label="Record details"][open]') do
+      find('[role="tab"]', text: 'Residents', exact_text: true).click
+      expect(page).to have_link('Foundry, Beatrice')
+      expect(page).to have_no_content('Miller, Eleanor')
+      expect(page).to have_no_content('Foundry, Eleanor')
+      click_button 'Back'
+    end
     expect(page).to have_css('.forge-record-overlay iframe[src^="/forge/census/us/1880/"]')
   end
 
@@ -264,7 +275,8 @@ RSpec.describe "The Forge" do
     find("#map .leaflet-overlay-pane path.leaflet-interactive").click
     within(".forge-record-overlay[open]") do
       find('[role="tab"]', text: "Residents", exact_text: true).click
-      expect(page).to have_link("State, Alice", href: %r{/census/us-ny/1910/#{record.id}\z})
+      resident = find_link("State, Alice", href: %r{/census/us-ny/1910/#{record.id}\?})
+      expect(Rack::Utils.parse_nested_query(URI.parse(resident[:href]).query)).to eq('navigation' => { 'results' => '1' })
     end
   end
 
