@@ -205,6 +205,9 @@ RSpec.describe 'Building transition edits', type: :request do
   it 'does not let a guest search editor-only predecessor options or change a split' do
     building.update!(parent: predecessor)
 
+    get predecessor_options_buildings_path, params: { locality_id: locality.id, term: 'Hillview' }
+    expect(response).to have_http_status(:redirect)
+
     get predecessor_options_buildings_path, params: { building_id: building.id, locality_id: locality.id, term: 'Hillview' }
     expect(response).to have_http_status(:redirect)
 

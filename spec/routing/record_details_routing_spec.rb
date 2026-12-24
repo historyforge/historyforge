@@ -57,8 +57,16 @@ RSpec.describe 'Record detail routes', type: :routing do
       'buildings/grid#advanced_search_filters', format: 'json'
     )
     expect(get: '/buildings/new').to route_to('buildings/main#new')
-    expect(get: '/buildings/autocomplete').to route_to('buildings/main#autocomplete')
     expect(patch: '/buildings/27.json').to route_to('buildings/main#update', id: '27', format: 'json')
+  end
+
+  it 'routes the Buildings lookup and photograph variant URLs to their owning controllers' do
+    expect(autocomplete_buildings_path).to eq('/buildings/autocomplete')
+    expect(get: autocomplete_buildings_path).to route_to('buildings/autocomplete#index')
+    expect(get: predecessor_options_buildings_path).to route_to('buildings/predecessor_options#index')
+    expect(get: photo_path(27, style: 'quarter', device: 'desktop')).to route_to(
+      'buildings/photo_variants#show', id: '27', style: 'quarter', device: 'desktop'
+    )
   end
 
   it 'routes Building CSV requests separately from the HTML list' do

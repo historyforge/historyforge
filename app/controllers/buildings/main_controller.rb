@@ -10,7 +10,6 @@ module Buildings
 
     AUTH_ACTIONS = {
       new: :create,
-      predecessor_options: :create,
       create: :create,
       edit: :update,
       update: :update,
@@ -22,7 +21,6 @@ module Buildings
 
     wrap_parameters format: []
 
-    skip_before_action :verify_authenticity_token, only: :autocomplete
     before_action :load_building, only: %i[edit update destroy review]
     before_action :authorize_action, except: :show
     before_action :load_buildings, only: :bulk_review
@@ -34,26 +32,6 @@ module Buildings
 
       filters = grid_search_params(*SearchCriteria::GRID_PARAMETERS).except(:from, :to)
       @search = search_criteria(filters).buildings(list_ability: current_ability)
-    end
-
-    def autocomplete
-      @buildings = Building.joins(:addresses).ransack(street_address_cont: params[:term]).result.limit(5).by_street_address
-      render json: @buildings.map { |building|
-        {
-          id: building.id,
-          name: building.name,
-          address: building.full_street_address,
-          lat: building.lat,
-          lon: building.lon,
-        }
-      }
-    end
-
-    def predecessor_options
-      building = params[:building_id].present? ? Building.find(params[:building_id]) : Building.new
-      authorize! :update, building if building.persisted?
-      options = PredecessorOptions.new(building, current_ability, locality_id: params[:locality_id])
-      render json: options.search(params[:term])
     end
 
     # Builds the authorized HTML page with the requested map and resident evidence.
@@ -135,12 +113,6 @@ module Buildings
 
       flash[:notice] = 'The census records are marked as reviewed and available for public view.'
       redirect_back fallback_location: { action: :index }
-    end
-
-    def photo
-      @photo = Photograph.find params[:id]
-      authorize! :read, @photo
-      redirect_to @photo.file.variant(resize_to_fit: ResizeToFit.call(style: params[:style], device: params[:device]))
     end
 
     private

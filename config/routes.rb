@@ -45,7 +45,7 @@ Rails.application.routes.draw do
   get 'search/buildings' => 'home#search_buildings', as: 'search_buildings'
   get 'searches/saved/:what' => 'home#saved_searches'
 
-  get '/photos/:id/:style/:device' => 'buildings/main#photo', as: 'photo'
+  get '/photos/:id/:style/:device' => 'buildings/photo_variants#show', as: 'photo'
 
   get '/forge' => 'forge#index', as: 'forge'
   get '/:locality_slug/forge' => 'forge#index', as: 'local_forge'
@@ -110,9 +110,9 @@ Rails.application.routes.draw do
     collection do
       get :grid, to: 'buildings/grid#index', defaults: { format: :json }, constraints: { format: /json/ }
       post :columns, to: 'buildings/grid#columns'
-      get :autocomplete
+      get :autocomplete, to: 'buildings/autocomplete#index'
       get :advanced_search_filters, to: 'buildings/grid#advanced_search_filters'
-      get :predecessor_options
+      get :predecessor_options, to: 'buildings/predecessor_options#index'
       post :bulk_review
     end
     member do

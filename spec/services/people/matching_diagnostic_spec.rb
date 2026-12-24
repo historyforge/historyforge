@@ -12,12 +12,13 @@ RSpec.describe People::MatchingDiagnostic do
   it 'reports current suggestions, exclusion reasons, and household evidence for the same saved sample' do
     person = create(:person, first_name: 'Wilson', last_name: 'Pemberton', sex: 'M', birth_year: 1880)
     older_person = create(:person, first_name: 'Abraham', last_name: 'Pemberton', sex: 'M', birth_year: 1850)
-    surname_only = create(:person, first_name: 'Zebulon', last_name: 'Pemberton', sex: 'M', birth_year: 1880)
-    record = create(:census1910_record, first_name: 'Wilson', last_name: 'Pemberton', sex: 'M', age: 30)
-    fellow = create(:census1910_record, first_name: 'Abraham', last_name: 'Pemberton', sex: 'M', age: 30, relation_to_head: 'Son',
+    # Keep the surname-only candidate's given names independent of the random PersonName factory.
+    surname_only = create(:person, first_name: 'Zebulon', middle_name: 'Quillford', last_name: 'Pemberton', sex: 'M', birth_year: 1880)
+    record = create(:census1910_record, first_name: 'Wilson', middle_name: nil, last_name: 'Pemberton', sex: 'M', age: 30)
+    fellow = create(:census1910_record, first_name: 'Abraham', middle_name: nil, last_name: 'Pemberton', sex: 'M', age: 30, relation_to_head: 'Son',
                     locality: record.locality, family_id: record.family_id, enum_dist: record.enum_dist,
                     dwelling_number: record.dwelling_number)
-    suppressed = create(:census1910_record, first_name: 'Wilson', last_name: 'Pemberton', sex: 'M', age: 30)
+    suppressed = create(:census1910_record, first_name: 'Wilson', middle_name: nil, last_name: 'Pemberton', sex: 'M', age: 30)
     # Link without importing the census names and ages into the target people.
     record.update_columns(person_id: person.id)
     fellow.update_columns(person_id: older_person.id)
