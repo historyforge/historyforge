@@ -130,11 +130,10 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     census_html = Nokogiri::HTML(warm(census_url))
     expect(census_html.at_css(people_link)).to be_nil
     expect(census_html.at_css("a[href='#{person_url}']")).to be_nil
-    [person_url, building_url].each do |path|
-      expect(Nokogiri::HTML(warm(path)).at_css(people_link)).to be_nil
-    end
+    expect(Nokogiri::HTML(warm(building_url)).at_css(people_link)).to be_nil
 
     change_setting('people_public', '1')
+    expect(Nokogiri::HTML(warm(person_url)).at_css(people_link)).to be_present
     census_html = Nokogiri::HTML(warm(census_url))
     expect(census_html.at_css(people_link)).to be_present
     expect(census_html.at_css("a[href='#{person_url}']")).to be_present
