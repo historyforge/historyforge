@@ -1,0 +1,30 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Emit one Rails spec group, discovered from the same *_spec.rb inventory as RSpec.
+groups = {
+  'Requests A' => [],
+  'Requests B' => [],
+  'Other Rails specs' => [],
+  'Census browser' => [],
+  'Other browser A' => [],
+  'Other browser B' => []
+}
+group = ARGV.fetch(0) { abort 'Provide a CI spec group.' }
+abort "Unknown CI spec group: #{group}" unless groups.key?(group)
+
+request_groups = ['Requests A', 'Requests B'].cycle
+other_browser_groups = ['Other browser A', 'Other browser B'].cycle
+Dir.glob('spec/**/*_spec.rb').sort.each do |path|
+  directory = path.split('/')[1]
+  destination = case directory
+                when 'requests' then request_groups.next
+                when 'features'
+                  names = path.delete_prefix('spec/features/').split(%r{[/_-]})
+                  names.include?('census') ? 'Census browser' : other_browser_groups.next
+                else 'Other Rails specs'
+                end
+  groups.fetch(destination) << path
+end
+
+puts groups.fetch(group)
