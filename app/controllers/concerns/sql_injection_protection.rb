@@ -25,7 +25,17 @@ module SqlInjectionProtection
     all_params.any? do |_key, value|
       next false unless value.is_a?(String)
 
-      sql_injection_patterns.any? { |pattern| value.match?(pattern) }
+      sql_block_comment?(value) || sql_injection_patterns.any? { |pattern| value.match?(pattern) }
+    end
+  end
+
+  # @return [Boolean] whether a line contains a complete block comment
+  #   A closer for any opener also closes the first one, so each line needs
+  #   at most two literal searches even when many openers are unmatched.
+  def sql_block_comment?(value)
+    value.each_line.any? do |line|
+      opener = line.index('/*')
+      opener && line.index('*/', opener + 2)
     end
   end
 
@@ -37,7 +47,6 @@ module SqlInjectionProtection
       /['"]\s*(or|and)\s*\d+\s*[=<>]\s*\d+/i,
       # Comment-based injection attempts
       /--\s*$/i,
-      /\/\*.*\*\//i,
       # Boolean-based injection attempts
       /\b(or|and)\s+\d+\s*[+\-*\/]\s*\d+\s*[+\-*\/]\s*\d+\s*[+\-*\/]\s*\d+\s*=\s*\d+/i,
       # Simple boolean injection
