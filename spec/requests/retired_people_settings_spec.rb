@@ -1,106 +1,67 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
-require 'tmpdir'
-require Rails.root.join('db/migrate/20261224000000_retire_people_publication_settings')
 
-RSpec.describe 'Public People after retiring installation settings', type: :request do
-  self.use_transactional_tests = false
+RSpec.describe 'Retired People settings', type: :request do
+  include Devise::Test::IntegrationHelpers
 
-  let(:store) { ActiveSupport::Cache::MemoryStore.new }
-
-  around do |example|
-    previous = ENV['HF_ACTION_CACHE']
-    ENV['HF_ACTION_CACHE'] = '1'
-    Dir.mktmpdir('hf-retired-people-settings') do |directory|
-      @lookup_directory = Pathname.new(directory)
-      example.run
-    end
-  ensure
-    ENV['HF_ACTION_CACHE'] = previous
-  end
+  let(:public_flag) { Setting.find_by!(key: 'people_public') }
+  let(:private_flag) { Setting.find_by!(key: 'people_private') }
+  let(:group) { public_flag.group }
 
   before do
-    @records = []
-    @group = SettingsGroup.create!(name: 'All People')
-    %w[people_public people_private].each do |key|
-      Setting.add(key, group: @group.name, type: :boolean, value: '0')
-    end
-    allow(SiteLookupCache).to receive(:directory).and_return(@lookup_directory)
-    allow(Rails).to receive(:cache).and_return(store)
+    public_flag.update!(value: '0')
+    private_flag.update!(value: '1')
   end
 
-  after do
-    @records.reverse_each do |record|
-      AuditLog.where(loggable: record).delete_all
-      record.destroy!
-    end
-    if SettingsGroup.exists?(@group.id)
-      @group.settings.destroy_all
-      @group.destroy!
-    end
-    Current.reset
+  it 'hides a group containing only retired settings, including on a direct visit' do
+    sign_in create(:administrator)
+    get settings_path
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.at_css("a[href='#{settings_path(group_id: group.id)}']")).to be_nil
+
+    get settings_path(group_id: group.id)
+    expect(response).to redirect_to(settings_path)
   end
 
-  def track(record)
-    @records << record
-    record
+  it 'keeps unrelated settings editable without overwriting retired values from a stale form' do
+    sign_in create(:administrator)
+    Setting.add('unrelated_people_setting', group: group.name, value: 'Keep')
+    other = group.settings.find_by!(key: 'unrelated_people_setting')
+    path = settings_path(group_id: group.id)
+    get settings_path
+    expect(response.parsed_body.at_css("a[href='#{path}']")).to be_present
+    get path
+    expect(response.parsed_body.css('[name^="settings["]').map { |field| field['name'] })
+      .to eq(["settings[#{other.id}][value]"])
+
+    post path, params: { settings: {
+      public_flag.id => { value: '1' }, private_flag.id => { value: '0' }, other.id => { value: 'Updated' }
+    } }
+    expect(response).to redirect_to(path)
+    expect([public_flag, private_flag, other].map { |setting| setting.reload.value }).to eq(%w[0 1 Updated])
   end
 
-  def cache_status
-    response.headers['X-HistoryForge-Detail-Cache']
-  end
-
-  it 'removes an empty legacy group and can run again' do
-    migration = RetirePeoplePublicationSettings.new
-    Setting.transaction { migration.up }
-
-    expect(Setting.where(key: %w[people_public people_private])).to be_empty
-    expect(SettingsGroup.exists?(@group.id)).to be(false)
-    expect { migration.up }.not_to raise_error
-  end
-
-  it 'retires disabled settings on commit and serves public People without exposing private evidence' do
-    Setting.add('unrelated_people_setting', group: @group.name, value: 'Keep')
-    locality = track(create(:locality))
-    person = track(create(:person, first_name: 'Mabel', last_name: 'Quillford'))
-    other = track(create(:person, first_name: 'Mary', last_name: 'Quillford'))
-    building = track(create(:building, :reviewed, locality:))
-    visible = track(create(:census1910_record, locality:, person:, building:, reviewed_at: Time.current))
-    unavailable = track(create(:census1920_record, locality:, person:, reviewed_at: Time.current))
-    author = track(create(:active_user))
-    draft = track(Narrative.create!(created_by: author, people: [person], story: 'Unreviewed private story', sources: 'Archive'))
-    private_year = Setting.find_by!(key: 'enabled_public_1920')
-    prior_year_value = private_year.value
-    private_year.update!(value: '0')
-
-    paths = [person, building, visible].map { |record| polymorphic_path(record) }
-    paths.each do |path|
+  it 'serves public People with both flags off without exposing private evidence' do
+    private_flag.update!(value: '0')
+    Setting.find_by!(key: 'enabled_public_1920').update!(value: '0')
+    allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+    previous = ENV['HF_ACTION_CACHE']
+    ENV['HF_ACTION_CACHE'] = '1'
+    locality = create(:locality)
+    person = create(:person, first_name: 'Mabel', last_name: 'Quillford')
+    other = create(:person, first_name: 'Mary', last_name: 'Quillford')
+    building = create(:building, :reviewed, locality:)
+    visible = create(:census1910_record, locality:, person:, building:, reviewed_at: Time.current)
+    unavailable = create(:census1920_record, locality:, person:, reviewed_at: Time.current)
+    author = create(:active_user)
+    draft = Narrative.create!(created_by: author, people: [person], story: 'Unreviewed private story', sources: 'Archive')
+    [person, building, visible].each do |record|
+      path = polymorphic_path(record)
       get path
-      expect(cache_status).to eq('MISS')
+      expect(response.headers['X-HistoryForge-Detail-Cache']).to eq('MISS')
       get path
-      expect(cache_status).to eq('HIT')
-    end
-    Setting.load
-    expect(Current.settings.values_at('people_public', 'people_private')).to eq([false, false])
-    Setting.unload
-
-    migration = RetirePeoplePublicationSettings.new
-    Setting.transaction do
-      migration.up
-      expect(Setting.where(key: %w[people_public people_private])).to be_empty
-      cached = SiteLookupCache.fetch(Setting::CACHE_KEY, restricted: true) { raise 'Expected the pre-commit snapshot' }
-      expect(cached.values_at('people_public', 'people_private')).to eq([false, false])
-    end
-    Setting.load
-    expect(Current.settings.keys).not_to include('people_public', 'people_private')
-    expect(Current.settings['unrelated_people_setting']).to eq('Keep')
-    Setting.unload
-
-    paths.each do |path|
-      get path
-      expect(response).to have_http_status(:ok)
-      expect(cache_status).to eq('MISS')
+      expect(response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
       expect(response.parsed_body.at_css("#main-header a[href='#{people_path}']")).to be_present
     end
     expect(response.parsed_body.at_css("a[href='#{person_path(person)}']")).to be_present
@@ -136,6 +97,6 @@ RSpec.describe 'Public People after retiring installation settings', type: :requ
     expect(response).to have_http_status(:ok)
     expect(response.body).to include(person_path(person))
   ensure
-    private_year&.update!(value: prior_year_value)
+    ENV['HF_ACTION_CACHE'] = previous
   end
 end

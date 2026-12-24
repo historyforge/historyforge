@@ -5991,7 +5991,6 @@ ALTER TABLE ONLY public.buildings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
-('20261224000000'),
 ('20261221000000'),
 ('20261220000000'),
 ('20261209000000'),

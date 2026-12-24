@@ -9,7 +9,7 @@ RSpec.describe "Native autocomplete" do
       <input type="search" id="search-buildings-input" placeholder="Type an address here" class="form-control">
     HTML
     %w[people_public people_private].each do |key|
-      Setting.add(key, group: 'All People', type: :boolean, value: '0')
+      Setting.find_by!(key: key).update!(value: '0')
     end
     person = Person.create!(first_name: "Amy", last_name: "Smith", sex: "F")
     person.names.create!(first_name: "Amy", last_name: "Atwater")

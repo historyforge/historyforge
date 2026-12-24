@@ -6,17 +6,18 @@ class SettingsController < ApplicationController
   def index
     if params[:group_id]
       @group = SettingsGroup.find params[:group_id]
-      @settings = @group.settings.order(:name).where.not(name: 'Test mode')
+      @settings = @group.settings.editable.order(:name)
+      redirect_to settings_path if @settings.empty?
     else
-      @groups = SettingsGroup.all
+      @groups = SettingsGroup.where(id: Setting.editable.select(:settings_group_id))
     end
   end
 
   def create
     @group = SettingsGroup.find params[:group_id]
-    settings = @group.settings.order(:name).index_by(&:id)
+    settings = @group.settings.editable.index_by(&:id)
     params[:settings].each do |key, param|
-      settings[key.to_i].update value: param[:value]
+      settings[key.to_i]&.update value: param[:value]
     end
     redirect_to settings_path(group_id: @group.id)
   end

@@ -84,10 +84,11 @@ Test delivery to an address you control before inviting community members.
 People is publicly readable across the finder, profiles, grid, exports, Forge,
 and public API. Person URLs are eligible for the sitemap under the site's
 indexing policy. Sites that previously disabled People should plan for API
-and sitemap exposure when upgrading. The upgrade removes the former
-**Enabled Public** and **Enabled Private** settings and expires cached menus and
-detail pages. Deploy the migration with the application code. Census records
-and media linked from People still have their own access rules.
+and sitemap exposure when upgrading. The settings menu hides the former
+**Enabled Public** and **Enabled Private** switches. The application ignores
+their values but keeps them in the database so a code rollback restores each
+site's prior choices. No data migration is needed. Linked Census records and
+media still have their own access rules.
 
 ## Search engine visibility
 
