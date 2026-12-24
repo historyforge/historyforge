@@ -3,6 +3,16 @@
 require 'rails_helper'
 
 RSpec.describe 'Census transcription autocomplete', type: :request do
+  it 'ignores internal columns and non-scalar field names before querying recorded values' do
+    path = autocomplete_census_records_path(year: 1920)
+    expect(Census1920Record).not_to receive(:ransack)
+    ['created_by_id', 'id', ['city']].each do |field|
+      get path, params: { attribute: field, term: '1' }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to eq([])
+    end
+  end
+
   it 'returns recorded attribute values and an empty array when none match' do
     create(:census1920_record, city: 'Trumansburg')
     path = autocomplete_census_records_path(year: 1920)
