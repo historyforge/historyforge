@@ -125,13 +125,29 @@ RSpec.describe 'Public census record representations', type: :request do
 
   it 'omits missing work fields and keeps the recorded activity' do
     definition = CensusRegistry.for_jurisdiction('us', 1950)
-    record = transcribe(definition, occupation: 'None', industry: 'unknown', activity_last_week: 'WK')
+    record = transcribe(definition, occupation: 'None', industry: 'NONE', activity_last_week: 'WK')
 
     get census_record_path(**definition.route_options, id: record.id)
 
     summary = page.at_css('.census-record-summary').text
     expect(summary).to include('The census reports that Drake worked the previous week.')
     expect(summary).not_to include('occupation as', 'industry as')
+  end
+
+  [
+    ['Machinist', 'none', 'occupation as “Machinist.”', 'industry as'],
+    ['none', 'Night School', 'industry as “Night School.”', 'occupation as'],
+  ].each do |occupation, industry, recorded, omitted|
+    it "quotes only the recorded work field when #{omitted.split.first} is None" do
+      definition = CensusRegistry.for_jurisdiction('us', 1950)
+      record = transcribe(definition, occupation:, industry:)
+
+      get census_record_path(**definition.route_options, id: record.id)
+
+      summary = page.at_css('.census-record-summary').text
+      expect(summary).to include(recorded)
+      expect(summary).not_to include(omitted)
+    end
   end
 
   it 'summarizes historical questions only where the schedule gives them that meaning' do

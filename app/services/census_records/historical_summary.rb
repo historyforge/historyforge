@@ -92,8 +92,8 @@ module CensusRecords
       occupation = answer(:occupation)
       industry = answer(:industry)
       fields = []
-      fields << "occupation as “#{occupation}”" if occupation && !occupation.casecmp?('none')
-      fields << "industry as “#{industry}”" if industry
+      fields << "occupation as “#{occupation}”" if occupation && !occupation.strip.casecmp?('none')
+      fields << "industry as “#{industry}”" if industry && !industry.strip.casecmp?('none')
       return if fields.empty?
 
       # Put sentence punctuation inside the final quote, preserving existing punctuation.
