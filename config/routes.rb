@@ -160,6 +160,7 @@ Rails.application.routes.draw do
     end
   end
 
+  census_csv = ->(request) { request.negotiate_mime([Mime[:html], Mime[:csv]]) == Mime[:csv] }
   census_record_id = /[1-9][0-9]*/
   scope defaults: { jurisdiction: CensusRegistry::FEDERAL_JURISDICTION },
         constraints: { year: /\d{4}/, id: census_record_id } do
@@ -182,6 +183,11 @@ Rails.application.routes.draw do
       get 'census/:year/:id', to: legacy_census_redirect.call(:census_record_path)
     end
 
+    constraints census_csv do
+      get 'census/search/:year', to: 'census_records/exports#search', as: nil
+      get 'census/:year', to: 'census_records/exports#index', as: nil
+    end
+
     get 'census/search/:year', to: 'census_records/main#search', as: :legacy_census_search
     get 'census/summary/:year', to: 'census_records/summaries#show', as: :legacy_census_summary
     get 'census/:year/summary', to: 'census_records/summaries#show', as: :legacy_year_census_summary
@@ -195,9 +201,13 @@ Rails.application.routes.draw do
                                     constraints: { jurisdiction: /[a-z0-9]+(?:-[a-z0-9]+)*/, year: /\d{4}/, id: census_record_id } do
     get 'grid', to: 'census_records/grid#index', as: :grid_census_records,
                 defaults: { format: :json }, constraints: { format: /json/ }
+    constraints census_csv do
+      get 'search', to: 'census_records/exports#search', as: nil
+      get '/', to: 'census_records/exports#index', as: nil
+    end
     get 'search', to: 'census_records/main#search', as: :census_search
     get 'summary', to: 'census_records/summaries#show', as: :census_summary
-    post 'search.csv', to: 'census_records/main#search', format: false, defaults: { format: 'csv' }
+    post 'search.csv', to: 'census_records/exports#search', format: false, defaults: { format: 'csv' }
     post 'summary.csv', to: 'census_records/summaries#show', format: false, defaults: { format: 'csv' }
     resources :bulk, controller: 'census_records/bulk_updates', as: :census_bulk
     resources :census_records, controller: 'census_records/main', path: '',
