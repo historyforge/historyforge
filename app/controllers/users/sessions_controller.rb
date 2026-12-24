@@ -4,9 +4,10 @@ module Users
   class SessionsController < Devise::SessionsController
     include Devise::Passkeys::Controllers::SessionsControllerConcern
 
-    skip_before_action :verify_authenticity_token, if: :json_request?
     respond_to :html, :json
 
+    # Password and passkey clients both establish a cookie session.
+    # JSON clients receive the post-login destination instead of a redirect.
     def create
       self.resource = warden.authenticate!(auth_options)
       set_flash_message!(:notice, :signed_in)
@@ -35,7 +36,8 @@ module Users
       end
     end
 
-    # Override to support Conditional UI (discoverable credentials)
+    # Stores the challenge in the session for verification during sign-in.
+    # Omitting the credential list allows discoverable passkeys.
     def new_challenge
       options_for_authentication = generate_authentication_options(
         relying_party: relying_party,
