@@ -12,12 +12,22 @@ RSpec.describe "1910 US Census" do
     address = { house_number: '405', prefix: 'N', suffix: 'St' }
     linked = create(:building, locality:, addresses: [build(:address, name: 'Cayuga', **address)])
     match = create(:building, locality:, addresses: [build(:address, name: 'Tioga', **address)])
+    new_match = create(:building, locality:, addresses: [build(:address, name: 'Titus', **address)])
     record = create(:census1910_record, locality:, created_by: editor, building: linked,
                     street_name: 'Tioga', street_house_number: '405', line_number: 1)
 
     visit edit_census_record_path(year: 1910, id: record.id)
     expect(page).to have_css("#building_id option[value='#{match.id}']", visible: :all)
     expect(find('#building_id').value).to eq(linked.id.to_s)
+    fill_in 'Street Name', with: 'Titus'
+    find_field('House No.').click
+    expect(page).to have_css("#building_id option[value='#{new_match.id}']", visible: :all)
+    expect(find('#building_id').value).to eq(linked.id.to_s)
+    save_census_edit(record)
+    expect(record.reload).to have_attributes(building_id: linked.id, street_name: 'Titus')
+
+    visit edit_census_record_path(year: 1910, id: record.id)
+    expect(page).to have_css("#building_id option[value='#{new_match.id}']", visible: :all)
     select 'Select a building', from: 'building_id'
     save_census_edit(record)
     expect(record.reload.building_id).to be_nil

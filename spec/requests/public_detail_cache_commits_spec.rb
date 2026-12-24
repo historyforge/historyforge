@@ -99,6 +99,30 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     end
   end
 
+  it 'denies guest GET and HEAD after Building and Census review withdrawals commit in FileStore' do
+    store = ActiveSupport::Cache::FileStore.new(@lookup_directory.join('detail-pages').to_s)
+    allow(Rails).to receive(:cache).and_return(store)
+    locality = track(create(:locality))
+    person = track(create(:person))
+    building = track(create(:building, :reviewed, locality:))
+    row = track(create(:census1910_record, locality:, person:, building:, reviewed_at: Time.current))
+
+    [building, row].each do |record|
+      path = polymorphic_path(record)
+      warm(path)
+      expect_no_sql(path)
+
+      record.update!(reviewed_at: nil)
+
+      %i[get head].each do |method|
+        guest.public_send(method, path)
+        expect(guest.response).to have_http_status(:found)
+        expect(guest.response.location).to eq("http://www.example.com#{root_path}")
+        expect(guest.response.headers['X-HistoryForge-Detail-Cache']).to eq(method == :head ? 'BYPASS' : nil)
+      end
+    end
+  end
+
   it 'applies committed Census publication changes to the next guest request' do
     locality = track(create(:locality))
     person = track(create(:person))
