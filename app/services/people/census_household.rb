@@ -40,6 +40,10 @@ module People
     #   row removed. Unreadable rows still help detect ambiguous boundaries.
     # @return [Result] Peers with visibility applied.
     def call(candidates: @record.fellows.to_a)
+      if CensusRecords::FindFamilyMembers.transient_family_number?(year: @record.year, family_id: @record.family_id)
+        return Result.new(fellows: [], head: nil, members: [])
+      end
+
       fellows = candidates.select(&@readable)
       members = []
       head = nil
@@ -73,7 +77,7 @@ module People
     def household_number_spans_sheets?
       return false if @record.try(:enum_dist).blank?
 
-      # 1940 also used this field for markers such as T, which identify no individual household.
+      # Numbered 1940 households can continue onto another sheet.
       @record.year == 1950 || (@record.year == 1940 && @record.family_id.match?(/\A0*[1-9][0-9]*\z/))
     end
   end

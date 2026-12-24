@@ -5,6 +5,11 @@ module CensusRecords
   # building, dwelling, and enumeration-district fields. Callers apply
   # visibility and any census-specific household boundaries.
   class FindFamilyMembers
+    # @return [Boolean] Whether the schedule marks this row as a transient rather than numbering its household.
+    def self.transient_family_number?(year:, family_id:)
+      year == 1940 && family_id.to_s.strip.casecmp?('T')
+    end
+
     # @param record [CensusRecord] The source row.
     # @return [ActiveRecord::Relation] Other possible household rows in census order.
     def self.call(record:)
@@ -17,7 +22,8 @@ module CensusRecords
     # @yieldparam rows [Array<CensusRecord>] Lookup results, including the anchors.
     # @return [void]
     def self.each_group(records)
-      records.group_by(&:class).each do |model, year_records|
+      household_records = records.reject { |record| transient_family_number?(year: record.year, family_id: record.family_id) }
+      household_records.group_by(&:class).each do |model, year_records|
         lookups = year_records.group_by { |record| new(record:).options }
         lookups.group_by { |options, _| options.keys }.each do |columns, groups|
           tuples = groups.map { |options, _| options.values }
@@ -35,6 +41,8 @@ module CensusRecords
     # @param attributes [Hash<String, Object>] A peer's saved household fields.
     # @return [ActiveRecord::Relation] Reviewed rows that can display that peer.
     def self.readers_of(model:, attributes:)
+      return model.none if transient_family_number?(year: model.year, family_id: attributes['family_id'])
+
       required = attributes.slice('locality_id', 'family_id', 'enum_dist')
       model.reviewed.where(required)
         .where(building_id: [nil, attributes['building_id']].uniq)
@@ -47,6 +55,8 @@ module CensusRecords
 
     # @return [ActiveRecord::Relation] A lazy lookup that callers can constrain further.
     def call
+      return record.class.none if self.class.transient_family_number?(year: record.year, family_id:)
+
       record.class.where(options).where.not(id: record.id).in_census_order
     end
 
