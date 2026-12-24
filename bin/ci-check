@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+group=$1
+specs=$(ruby bin/ci-specs "$group")
+if [[ -z "$specs" ]]; then
+  echo "No specs in $group"
+  exit 0
+fi
+
+cp config/database.example.yml config/database.yml
+bin/rails db:prepare
+mapfile -t spec_files <<< "$specs"
+exec bin/check "${spec_files[@]}"
