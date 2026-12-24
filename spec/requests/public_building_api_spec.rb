@@ -38,10 +38,13 @@ RSpec.describe 'Public Building API v1', type: :request do
   end
 
   it 'uses the caller’s record and census-year permissions, withholding signed-in responses from caches' do
+    set_census_publication(1910, public: true, private: false)
+    set_census_publication(1920, public: false, private: true)
+    set_census_publication(1930, public: false, private: false)
     public_row = census_row(1910)
     draft_row = census_row(1910, reviewed_at: nil)
     private_row = census_row(1920)
-    set_census_publication(1920, public: false, private: true)
+    disabled_row = census_row(1930)
     path = "/api/v1/buildings/#{building.id}.json"
 
     get path
@@ -49,12 +52,29 @@ RSpec.describe 'Public Building API v1', type: :request do
     expect(response).to have_http_status(:ok)
     expect(observation_keys).to eq([[1910, public_row.id]])
 
+    reader = create(:active_user)
+    sign_in reader
+    get path
+
+    expect(response).to have_http_status(:ok)
+    expect(response.headers['Cache-Control']).to include('no-store')
+    expect(observation_keys).to eq([[1910, public_row.id], [1920, private_row.id]])
+    private_url = response.parsed_body.fetch('census_observations').last.fetch('source_url')
+    expect(URI.parse(private_url).path).to eq(polymorphic_path(private_row))
+    get URI.parse(private_url).request_uri
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.at_css('h1').text).to include(private_row.first_name)
+
+    sign_out reader
     sign_in create(:administrator)
     get path
 
     expect(response).to have_http_status(:ok)
     expect(response.headers['Cache-Control']).to include('no-store')
     expect(observation_keys).to eq([[1910, public_row.id], [1910, draft_row.id], [1920, private_row.id]])
+
+    get polymorphic_path(disabled_row)
+    expect(response).to redirect_to(root_path)
   end
 
   it 'links readable People in public census observations' do
