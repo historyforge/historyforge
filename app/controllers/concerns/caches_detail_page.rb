@@ -9,7 +9,7 @@ module CachesDetailPage
 
   # Serves an HTML detail document using the resource's cache and access rules.
   # @param cache [Class] The resource's record cache.
-  # @param check_access [#call, nil] A schedule-level check after settings refresh.
+  # @param check_access [#call, nil] A schedule-level check against the request settings.
   #   If it sends a response, delivery ends before reading HTML or building a page.
   # @yieldparam public_document [Boolean] Whether the page is the shared public document.
   # @yieldreturn [Object] The authorized page view model, built only for live renders.
@@ -25,8 +25,8 @@ module CachesDetailPage
     render_detail_page(yield(public_document), public_document:)
   end
 
-  # Call after negotiating HTML before loading records or checking publication
-  # settings. Capture generations before refreshing the settings used for the cache version.
+  # Captures generations before loading historical records. The cache version
+  # also includes the publication settings loaded for the request.
   # @param cacheable [Boolean] Whether the request can use shared HTML.
   def prepare_detail_cache(cacheable:)
     no_store if user_signed_in?
@@ -37,7 +37,6 @@ module CachesDetailPage
     no_store
     entry = capture_detail_cache(read_only: request.head?)
     return report_detail_cache('BYPASS') unless entry
-    DetailPages::PublicSettings.refresh
     return report_detail_cache(request.head? ? 'BYPASS' : 'ERROR') unless entry.ready?
 
     @detail_cache = entry

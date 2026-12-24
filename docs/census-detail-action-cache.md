@@ -8,7 +8,7 @@ The [Rails action-caching gem](https://github.com/rails/actionpack-action_cachin
 
 ## Request paths
 
-- **Hit.** Rails routes the request, checks the session and captures the cache generations. A primary settings query refreshes publication settings, including year access. If the schedule is public and the cache generation is current, the action returns the stored HTML without querying the Census row, peers, linked people or buildings, addresses, or localities. The response uses `Cache-Control: no-store` so browser and proxy copies cannot bypass Rails' access checks.
+- **Hit.** Rails routes the request, checks the session and captures the cache generations. The request checks publication settings, including year access, from the normal shared settings lookup. A warm detail with warm settings uses no SQL. If the schedule is public and the cache generation is current, the action returns the stored HTML without querying the Census row, peers, linked people or buildings, addresses, or localities. The response uses `Cache-Control: no-store` so browser and proxy copies cannot bypass Rails' access checks.
 - **Miss.** The show action loads and authorizes the Census row and uses the existing template and layout. It writes the completed HTML after successful rendering. The captured generations are used for the write even if a concurrent edit advances them, so later requests reject the old version. Concurrent cold renders may duplicate work. A late write can cause another miss for a freshly rendered page.
 - **HEAD.** A warm HEAD request uses the same cached document and publication checks as GET. Rack omits the response body. A cold HEAD follows live rendering without writing HTML or generation markers.
 - **Bypass.** Authenticated requests and explicit locality selections render live. The public layout omits session alerts across all three resources. Forge embeds have separate endpoints. The canonical, slugged, and explicit HTML routes share the same public document. Authorization failures, redirects, missing records and unsuccessful renders produce no cache entry.
@@ -38,7 +38,7 @@ People, Building, and Census detail pages share one navigation bar. Public docum
 
 The same switch covers canonical anonymous Person HTML. Direct links, explicit HTML URLs, and links carrying grid navigation share the cached document. People uses the public layout for ordinary anonymous requests even when caching is off or storage fails. The locality label and menu load separately on sites with more than one locality, so visitors with different selections can share the same HTML.
 
-The shared delivery path negotiates HTML before looking up the Person. It returns an empty 406 for unsupported formats. A warm hit refreshes publication settings and skips querying the Person, loading census evidence and rendering the layout. Signed-in requests and explicit locality changes render live with the visitor's session. Forge embeds render independently with `Cache-Control: no-store`.
+The shared delivery path negotiates HTML before looking up the Person. It returns an empty 406 for unsupported formats. A warm hit uses the shared publication settings snapshot and skips querying the Person, loading census evidence and rendering the layout. Signed-in requests and explicit locality changes render live with the visitor's session. Forge embeds render independently with `Cache-Control: no-store`.
 
 Committed changes to Person data, census households, publication settings, linked buildings, and media invalidate affected pages. `people:recalculate_birth_years` expires a Person page when it successfully writes a changed estimate. Use `bin/rails people_detail_cache:expire` to expire all Person pages. Bump `People::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
 
@@ -46,7 +46,7 @@ Committed changes to Person data, census households, publication settings, linke
 
 Buildings uses the same HTML delivery path as People. The full public Building page uses the same layout with caching on or off. JavaScript mounts MiniForge in place of the nearby building links. Readers without JavaScript and self-identified crawlers keep those links. The client skips the map bundle on MiniForge-only pages for recognized crawler user agents. Explicit HTML URLs, links from the grid, and different user agents can share one cache entry. A selected locality changes the map, and a Census selection can filter the residents shown. These pages render live, as do pages with signed-in controls or an explicit locality change. On public Building pages the locality menu loads when the dropdown opens.
 
-The shared delivery path returns an empty 406 for unsupported detail formats. Forge Building JSON and the gallery use their own endpoints. A warm HTML hit refreshes publication settings and skips querying the Building.
+The shared delivery path returns an empty 406 for unsupported detail formats. Forge Building JSON and the gallery use their own endpoints. A warm HTML hit uses the shared publication settings snapshot and skips querying the Building.
 
 Census edits invalidate the building at the old and new address links and any split or combination pages that can show those residents. Media links and edits expire associated pages. Building, address, locality, and map-overlay writes use an installation-wide generation because those changes can affect nearby maps, navigation, and history links.
 
@@ -88,7 +88,7 @@ The benchmark used a local PostgreSQL test database, a real FileStore, and 24 ti
 | Authenticated bypass | 18.52 | 18 | 2.79 | 11.62 | 14.62 | 33,843 | 15.92 |
 | Warm cache hit in #759 | 5.21 | 9 | 1.55 | 0 | 0 | 5,195 | 3.82 |
 
-These measurements predate schedule-scoped expiry. In this fixture the warm path used about 82% less wall time and 91% fewer Ruby allocations than rendering uncached. FileStore held 6,825 bytes across four files for the cached page and its three generation markers. #759 used 6,591 bytes for one HTML file in the same fixture. Filesystem block allocation varies by filesystem.
+These measurements predate schedule-scoped expiry and the removal of per-hit record and settings queries. In this fixture the warm path used about 82% less wall time and 91% fewer Ruby allocations than rendering uncached. FileStore held 6,825 bytes across four files for the cached page and its three generation markers. #759 used 6,591 bytes for one HTML file in the same fixture. Filesystem block allocation varies by filesystem.
 
 To reproduce the four current scenarios against a disposable schema-loaded PostgreSQL test database with compiled assets, run the following command.
 

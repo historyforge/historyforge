@@ -102,7 +102,7 @@ Verify routing, negotiated formats, authorization, Forge dialogs and maps, grid 
 
 Start with People. Trace one hit, miss and bypass before extracting shared code. Decide the document from visitor and request facts. All three shared public documents omit flash messages regardless of cache availability. Keep notices on the grid, home and sign-in pages. Preserve intended flash, session, CSRF, metadata and locality behavior when caching is off or fails.
 
-Keep one explicit Rails delivery path for capture, access checks, read, render, successful write and reporting. Reuse DetailPages::Cache and the existing resource cache classes. Keep HTTP concerns out of storage. Avoid a new hierarchy of controller callbacks. Refresh publication settings explicitly after generation capture and before applying access checks.
+Keep one explicit Rails delivery path for capture, access checks, read, render, successful write and reporting. Reuse DetailPages::Cache and the existing resource cache classes. Keep HTTP concerns out of storage. Avoid a new hierarchy of controller callbacks. Use the normal request publication settings for access and include their fingerprint in cache reads and writes.
 
 Negotiate detail formats in the shared delivery path. For unsupported formats, return an empty 406 before loading the record or reporting a cache status. Preserve HTML when the Accept header also offers an unsupported format.
 
@@ -238,7 +238,7 @@ Run focused navigation, admin, Forge and media checks. Report the draft, head an
 
 ## 6 · Report invalidation failures after commit
 
-David pulled this decision forward into the Buildings increment of slice 3, before the Census delivery migration. Cache read and population failures serve live HTML. Failed invalidation logs the affected cache and the cause. The edit remains committed, and readable HTML may remain stale until a generation changes or the entry expires. Current publication settings still run before cache hits. Record access checks run on live renders.
+David pulled this decision forward into the Buildings increment of slice 3, before the Census delivery migration. Cache read and population failures serve live HTML. Failed invalidation logs the affected cache and the cause. The edit remains committed, and readable HTML may remain stale until a generation changes or the entry expires. The shared settings snapshot still governs publication before cache hits. Record access checks run on live renders.
 
 Remove persistent suspension and leave old marker rows inert. Follow the [expiry and recovery steps](census-detail-action-cache.md#rollout-purging-and-recovery) when invalidation fails.
 

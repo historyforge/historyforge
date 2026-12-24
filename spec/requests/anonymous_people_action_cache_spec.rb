@@ -376,19 +376,6 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     )
   end
 
-  it 'uses the current public census settings even with a warm cache generation' do
-    create(:census1910_record, person:, age: 30, reviewed_at: Time.current)
-    get path
-    expect(cache_status).to eq('MISS')
-    expect(response.body).to include('Census appearance')
-
-    Setting.find_by!(key: 'enabled_public_1910').update_columns(value: '0')
-    get path
-
-    expect(cache_status).to eq('MISS')
-    expect(response.body).not_to include('Census appearance')
-  end
-
   it 'renders the same public document when caching is disabled' do
     first_locality, = create_list(:locality, 2)
     put set_locality_path(first_locality), params: { return_to: path }

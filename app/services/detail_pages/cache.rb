@@ -33,7 +33,7 @@ module DetailPages
       end
     end
 
-    # Capture before loading the records or refreshing authorization settings.
+    # Capture before loading historical records. A version component can represent request settings.
     # @param read_only [Boolean] Use stored markers without creating any that are missing.
     # @yieldreturn [Object] Optional version component from the request's settings.
     # @return [Entry] Unavailable when generations cannot be read or a read-only snapshot is missing.

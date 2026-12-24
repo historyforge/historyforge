@@ -244,16 +244,20 @@ RSpec.describe 'Census detail page invalidation', type: :model do
   it 'cannot serve an old render that finishes writing after a different thread commits an edit' do
     Dir.mktmpdir('census-in-flight') do |directory|
       allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::FileStore.new(directory))
+      Setting.load
       record = create_record(notes: 'old transcription')
       attributes = { definition: record.census_definition, id: record.id, context: ['http://example.test', '', :en] }
       rendered = Queue.new
       resume = Queue.new
       late_writer = Thread.new do
+        Setting.load
         original_request = detail_cache.capture(**attributes)
         old_html = record.class.find(record.id).notes
         rendered << true
         resume.pop
         original_request.write(old_html)
+      ensure
+        Setting.unload
       end
 
       begin
