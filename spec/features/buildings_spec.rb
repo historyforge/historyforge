@@ -5,6 +5,34 @@ require "rails_helper"
 RSpec.describe "buildings" do
   # TODO: merge a building
 
+  scenario 'saves buildings unreviewed and reviews them from the detail page', :js do
+    sign_in create(:builder)
+    building = create(:building)
+    visit edit_building_path(building)
+    expect(page).to have_no_button('Review')
+    fill_in 'Name', with: 'Edited warehouse'
+    within('.form-actions') { click_button 'Save', exact: true }
+    expect(page).to have_current_path(building_path(building))
+    expect(building.reload).to have_attributes(name: 'Edited warehouse', reviewed_at: nil)
+
+    visit new_building_path
+    expect(page).to have_no_button('Review')
+    fill_in 'Name', with: 'New warehouse'
+    within('#building-addresses') do
+      fill_in 'No.', with: '123'
+      fill_in 'Street', with: 'Chamberlain'
+    end
+    within('.form-actions') { click_button 'Save', exact: true }
+    expect(page).to have_link('Review', exact: true)
+    created = Building.find_by!(name: 'New warehouse')
+    expect(page).to have_current_path(building_path(created))
+    expect(created).not_to be_reviewed
+
+    click_link 'Review', exact: true
+    expect(page).to have_content('Building reviewed.')
+    expect(created.reload).to be_reviewed
+  end
+
   scenario "search buildings" do
     locality = create(:locality)
     create(:building, :reviewed, locality:, addresses: [build(:address, house_number: "405", name: "Tioga", prefix: "N", suffix: "St")])

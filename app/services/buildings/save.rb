@@ -2,19 +2,24 @@
 
 module Buildings
   module Save
-    def self.run(building, attributes, split_origin: nil, combinations: nil, combination_destination: nil, history_revision: nil)
-      if split_origin || combinations || combination_destination
+    # Saves edits and history changes together, rolling back stale or invalid submissions.
+    def self.run(building, attributes, split_origin: nil, combinations: nil, combination_destination: nil,
+                 history_revision: nil)
+      history_changes = split_origin || combinations || combination_destination
+      if history_changes
         Building.transaction(requires_new: true) do
           Building.lock_history
           if building.persisted?
             building.reload(lock: 'FOR NO KEY UPDATE')
-            unless building.history_revision == history_revision
+            if building.history_revision != history_revision
+              building.assign_attributes(attributes)
               building.errors.add(:base, 'Predecessors changed while you were editing. Reload the building before saving.')
-              next false
+              raise ActiveRecord::RecordInvalid, building
             end
           end
 
           building.assign_attributes(attributes)
+
           SetSplitOrigin.call(building, **split_origin) if split_origin
           assign_combination_destination(building, **combination_destination) if combination_destination
           if combinations

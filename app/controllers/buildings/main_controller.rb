@@ -14,17 +14,13 @@ module Buildings
       edit: :update,
       update: :update,
       destroy: :destroy,
-      review: :review,
-      bulk_review: :review,
     }.freeze
     NAVIGATION_FILTERS = SearchCriteria::NAVIGATION_FILTERS
 
     wrap_parameters format: []
 
-    before_action :load_building, only: %i[edit update destroy review]
+    before_action :load_building, only: %i[edit update destroy]
     before_action :authorize_action, except: :show
-    before_action :load_buildings, only: :bulk_review
-    before_action :review_building, only: %i[update review]
 
     # Restores and configures the HTML Buildings list.
     def index
@@ -95,26 +91,6 @@ module Buildings
       end
     end
 
-    def review
-      if @building.reviewed?
-        flash[:notice] = 'Building reviewed.'
-        redirect_to @building
-      else
-        render_building_form_error(:new)
-      end
-    end
-
-    def bulk_review
-      @search.scoped.to_a.each do |record|
-        next if record.reviewed?
-
-        record.review! current_user
-      end
-
-      flash[:notice] = 'The census records are marked as reviewed and available for public view.'
-      redirect_back fallback_location: { action: :index }
-    end
-
     private
 
     # Selected localities change the map. Census filters change the residents shown.
@@ -155,14 +131,6 @@ module Buildings
 
     def action_to_authorize
       AUTH_ACTIONS[params[:action].to_sym]
-    end
-
-    def review_building
-      @building.review!(current_user) if wants_to_review_building?
-    end
-
-    def wants_to_review_building?
-      params[:action] == 'review' || (params[:Review] && can?(:review, @building) && !@building.reviewed?)
     end
 
     # Builds editor state after assignment so failed submissions retain their fields.
@@ -214,12 +182,6 @@ module Buildings
           annotations_attributes: %i[_destroy id map_overlay_id annotation_text],
         }
       )
-    end
-
-    def load_buildings
-      authorize! :read, Building
-      filters = grid_search_params(*SearchCriteria::GRID_PARAMETERS)
-      @search = search_criteria(filters).buildings
     end
 
     def search_criteria(filters)
