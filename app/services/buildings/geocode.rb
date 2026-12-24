@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 module Buildings
+  # Geocodes a building and replaces distant results with the available reference center.
   class Geocode
     def self.call(building:)
       new(building:).call
@@ -37,7 +38,8 @@ module Buildings
 
       distance_km = Geocoder::Calculations.distance_between(
         [building.lat, building.lon],
-        [reference_lat, reference_lon]
+        [reference_lat, reference_lon],
+        units: :km
       )
 
       return unless distance_km > MAX_DISTANCE_KM

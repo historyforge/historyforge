@@ -5,15 +5,40 @@ require 'rails_helper'
 module Buildings
   RSpec.describe Geocode do
     let(:locality) { create(:locality, latitude: 42.4430, longitude: -76.5000) }
-    
-    # Stub the geocoding callback before creating buildings to prevent actual API calls
-    before do
-      allow_any_instance_of(Building).to receive(:do_the_geocode)
-    end
 
     let(:building) { create(:building, locality:, lat: nil, lon: nil) }
 
+    describe 'saving a new building' do
+      before { allow(Rails.env).to receive(:test?).and_return(false) }
+
+      def save_with_lookup(latitude:, longitude:)
+        expect(Geocoder::Lookup.get(:google)).to receive(:fetch_data) do |query|
+          expect(query.text).to eq('10 Coddington Rd Ithaca')
+          {
+            'status' => 'OK',
+            'results' => [{ 'geometry' => { 'location' => { 'lat' => latitude, 'lng' => longitude } } }],
+          }
+        end
+        address = build(:address, house_number: '10', prefix: nil, name: 'Coddington', suffix: 'Rd', city: 'Ithaca')
+        create(:building, locality:, addresses: [address], lat: nil, lon: nil).reload
+      end
+
+      it 'persists provider coordinates within 50 kilometers of the locality center' do
+        building = save_with_lookup(latitude: 42.543, longitude: -76.49)
+
+        expect(building).to have_attributes(lat: 42.543, lon: -76.49)
+      end
+
+      it 'persists the locality center when a provider point is about 61 kilometers away' do
+        building = save_with_lookup(latitude: 42.993, longitude: -76.49)
+
+        expect(building).to have_attributes(lat: locality.latitude, lon: locality.longitude)
+      end
+    end
+
     describe '#call' do
+      before { allow_any_instance_of(Building).to receive(:do_the_geocode) }
+
       context 'when in test environment' do
         it 'returns early without geocoding' do
           expect(building).not_to receive(:geocode)
