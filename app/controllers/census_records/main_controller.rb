@@ -146,16 +146,24 @@ module CensusRecords
       permission_denied unless can_census?(year)
     end
 
-    NULLABLES = %w[on nil].freeze
+    LEGACY_BLANK_VALUES = %w[on nil].freeze
 
     def resource_params
       fields = census_form_fields
       fields << :person_id if @record
       attributes = permitted_census_params(:census_record, fields)
       attributes.delete(:person_id) if attributes.key?(:person_id) && !can_link_person?(attributes[:person_id])
-      attributes.transform_values do |value|
-        NULLABLES.include?(value) ? nil : value
+      attributes.each do |field, value|
+        next unless LEGACY_BLANK_VALUES.include?(value)
+
+        # Blank radio buttons submit a sentinel, which older clients also send for typed fields.
+        input = census_definition.form_fields.options_for(field.to_sym)[:as]
+        type = resource_class.type_for_attribute(field).type
+        if %i[radio_buttons radio_buttons_other].include?(input) || %i[integer decimal float boolean].include?(type)
+          attributes[field] = nil
+        end
       end
+      attributes
     end
 
     def prefill_params
