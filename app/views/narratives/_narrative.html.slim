@@ -27,9 +27,9 @@ article class=(as_card ? "person-narrative-card border rounded p-3 p-md-4 shadow
   - if parent.is_a?(Person)
     - buildings = narrative.buildings.accessible_by(current_ability).to_a
     - if buildings.any?
-      p= safe_join(buildings.map { |building| link_to(building.street_address, building) }, tag.br)
+      p= media_building_links(buildings)
   - elsif parent.is_a?(Building)
-    p= safe_join(narrative.people.accessible_by(current_ability).map { |person| link_to(person.name, person) }, tag.br)
+    p= media_person_links(narrative.people.accessible_by(current_ability))
 
   - if can?(:update, narrative)
     span.badge.badge-info.float-right.ml-1 style="margin-top:-20px"

@@ -9,7 +9,7 @@ module MediaDateBehavior
 
     before_validation :set_dates
 
-    scope :in_chronological_order, -> { order('date_start NULLS LAST') }
+    scope :in_chronological_order, -> { order(arel_table[:date_start].asc.nulls_last, :id) }
   end
 
   def date_year

@@ -62,8 +62,11 @@ class Address < ApplicationRecord
     super + %w[street_address]
   end
 
+  # Newest effective year first, then persisted ID as in the public building API.
+  # Undated addresses follow dated ones. New form rows have no ID yet.
   def <=>(other)
-    (other.year || 0) <=> (year || 0)
+    by_year = (other.year || 0) <=> (year || 0)
+    by_year.nonzero? || ((id || Float::INFINITY) <=> (other.id || Float::INFINITY))
   end
 
   def address(place: city)

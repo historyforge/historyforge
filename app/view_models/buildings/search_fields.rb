@@ -32,7 +32,7 @@ module Buildings
       when 'description'
         @building.description&.body
       when 'historical_addresses'
-        @building.addresses.reject(&:is_primary).map(&:address).join(', ')
+        @details.addresses.reject(&:is_primary).map(&:address).join(', ')
       end
     end
   end

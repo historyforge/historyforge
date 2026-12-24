@@ -11,12 +11,4 @@
       h3= @asset.caption
     - if @asset.description.present?
       = simple_format @asset.description
-    - if @asset.buildings.present?
-      h4 Buildings
-      - @asset.buildings.each do |building|
-        p
-          - building.addresses.each do |address|
-            = link_to(address.address_with_year, building, class: 'd-block')
-    - if @asset.people.present?
-      h4 People
-      p= @asset.people.map { |person| link_to(person.name, person) }.join('<br />').html_safe
+    = render 'media/linked_records', asset: @asset

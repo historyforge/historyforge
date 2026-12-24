@@ -37,7 +37,7 @@
             span.badge.badge-danger UNREVIEWED
             br
           = [photo.caption, display.date].select(&:present?).join('<br />').html_safe
-          = photo.buildings.map { |building| link_to(building.street_address, building) }.join('').html_safe
+          = media_building_links(photo.buildings)
         .col-sm-12.col-xs-12.text-right
           = link_to photo, class: 'btn btn-xs btn-light' do
             i.fa.fa-eye

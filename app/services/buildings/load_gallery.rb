@@ -8,7 +8,7 @@ module Buildings
     #   :nearby contains up to eight readable buildings within 0.1 miles, or none if latitude is missing.
     def self.call(building:, ability:)
       photos = building.photos.accessible_by(ability).joins(:file_attachment)
-                       .in_chronological_order.order(:id)
+                       .in_chronological_order
       nearby = if building.lat?
                  building.nearbys(0.1).accessible_by(ability).limit(8).includes(:addresses)
                else
