@@ -138,4 +138,4 @@
   .form-actions.text-center.pb-5
     = form.submit 'Save', class: 'btn btn-primary btn-lg'
     - if !@building.reviewed? && can?(:review, @building)
-      = form.submit 'Review', class: 'btn btn-danger btn-lg'
+      p.form-text After saving, check the building's position on the map before reviewing it from the detail page.

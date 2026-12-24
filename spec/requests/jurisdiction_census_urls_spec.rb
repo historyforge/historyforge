@@ -26,14 +26,13 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
   end
 
   it 'keeps schedules with the same year and row ID distinct' do
-    federal = CensusRegistry.for_jurisdiction('us', 1910)
     state = CensusRegistry.for_jurisdiction('us', 1940).with(
       id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910, year_in_words: nil
     )
-    registry = CensusRegistry.new([federal, state])
-    allow(CensusRegistry).to receive(:for_jurisdiction) do |jurisdiction, year|
-      registry.for_jurisdiction(jurisdiction, year)
-    end
+    allow(CensusRegistry).to receive(:for_jurisdiction).and_call_original
+    allow(CensusRegistry).to receive(:for_jurisdiction).with('us-ny', '1910').and_return(state)
+    allow(CensusRegistry).to receive(:for_model).and_call_original
+    allow(CensusRegistry).to receive(:for_model).with(Census1940Record).and_return(state)
     same_id = record.id
     state_record = create(:census1940_record, id: same_id, reviewed_at: Time.current)
     state_path = census_record_path(jurisdiction: state.jurisdiction, year: state.year, id: same_id)
@@ -42,11 +41,25 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     expect(state_path).to eq("/census/us-ny/1910/#{same_id}")
     expect(federal_path).to eq("/census/us/1910/#{same_id}")
 
-    get "#{state_path}.json"
-    expect(response.parsed_body).to include('name' => CensusRecords::DisplayFields.new(state_record).name)
+    [[state_path, state_record], [federal_path, record]].each do |path, census_record|
+      get path
+      expect(response).to have_http_status(:ok)
+      document = Nokogiri::HTML(response.body)
+      expect(document.at_css('h1').text).to eq(CensusRecords::DisplayFields.new(census_record).name)
+      expect(URI.parse(document.at_css('link[rel="canonical"]')['href']).path).to eq(path)
+    end
 
-    get "#{federal_path}.json"
-    expect(response.parsed_body).to include('name' => CensusRecords::DisplayFields.new(record).name)
+    schedule = { jurisdiction: 'us-ny', year: 1910 }
+    navigation = { results: '1' }
+    get next_census_record_path(**schedule, id: same_id, navigation:)
+    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(census_record_path(**schedule, id: same_id, navigation:))
+
+    get return_to_search_census_record_path(**schedule, id: same_id)
+    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(census_records_path(**schedule))
+    get return_to_search_census_record_path(**schedule, id: same_id, navigation:)
+    expect(response).to redirect_to(census_search_path(**schedule, **navigation))
 
     get "/census/1910/#{same_id}"
     expect(response).to redirect_to(federal_path)
@@ -76,9 +89,6 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     follow_redirect!
     expect(response).to redirect_to(root_path)
 
-    get "/census/1910/#{record.id}.json"
-    expect(response).to redirect_to(root_path)
-
     sign_in create(:administrator)
     get "/census/1910/#{record.id}"
     follow_redirect!
@@ -99,16 +109,23 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     end
   end
 
-  it 'continues to serve the legacy JSON detail URL and accept a legacy transcription update' do
+  it 'redirects an HTML-capable legacy detail request and rejects JSON-only requests' do
     record_path = "/census/1910/#{record.id}"
-    get "#{record_path}.json"
-    expect(response).to have_http_status(:ok)
-    expect(response.parsed_body).to include('name' => CensusRecords::DisplayFields.new(record).name, 'id' => record.id)
+    get record_path, headers: { 'Accept' => 'application/json, text/html;q=0.8' }
+    expect(response).to have_http_status(:moved_permanently)
+    expect(response).to redirect_to(polymorphic_path(record))
+
+    get "#{record_path}.json", headers: { 'Accept' => 'text/html' }
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
 
     get record_path, headers: { 'Accept' => 'application/json' }
-    expect(response).to have_http_status(:ok)
-    expect(response.parsed_body).to include('name' => CensusRecords::DisplayFields.new(record).name, 'id' => record.id)
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+  end
 
+  it 'accepts a legacy transcription update' do
+    record_path = "/census/1910/#{record.id}"
     sign_in create(:administrator)
     patch record_path, params: { census_record: { last_name: 'Updated' } }
 

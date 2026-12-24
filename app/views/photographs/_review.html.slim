@@ -1,0 +1,7 @@
+- if can?(:review, @asset) && !@asset.reviewed?
+  - if @asset.errors.any?
+    = review_error_messages_for @asset
+  - else
+    .alert.alert-info.alert-block
+      | Mark this photograph as reviewed? &nbsp; &nbsp;
+      =< link_to 'Review', [:review, @asset], class: 'btn btn-primary', data: { turbo_method: :put, turbo_confirm: 'Go ahead with it?' }

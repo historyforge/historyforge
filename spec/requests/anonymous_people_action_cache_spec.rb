@@ -22,7 +22,7 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
   end
 
   def cache_status
-    response.headers['X-HistoryForge-People-Cache']
+    response.headers['X-HistoryForge-Detail-Cache']
   end
 
   it 'reuses the full public document without rebuilding the detail page or writing a session' do
@@ -85,20 +85,24 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(cache_status).to eq('MISS')
   end
 
-  it 'bypasses the shared document for Forge and locality fragments' do
+  it 'serves Forge and the private locality picker independently of the cached document' do
+    create_list(:locality, 2)
     get path
     expect(cache_status).to eq('MISS')
     public_html = response.body
 
-    get path, params: { forge_view: '1' }
+    get forge_person_path(person)
     expect(response).to have_http_status(:ok)
-    expect(cache_status).to eq('BYPASS')
-
-    get path, params: { record_fragment: 'localities' }, headers: { 'Turbo-Frame' => 'person-record-localities' }
-    expect(response).to have_http_status(:ok)
-    expect(cache_status).to eq('BYPASS')
+    expect(cache_status).to be_nil
     expect(response.headers['Cache-Control']).to include('no-store')
-    expect(Nokogiri::HTML.fragment(response.body).at_css('turbo-frame#person-record-localities')).to be_present
+    expect(Nokogiri::HTML(response.body).at_css('main.forge-embedded-record')).to be_present
+
+    get picker_localities_path(return_to: path), headers: { 'Turbo-Frame' => 'header-locality-picker' }
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to be_nil
+    expect(response.headers['Cache-Control']).to include('private', 'no-store')
+    expect(Nokogiri::HTML.fragment(response.body).element_children.map(&:name)).to eq(['turbo-frame'])
+    expect(Nokogiri::HTML.fragment(response.body).at_css('turbo-frame#header-locality-picker form')).to be_present
 
     get path
     expect(cache_status).to eq('HIT')
@@ -115,7 +119,7 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     html = response.body
 
     [{}, { s: { names_last_name_eq: person.last_name }, sort: { '0' => { colId: 'id', sort: 'asc' } } }].each do |criteria|
-      get people_path(format: :json), params: { from: 0, to: 10, **criteria }
+      get grid_people_path(format: :json), params: { from: 0, to: 10, **criteria }
       href = response.parsed_body.map { |row| row.fetch('name') }.find { |name| name.fetch('id') == person.id }.fetch('href')
       navigation = Rack::Utils.parse_nested_query(URI.parse(href).query).fetch('navigation')
 
@@ -123,15 +127,18 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
       expect(cache_status).to eq('HIT')
       expect(response.body).to eq(html)
 
-      get href, params: { record_fragment: 'navigation' }, headers: { 'Turbo-Frame' => 'person-record-navigation' }
-      expect(cache_status).to eq('BYPASS')
-      expect(response.headers['Cache-Control']).to include('no-store')
-      link = Nokogiri::HTML.fragment(response.body).at_css('#person-record-navigation a[rel~="next"]')['href']
-      expect(link).to eq(next_person_path(person, navigation:))
-      get link
+      nav = Nokogiri::HTML(html).at_css('nav[aria-label="Record navigation"][data-record-navigation]')
+      link = nav.at_css('a[rel~="next"]')['href']
+      expect(link).to eq(next_person_path(person))
+      get link, params: { navigation: }
       expect(response).to redirect_to(person_path(other, navigation:))
 
-      get href, params: { record_fragment: 'localities' }, headers: { 'Turbo-Frame' => 'person-record-localities' }
+      return_link = nav.css('a').find { |anchor| anchor.text.strip == 'Return to search' }['href']
+      expect(return_link).to eq("#{person_path(person)}/return_to_search")
+      get return_link, params: { navigation: }
+      expect(response).to redirect_to(people_path(navigation))
+
+      get picker_localities_path(return_to: href), headers: { 'Turbo-Frame' => 'header-locality-picker' }
       menu = Nokogiri::HTML.fragment(response.body)
       expect(menu.at_css('input[name="return_to"]')['value']).to eq(href)
     end
@@ -153,11 +160,21 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     get path
     expect(cache_status).to eq('HIT')
     expect(response.body).to eq(public_html)
-    link = Nokogiri::HTML(response.body).at_css('#person-record-navigation a[rel~="next"]')['href']
+    nav = Nokogiri::HTML(response.body).at_css('nav[aria-label="Record navigation"]')
+    link = nav.at_css('a[rel~="next"]')['href']
     expect(link).to eq(next_person_path(person))
 
     get link
     expect(response).to redirect_to(person_path(last, navigation: criteria.merge(results: '1')))
+
+    return_link = nav.css('a').find { |anchor| anchor.text.strip == 'Return to search' }['href']
+    get return_link
+    expect(response).to redirect_to(people_path)
+    follow_redirect!
+    expect(response).to redirect_to(people_path(criteria))
+
+    get return_link, params: { navigation: { results: '1' } }
+    expect(response).to redirect_to(people_path(results: '1'))
   end
 
   it 'shares the normal document across unused query and request body parameters' do
@@ -165,7 +182,7 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(cache_status).to eq('MISS')
     public_html = response.body
 
-    get path, params: { utm_source: 'grid', record_fragment: 'unused' }
+    get path, params: { utm_source: 'grid', record_fragment: 'localities' }
     expect(cache_status).to eq('HIT')
     expect(response.body).to eq(public_html)
 
@@ -181,25 +198,27 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     get path
     expect(cache_status).to eq('MISS')
     public_html = response.body
-    menu = Nokogiri::HTML(public_html).at_css('#person-record-localities')
-    expect(menu.at_css('.dropdown-toggle').text).to eq('Localities')
+    menu = Nokogiri::HTML(public_html).at_css('li[data-locality-picker]')
+    expect(menu.at_css('a[data-locality-picker-label]').text.strip).to eq('Localities')
+    expect(menu.at_css('turbo-frame#header-locality-picker[loading=eager]')).to be_present
     expect(menu.css('form')).to be_empty
 
-    get path, params: { record_fragment: 'localities' }
+    picker_path = picker_localities_path(return_to: path)
+    get picker_path
     expect(response.headers['Cache-Control']).to include('no-store')
-    expect(Nokogiri::HTML.fragment(response.body).at_css('.dropdown-toggle').text).to eq(first_locality.short_name)
+    selected = Nokogiri::HTML.fragment(response.body).at_css('[aria-current="true"]')
+    expect(selected['data-locality-label']).to eq(first_locality.short_name)
 
     open_session do |visitor|
       visitor.put set_locality_path(second_locality), params: { return_to: path }
       visitor.get path
-      expect(visitor.response.headers['X-HistoryForge-People-Cache']).to eq('HIT')
+      expect(visitor.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
       expect(visitor.response.body).to eq(public_html)
 
-      visitor.get path, params: { record_fragment: 'localities' }
+      visitor.get picker_path
       expect(visitor.response.headers['Cache-Control']).to include('no-store')
-      menu = Nokogiri::HTML.fragment(visitor.response.body).at_css('#person-record-localities')
-      expect(menu.at_css('.dropdown-toggle').text).to eq(second_locality.short_name)
-      expect(menu.at_css('[aria-current="true"]').text).to include(second_locality.short_name)
+      menu = Nokogiri::HTML.fragment(visitor.response.body).at_css('#header-locality-picker')
+      expect(menu.at_css('[aria-current="true"]')['data-locality-label']).to eq(second_locality.short_name)
       expect(menu.at_css('input[name="return_to"]')['value']).to eq(path)
     end
   end
@@ -214,8 +233,9 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
 
     get path
     expect(cache_status).to eq('HIT')
-    get path, params: { record_fragment: 'localities' }
-    expect(Nokogiri::HTML.fragment(response.body).at_css('.dropdown-toggle').text).to eq(locality.short_name)
+    get picker_localities_path(return_to: path)
+    selected = Nokogiri::HTML.fragment(response.body).at_css('[aria-current="true"]')
+    expect(selected['data-locality-label']).to eq(locality.short_name)
   end
 
   it 'shares negotiated HTML and the explicit HTML route in one cache entry' do
@@ -230,23 +250,45 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
       expect(cache_status).to eq('HIT')
       expect(response.body).to eq(public_html)
     end
+
+    # A live render must also select HTML when Rails prefers JSON from Accept.
+    ENV['HF_ACTION_CACHE'] = '0'
+    get path, headers: { 'Accept' => 'application/json, text/html;q=0.8' }
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq('text/html')
+    expect(cache_status).to be_nil
+    expect(response.body).to eq(public_html)
   end
 
-  it 'renders an anonymous flash without sharing it in the cached document' do
+  it 'returns an empty 406 without looking up the record or consulting its warm cache' do
     get path
     expect(cache_status).to eq('MISS')
-    public_html = response.body
+    allow(Person).to receive(:find).and_call_original
+    allow(People::DetailPageCache).to receive(:capture).and_call_original
 
-    notice = 'This message is for the current visitor.'
-    flash = ActionDispatch::Flash::FlashHash.new
-    flash.now[:notice] = notice
-    get path, env: { ActionDispatch::Flash::KEY => flash }
-    expect(cache_status).to eq('BYPASS')
-    expect(Nokogiri::HTML(response.body).at_css('#alerts').text).to include(notice)
+    get path, headers: { 'Accept' => 'application/json' }
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+    expect(cache_status).to be_nil
 
-    get path
-    expect(cache_status).to eq('HIT')
-    expect(response.body).to eq(public_html)
+    get person_path(person, format: :json), headers: { 'Accept' => 'text/html' }
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+    expect(cache_status).to be_nil
+    expect(Person).not_to have_received(:find)
+    expect(People::DetailPageCache).not_to have_received(:capture)
+  end
+
+  it 'omits a guest notice from public HTML with caching on or off' do
+    [['1', 'MISS'], ['1', 'HIT'], ['0', nil]].each do |flag, status|
+      ENV['HF_ACTION_CACHE'] = flag
+      flash = ActionDispatch::Flash::FlashHash.new
+      flash.now[:notice] = 'A message for this visitor.'
+      get path, env: { ActionDispatch::Flash::KEY => flash }
+
+      expect(cache_status).to eq(status)
+      expect(response.body).not_to include('A message for this visitor.')
+    end
   end
 
   it 'renders signed-in requests without reusing anonymous HTML' do
@@ -296,38 +338,77 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     expect(response.body).to include('A revised narrative.')
   end
 
-  it 'uses the current public census settings even with a warm cache generation' do
-    create(:census1910_record, person:, age: 30, reviewed_at: Time.current)
+  it 'shows only readable buildings on Person narratives, including on a cache hit' do
+    reviewed = create(:building, :reviewed)
+    unreviewed = create(:building, reviewed_at: nil)
+    narrative = create(
+      :narrative,
+      created_by: create(:administrator),
+      reviewed_at: Time.current,
+      story: 'A narrative about both properties.',
+      sources: 'Local archives.',
+      people: [person],
+      buildings: [reviewed, unreviewed]
+    )
+    narrative_links = "#narrative_#{narrative.id} a"
+
+    %w[MISS HIT].each do |status|
+      get path
+      expect(response).to have_http_status(:ok)
+      expect(cache_status).to eq(status)
+      links = Nokogiri::HTML(response.body).css(narrative_links).map { |link| link['href'] }
+      expect(links).to contain_exactly(building_path(reviewed))
+    end
+
+    reviewed.update!(reviewed_at: nil)
     get path
     expect(cache_status).to eq('MISS')
-    expect(response.body).to include('Census appearance')
+    expect(Nokogiri::HTML(response.body).css(narrative_links)).to be_empty
 
-    Setting.find_by!(key: 'enabled_public_1910').update_columns(value: '0')
+    sign_in create(:administrator)
     get path
-
-    expect(cache_status).to eq('MISS')
-    expect(response.body).not_to include('Census appearance')
+    expect(cache_status).to eq('BYPASS')
+    links = Nokogiri::HTML(response.body).css(narrative_links).map { |link| link['href'] }
+    expect(links).to include(
+      building_path(reviewed),
+      building_path(unreviewed),
+      edit_person_narrative_path(person, narrative)
+    )
   end
 
-  it 'leaves the ordinary HTML response in place when caching is disabled' do
+  it 'renders the same public document when caching is disabled' do
+    first_locality, = create_list(:locality, 2)
+    put set_locality_path(first_locality), params: { return_to: path }
+    get path
+    expect(cache_status).to eq('MISS')
+    public_html = response.body
+
     ENV['HF_ACTION_CACHE'] = '0'
     get path
 
     expect(response).to have_http_status(:ok)
     expect(cache_status).to be_nil
+    expect(response.body).to eq(public_html)
+    expect(response.headers['Set-Cookie']).to be_nil
+
+    get picker_localities_path(return_to: path)
+    selected = Nokogiri::HTML.fragment(response.body).at_css('[aria-current="true"]')
+    expect(selected['data-locality-label']).to eq(first_locality.short_name)
   end
 
-  it 'renders current content when a durable invalidation failure suspends a warm entry' do
+  it 'returns the public document if HTML population fails' do
+    html_key = satisfy { |key| Array(key).first == People::DetailPageCache::NAMESPACE && key.include?('html') }
+    allow(store).to receive(:write).and_call_original
+    allow(store).to receive(:write).with(html_key, any_args).and_return(false)
+
+    get path
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('ERROR')
+    public_html = response.body
+
+    allow(store).to receive(:write).with(html_key, any_args).and_call_original
     get path
     expect(cache_status).to eq('MISS')
-    expect(response.body).to include('A local historian.')
-
-    person.update_columns(description: '<p>A newly revised biography.</p>')
-    Setting.insert_all!([{ key: People::DetailPageCache::FAILURE_KEY, value: '1' }])
-    get path
-
-    expect(response).to have_http_status(:ok)
-    expect(cache_status).to eq('BYPASS')
-    expect(response.body).to include('A newly revised biography.')
+    expect(response.body).to eq(public_html)
   end
 end

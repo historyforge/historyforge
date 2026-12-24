@@ -1,14 +1,17 @@
 # frozen_string_literal: true
 
 class BuildingSearch < SearchQueryBuilder
+  NEARBY_LIMIT = 5
+
   attr_reader :num_residents, :near, :building_params
   attr_accessor :people, :expanded
 
-  def self.generate(params: {}, user: nil, creator_scope: nil, census_search: nil)
+  def self.generate(params: {}, user: nil, creator_scope: nil, census_search: nil, list_ability: nil)
     new(
       user:,
       creator_scope:,
       census_search:,
+      list_ability:,
       building_params: params[:buildingParams] && parse_params(params[:buildingParams]),
       scope: params[:scope] && params[:scope] != 'on' && params[:scope].to_sym,
       **params.slice(:s, :f, :g, :from, :to, :sort, :people, :near)
@@ -36,7 +39,11 @@ class BuildingSearch < SearchQueryBuilder
   def scoped
     active? && builder.left_outer_joins(:addresses)
 
-    if navigation
+    if @list_ability
+      builder.merge(Building.accessible_by(@list_ability))
+      # Multiple matching address rows must count as one building before pagination.
+      builder.group('buildings.id')
+    elsif navigation
       builder.merge(Building.accessible_by(Ability.new(user)))
     elsif !user
       builder.reviewed
@@ -50,7 +57,7 @@ class BuildingSearch < SearchQueryBuilder
 
     if from
       builder.offset(from) if from.positive?
-      builder.limit(to - from)
+      builder.limit(to - from) unless near
     end
 
     prepare_expanded_search if expanded
@@ -62,13 +69,19 @@ class BuildingSearch < SearchQueryBuilder
 
   memoize :scoped
 
+  # @return [Integer] The grid's result count, including the limit on nearby searches.
+  def total_records
+    return super unless near || @list_ability
+
+    # Count grouped buildings and distance projections as rows, preserving the nearby limit.
+    Building.unscoped.from(scoped, :matching_buildings).count
+  end
+
   # Finds neighbors in the filtered grid, keeping the first row per building.
   # @param record_id [Integer] The current building's ID.
   # @return [Hash, nil] Adjacent building IDs with wraparound, or nil when the building is outside the results.
   def adjacent_record_ids(record_id)
-    # The distance search already limits the ordered result to five rows. The
-    # limit applies before deduplication, and distance is a Geocoder SQL alias.
-    return navigation_neighbors(record_id, unique: true) if near
+    return nearby_neighbors(record_id) if near
 
     @navigation = true
     # Address joins can repeat a building. The neighbor query deduplicates the
@@ -116,6 +129,29 @@ class BuildingSearch < SearchQueryBuilder
 
   private
 
+  # Geocoder orders by a distance alias in its projection. Keep that projection
+  # in the limited query and read the IDs from the outer query.
+  # @return [Hash, nil] Wrapped neighbors among the first five rows after deduplication.
+  def nearby_neighbors(record_id)
+    return unless record_id
+
+    @navigation = true
+    nearby = scoped.except(:offset).limit(NEARBY_LIMIT)
+    navigation_id = Building.arel_table[:id].as('navigation_id')
+    sql = "SELECT navigation_id FROM (#{nearby.select(navigation_id).to_sql}) AS nearby_buildings"
+    ordered_ids = Building.with_connection do |connection|
+      connection.select_values(sql, 'Nearby building navigation')
+    end.uniq
+
+    index = ordered_ids.index(record_id)
+    return unless index
+
+    {
+      previous_id: ordered_ids.fetch(index - 1),
+      next_id: ordered_ids.fetch((index + 1) % ordered_ids.length),
+    }
+  end
+
   def filter_column(field)
     {
       'locality_id' => 'locality',
@@ -130,7 +166,9 @@ class BuildingSearch < SearchQueryBuilder
   def filter_by_distance
     coordinates = near.split('+').map(&:to_d)
     builder.near(coordinates)
-    builder.limit(5)
+    # A grid block can only slice the first five results in distance order.
+    limit = @list_ability && from ? [[to, NEARBY_LIMIT].min - from, 0].max : NEARBY_LIMIT
+    builder.limit(limit)
   end
 
   def prepare_expanded_search

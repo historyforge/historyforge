@@ -1,0 +1,91 @@
+- person = page.person
+- summary = page.summary
+- has_biography = summary || page.authored_description.present?
+.row.person-section
+  - if has_biography
+    section.person-biography.col-lg-8.mb-3.mb-lg-0 aria-label="Biography"
+      - if summary
+        - summary.split("\n\n").each do |paragraph|
+          p.mt-0.mb-2= paragraph
+        p.small.mt-0.mb-0
+          ' Census sources:
+          = safe_join(page.summary_source_links.map { |source| link_to(source[:label], source[:url]) }, ', ')
+      - if page.authored_description.present?
+        .person-description class=("mt-2" if summary)
+          = auto_link(simple_format(page.authored_description), html: { target: '_blank', rel: 'nofollow' })
+  .col-lg-4
+    .card.p-2
+      table.table.table-sm.table-borderless.mb-0 aria-label="Person details"
+        tbody
+          - page.detail_rows.each do |label, value|
+            tr
+              th scope="row"= label
+              td= value
+
+- if page.census_records.any?
+  - show_table_option = page.show_census_table?
+  section.person-census.person-section aria-labelledby="person-census-heading" data-controller=("census-view" if show_table_option)
+    .d-flex.flex-wrap.align-items-center.justify-content-between.gap-2.mb-3
+      h2#person-census-heading.h4.mb-0= page.census_records.one? ? 'Census appearance' : 'Life in the census'
+      - if show_table_option
+        .btn-group.btn-group-sm role="group" aria-label="Census record view" class="d-none" data-target="census-view.controls"
+          button.btn.btn-outline-secondary.active type="button" aria-pressed="true" aria-controls="person-census-cards" data-target="census-view.cardsButton" data-action="census-view#showCards" Cards
+          button.btn.btn-outline-secondary type="button" aria-pressed="false" aria-controls="person-census-table" data-target="census-view.tableButton" data-action="census-view#showTable" = page.editable? ? 'Matching tables' : 'Table'
+    #person-census-cards data-target="census-view.cards"
+      = render 'people/main/census_appearances', records: page.census_records, households: page.census_households, column_count: page.census_card_columns
+    - if show_table_option
+      #person-census-table hidden=true data-target="census-view.table"
+        - if page.editable?
+          h3.h5 Census records
+        = render 'people/main/census_comparison', records: page.census_records, linked_household: false
+        - page.linked_households.each do |year, records|
+          h3.h5.mt-3= "Linked household members in the #{year} census"
+          = render 'people/main/census_comparison', records:, linked_household: true
+
+.person-associated-content
+  = render 'media/display_on_associated_record', item: person, photos: page.photos, audios: page.audios, videos: page.videos, compact: true, photo_columns: page.photo_columns
+  = render 'people/main/associated_narratives', narratives: page.narratives, person:
+
+- possible_matches = page.possible_unmatched_records
+- if possible_matches.any?
+  .card.mb-3
+    .card-header Possible Census Records
+    = table do
+      thead
+        tr
+          th Year
+          th Name
+          th
+            | Relation
+            span.d-none.d-lg-inline &nbsp;to Head
+          th Address
+          th Age
+          th Race
+          th POB
+          th Marriage
+          th Occupation
+          th
+      tbody
+        - possible_matches.each do |row|
+          tr
+            td= row.year
+            td.text-nowrap= link_to row.name, row
+            td= row.relation_to_head if row.year >= 1880
+            td.text-nowrap= row.street_address
+            td= row.age
+            td= row.race
+            td= row.pob
+            td= row.marital_status if row.year >= 1880
+            td= row.occupation
+            td
+              = form_for row do |form|
+                = hidden_field_tag 'census_record[person_id]', person.id
+                = hidden_field_tag 'context', 'person'
+                = form.submit 'Match!', class: 'btn btn-sm btn-secondary'
+
+- if person.notes? && page.editable?
+  .card.mb-3
+    .card-header
+      | Additional Notes
+    .card-body
+      = simple_format person.notes

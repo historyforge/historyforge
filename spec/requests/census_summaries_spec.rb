@@ -51,8 +51,22 @@ RSpec.describe 'Census summaries', type: :request do
     expect(form.at_css('input[name="summary_rows[sex]"]')['value']).to eq('value:Female')
 
     filters = Rack::Utils.parse_nested_query(URI.parse(row_path).query)
-    get buildings_path(format: :json), params: { people: 1910, peopleParams: filters.fetch('s'),
-                                                 summary_rows: filters.fetch('summary_rows') }
+    map_criteria = { people: 1910, peopleParams: filters.fetch('s'), summary_rows: filters.fetch('summary_rows') }
+    get buildings_path, params: map_criteria
+    expect(response).to have_http_status(:ok)
+    building_list = response.parsed_body
+    get building_list.at_css('#grid')['data-results-url']
+    expect(response).to have_http_status(:ok)
+    address = response.parsed_body.sole.fetch('street_address')
+    expect(address.fetch('id')).to eq(included.id)
+    href_query = Rack::Utils.parse_nested_query(URI.parse(address.fetch('href')).query)
+    expect(href_query.fetch('navigation').fetch('summary_rows')).to eq(filters.fetch('summary_rows'))
+
+    download_csv building_list.at_css('[data-grid-csv]')['href']
+    expect(response).to have_http_status(:ok)
+    expect(CSV.parse(response.body).drop(1).map { |row| row.last.to_i }).to eq([included.id])
+
+    get forge_buildings_path(format: :json), params: map_criteria
     expect(response.parsed_body.fetch('buildings').pluck('id')).to eq([included.id])
 
     download_csv census_summary_path(query.merge(format: :csv))
@@ -214,6 +228,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'opens exactly the reviewed records with blank sex within the selected locality and page' do
+    allow(DetailPages::Cache).to receive(:enabled?).and_return(false)
     locality = create(:locality)
     attributes = { locality:, page_number: 3, reviewed_at: Time.current }
     blank = create(:census1910_record, **attributes, sex: nil)
@@ -242,17 +257,24 @@ RSpec.describe 'Census summaries', type: :request do
     get grid['data-results-url'], params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
     rows = response.parsed_body
     expect(rows.map { |record| record.dig('name', 'id') }).to contain_exactly(blank.id, whitespace.id)
-    get rows.first.dig('name', 'href'), params: { record_fragment: 'navigation' },
-                                      headers: { 'Turbo-Frame' => 'census-record-navigation' }
+    detail_url = rows.first.dig('name', 'href')
+    criteria = Rack::Utils.parse_nested_query(URI.parse(detail_url).query).fetch('navigation')
+    get detail_url
     expect(response).to have_http_status(:ok)
-    neighbor = Nokogiri::HTML(response.body).css('a').find { |candidate| candidate.text.strip == 'Next' }
-    expect(Rack::Utils.parse_nested_query(URI.parse(neighbor['href']).query).dig('navigation', 'summary_rows')).to eq(
+    navigation = Nokogiri::HTML(response.body).at_css('nav[aria-label="Record navigation"]')
+    neighbor = navigation.css('a').find { |candidate| candidate.text.strip == 'Next' }
+    get neighbor['href'], params: { navigation: criteria }
+    expect(response).to have_http_status(:see_other)
+    expect(URI.parse(response.location).path).to eq(census_record_path(year: 1910, id: rows.last.dig('name', 'id')))
+    expect(Rack::Utils.parse_nested_query(URI.parse(response.location).query).dig('navigation', 'summary_rows')).to eq(
       'sex' => 'blank'
     )
 
-    return_link = Nokogiri::HTML(response.body).css('a').find { |candidate| candidate.text.strip == 'Return to search' }
-    expect(Rack::Utils.parse_nested_query(URI.parse(return_link['href']).query)).to include('results' => '1')
-    get return_link['href']
+    return_link = navigation.css('a').find { |candidate| candidate.text.strip == 'Return to search' }
+    get return_link['href'], params: { navigation: criteria }
+    expect(response).to have_http_status(:see_other)
+    expect(Rack::Utils.parse_nested_query(URI.parse(response.location).query)).to include('results' => '1')
+    follow_redirect!
     expect(response).to have_http_status(:ok)
     expect(response.body).to include('2 matching records')
 
@@ -274,7 +296,8 @@ RSpec.describe 'Census summaries', type: :request do
     html = Nokogiri::HTML(response.body)
     { 'Black' => [black.id], 'Afghan' => [afghan.id], 'Unknown' => [unknown.id, legacy_unknown.id] }.each do |label, ids|
       link = html.at_css("a[aria-label='View records for #{label}']")['href']
-      get link, params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
+      get link
+      get response.parsed_body.at_css('#grid')['data-results-url']
 
       expect(response.parsed_body.map { |record| record.dig('name', 'id') }).to match_array(ids)
     end
@@ -289,8 +312,8 @@ RSpec.describe 'Census summaries', type: :request do
     filters = response.parsed_body.fetch('filters')
     %w[sex race].each do |field|
       expect(filters.fetch(field).fetch('choices')).to include(['Left blank', 'blank'])
-      get census_records_path(year: 1910, format: :json), params: { s: { "#{field}_in" => ['blank'] } }
-      expect(response.parsed_body.pluck('id')).to eq([blank.id])
+      get grid_census_records_path(year: 1910, format: :json), params: { s: { "#{field}_in" => ['blank'] } }
+      expect(response.parsed_body.pluck('name').pluck('id')).to eq([blank.id])
     end
   end
 
@@ -340,8 +363,8 @@ RSpec.describe 'Census summaries', type: :request do
     expect(response.parsed_body.map { |item| item.dig('name', 'id') }).to eq([record.id])
 
     filters = Rack::Utils.parse_nested_query(URI.parse(row).query)
-    get buildings_path(format: :json), params: { people: 1900, peopleParams: filters.fetch('s'),
-                                                 summary_rows: filters.fetch('summary_rows') }
+    get forge_buildings_path(format: :json), params: { people: 1900, peopleParams: filters.fetch('s'),
+                                                       summary_rows: filters.fetch('summary_rows') }
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body.fetch('buildings').pluck('id')).to eq([included.id])
     expect(response.parsed_body.dig('meta', 'info')).to eq('Found 1 person in 1 building.')
@@ -535,7 +558,8 @@ RSpec.describe 'Census summaries', type: :request do
 
     expect(html.at_css('a[aria-label="View records for 5 - 9"]')).to be_nil
     link = html.at_css('a[aria-label="View records for 1 - 4"]')['href']
-    get link, params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
+    get link
+    get response.parsed_body.at_css('#grid')['data-results-url']
     expect(response.parsed_body.map { |record| record.dig('name', 'id') }).to contain_exactly(one_year_old.id, twelve_months_old.id)
   end
 
@@ -612,7 +636,8 @@ RSpec.describe 'Census summaries', type: :request do
     expect(totals).to eq('Included in chart' => '3', 'Blank' => '1', 'Outside the chart range' => '1', 'Matching records' => '5')
 
     link = html.at_css('a[aria-label="View records for Outside the chart range"]')['href']
-    get link, params: { from: 0, to: 100 }, headers: { 'Accept' => 'application/json' }
+    get link
+    get response.parsed_body.at_css('#grid')['data-results-url']
     expect(response.parsed_body.map { |record| record.dig('name', 'id') }).to eq([outlier.id])
   end
 

@@ -25,6 +25,48 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
     expect(response).to have_http_status(:ok)
   end
 
+  it 'downloads every matching People row in grid order despite a supplied row range' do
+    locality = create(:locality)
+    people = (1800..1902).map do |year|
+      create(:person, last_name: 'Smith', birth_year: year, localities: [locality])
+    end
+    create(:person, last_name: 'Smith')
+    fields = %w[birth_year name]
+    apply_columns(columns_people_path, f: fields)
+    criteria = {
+      locality_slug: locality.slug,
+      s: { names_last_name_eq: 'Smith' },
+      sort: { '0' => { colId: 'birth_year', sort: 'desc' } }
+    }
+    get people_path, params: criteria
+    results = grid_url(response)
+    csv = csv_url(response)
+
+    grid_rows = [[0, 100], [100, 200]].flat_map do |from, to|
+      get results, params: { from:, to: }
+      expect(response).to have_http_status(:ok)
+      response.parsed_body
+    end
+    grid_ids = grid_rows.map { |row| row.dig('name', 'id') }
+    navigation = query(grid_rows[99].dig('name', 'href')).fetch('navigation')
+    get next_person_path(grid_ids[99], navigation:)
+    expect(response).to redirect_to(grid_rows[100].dig('name', 'href'))
+
+    download_csv csv, from: 100, to: 101
+    expect(response).to have_http_status(:ok)
+    rows = CSV.parse(response.body)
+    expect(rows.first).to eq((fields + ['id']).map { |field| Translator.label(Person, field) })
+    expect(rows.drop(1).map { |row| row.last.to_i }).to eq(grid_ids)
+    expect(grid_ids).to eq(people.reverse.map(&:id))
+    expect(session[:locality]).to eq(locality.id)
+
+    get people_path
+    expect(response).to have_http_status(:redirect)
+    expect(query(response.location)).to include(JSON.parse(criteria.except(:locality_slug).to_json))
+    follow_redirect!
+    expect(query(grid_url(response)).fetch('f')).to eq(fields)
+  end
+
   [false, true].each do |authenticated|
     context(authenticated ? 'signed in' : 'as a guest') do
       before do
@@ -37,7 +79,7 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
       it "renders filter-only People links and pins each tab's grid and CSV to its displayed columns" do
         older = create(:person, birth_year: 1850)
         newer = create(:person, birth_year: 1900)
-        create(:person, birth_year: 1950)
+        outside_search = create(:person, birth_year: 1950)
         criteria = {
           s: { birth_year_in: %w[1850 1900] },
           sort: { '0' => { colId: 'birth_year', sort: 'desc' } }
@@ -49,6 +91,7 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
         expect(response).to have_http_status(:ok)
         results = grid_url(response)
         csv = csv_url(response)
+        expect(URI.parse(results).path).to eq(grid_people_path(format: :json))
         expect(query(results)).to include(JSON.parse(criteria.to_json).merge('f' => fields))
         expect(query(csv)).to include(JSON.parse(criteria.to_json).merge('f' => fields))
 
@@ -59,10 +102,16 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
 
         get results, params: { from: 0, to: 1 }, headers: { 'Accept' => 'application/json' }
         expect(response).to have_http_status(:ok)
-        expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([newer.id])
-        expect(response.parsed_body.first.fetch('birth_year')).to eq(1900)
+        first_row = response.parsed_body.sole
+        expect(first_row.dig('name', 'id')).to eq(newer.id)
+        expect(first_row.fetch('birth_year')).to eq(1900)
         get results, params: { from: 1, to: 2 }, headers: { 'Accept' => 'application/json' }
-        expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([older.id])
+        second_row = response.parsed_body.sole.fetch('name')
+        expect(second_row.fetch('id')).to eq(older.id)
+
+        navigation = query(first_row.dig('name', 'href')).fetch('navigation')
+        get next_person_path(newer, navigation:)
+        expect(response).to redirect_to(second_row.fetch('href'))
 
         download_csv csv
         expect(response).to have_http_status(:ok)
@@ -71,6 +120,9 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
           [anything, '1900', newer.id.to_s],
           [anything, '1850', older.id.to_s]
         ])
+
+        get grid_people_path(format: :json), params: { s: { birth_year_eq: '1950' }, f: ['name'] }
+        expect(response.parsed_body.sole.dig('name', 'id')).to eq(outside_search.id)
 
         get people_path
         expect(response).to have_http_status(:redirect)
@@ -139,6 +191,30 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
         expect(query(grid_url(response)).fetch('f')).to eq(fields_1940)
       end
 
+      it 'restores Census filters in the newly selected locality' do
+        first_locality = create(:locality)
+        selected_locality = create(:locality)
+        create(:census1910_record, locality: first_locality, last_name: 'Brown', reviewed_at: Time.current)
+        matching = create(:census1910_record, locality: selected_locality, last_name: 'Brown', reviewed_at: Time.current)
+        create(:census1910_record, locality: selected_locality, last_name: 'Jones', reviewed_at: Time.current)
+        search = { s: { last_name_eq: 'Brown' }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
+
+        get census_search_path(year: 1910), params: search.merge(locality_slug: first_locality.slug)
+        expect(response).to have_http_status(:ok)
+        put set_locality_path(selected_locality)
+
+        get census_records_path(year: 1910)
+        expect(response).to redirect_to(census_search_path(year: 1910, **search))
+        follow_redirect!
+        expect(response).to have_http_status(:ok)
+
+        headers = Nokogiri::HTML(response.body).css('#main-header a.dropdown-toggle').map { |link| link.text.strip }
+        expect(headers).to include(selected_locality.short_name)
+        get grid_url(response), params: { from: 0, to: 10 }, headers: { 'Accept' => 'application/json' }
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([matching.id])
+      end
+
       it "does not restore one visitor's search or columns for another visitor" do
         apply_columns(columns_people_path, f: %w[name birth_year])
         get people_path, params: { s: { birth_year_eq: '1900' } }
@@ -153,6 +229,28 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
         expect(query(grid_url(other.response)).fetch('f')).to eq(PersonSearch.new.default_fields)
       end
     end
+  end
+
+  it 'ignores an older saved Census locality selection but keeps a locality search filter' do
+    old_locality = create(:locality)
+    selected_locality = create(:locality)
+    first, second = create_list(:census1910_record, 2, locality: selected_locality, reviewed_at: Time.current)
+    user = create(:active_user)
+    post user_session_path, params: { user: { email: user.email, password: 'b1g_sekrit' } }
+
+    search = { s: { locality_id_in: [selected_locality.id.to_s] }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
+    user.search_params.create!(model: 'nineteen_ten', params: search.merge(locality_slug: old_locality.slug))
+    put set_locality_path(selected_locality)
+
+    get next_census_record_path(year: 1910, id: first.id)
+    expect(response).to redirect_to(census_record_path(year: 1910, id: second.id, navigation: search.merge(results: '1')))
+
+    get census_records_path(year: 1910)
+    expect(response).to redirect_to(census_search_path(year: 1910, **search))
+
+    explicit = search.merge(results: '1', locality_slug: old_locality.slug)
+    get return_to_search_census_record_path(year: 1910, id: first.id), params: { navigation: explicit }
+    expect(response).to redirect_to(census_search_path(year: 1910, **explicit))
   end
 
   it 'keeps saved People columns and filters after signing in again' do

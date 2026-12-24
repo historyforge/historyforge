@@ -2,84 +2,36 @@
 
 module People
   class MainController < ApplicationController
-    include FastMemoize
     include CachesDetailPage
-    include SearchResultNavigation
-    include RenderCsv
+    include AdvancedRestoreSearch
     include SqlInjectionProtection
 
     NAVIGATION_FILTERS = [].freeze
 
-    before_action :load_people_search, only: %i[index columns]
-
-    # Serves the authorized search as HTML, CSV, or JSON.
+    # Restores and configures the HTML People list.
     def index
+      return head :not_acceptable unless request.negotiate_mime([Mime[:html]]) == Mime[:html]
+
+      authorize! :read, Person
+      @search = PersonSearch.generate(
+        params: search_params,
+        user: current_user,
+        creator_scope: creator_search_scope(Person)
+      )
       @translator = PersonGridTranslator.new(@search)
-      respond_to do |format|
-        format.html
-        format.json do
-          navigation = grid_navigation_context
-          render json: @translator.row_data { |id| person_path(id, navigation:) }
-        end
-        format.csv do
-          render_csv(
-            'people', Person, path: download_people_csv_path, retry_path: people_path(format: :csv),
-            values_for: SearchFields.method(:values)
-          )
-        end
-        format.any { head :not_acceptable }
-      end
     end
 
-    def autocomplete
-      people = Person.name_fuzzy_matches(params[:term])
-                     .limit(10)
-                     .preload(:names)
-      data = people.map do |person|
-        {
-          id: person.id,
-          years: person.years,
-          birth_year: person.birth_year,
-          death_year: person.death_year,
-          name: person.name,
-          see_names: person.names.map(&:name),
-          sex: person.sex,
-        }
-      end
-      render json: data
-    end
-
-    # Renders the HTML detail page for a readable Person. The versioned API serves JSON.
+    # Serves the authorized HTML detail document. The page builder runs on live renders.
     def show
-      fragment = detail_record_fragment
-      no_store if fragment || user_signed_in?
-      prepare_detail_cache(full_document: standard_detail_document?(fragment))
-      return if render_cached_detail
-
-      # The Forge layout uses the model to offer an editor a link out of the frame.
-      @person = Person.find params[:id]
-      authorize! :read, @person
-      respond_to do |format|
-        format.html do
-          case fragment
-          when 'localities' then return render_locality_fragment
-          when 'navigation' then return render_navigation_fragment
-          end
-
-          @public_detail_document = @detail_cache&.ready?
-          navigation = search_navigation_context unless @public_detail_document || params[:forge_view] == '1'
-          page = BuildDetailPage.call(
-            person: @person,
-            census_readable: method(:census_record_readable?),
-            ability: current_ability,
-            url_options: url_options.except(:_recall),
-            navigation:
-          )
-          request.session_options[:skip] = true if @public_detail_document
-          locals = { page: }
-          render :show, locals: locals unless render_detail_cache_miss(locals:)
-        end
-        format.any { head :not_acceptable }
+      serve_detail_page(cache: DetailPageCache) do
+        person = Person.find(params[:id])
+        authorize! :read, person
+        BuildDetailPage.call(
+          person:,
+          census_readable: method(:census_record_readable?),
+          ability: current_ability,
+          url_options: url_options.except(:_recall)
+        )
       end
     end
 
@@ -130,65 +82,9 @@ module People
 
     private
 
-    def cacheable_detail_request?
-      cacheable_html_detail_request?(:html)
-    end
-
-    def capture_detail_cache(read_only:)
-      DetailPageCache.capture(id: request.path_parameters[:id], context: detail_cache_context, read_only:)
-    end
-
-    def detail_cache_suspended? = DetailPageCache.suspended?
-
-    # Apply the same record authorization as an uncached HTML request.
-    def authorize_cached_detail!
-      authorize! :read, Person.uncached { Person.find(params[:id]) }
-    end
-
-    def report_detail_cache(status)
-      response.set_header('X-HistoryForge-People-Cache', status)
-      Rails.logger.info("People detail cache status=#{status}")
-    end
-
-    def render_locality_fragment
-      navigation = explicit_grid_navigation(*NAVIGATION_FILTERS)
-      render partial: 'layouts/person_locality_menu',
-             locals: { localities: LocalityPicker.entries, active_locality: Current.locality_id,
-                       return_path: person_path(@person, navigation:) }
-    end
-
-    def render_navigation_fragment
-      navigation = search_navigation_context
-      render partial: 'layouts/detail_navigation_frame',
-             locals: { frame_id: 'person-record-navigation',
-                       previous_path: previous_person_path(@person, navigation:),
-                       next_path: next_person_path(@person, navigation:) }
-    end
-
-    def load_people_search
-      authorize! :read, Person
-      @search = PersonSearch.generate(
-        params: search_params, user: current_user, creator_scope: creator_search_scope(Person)
-      )
-    end
-
-    def navigation_search(navigation)
-      PersonSearch.generate(params: navigation, user: current_user, creator_scope: creator_search_scope(Person))
-    end
-
-    def navigation_detail_path(id, navigation: nil)
-      person_path(id, navigation:)
-    end
-
     def search_params
-      grid_search_params
+      grid_search_params.except(:from, :to)
     end
-
-    def resource_class
-      Person
-    end
-
-    helper_method :resource_class
 
     def resource_params
       params.require(:person).permit :first_name, :last_name, :middle_name, :ever_enslaved,

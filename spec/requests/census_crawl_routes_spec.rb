@@ -3,26 +3,29 @@
 require 'rails_helper'
 
 RSpec.describe 'Census crawl routes', type: :request do
+  include_context 'CSV download verification'
+
   let(:query) { 's%5Blast_name_cont%5D=Van+Dyke&facet=race&facet=sex&ref=https%3a%2f%2fexample.test%2fsearch%20results' }
 
-  it 'permanently redirects filtered HTML indexes without rewriting the query string' do
+  it 'permanently redirects the legacy year URL without rewriting the query string' do
     expect(census_search_path(year: 1910)).to eq('/census/us/1910/search')
 
     get "/census/1910?#{query}"
 
     expect(response).to have_http_status(:moved_permanently)
-    expect(response.location).to eq("http://www.example.com/census/us/1910/search?#{query}")
+    expect(response.location).to eq("http://www.example.com/census/us/1910?#{query}")
 
     follow_redirect!
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('text/html')
   end
 
-  it 'permanently redirects legacy filtered CSV exports with their query string' do
+  it 'permanently redirects legacy CSV to the canonical year challenge with its query string' do
     get "/census/1910.csv?#{query}"
 
     expect(response).to have_http_status(:moved_permanently)
-    expect(response.location).to eq("http://www.example.com/census/us/1910/search.csv?#{query}")
+    expect(response.location).to eq("http://www.example.com/census/us/1910.csv?#{query}")
+    follow_redirect!
     expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
   end
 
@@ -70,11 +73,54 @@ RSpec.describe 'Census crawl routes', type: :request do
     expect(warnings).to be_empty
   end
 
-  it 'serves the filtered legacy machine-readable index at the existing year URL' do
-    get '/census/1910.json?s%5Blast_name_cont%5D=Brown'
+  it 'serves both filtered HTML URLs with identical grid criteria and noindex' do
+    criteria = { results: '1', s: { last_name_eq: 'Smith' }, sort: { '0' => { colId: 'id', sort: 'desc' } } }
+    paths = [census_records_path(year: 1910), census_search_path(year: 1910)]
+    urls = paths.map do |path|
+      get path, params: criteria
+      expect(response).to have_http_status(:ok)
+      expect(response.headers['X-Robots-Tag']).to eq('noindex')
+      response.parsed_body.at_css('#grid')['data-results-url']
+    end
+    expect(urls.uniq.size).to eq(1)
 
-    expect(response).to have_http_status(:ok)
-    expect(response.media_type).to eq('application/json')
+    get census_records_path(year: 1910), params: { reset: '1' }
+    follow_redirect!
+    expect(response.headers['X-Robots-Tag']).to be_nil
+  end
+
+  it 'indexes an unfiltered year but marks sorted, scoped, summary and locality lists noindex' do
+    locality = create(:locality)
+    path = census_records_path(year: 1910)
+    get path
+    expect(response.headers['X-Robots-Tag']).to be_nil
+
+    [
+      { sort: { '0' => { colId: 'name', sort: 'asc' } } },
+      { scope: 'unhoused' },
+      { summary_rows: { sex: 'value:Male' } },
+      { locality_slug: locality.slug },
+    ].each do |criteria|
+      get path, params: criteria.merge(results: '1')
+      expect(response).to have_http_status(:ok)
+      expect(response.headers['X-Robots-Tag']).to eq('noindex')
+    end
+  end
+
+  it 'rejects invalid search filters on HTML and CSV landing pages' do
+    [census_records_path(year: 1910), census_records_path(year: 1910, format: :csv)].each do |path|
+      get path, params: { s: '["invalid"]' }
+      expect(response).to have_http_status(:bad_request)
+    end
+  end
+
+  it 'returns 406 on former collection JSON URLs' do
+    ['/census/1910.json', '/census/us/1910.json', '/census/us/1910/search.json'].each do |path|
+      get path, params: { s: { last_name_cont: 'Brown' } }
+
+      expect(response).to have_http_status(:not_acceptable)
+      expect(response.body).to be_empty
+    end
   end
 
   it 'serves individual records with and without query parameters' do

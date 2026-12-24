@@ -4,7 +4,7 @@ module Buildings
   # Presents an authorized building's HTML detail using the filtered evidence
   # for the visible page and unfiltered public evidence for discovery metadata.
   class ShowViewModel
-    attr_reader :building, :navigation, :fields, :title, :canonical_url, :summary, :summary_source_links, :description,
+    attr_reader :building, :fields, :title, :canonical_url, :summary, :summary_source_links, :description,
                 :incoming_history, :outgoing_history, :census_households, :photos, :audios, :videos, :narratives
 
     # @param building [Building] The record already authorized by the controller.
@@ -14,11 +14,9 @@ module Buildings
     # @param ability [Ability] The visitor's permissions for the map and its nearby buildings.
     # @param map_locality_id [Integer, nil] The visitor's selected locality for map overlays.
     # @param url_options [Hash] Request URL options for canonical and source links.
-    # @param navigation [Hash, nil] Criteria for previous and next links.
-    def initialize(building:, evidence:, public_evidence:, people_visible:, ability:, map_locality_id:, url_options:, navigation:)
+    def initialize(building:, evidence:, public_evidence:, people_visible:, ability:, map_locality_id:, url_options:)
       @building = building
       @evidence = evidence
-      @navigation = navigation
       @people_visible = people_visible
       @ability = ability
       @map_locality_id = map_locality_id

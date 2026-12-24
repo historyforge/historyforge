@@ -25,17 +25,6 @@ export const setCensus = (censusId) => (dispatch, getState) => {
   dispatch(load())
 }
 
-let searchTimeout
-export const searchTerm = (term) => async (dispatch) => {
-  clearTimeout(searchTimeout)
-  searchTimeout = setTimeout(() => {
-    dispatch({ type: 'FORGE_RESET' })
-    axios.get('/search/buildings.json', { params: { term, unpaged: true } }).then(json => {
-      dispatch({ type: 'BUILDING_LOADED', buildings: json.data })
-    })
-  }, term === '' ? 1000 : 200)
-}
-
 export const getBuildingsNearMe = ({ latitude, longitude }) => async (dispatch, getState) => {
   const near = `${latitude}+${longitude}`;
   const qs = buildParams(getState().search || {});
@@ -44,7 +33,7 @@ export const getBuildingsNearMe = ({ latitude, longitude }) => async (dispatch, 
     photos: getState().buildings.photoMode ? "1" : undefined,
     near
   };
-  const json = await axios.get('/buildings.json', { params })
+  const json = await axios.get('/forge/buildings.json', { params })
   if (typeof json.data === 'string') { json.data = JSON.parse(json.data) }
   dispatch({ type: 'FORGE_FOCUS', buildings: json.data.buildings })
 }
@@ -61,7 +50,7 @@ export const load = () => async (dispatch, getState) => {
   const qs = getState().search || {}
   dispatch({ type: 'BUILDINGS_LOADING' })
   try {
-    const json = await axios.get('/buildings.json', {
+    const json = await axios.get('/forge/buildings.json', {
       params: { ...buildParams(qs), photos: photoMode ? '1' : undefined }
     })
     if (typeof json.data === 'string') { json.data = JSON.parse(json.data) }
@@ -84,13 +73,13 @@ export const resetMap = () => async (dispatch) => {
 }
 
 export const select = id => async (dispatch, getState) => {
-  const url = `/buildings/${id}.json`
+  const url = `/forge/buildings/${id}.json`
   const json = await axios.get(url, { params: buildParams(getState().search) })
   dispatch({ type: 'BUILDING_SELECTED', building: json.data })
 }
 
 export const address = (id) => async dispatch => {
-  const url = `/buildings/${id}/address.json`
+  const url = `/forge/buildings/${id}/address.json`
   const json = await axios.get(url)
   dispatch({ type: 'BUILDING_ADDRESS_LOADED', address: json.data })
 }

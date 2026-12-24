@@ -42,6 +42,24 @@ RSpec.describe 'Building transition edits', type: :request do
     expect(building.reload).to have_attributes(parent: predecessor, hive_year: 1911)
   end
 
+  it 'checks read access to each kind of submitted history relationship before saving' do
+    sign_in builder
+    ability = Ability.new(builder)
+    ability.cannot :read, Building, id: predecessor.id
+    allow_any_instance_of(Buildings::MainController).to receive(:current_ability).and_return(ability)
+    expect(Buildings::Save).not_to receive(:run)
+
+    [
+      { split_origin: split_from(predecessor) },
+      { parent_id: predecessor.id, hive_year: 1911 },
+      { combinations: { '0' => { building_ids: [predecessor.id], year: 1911 } } },
+      { combination_destination: { building_id: predecessor.id, year: 1911 } },
+    ].each do |history|
+      patch building_path(building), params: { building: { name: 'Not saved', **history } }
+      expect(response).to redirect_to(root_path)
+    end
+  end
+
   it 'rejects a cycle submitted by an editor and rolls back the rest of the building edit' do
     sign_in builder
     building.update!(parent: predecessor)
@@ -204,6 +222,9 @@ RSpec.describe 'Building transition edits', type: :request do
 
   it 'does not let a guest search editor-only predecessor options or change a split' do
     building.update!(parent: predecessor)
+
+    get predecessor_options_buildings_path, params: { locality_id: locality.id, term: 'Hillview' }
+    expect(response).to have_http_status(:redirect)
 
     get predecessor_options_buildings_path, params: { building_id: building.id, locality_id: locality.id, term: 'Hillview' }
     expect(response).to have_http_status(:redirect)

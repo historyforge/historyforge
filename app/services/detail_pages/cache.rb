@@ -5,6 +5,12 @@ module DetailPages
   class Cache
     WriteFailed = Class.new(StandardError)
 
+    # @return [Boolean] Whether this environment serves cached detail documents.
+    def self.enabled?
+      ENV['HF_ACTION_CACHE'] == '1' &&
+        (!Rails.env.development? || Rails.application.config.action_controller.perform_caching)
+    end
+
     # @param store [ActiveSupport::Cache::Store] Shared by rendering and invalidating processes.
     # @param retention [ActiveSupport::Duration] Lifetime of each HTML entry.
     def initialize(store:, retention:, logger:, log_label:)
@@ -27,7 +33,7 @@ module DetailPages
       end
     end
 
-    # Capture before loading the records or refreshing authorization settings.
+    # Capture before loading historical records. A version component can represent request settings.
     # @param read_only [Boolean] Use stored markers without creating any that are missing.
     # @yieldreturn [Object] Optional version component from the request's settings.
     # @return [Entry] Unavailable when generations cannot be read or a read-only snapshot is missing.
@@ -44,7 +50,9 @@ module DetailPages
       if @store.is_a?(ActiveSupport::Cache::FileStore)
         # FileStore deletion can report a missing file when storage is inaccessible.
         keys.each do |key|
-          raise WriteFailed unless @store.write(key, SecureRandom.uuid, expires_in: 2 * @retention)
+          unless @store.write(key, SecureRandom.uuid, expires_in: 2 * @retention)
+            raise WriteFailed, 'Could not replace a FileStore generation marker'
+          end
         end
       else
         @store.delete_multi(keys)

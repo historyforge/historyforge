@@ -11,7 +11,18 @@ export function RecordLink({ href, children, ...props }) {
   return <a {...props} href={href} onClick={event => { event.preventDefault(); open(href) }}>{children}</a>
 }
 
-// Keep the existing record pages and their authorization checks inside the Forge.
+// Record pages have their own Forge views. Other kiosk links open the ordinary page in the dialog.
+function embeddedPath(path) {
+  const census = /^\/census\/(?:(?<jurisdiction>[a-z0-9-]+)\/)?(?<year>\d{4})\/(?<record>\d+(?:-[a-z0-9-]+)?)$/.exec(path)
+  if (census) {
+    const { jurisdiction = 'us', year, record } = census.groups
+    return `/forge/census/${jurisdiction}/${year}/${record}`
+  }
+
+  if (/^\/(people\/\d+|(?:(?:people|buildings)\/\d+\/)?photographs\/\d+)$/.test(path)) return `/forge${path}`
+  return path
+}
+
 export function RecordProvider({ children, kiosk }) {
   const [recordUrl, setRecordUrl] = useState(null)
   const [placeTitle, setPlaceTitle] = useState('Loading place…')
@@ -19,14 +30,13 @@ export function RecordProvider({ children, kiosk }) {
   const [openSequence, setOpenSequence] = useState(0)
   const [loading, setLoading] = useState(true)
   const dialog = useRef(null)
-  const frame = useRef(null)
   const active = history.length > 0
   const url = history[history.length - 1]
-  const placeId = url?.match(/^\/buildings\/(\d+)(?:\?|$)/)?.[1]
+  const pathname = url?.split(/[?#]/, 1)[0]
+  const placeId = pathname?.match(/^\/buildings\/(\d+)$/)?.[1]
   const open = path => {
     const next = new URL(path, window.location.origin)
     if (next.origin !== window.location.origin) return
-    next.searchParams.set('forge_view', '1')
     setLoading(true)
     setOpenSequence(current => current + 1)
     setHistory(current => [...current, next.pathname + next.search + next.hash])
@@ -37,16 +47,32 @@ export function RecordProvider({ children, kiosk }) {
     return openDialog(dialog.current)
   }, [active, openSequence])
 
-  useEffect(() => {
-    const navigate = event => {
-      if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow) return
-      if (event.data?.type === 'forge:ready') setLoading(false)
-      if (event.data?.type === 'forge:navigate') open(event.data.url)
-      if (event.data?.type === 'forge:close') setHistory([])
+  const connectFrame = event => {
+    setLoading(false)
+    const doc = event.currentTarget.contentDocument
+    if (!doc) return
+
+    const hideSiteControls = () => {
+      doc.getElementById('main-header')?.remove()
+      doc.getElementById('passkeyPromptModal')?.remove()
     }
-    window.addEventListener('message', navigate)
-    return () => window.removeEventListener('message', navigate)
-  }, [])
+    hideSiteControls()
+    doc.addEventListener('turbo:load', hideSiteControls)
+    doc.addEventListener('click', event => {
+      const link = event.target.closest('a[href]')
+      if (!link || link.matches('[data-forge-exit], [href^="#"], [data-bs-toggle], [data-turbo-method], [data-method]')) return
+
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      open(link.href)
+    }, true)
+    doc.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+
+      event.preventDefault()
+      setHistory([])
+    })
+  }
 
   useEffect(() => {
     if (!kiosk) return
@@ -74,7 +100,7 @@ export function RecordProvider({ children, kiosk }) {
         <div><h2>{placeId ? placeTitle : loading ? 'Loading…' : 'Explore HistoryForge'}</h2>{placeId && <OpenRecordLink href={recordUrl}>View full building record</OpenRecordLink>}</div>
         <button type="button" className="forge-photo-close" aria-label="Close" onClick={() => setHistory([])} autoFocus><span aria-hidden="true">×</span></button>
       </header>
-      {placeId ? <div className="forge-overlay-content" key={placeId}><PlaceView onRecord={setRecordUrl} onTitle={setPlaceTitle} id={placeId} onNavigate={open} kiosk={kiosk} /></div> : <iframe key={url} ref={frame} src={url} title="HistoryForge record" onLoad={() => setLoading(false)}
+      {placeId ? <div className="forge-overlay-content" key={placeId}><PlaceView onRecord={setRecordUrl} onTitle={setPlaceTitle} id={placeId} onNavigate={open} kiosk={kiosk} /></div> : <iframe key={url} src={embeddedPath(pathname) + url.slice(pathname.length)} title="HistoryForge record" onLoad={connectFrame}
         sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox" />}
     </dialog>, document.body)}
   </RecordContext.Provider>

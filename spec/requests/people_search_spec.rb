@@ -3,11 +3,119 @@
 require 'rails_helper'
 
 RSpec.describe 'People search', type: :request do
+  include Devise::Test::IntegrationHelpers
+
+  it 'omits the retired Census index rebuild from the administrator menu' do
+    sign_in create(:administrator)
+    get people_path
+
+    expect(response).to have_http_status(:ok)
+    menu = response.parsed_body.at_css('#admin-menu-item')
+    expect(menu).to be_present
+    expect(menu.text).not_to include('Rebuild Index')
+    expect(menu.at_css('a[href="/census/rebuild"]')).to be_nil
+  end
+
   it 'returns 406 for a search URL with a Markdown extension' do
+    expect(PersonSearch).not_to receive(:generate)
+
     get people_path(format: :md)
 
     expect(response).to have_http_status(:not_acceptable)
     expect(response.body).to be_empty
+  end
+
+  it 'returns 406 for a People index URL with a JSON extension' do
+    get people_path(format: :json)
+
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+  end
+
+  it 'renders the HTML grid when HTML is offered alongside an unsupported format' do
+    get people_path, headers: { 'Accept' => 'application/json, text/html' }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.at_css('#grid')['data-filters-url'])
+      .to eq(advanced_search_filters_people_path(format: :json))
+  end
+
+  it 'serves grid metadata without changing saved criteria or columns' do
+    post columns_people_path, params: { f: %w[name birth_year] }
+    get people_path, params: { s: { names_last_name_eq: 'Smith' } }
+    saved = session[:searches].deep_dup
+
+    get advanced_search_filters_people_path(format: :json), params: { s: { names_last_name_eq: 'Jones' } }
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch('filters')).to include('name', 'names_last_name', 'race')
+    expect(session[:searches]).to eq(saved)
+  end
+
+  it 'suggests People by alternate name on the extensionless media URL' do
+    person = create(:person, first_name: 'Mabel', last_name: 'Smith', birth_year: 1890)
+    create(:person_name, person:, first_name: 'Mabel', last_name: 'Quillford')
+    headers = { 'Accept' => 'application/json' }
+
+    get autocomplete_people_path, params: { term: 'Quillford' }, headers: headers
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.sole).to eq(
+      'id' => person.id, 'name' => person.name, 'years' => person.years,
+      'birth_year' => person.birth_year, 'death_year' => person.death_year,
+      'see_names' => person.names.reload.map(&:name),
+      'sex' => person.sex
+    )
+
+    get autocomplete_people_path, params: { term: 'No Such Name' }, headers: headers
+    expect(response.parsed_body).to eq([])
+  end
+
+  it 'limits media autocomplete and checks Person read access' do
+    create_list(:person, 11, last_name: 'Quillford')
+    get autocomplete_people_path, params: { term: 'Quillford' }
+    expect(response.parsed_body.size).to eq(10)
+
+    ability = Ability.new(nil)
+    ability.cannot :read, Person
+    allow_any_instance_of(People::AutocompleteController).to receive(:current_ability).and_return(ability)
+    get autocomplete_people_path, params: { term: 'Quillford' }
+    expect(response).to redirect_to(root_path)
+  end
+
+  it 'enforces Person read authorization for rows and column changes' do
+    ability = Ability.new(nil)
+    ability.cannot :read, Person
+    allow_any_instance_of(People::GridController).to receive(:current_ability).and_return(ability)
+
+    get grid_people_path(format: :json)
+    expect(response).to redirect_to(root_path)
+
+    get advanced_search_filters_people_path(format: :json)
+    expect(response).to redirect_to(root_path)
+
+    post columns_people_path, params: { f: %w[name birth_year] }
+    expect(response).to redirect_to(root_path)
+    expect(session[:searches]).to be_nil
+  end
+
+  it 'bounds grid requests to one block and preserves the requested sort across blocks' do
+    people = (1800..1902).map { |year| create(:person, birth_year: year) }
+    ids = people.reverse.map(&:id)
+    sort = { '0' => { colId: 'birth_year', sort: 'desc' } }
+
+    [
+      [{}, ids.first(100)],
+      [{ to: 2 }, ids.first(2)],
+      [{ from: 1, to: 1_000 }, ids.slice(1, 100)],
+      [{ from: 100 }, ids.drop(100)],
+      [{ from: 100, to: 99 }, []]
+    ].each do |range, expected_ids|
+      get grid_people_path(format: :json), params: { sort:, **range }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq(expected_ids)
+    end
   end
 
   it 'follows the unfiltered grid order from its person links across pages' do
@@ -15,7 +123,7 @@ RSpec.describe 'People search', type: :request do
     middle = create(:person, birth_year: 1880)
     oldest = create(:person, birth_year: 1860)
 
-    get people_path(format: :json), params: { from: 1, to: 2, sort: { '0' => { colId: 'birth_year', sort: 'desc' } } }
+    get grid_people_path(format: :json), params: { from: 1, to: 2, sort: { '0' => { colId: 'birth_year', sort: 'desc' } } }
     expect(response).to have_http_status(:ok)
     row = response.parsed_body.sole.fetch('name')
     expect(row.fetch('id')).to eq(middle.id)
@@ -26,16 +134,16 @@ RSpec.describe 'People search', type: :request do
     previous = page.at_css('a:has(.fa-chevron-left)')['href']
     following = page.at_css('a:has(.fa-chevron-right)')['href']
     navigation = Rack::Utils.parse_nested_query(URI.parse(row.fetch('href')).query).fetch('navigation')
-    expect(URI.parse(previous).path).to eq(previous_person_path(middle))
-    expect(URI.parse(following).path).to eq(next_person_path(middle))
+    expect(previous).to eq(previous_person_path(middle))
+    expect(following).to eq(next_person_path(middle))
 
-    get previous
+    get previous, params: { navigation: }
     expect(response).to redirect_to(person_path(youngest, navigation:))
-    get following
+    get following, params: { navigation: }
     expect(response).to redirect_to(person_path(oldest, navigation:))
     follow_redirect!
     page = Nokogiri::HTML(response.body)
-    get page.at_css('a:has(.fa-chevron-left)')['href']
+    get page.at_css('a:has(.fa-chevron-left)')['href'], params: { navigation: }
     expect(response).to redirect_to(row.fetch('href'))
   end
 
@@ -50,7 +158,7 @@ RSpec.describe 'People search', type: :request do
       { names_last_name_cont: 'TwAt' },
       { names_first_name_eq: 'AMELIA', names_last_name_eq: 'smith' }
     ].each do |filters|
-      get people_path(format: :json), params: { s: filters, from: 0, to: 100 }
+      get grid_people_path(format: :json), params: { s: filters, from: 0, to: 100 }
 
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([person.id])
@@ -63,7 +171,7 @@ RSpec.describe 'People search', type: :request do
     create(:person_name, person:, first_name: 'Amy', middle_name: 'Jo', last_name: 'Smith')
     primary_name = 'Atwater Jr, Amelia Jane Dr'
 
-    get people_path(format: :json), params: { s: { names_last_name_eq: 'atwater' }, from: 0, to: 100 }
+    get grid_people_path(format: :json), params: { s: { names_last_name_eq: 'atwater' }, from: 0, to: 100 }
 
     expect(response).to have_http_status(:ok)
     row = response.parsed_body.sole
@@ -71,7 +179,7 @@ RSpec.describe 'People search', type: :request do
     expect(row).not_to have_key('see_name')
 
     filters = { names_last_name_eq: 'smith' }
-    get people_path(format: :json), params: { s: filters, from: 0, to: 100 }
+    get grid_people_path(format: :json), params: { s: filters, from: 0, to: 100 }
 
     expect(response).to have_http_status(:ok)
     row = response.parsed_body.sole
@@ -91,7 +199,7 @@ RSpec.describe 'People search', type: :request do
     second_record = create(:census1910_record, person:, locality:)
     person_without_records = create(:person)
 
-    get people_path(format: :json), params: { f: %w[name locality_ids census1910], from: 0, to: 100 }
+    get grid_people_path(format: :json), params: { f: %w[name locality_ids census1910], from: 0, to: 100 }
 
     expect(response).to have_http_status(:ok)
     rows = response.parsed_body.index_by { |row| row.dig('name', 'id') }
@@ -117,7 +225,7 @@ RSpec.describe 'People search', type: :request do
     let!(:literal_blank) { create(:person, race: 'blank') }
 
     def matching_people(filters)
-      get people_path(format: :json), params: { s: filters, from: 0, to: 100 }
+      get grid_people_path(format: :json), params: { s: filters, from: 0, to: 100 }
 
       expect(response).to have_http_status(:ok)
       response.parsed_body.map { |row| row.dig('name', 'id') }
@@ -162,7 +270,7 @@ RSpec.describe 'People search', type: :request do
     alternate.update_columns(sortable_name: '3')
 
     filters = { s: { names_last_name_start: 'brown' } }
-    get people_path(format: :json), params: filters.merge(from: 0, to: 100)
+    get grid_people_path(format: :json), params: filters.merge(from: 0, to: 100)
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([earlier.id, later.id, longer.id])
     expect(response.parsed_body.map { |row| row.dig('name', 'name') }).to eq([
@@ -173,17 +281,19 @@ RSpec.describe 'People search', type: :request do
     expect(response.parsed_body.map { |row| row['see_name'] }).to eq(['Zimmer, Jenny', nil, nil])
 
     descending = filters.merge(sort: { '0' => { colId: 'name', sort: 'desc' } })
-    get people_path(format: :json), params: descending.merge(from: 0, to: 100)
+    get grid_people_path(format: :json), params: descending.merge(from: 0, to: 100)
     expect(response).to have_http_status(:ok)
     rows = response.parsed_body.map { |row| row.fetch('name') }
     expect(rows.pluck('id')).to eq([longer.id, later.id, earlier.id])
 
-    get rows.second.fetch('href')
+    detail_path = rows.second.fetch('href')
+    navigation = Rack::Utils.parse_nested_query(URI.parse(detail_path).query).fetch('navigation')
+    get detail_path
     expect(response).to have_http_status(:ok)
     page = Nokogiri::HTML(response.body)
-    get page.at_css('a:has(.fa-chevron-left)')['href']
+    get page.at_css('a:has(.fa-chevron-left)')['href'], params: { navigation: }
     expect(response).to redirect_to(rows.first.fetch('href'))
-    get page.at_css('a:has(.fa-chevron-right)')['href']
+    get page.at_css('a:has(.fa-chevron-right)')['href'], params: { navigation: }
     expect(response).to redirect_to(rows.last.fetch('href'))
 
     get people_path, params: descending

@@ -3,6 +3,9 @@
 # When filling in the census form, the text fields that accept a proper string - such as names and relation to head -
 # have an autocomplete feature that offers choices based on what has been entered that year for that attribute.
 class AttributeAutocomplete
+  STREET_COLUMNS = { 'street_name' => :name, 'street_house_number' => :house_number }.freeze
+  NAME_COLUMNS = { 'first_name' => :first_name, 'middle_name' => :middle_name, 'last_name' => :last_name }.freeze
+
   def initialize(attribute:, term:, year:,
                  resource_class: CensusRegistry.for_jurisdiction(CensusRegistry::FEDERAL_JURISDICTION, year)&.model)
     @attribute = attribute
@@ -13,13 +16,16 @@ class AttributeAutocomplete
 
   attr_reader :attribute, :term, :year, :resource_class
 
+  # @return [Array<String>] Distinct suggestions, or none for an unsupported field.
   def perform
-    results = if %w[street_name street_house_number].include?(attribute)
-                search_street
+    return [] unless attribute.is_a?(String)
+
+    results = if STREET_COLUMNS.key?(attribute)
+                suggestions(Address, STREET_COLUMNS.fetch(attribute))
               elsif attribute == 'street_address'
                 search_address
-              elsif %w[first_name middle_name last_name].include?(attribute)
-                search_name
+              elsif NAME_COLUMNS.key?(attribute)
+                suggestions(PersonName, NAME_COLUMNS.fetch(attribute))
               else
                 search_term || search_attribute
               end
@@ -29,9 +35,16 @@ class AttributeAutocomplete
   private
 
   def search_attribute
-    resource_class.ransack("#{attribute}_start": term).result.distinct.limit(15).pluck(attribute)
-  rescue ActiveRecord::StatementInvalid
-    []
+    form = resource_class.census_definition.form_fields
+    field = form.fields.find { |key| key.is_a?(Symbol) && key.to_s == attribute }
+    return [] unless field && form.search_value_lookup?(field)
+
+    suggestions(resource_class, field)
+  end
+
+  # @param column [Symbol] A column from the schedule form or a fixed mapping.
+  def suggestions(model, column)
+    model.ransack("#{column}_start": term).result.distinct.limit(15).pluck(column)
   end
 
   def search_term
@@ -42,16 +55,7 @@ class AttributeAutocomplete
     vocab.terms.ransack(name_start: term).result.distinct.limit(15).pluck('name')
   end
 
-  def search_name
-    PersonName.ransack("#{attribute}_start": term).result.distinct.limit(15).pluck(attribute)
-  end
-
   def search_address
     Address.ransack(street_address_cont: term).result.distinct.limit(15).map(&:address)
-  end
-
-  def search_street
-    building_attribute = attribute.sub(/^street_/, '')
-    Address.ransack("#{building_attribute}_start": term).result.distinct.limit(15).pluck(building_attribute)
   end
 end

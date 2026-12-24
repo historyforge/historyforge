@@ -1,5 +1,0 @@
-nav.d-flex.flex-wrap.gap-2 aria-label="Census search navigation"
-  - if search
-    = link_to 'Return to search', census_search_path(**census_route_options, **search), class: 'btn btn-light'
-  = previous_nav_button(previous_census_record_path(**census_route_options, id: record_id, navigation: search))
-  = next_nav_button(next_census_record_path(**census_route_options, id: record_id, navigation: search))

@@ -1,0 +1,22 @@
+.row.mb-3
+  .col-12.col-md-6
+    = image_tag @asset.file, class: 'img img-thumbnail', id: 'photograph', data: { controller: 'blowup' }
+    = yield if block_given?
+
+  .col-12.col-md-6
+    - if display.date
+      h4 #{display.date}
+
+    - if @asset.caption.present?
+      h3= @asset.caption
+    - if @asset.description.present?
+      = simple_format @asset.description
+    - if @asset.buildings.present?
+      h4 Buildings
+      - @asset.buildings.each do |building|
+        p
+          - building.addresses.each do |address|
+            = link_to(address.address_with_year, building, class: 'd-block')
+    - if @asset.people.present?
+      h4 People
+      p= @asset.people.map { |person| link_to(person.name, person) }.join('<br />').html_safe

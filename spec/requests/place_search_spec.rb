@@ -35,7 +35,7 @@ RSpec.describe 'Place search', type: :request do
       { city_not_cont: 'cayuga' } => [other.id],
       { city_eq: 'unknown place' } => []
     }.each do |filters, ids|
-      get buildings_path(format: :json), params: { s: filters, from: 0, to: 100 }
+      get grid_buildings_path(format: :json), params: { s: filters, from: 0, to: 100 }
 
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body.map { |row| row.dig('street_address', 'id') }).to eq(ids)
@@ -52,7 +52,7 @@ RSpec.describe 'Place search', type: :request do
       { city_start: 'fOrEsT' },
       { city_cont: 'home' }
     ].each do |filters|
-      get census_records_path(year: 1920, format: :json), params: { s: filters, from: 0, to: 100 }
+      get grid_census_records_path(year: 1920, format: :json), params: { s: filters, from: 0, to: 100 }
 
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body.map { |row| row.dig('name', 'id') }).to eq([matching.id])

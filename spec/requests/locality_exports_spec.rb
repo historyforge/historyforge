@@ -14,20 +14,27 @@ RSpec.describe 'Locality-scoped search responses', type: :request do
       let(:path) do
         { people: '/people', buildings: '/buildings', census: '/census/us/1910' }.fetch(directory)
       end
+      let(:grid_path) do
+        case directory
+        when :people then grid_people_path(format: :json)
+        when :buildings then grid_buildings_path(format: :json)
+        else grid_census_records_path(year: 1910, format: :json)
+        end
+      end
       let(:cell) { directory == :buildings ? 'street_address' : 'name' }
       let(:fields) { [directory == :buildings ? 'street_address' : 'name'] }
       let!(:first_record) { directory_record(directory, first_locality) }
       let!(:second_record) { directory_record(directory, second_locality) }
 
       it 'limits JSON results to the selected locality and remembers a switch' do
-        get "#{path}.json", params: { locality_slug: first_locality.slug, f: fields, from: 0, to: 100 }
+        get grid_path, params: { locality_slug: first_locality.slug, f: fields, from: 0, to: 100 }
         expect(response).to have_http_status(:ok)
         expect(response.parsed_body.map { |row| row.fetch(cell).fetch('id') }).to eq([first_record.id])
         expect(Current.locality_id).to be_nil
 
-        get "#{path}.json", params: { locality_slug: second_locality.slug, f: fields, from: 0, to: 100 }
+        get grid_path, params: { locality_slug: second_locality.slug, f: fields, from: 0, to: 100 }
         expect(response.parsed_body.map { |row| row.fetch(cell).fetch('id') }).to eq([second_record.id])
-        get "#{path}.json", params: { f: fields, from: 0, to: 100 }
+        get grid_path, params: { f: fields, from: 0, to: 100 }
         expect(response.parsed_body.map { |row| row.fetch(cell).fetch('id') }).to eq([second_record.id])
       end
 
@@ -35,7 +42,7 @@ RSpec.describe 'Locality-scoped search responses', type: :request do
         it 'keeps unreviewed records out of public JSON and CSV exports' do
           unreviewed = directory_record(directory, first_locality)
           unreviewed.update!(reviewed_at: nil)
-          get "#{path}.json", params: { locality_slug: first_locality.slug, f: fields, from: 0, to: 100 }
+          get grid_path, params: { locality_slug: first_locality.slug, f: fields, from: 0, to: 100 }
           expect(response.parsed_body.map { |row| row.fetch(cell).fetch('id') }).to eq([first_record.id])
           download_csv "#{path}.csv", f: fields
           expect(response).to have_http_status(:ok)
@@ -43,7 +50,7 @@ RSpec.describe 'Locality-scoped search responses', type: :request do
 
           user = create(:administrator)
           post user_session_path, params: { user: { email: user.email, password: 'b1g_sekrit' } }
-          get "#{path}.json", params: { f: fields, from: 0, to: 100 }
+          get grid_path, params: { f: fields, from: 0, to: 100 }
           expect(response.parsed_body.map { |row| row.fetch(cell).fetch('id') })
             .to contain_exactly(first_record.id, unreviewed.id)
         end
@@ -68,9 +75,9 @@ RSpec.describe 'Locality-scoped search responses', type: :request do
       end
 
       it 'does not leak the selection into another browser session' do
-        get "#{path}.json", params: { locality_slug: first_locality.slug, f: fields, from: 0, to: 100 }
+        get grid_path, params: { locality_slug: first_locality.slug, f: fields, from: 0, to: 100 }
         other = open_session
-        other.get "#{path}.json", params: { f: fields, from: 0, to: 100 }
+        other.get grid_path, params: { f: fields, from: 0, to: 100 }
         expect(other.response).to have_http_status(:ok)
         expect(other.response.parsed_body.map { |row| row.fetch(cell).fetch('id') })
           .to contain_exactly(first_record.id, second_record.id)

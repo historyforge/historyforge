@@ -6,7 +6,8 @@ import './js/census_form'
 import './passkeys'
 
 import '@hotwired/turbo-rails'
-import './js/census_record_fragments'
+import './js/locality_picker'
+import './js/record_navigation'
 
 import './controllers'
 import { loadMaps } from './loadMaps'
@@ -120,11 +121,17 @@ const initializePage = () => {
 }
 
 const initializeMaps = () => {
-  if (!document.querySelector('#forge, #miniforge')) return
+  const forge = document.getElementById('forge')
+  const miniForge = document.getElementById('miniforge')
+  if (!forge && !miniForge) return
+
+  // Crawlers can follow MiniForge's server-rendered nearby links without loading the map.
+  const crawler = /(?:bot|crawler|spider)\b/i.test(navigator.userAgent)
+  if (!forge && crawler) return
 
   loadMaps().then(({ initializeForge, initializeMiniForge }) => {
     initializeForge()
-    initializeMiniForge()
+    if (!crawler) initializeMiniForge()
   }).catch(error => console.error('Could not initialize maps', error))
 }
 

@@ -2,13 +2,12 @@
     action: 'change->census-building-picker#change turbo:before-cache@document->census-building-picker#disconnect',
     building_options_url: building_autocomplete_census_records_path(**census_route_options) } } do |form|
   = error_messages_for @record
-  = form.hidden_field :building_id
   = CensusFormGenerator.generate form, census_form_renderer, autocomplete_path: autocomplete_census_records_path(**census_route_options)
 
   .form-actions
     .text-center.pb-3
       label for="then"
         | &nbsp; After saving, add another person:
-      =< select_tag 'then', options_for_select([['In this family', 'family'], ['In this dwelling', 'dwelling'], ['On the same street', 'street'], ['On this page', 'page'], ['In this enumeration district', 'enumeration']], params[:then]), prompt: 'Select'
+      =< select_tag 'then', options_for_select(NextCensusRecordAttributes::CHOICES, params[:then]), prompt: 'Select'
     .text-center
       =< form.submit 'Save', class: 'btn btn-primary btn-lg'

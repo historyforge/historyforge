@@ -6,10 +6,10 @@ module People
     # @param person [Person] The record authorized by the caller.
     # @param census_readable [Proc] Checks both year and record access for related rows.
     # @return [ShowViewModel] The person's detail page.
-    def self.call(person:, census_readable:, ability:, url_options:, navigation:)
+    def self.call(person:, census_readable:, ability:, url_options:)
       evidence = LoadCensusEvidence.call(person:, readable: census_readable)
       ActiveRecord::Associations::Preloader.new(records: evidence.census_records, associations: %i[building locality]).call
-      ShowViewModel.new(person:, evidence:, ability:, url_options:, navigation:)
+      ShowViewModel.new(person:, evidence:, ability:, url_options:)
     end
   end
 end

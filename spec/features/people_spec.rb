@@ -192,7 +192,10 @@ RSpec.describe 'people' do
     end
 
     expect(page).to have_current_path(person_path(relative))
-    expect(page).to have_css('#person-census-table')
+    # Turbo can change the URL while the first person's table is still visible.
+    within('#person-census-table') do
+      expect(page).to have_link(href: polymorphic_path(relative_record))
+    end
     click_button 'Cards'
     expect(page).to have_css('#person-census-cards')
     expect(page).to have_no_css('#person-census-table')
@@ -231,7 +234,7 @@ RSpec.describe 'people' do
     expect(page).to have_no_text('Census Summary')
     expect(page).to have_no_css('h2', text: /\A(?:About|Person details)\z/i)
     within('.content-header .pills') do
-      expect(page).to have_link('View All', href: people_path)
+      expect(page).to have_link('Return to search', href: return_to_search_person_path(person))
     end
     expect(page).to have_no_css('.person-actions')
     expect(page).to have_css('.col-lg-4 .card table[aria-label="Person details"]')
@@ -368,15 +371,31 @@ RSpec.describe 'people' do
     end
   end
 
+  scenario 'preserves the Person forms when creation and editing fail validation', driver: :rack_test do
+    sign_in create(:administrator)
+    visit new_person_path
+    fill_in 'Last Name', with: 'Submitted Name'
+    within('form.new_person') { click_on 'Save' }
+    expect(page.status_code).to eq(422)
+    expect(page).to have_field('Last Name', with: 'Submitted Name')
+
+    person = create(:person)
+    visit edit_person_path(person)
+    fill_in 'First Name', with: ''
+    within('form.edit_person') { click_on 'Save' }
+    expect(page.status_code).to eq(422)
+    expect(find_field('First Name').value).to be_blank
+    expect(person.reload.first_name).to be_present
+  end
+
   scenario 'edit people' do
     sign_in create(:administrator)
     person = create(:person, death_year: 1940, is_death_year_estimated: false)
     visit person_path(person.id)
     expect(page).to have_content person.name
     expect(page).to have_content '1940'
-    expect(page).to have_no_css('.content-header .pills', text: 'View All')
+    expect(page).to have_link('Return to search', href: return_to_search_person_path(person))
     within('.person-actions') do
-      expect(page).to have_link('View All', href: people_path)
       click_on 'Edit'
     end
     fill_in 'Birth Year', with: '1850'

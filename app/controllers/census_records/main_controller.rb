@@ -1,90 +1,46 @@
 # frozen_string_literal: true
 
-require 'csv'
-
-# Base class for census record CRUD actions.
 module CensusRecords
+  # Serves census records and grids and handles editing and review.
   class MainController < ApplicationController
-    include FastMemoize
-    include CensusRoute
+    include AdvancedRestoreSearch
+    include HasCensusDefinition
+    include CensusFormReturns
     include CachesDetailPage
-    include SearchResultNavigation
-    include RenderCsv
     include SqlInjectionProtection
 
-    NAVIGATION_FILTERS = CensusRoute::NAVIGATION_FILTERS
+    NAVIGATION_FILTERS = SearchCriteria::NAVIGATION_FILTERS
 
-    prepend_before_action :redirect_filtered_landing, only: :index, if: -> { request.format.html? || request.format.csv? }
-    prepend_before_action :check_access, except: :rebuild
-    prepend_before_action :no_store, if: :record_fragment
+    prepend_before_action :check_access, except: :show
     prepend_around_action :load_settings
-    before_action :load_census_records, only: :columns
-    before_action :restore_search, only: %i[index search], if: -> { request.format.html? }
 
-    respond_to :json, only: %i[index search show]
-    respond_to :csv, only: %i[index search]
-    respond_to :html
-
-    def rebuild
-      authorize! :manage, :all
-      CensusYears.each do |year|
-        CensusRecord.for_year(year).rebuild_pg_search_documents
-      end
-      flash[:notice] = 'Person index rebuilt.'
-      redirect_back_or_to(root_path)
-    end
-
-    # Serves the landing page, JSON index, and verified CSV downloads.
+    # Renders the schedule landing page or the configured HTML search.
     def index
-      @page_title = page_title
       authorize! :read, resource_class
-      respond_to do |format|
-        format.html do
-          load_census_grid
-          render action: :index
-        end
-        format.csv do
-          render_csv(
-            "census-records-#{year}", resource_class, path: census_search_path(**census_route_options, format: :csv),
-            values_for: DisplayFields.method(:values)
-          ) do
-            @search = build_census_search
-          end
-        end
-        format.json do
-          load_census_grid
-          render_json
-        end
-        format.any { head :not_acceptable }
-      end
+      return head :not_acceptable unless request.negotiate_mime([Mime[:html]]) == Mime[:html]
+
+      @page_title = page_title
+      load_census_grid
+      response.headers['X-Robots-Tag'] ||= 'noindex' if filtered_list?
     end
 
-    # Serves filtered searches under a route distinct from public record URLs.
-    def search
-      index
-    end
-
-    def advanced_search_filters; end
-
-    # Serves the historical document, JSON, or a private fragment for the same readable record.
+    # Serves the authorized historical document. Unsupported formats return an
+    # empty 406 without fetching the record or accessing the detail cache.
+    # @return [void]
     def show
-      no_store if user_signed_in?
-      response.set_header('X-Robots-Tag', 'noindex, nofollow') if ENV['DISALLOW_INDEXING'] == 'true'
-      return if render_cached_detail
-
-      @model = resource_class.find(params[:id])
-      authorize! :read, @model
-
-      respond_to do |format|
-        format.html do
-          if record_fragment
-            render_record_fragment
-          else
-            render_detail_document
-          end
-        end
-        format.json { render json: CensusRecordSerializer.new(@model).serializable_hash }
-        format.any { head :not_acceptable }
+      serve_detail_page(cache: DetailPageCache, check_access: method(:check_detail_access)) do |public_document|
+        record = resource_class.find(params[:id])
+        authorize! :read, record
+        document = BuildDetailPage.call(
+          record:,
+          ability: current_ability,
+          readable: method(:census_record_readable?),
+          people_visible: can_people?,
+          public_document:,
+          url_options: url_options.except(:_recall)
+        )
+        response.set_header('X-Robots-Tag', 'noindex, nofollow') unless document.indexable
+        document.page
       end
     end
 
@@ -92,31 +48,16 @@ module CensusRecords
       authorize! :create, resource_class
       @record = resource_class.new
       @record.set_defaults
-      @record.attributes = prefill_params if params[:attributes]
+      if params[:source_id].present?
+        return head :bad_request unless NextCensusRecordAttributes.supports?(params[:continuation])
+
+        source = resource_class.find(params[:source_id])
+        authorize! :read, source
+        @record.assign_attributes(NextCensusRecordAttributes.call(source, params[:continuation]))
+      elsif params[:attributes]
+        @record.assign_attributes(prefill_params)
+      end
       @record.locality = Locality.first if Locality.count == 1
-    end
-
-    # Used to populate the building_id field on census forms
-    def building_autocomplete
-      record = resource_class.new street_house_number: params[:house],
-                                  street_prefix: params[:prefix],
-                                  street_name: params[:street],
-                                  street_suffix: params[:suffix],
-                                  locality_id: params[:locality_id]
-      record.auto_strip_attributes
-      buildings = Buildings::PossibleMatches.perform(record)
-      render json: buildings.to_json
-    end
-
-    # Any text field that has autocomplete=off is hooked up to autocomplete based on controlled vocabulary and other
-    # entries for that field for that year.
-    def autocomplete
-      results = AttributeAutocomplete.new(
-        attribute: params[:attribute],
-        term: params[:term],
-        year:, resource_class:,
-      ).perform
-      render json: results
     end
 
     def edit
@@ -157,267 +98,54 @@ module CensusRecords
         redirect_to census_records_path(**census_route_options)
       else
         flash[:error] = 'Unable to delete census record.'
-        redirect_back_from_census_record
+        redirect_back_from_census_record(@record)
       end
-    end
-
-    def save_as
-      @record = resource_class.find params[:id]
-      authorize! :create, resource_class
-      after_saved
-    end
-
-    def reviewed
-      @record = resource_class.find params[:id]
-      authorize! :review, @record
-      @record.review! current_user
-      flash[:notice] = 'The census record is marked as reviewed and available for public view.'
-      redirect_back_from_census_record
-    end
-
-    def bulk_review
-      authorize! :review, resource_class
-      params[:from] = 0
-      params[:to] = 100
-      load_census_records
-
-      @search.scoped.to_a.each do |record|
-        next if record.reviewed?
-
-        record.review! current_user
-      end
-
-      flash[:notice] = 'The census records are marked as reviewed and available for public view.'
-      redirect_back_from_census_search
-    end
-
-    def bulk_person_match
-      authorize! :review, resource_class
-      params[:from] = 0
-      params[:to] = 100
-      load_census_records
-
-      count = 0
-      @search.scoped.to_a.each do |record|
-        next if record.person_id.present?
-
-        person = People::GenerateFromCensusRecord.call(record:)
-        count += 1 if person.persisted?
-      end
-
-      flash[:notice] = "Person records have been generated for #{count} census records."
-      redirect_back_from_census_search
-    end
-
-    def make_person
-      @record = resource_class.find params[:id]
-      authorize! :create, resource_class
-      person = People::GenerateFromCensusRecord.call(record: @record)
-      if person.persisted?
-        flash[:notice] = 'A new person record has been created from this census record.'
-      else
-        error_message = 'Unable to create a person record from this census record. '
-        error_message += person.errors.full_messages.to_sentence if person.errors.any?
-        flash[:error] = error_message
-      end
-      redirect_back_from_census_record
     end
 
     helper_method :bulk_update_search_token
 
     private
 
-    # Prepares and renders the full document only after a cache miss or bypass.
-    def render_detail_document
-      @public_detail_document = public_census_document?
-      # Even an existing session can expire normally while viewing public documents.
-      request.session_options[:skip] = true if @public_detail_document
+    delegate :search_key, to: :census_definition, private: true
 
-      navigation = prepare_private_detail_navigation unless @public_detail_document
-      document = BuildDetailPage.call(
-        record: @model, ability: current_ability, readable: method(:census_record_readable?),
-        people_visible: can_people?, public_document: @public_detail_document, navigation:,
-        url_options: url_options.except(:_recall)
-      )
-      response.set_header('X-Robots-Tag', 'noindex, nofollow') unless document.indexable
-      page = document.page
-      # The shared Forge layout uses the current record for its exit link.
-      @record = page.record
-      locals = { page: }
-      return if render_detail_cache_miss(locals:)
+    # Checks schedule visibility before live or cached delivery and preserves
+    # the installation-wide robots policy on cache hits.
+    def check_detail_access
+      check_access
+      return if performed?
 
-      render :show, locals:
-    end
-
-    # Match the show responder's HTML-first negotiation, including Accept: */*.
-    # @return [Boolean] Whether this detail request will receive HTML.
-    def html_record_request?
-      action_name == 'show' && negotiates_html?(:html, :json)
-    end
-
-    # These requests share the detail path so the existing Nginx detail limit covers them.
-    # @return [String, nil] The requested fragment for an HTML detail request.
-    def record_fragment
-      detail_record_fragment if html_record_request?
-    end
-
-    # Identifies the full anonymous document. Forge and explicit locality URLs keep their behavior.
-    # @return [Boolean]
-    def public_census_document?
-      html_record_request? && !record_fragment &&
-        !user_signed_in? && params[:forge_view] != '1' && !params.key?(:locality_slug)
-    end
-
-    # Census routes validate the record ID. Public HTML aliases share its cache entry.
-    def cacheable_detail_request?
-      public_census_document? && (request.get? || request.head?)
+      response.set_header('X-Robots-Tag', 'noindex, nofollow') if ENV['DISALLOW_INDEXING'] == 'true'
     end
 
     # @return [DetailPages::Cache::Entry] Snapshot for the canonical Census detail URL.
     def capture_detail_cache(read_only:)
       publication = ENV.values_at('BASE_URL', 'APP_NAME', 'CENSUS_DATA_LICENSE_URL')
       context = [request.base_url, request.script_name, I18n.locale, *publication]
-      DetailPageCache.capture(year:, jurisdiction: census_definition.jurisdiction, id: params[:id], context:, read_only:)
+      DetailPageCache.capture(definition: census_definition, id: params[:id], context:, read_only:)
     end
 
-    # @return [Boolean] Whether a durable invalidation failure suspends Census cache delivery.
-    def detail_cache_suspended?
-      DetailPageCache.refresh_public_settings
-    end
-
-    # The primary key probe enforces record availability and review without
-    # instantiating a Census row or allowing access after its review is withdrawn.
-    def authorize_cached_detail!
-      access = resource_class.uncached { resource_class.where(id: params[:id]).pick(:id, :reviewed_at) }
-      raise ActiveRecord::RecordNotFound unless access
-      raise CanCan::AccessDenied unless access.last
-    end
-
-    def report_detail_cache(status)
-      response.set_header('X-HistoryForge-Census-Cache', status)
-      Rails.logger.info("Census detail cache status=#{status} year=#{year}")
-    end
-
+    # @return [Boolean] Whether the request needs the visitor's locality selection.
     def use_locality_context?
-      !public_census_document?
+      action_name != 'show' || !public_detail_document?
     end
 
-    def render_record_fragment
-      case record_fragment
-      when 'navigation'
-        render partial: 'navigation_frame', locals: { record_id: @model.id, search: search_navigation_context }
-      when 'localities'
-        @record_return_path = census_record_path(**census_route_options, id: @model.id, navigation: explicit_grid_navigation(*NAVIGATION_FILTERS))
-        render partial: 'layouts/detail_localities_frame'
-      end
-    end
-
-    # Publishes only a year-specific hint. The criteria stay in the Rails session.
-    def restore_search
-      super
-      return if user_signed_in?
-
-      if saved_grid_navigation
-        cookies[navigation_hint_cookie] = { value: '1', expires: 2.weeks.from_now, same_site: :lax }
-      elsif cookies[navigation_hint_cookie]
-        cookies.delete(navigation_hint_cookie)
-      end
-    end
-
-    # @return [String] A browser-readable cookie name shared by the search and its record pages.
-    def navigation_hint_cookie
-      "hf_census_navigation_#{year}"
-    end
-    helper_method :navigation_hint_cookie
-
-    def redirect_back_from_census_record
-      old_path = legacy_census_record_path(year:, id: @record.id)
-      redirect_back_to_census(navigation_detail_path(@record.id), legacy_paths: [old_path])
-    end
-
-    def redirect_back_from_census_search
-      old_paths = [legacy_census_records_path(year:), legacy_census_search_path(year:)]
-      redirect_back_to_census(grid_results_path, legacy_paths: old_paths)
-    end
-
-    # Return from forms opened before deploy to the current page, preserving
-    # the old page's search or navigation query.
-    def redirect_back_to_census(path, legacy_paths:)
-      referrer = URI.parse(request.referer.to_s)
-      if legacy_paths.include?(referrer.path)
-        return redirect_to([path, referrer.query].compact.join('?'), allow_other_host: false)
-      end
-
-      redirect_back fallback_location: path
-    rescue URI::InvalidURIError
-      redirect_to path
-    end
-
-    # Keep filtered landing requests on the search route, including CSV challenges.
-    def redirect_filtered_landing
-      return unless (request.get? || request.head?) && (request.format.html? || request.format.csv?)
-
-      query = request.query_parameters
-      return unless CensusRoute.filtered_landing?(query)
-
-      filters = query['s']
-      SearchQueryBuilder.parse_filters(filters) if query.key?('s') && !filters.is_a?(Hash)
-      authorize! :read, resource_class
-      response.headers['X-Robots-Tag'] = VerifyCsvDownload::ROBOTS_TAG if request.format.csv?
-      path = census_search_path(**census_route_options, format: request.path_parameters[:format])
-      redirect_to "#{path}?#{request.query_string}", allow_other_host: false, status: :moved_permanently
-    end
-
-    def grid_results_path(**query)
-      census_search_path(**query, **census_route_options)
+    def filtered_list?
+      @search.active? || @search.scope.present? || @search.sort.present? || Current.locality_id.present?
     end
 
     def restored_search_location(options)
       query = options.except(:action)
-      if query.except(:forge_view).empty?
+      if query.empty?
         census_records_path(**query, **census_route_options)
       else
         census_search_path(**query, **census_route_options)
       end
     end
 
-    # Loads criteria for detail and edit links.
-    # @return [ShowViewModel::Navigation] Request navigation for the full document.
-    def prepare_private_detail_navigation
-      criteria = explicit_grid_navigation(*NAVIGATION_FILTERS)
-      search = search_navigation_context unless params[:forge_view] == '1'
-      ShowViewModel::Navigation.new(criteria:, search:)
-    end
-
-    def navigation_search(navigation)
-      CensusRecordSearch.generate(
-        params: navigation, definition: census_definition, user: current_user, creator_scope: creator_search_scope(resource_class)
-      )
-    end
-
-    def navigation_detail_path(id, navigation: nil)
-      census_record_path(**census_route_options, id:, navigation:)
-    end
-
-    def search_key
-      census_definition.year_in_words || census_definition.id
-    end
-
-    memoize :search_key
-
-    # This is a blanket access check for whether this census year is activated for this HF instance
+    # The schedule must be visible even when an individual record is readable.
     def check_access
-      census_definition
-      prepare_detail_cache if action_name == 'show'
       permission_denied unless can_census?(year)
     end
-
-    def resource_class
-      census_definition.model
-    end
-
-    memoize :resource_class
-    helper_method :resource_class
 
     NULLABLES = %w[on nil].freeze
 
@@ -458,7 +186,7 @@ module CensusRecords
     def after_saved
       if params[:context] == 'person' && @record.person
         redirect_to @record.person
-      elsif params[:then].present?
+      elsif NextCensusRecordAttributes.supports?(params[:then])
         attributes = NextCensusRecordAttributes.call(@record, params[:then])
         redirect_to new_census_record_path(**census_route_options, attributes:)
       else
@@ -467,7 +195,7 @@ module CensusRecords
     end
 
     def search_params
-      grid_search_params(:facet, :split_by, :chart_mode, :order, :locality_slug, summary_rows: {})
+      grid_search_params(*SearchCriteria::GRID_PARAMETERS)
     end
 
     def bulk_update_search_token
@@ -480,16 +208,11 @@ module CensusRecords
       BulkUpdateSearch.token(user: current_user, definition: census_definition, criteria:)
     end
 
-    def load_census_records
-      authorize! :read, resource_class
-      @search = build_census_search
-    end
-
     # Builds a search for a request that has already been authorized to read the census year.
     # @return [CensusRecordSearch]
     def build_census_search
       CensusRecordSearch.generate(
-        params: search_params, definition: census_definition, user: current_user, creator_scope: creator_search_scope(resource_class)
+        params: search_params.except(:from, :to), definition: census_definition, user: current_user, creator_scope: creator_search_scope(resource_class)
       )
     end
 
@@ -497,25 +220,6 @@ module CensusRecords
       @search = build_census_search
       @translator = CensusGridTranslator.new(@search)
     end
-
-    def render_json
-      if params[:query_values].is_a?(String)
-        render json: @search.query_values(params[:query_values], params[:term].to_s.strip)
-      elsif params[:refine] == '1'
-        render json: @search.refinement_counts
-      elsif params[:from]
-        navigation = grid_navigation_context(*NAVIGATION_FILTERS)
-        render json: @translator.row_data { |id| census_record_path(**census_route_options, id:, navigation:) }
-      else
-        render json: @search.results.map { |record| CensusRecordSerializer.new(record).serializable_hash }.to_a
-      end
-    end
-
-    def census_record_search_class
-      "CensusRecord#{year}Search".safe_constantize
-    end
-
-    memoize :census_record_search_class
 
     def page_title
       "#{year} US Census Records"

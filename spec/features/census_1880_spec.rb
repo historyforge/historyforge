@@ -3,6 +3,8 @@
 require "rails_helper"
 
 RSpec.describe "1880 US Census" do
+  include_context 'Census transcription'
+
   scenario "offers census scope to signed-out visitors", :js do
     visit census_records_path(year: 1880)
 
@@ -57,12 +59,60 @@ RSpec.describe "1880 US Census" do
 
     fill_in "House No.", with: "405"
     select "N", from: "Prefix"
-    fill_in "Street Name", with: "Tioga"
+    fill_in "Street Name", with: "Tio"
+    find('[role="option"]', text: 'Tioga', exact_text: true).click
+    expect(page).to have_field('Street Name', with: 'Tioga')
     select "St", from: "Suffix", match: :first
     select locality.name, from: "Locality"
     option = find(%(select#building_id option[value="#{building.id}"]))
     option.select_option
     expect(page).to have_no_css(".census_record_ensure_building", visible: true)
+  end
+
+  scenario 'generates a person from the Census Manage records menu', :js do
+    sign_in create(:administrator)
+    record = create(:census1880_record, locality: create(:locality), first_name: 'Beatrice', last_name: 'Brown',
+                                       family_id: '1', page_number: 1, page_side: 'A', line_number: 1,
+                                       relation_to_head: 'Head', sex: 'F', race: 'W', enum_dist: '1')
+    filters = { enum_dist_eq: record.enum_dist, page_number_eq: record.page_number, page_side_eq: record.page_side }
+    visit census_search_path(year: 1880, s: filters)
+
+    click_button 'Manage records'
+    action = find_link('Make 1 Persons')
+    destination = URI.parse(action[:href])
+    expect(destination.path).to eq(bulk_person_match_census_records_path(year: 1880))
+    expect(Rack::Utils.parse_nested_query(destination.query)).to eq('s' => filters.stringify_keys.transform_values(&:to_s))
+    page.accept_confirm { action.click }
+    expect(page).to have_content('Person records have been generated for 1 census records.')
+    expect(record.reload.person).to be_present
+  end
+
+  scenario 'retries an edit and opens the next prefilled sheet after saving', :js do
+    transcriber = create(:census_taker)
+    sign_in transcriber
+    attributes = { locality: create(:locality), first_name: 'Beatrice', last_name: 'Brown',
+                   family_id: '1', page_number: 1, page_side: 'B', relation_to_head: 'Head',
+                   sex: 'F', race: 'W', enum_dist: '1' }
+    record = create(:census1880_record, **attributes, line_number: 100, created_by: transcriber)
+    visit edit_census_record_path(year: 1880, id: record.id)
+
+    fill_in 'Last Name', with: 'Browne'
+    fill_in 'Age', with: '-2'
+    select 'In this family', from: 'then'
+    find('button[form="edit_census_record"]').click
+    expect(page).to have_text('must be greater than or equal to -1')
+    expect(page).to have_field('Last Name', with: 'Browne')
+    expect(page).to have_select('then', selected: 'In this family')
+    expect(record.reload.last_name).to eq('Brown')
+
+    fill_in 'Age', with: '32'
+    find('button[form="edit_census_record"]').click
+    expect(page).to have_current_path(new_census_record_path(year: 1880), ignore_query: true)
+    expect(page).to have_field('Last Name', with: 'Browne')
+    expect(page).to have_field('Page', with: '2')
+    expect(find_field('Side').value).to eq('A')
+    expect(page).to have_field('Line', with: '1')
+    expect(record.reload.last_name).to eq('Browne')
   end
 
   scenario "record life cycle", :js do
@@ -153,14 +203,19 @@ RSpec.describe "1880 US Census" do
     click_on "Edit"
     expect(page).to have_content "Census Scope"
     expect(find_field("Last Name").value).to eq("Squarepants")
-    fill_in "Last Name", with: "Roundpants"
-    click_on "Save", match: :first
-    expect(page).to have_content "Roundpants"
+    record = Census1880Record.find_by!(last_name: 'Squarepants')
+    save_census_surname(record, 'Roundpants')
 
     # Now review the record
     page.accept_confirm do
       click_on "Review"
     end
     expect(page).to have_content "Reviewed by #{user.login} on"
+
+    select 'In this family', from: 'continuation'
+    expect { click_button 'Add another' }.not_to change(Census1880Record, :count)
+    expect(page).to have_current_path(new_census_record_path(year: 1880), ignore_query: true)
+    expect(page).to have_field('Last Name', with: 'Roundpants')
+    expect(page).to have_field('Line', with: '2')
   end
 end

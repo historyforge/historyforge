@@ -25,14 +25,13 @@ div.mb-3.clearfix.d-flex.justify-content-between
     - if can?(:review, building) && !building.reviewed?
       = link_to 'Review', [:review, building], class: btn_class, data: { turbo_method: :put }
     = render 'merge_modal', building:, btn_class:
-    = link_to 'View All', buildings_path, class: btn_class
 
-- if @public_detail_document
-  - content_for :pills do
-    = render 'layouts/detail_navigation_frame', frame_id: 'building-record-navigation', previous_path: previous_building_path(building), next_path: next_building_path(building)
-- elsif page.navigation || !forge_view?
-  = previous_nav_link(previous_building_path(building.id, navigation: page.navigation))
-  = next_nav_link(next_building_path(building.id, navigation: page.navigation))
+- navigation = detail_navigation_params
+- content_for :pills do
+  = render 'layouts/record_navigation',
+           previous_path: previous_building_path(building, navigation:),
+           return_path: return_to_search_building_path(building, navigation:),
+           next_path: next_building_path(building, navigation:)
 
 .row
   .col-12.col-md-8
@@ -148,7 +147,7 @@ div.mb-3.clearfix.d-flex.justify-content-between
       - else
         .list-group.list-group-flush
           - narratives.each do |narrative|
-            = render 'narratives/narrative', narrative:
+            = render 'narratives/narrative', narrative:, parent: building
 
     - page.census_households.each do |year, households|
       section id="building-census-#{year}" aria-label="#{year} census households"

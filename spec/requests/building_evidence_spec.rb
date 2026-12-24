@@ -78,16 +78,16 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     resident(1910, 'Clara Federal', building: other_building)
 
     filters = { census: state.id, people: 1910, peopleParams: { first_name_eq: 'Clara' } }
-    get buildings_path(format: :json), params: filters
+    get forge_buildings_path(format: :json), params: filters
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body.fetch('buildings').pluck('id')).to eq([building.id])
 
-    get building_path(building, format: :json), params: filters
+    get forge_building_path(building, format: :json), params: filters
     expect(response).to have_http_status(:ok)
     residents = response.parsed_body.fetch('census_records').values.flatten
     expect(residents).to contain_exactly(a_hash_including('id' => state_record.id, 'jurisdiction' => 'us-ny', 'year' => 1910))
 
-    get building_path(building, format: :json), params: filters.except(:census)
+    get forge_building_path(building, format: :json), params: filters.except(:census)
     expect(response).to have_http_status(:ok)
     residents = response.parsed_body.fetch('census_records').values.flatten
     expect(residents).to contain_exactly(a_hash_including('id' => federal_record.id, 'jurisdiction' => 'us'))
@@ -96,8 +96,8 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
   it 'rejects an explicit unknown census ID even when its legacy year would be readable' do
     filters = { census: 'unknown-census', people: 1910 }
 
-    expect { get buildings_path(format: :json), params: filters }.to raise_error(ActiveRecord::RecordNotFound)
-    expect { get building_path(building, format: :json), params: filters }.to raise_error(ActiveRecord::RecordNotFound)
+    expect { get forge_buildings_path(format: :json), params: filters }.to raise_error(ActiveRecord::RecordNotFound)
+    expect { get forge_building_path(building, format: :json), params: filters }.to raise_error(ActiveRecord::RecordNotFound)
   end
 
   it 'applies the Forge people and peopleParams filters within readable evidence' do
@@ -171,6 +171,9 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     expect(response).to redirect_to(root_path)
 
     public_photo = photograph('Reviewed photograph', author:, date_year: '1910', reviewed_at: Time.current)
+    get photo_path(public_photo, style: 'quarter', device: 'desktop')
+    expect(response).to have_http_status(:redirect)
+    expect(URI.parse(response.location).path).to start_with('/rails/active_storage/representations/')
     page, payload = expect_evidence building, visible: []
     expect(page.text).to include('Reviewed photograph')
     expect(page.at_css("#photo_#{hidden_photo.id}")).to be_nil
@@ -223,7 +226,7 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     expect(page.text).to include(notes, investigation, audit, 'Change History')
     expect(payload.to_json).not_to include(notes, investigation, audit)
 
-    get building_path(building, forge_view: '1')
+    get forge_building_path(building, format: :json)
     expect(response).to have_http_status(:ok)
     expect(response.body).not_to include(audit, 'Change History')
   end
@@ -236,7 +239,7 @@ RSpec.describe 'Evidence on building detail pages', type: :request do
     expect(census_links.map { |link| link['href'] }).to match_array(visible.map { |row| polymorphic_path(row) })
     expect(page.text).not_to include(*hidden.map(&:name)) if hidden.any?
 
-    get building_path(building, format: :json), params: params
+    get forge_building_path(building, format: :json), params: params
     expect(response).to have_http_status(:ok)
     payload = response.parsed_body
     expect(payload.keys).to contain_exactly(

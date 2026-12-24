@@ -19,12 +19,15 @@
         .dropdown
           button.btn.btn-sm.btn-light.dropdown-toggle type="button" data-bs-toggle="dropdown" aria-expanded="false" Manage records
           .dropdown-menu.dropdown-menu-end
+            - action_query = grid_results_query.to_query
             - if can_bulk_update
               = link_to 'Bulk Update', census_bulk_index_path(jurisdiction:, year: search_year, search: bulk_update_search_token), class: 'dropdown-item'
             - if unreviewed.positive?
-              = link_to "Mark #{unreviewed} Reviewed", request.params.merge(action: :bulk_review, from: 1, to: 100), class: 'dropdown-item', data: { remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
+              - review_url = "#{bulk_review_census_records_path(jurisdiction:, year: search_year)}?#{action_query}"
+              = link_to "Mark #{unreviewed} Reviewed", review_url, class: 'dropdown-item', data: { remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
             - if unmatched.positive?
-              = link_to "Make #{unmatched} Persons", request.params.merge(action: :bulk_person_match, from: 1, to: 100), class: 'dropdown-item', data: { remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
+              - match_url = "#{bulk_person_match_census_records_path(jurisdiction:, year: search_year)}?#{action_query}"
+              = link_to "Make #{unmatched} Persons", match_url, class: 'dropdown-item', data: { remote: false, turbo_method: :post, turbo_confirm: "Are you sure? Undoing this action may be painful." }
     .dropdown data-controller="load-saved-search" data-search-kind=search_kind data-search-year=search_year data-search-jurisdiction=jurisdiction
       button.dropdown-toggle.btn.btn-sm.btn-light type="button" data-bs-toggle="dropdown" aria-expanded="false" Load Search
       .dropdown-menu.dropdown-menu-end

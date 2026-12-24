@@ -17,9 +17,8 @@ export default class extends Controller {
     this.fields = Object.fromEntries(Object.entries(addressFields).map(([param, name]) => [
       param, this.element.querySelector(`[name="census_record[${name}]"]`)
     ]))
-    const existingId = this.element.querySelector('input[type=hidden][name="census_record[building_id]"]')?.value
     this.updateVisibility()
-    this.load(existingId)
+    this.load(this.select.selectedOptions[0])
   }
 
   disconnect() {
@@ -36,7 +35,7 @@ export default class extends Controller {
     if (this.ensureBuilding) this.ensureBuilding.hidden = !!this.select.value
   }
 
-  async load(existingId) {
+  async load(existingOption) {
     this.request?.abort()
     const params = new URLSearchParams()
     for (const [name, field] of Object.entries(this.fields)) {
@@ -54,7 +53,11 @@ export default class extends Controller {
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const buildings = await response.json()
       if (request.signal.aborted) return
-      const selected = this.select.value || existingId
+      const selected = this.select.value
+      // A linked building can have a different address from the transcription.
+      if (existingOption?.value && !buildings.some(({ id }) => String(id) === existingOption.value)) {
+        buildings.unshift({ id: existingOption.value, name: existingOption.text })
+      }
       this.select.replaceChildren(new Option('Select a building', ''), ...buildings.map(({ id, name }) => new Option(name, id)))
       this.select.value = buildings.some(({ id }) => String(id) === selected) ? selected : ''
       this.updateVisibility()

@@ -27,6 +27,53 @@ RSpec.describe 'CSV downloads', type: :request do
     expect(CensusRecordSearch).not_to have_received(:generate)
   end
 
+  it 'negotiates Census CSV without taking HTML or unsupported formats from the list' do
+    [census_records_path(year: 1910), census_search_path(year: 1910)].each do |path|
+      get path, headers: { 'Accept' => 'text/csv, text/html' }
+      form = response.parsed_body.at_css('form[data-controller="csv-download"]')
+      expect(form['action']).to eq(census_search_path(year: 1910, format: :csv))
+
+      get path, headers: { 'Accept' => 'text/html, text/csv' }
+      expect(response.parsed_body.at_css('#grid')).to be_present
+
+      get path, headers: { 'Accept' => 'application/json' }
+      expect(response).to have_http_status(:not_acceptable)
+    end
+  end
+
+  it 'checks Census schedule access before a challenge or verified export' do
+    allow(Setting).to receive(:can_view_public?).and_call_original
+    allow(Setting).to receive(:can_view_public?).with(1910).and_return(false)
+    expect(CensusRecordSearch).not_to receive(:generate)
+
+    get census_records_path(year: 1910, format: :csv)
+    expect(response).to redirect_to(root_path)
+    path = census_search_path(year: 1910, format: :csv)
+    get path
+    expect(response).to redirect_to(root_path)
+    post path, params: { csv_recaptcha_token: csv_token }
+    expect(response).to redirect_to(root_path)
+  end
+
+  it 'uses the canonical schedule model and post path for the same year in a different jurisdiction' do
+    state = CensusRegistry.for_jurisdiction('us', 1940).with(
+      id: 'us_ny_test_1910', jurisdiction: 'us-ny', year: 1910, year_in_words: nil
+    )
+    allow(CensusRegistry).to receive(:for_jurisdiction).and_call_original
+    allow(CensusRegistry).to receive(:for_jurisdiction).with('us-ny', '1910').and_return(state)
+    allow(CensusRegistry).to receive(:for_model).and_call_original
+    allow(CensusRegistry).to receive(:for_model).with(Census1940Record).and_return(state)
+    federal = create(:census1910_record, last_name: 'Federal', reviewed_at: Time.current)
+    row = create(:census1940_record, id: federal.id, last_name: 'State', reviewed_at: Time.current)
+    scope = { jurisdiction: 'us-ny', year: 1910, format: :csv }
+    get census_records_path(**scope)
+    expect(response.parsed_body.at_css('form[data-controller="csv-download"]')['action'])
+      .to eq(census_search_path(**scope))
+
+    download_csv census_search_path(**scope), f: ['name']
+    expect(CSV.parse(response.body).last).to eq([CensusRecords::DisplayFields.new(row).name, row.id.to_s])
+  end
+
   it 'builds the filtered Census search for a verified CSV export' do
     path = census_search_path(year: 1910, format: :csv)
     allow(CensusRecordSearch).to receive(:generate).and_call_original
@@ -45,7 +92,7 @@ RSpec.describe 'CSV downloads', type: :request do
                     last_name: 'Harris', age: 2, age_months: 3, sex: 'F', attended_school: 1)
     fields = %w[name age sex attended_school]
 
-    get census_search_path(year: 1900, format: :json), params: { f: fields, from: 0, to: 10 }
+    get grid_census_records_path(year: 1900, format: :json), params: { f: fields, from: 0, to: 10 }
     expect(response).to have_http_status(:ok)
     row = response.parsed_body.sole
     expect(row.fetch('name')).to include('name' => 'Harris, Mabel', 'id' => record.id)
@@ -65,6 +112,7 @@ RSpec.describe 'CSV downloads', type: :request do
       '/census/summary/1910.csv?facet=race' => '/census/us/1910/summary.csv?facet=race'
     }.each do |legacy, current|
       get legacy
+      follow_redirect! if response.redirect?
       expect(response).to have_http_status(:ok)
       expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
       form = Nokogiri::HTML(response.body).at_css('form[data-controller="csv-download"]')
@@ -74,7 +122,8 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'requires a verified POST for each public and administrative download' do
-    sign_in create(:administrator)
+    administrator = create(:administrator)
+    sign_in administrator
     vocabulary = Vocabulary.create!(name: 'Test terms', machine_name: 'test_terms')
     vocabulary.terms.create!(name: 'Mill worker')
 
@@ -107,9 +156,22 @@ RSpec.describe 'CSV downloads', type: :request do
     end
     expect(Recaptcha).not_to have_received(:api_verification_free)
 
+    get vocabulary_terms_path(vocabulary)
+    expect(response).to have_http_status(:ok)
+    csv_link = response.parsed_body.at_css("a[href='#{vocabulary_terms_path(vocabulary, format: :csv)}']")
+    expect(csv_link).to be_present
+    expect(csv_link['rel']).to be_nil
+
     download_csv vocabulary_terms_path(vocabulary, format: :csv)
     expect(response.media_type).to eq('text/csv')
     expect(CSV.parse(response.body)).to eq([['Mill worker']])
+
+    sign_out administrator
+    get vocabulary_terms_path(vocabulary, format: :csv)
+    expect(response).to redirect_to(root_path)
+
+    get people_path
+    expect(response.parsed_body.at_css('a[data-grid-csv]')['rel']).to eq('nofollow')
   end
 
   it 'does not accept a token carried only in the query string' do
@@ -164,7 +226,7 @@ RSpec.describe 'CSV downloads', type: :request do
     building = create(:building, :reviewed, year_earliest: 1890, year_earliest_circa: true)
     fields = %w[year_earliest street_address building_type stories]
 
-    get buildings_path(format: :json), params: { f: fields, from: 0, to: 10 }
+    get grid_buildings_path(format: :json), params: { f: fields, from: 0, to: 10 }
     expect(response).to have_http_status(:ok)
     row = response.parsed_body.sole
     expect(row).to include('year_earliest' => '1890 (ca.)', 'building_type' => 'Public', 'stories' => 1)
@@ -177,6 +239,99 @@ RSpec.describe 'CSV downloads', type: :request do
       [*fields, 'id'].map { |field| Translator.label(Building, field) },
       ['1890 (ca.)', building.primary_street_address, 'Public', '1', building.id.to_s]
     ])
+  end
+
+  it 'checks Building read access before starting or generating an export' do
+    ability = Ability.new(nil)
+    ability.cannot :read, Building
+    allow_any_instance_of(Buildings::ExportsController).to receive(:current_ability).and_return(ability)
+    expect(Buildings::SearchCriteria).not_to receive(:new)
+
+    get buildings_path(format: :csv)
+    expect(response).to redirect_to(root_path)
+    post download_buildings_csv_path, params: { csv_recaptcha_token: csv_token }
+    expect(response).to redirect_to(root_path)
+  end
+
+  it 'carries Building criteria through the challenge and retry without generating an unverified export' do
+    expect(Buildings::SearchCriteria).not_to receive(:new)
+    criteria = { near: '42.44+-76.49', f: %w[year_earliest street_address] }
+    get buildings_path(format: :csv, **criteria)
+
+    expect(response.headers['Cache-Control']).to include('no-store')
+    expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
+    form = response.parsed_body.at_css('form[data-controller="csv-download"]')
+    expect(form['action']).to eq(download_buildings_csv_path(**criteria))
+
+    post download_buildings_csv_path(**criteria, csv_recaptcha_token: csv_token)
+    expect(response).to have_http_status(:unprocessable_content)
+    links = response.parsed_body.css('a').map { |link| link['href'] }
+    expect(links).to include(buildings_path(format: :csv, **criteria))
+  end
+
+  it 'keeps HTML and unsupported Buildings formats separate from negotiated CSV' do
+    get buildings_path, headers: { 'Accept' => 'text/csv, text/html' }
+    expect(response.parsed_body.at_css('form[data-controller="csv-download"]')).to be_present
+
+    get buildings_path, params: { format: :csv }
+    expect(response.parsed_body.at_css('form[data-controller="csv-download"]')).to be_present
+
+    ['*/*', 'text/html, text/csv', 'application/json, text/html'].each do |accept|
+      get buildings_path, headers: { 'Accept' => accept }
+      expect(response.parsed_body.at_css('#grid')).to be_present
+    end
+
+    get buildings_path(format: :html), headers: { 'Accept' => 'text/csv' }
+    expect(response.parsed_body.at_css('#grid')).to be_present
+
+    expect(Buildings::SearchCriteria).not_to receive(:new)
+    get buildings_path(format: :json), headers: { 'Accept' => 'text/csv' }
+    expect(response).to have_http_status(:not_acceptable)
+    expect(response.body).to be_empty
+  end
+
+  it 'checks People read access before starting or generating an export' do
+    ability = Ability.new(nil)
+    ability.cannot :read, Person
+    allow_any_instance_of(People::ExportsController).to receive(:current_ability).and_return(ability)
+    expect(PersonSearch).not_to receive(:generate)
+
+    get people_path(format: :csv)
+    expect(response).to redirect_to(root_path)
+    post download_people_csv_path, params: { csv_recaptcha_token: csv_token }
+    expect(response).to redirect_to(root_path)
+  end
+
+  it 'carries People criteria through the challenge and retry without building a search' do
+    expect(PersonSearch).not_to receive(:generate)
+    criteria = { s: { names_last_name_eq: 'Smith' }, f: %w[name birth_year] }
+    get people_path(format: :csv, **criteria)
+
+    expect(response.headers['Cache-Control']).to include('no-store')
+    form = response.parsed_body.at_css('form[data-controller="csv-download"]')
+    expect(form['action']).to eq(download_people_csv_path(**criteria))
+
+    post form['action'], params: { csv_recaptcha_token: ['invalid'] }
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.css("a").map { |link| link["href"] }).to include(people_path(format: :csv, **criteria))
+  end
+
+  it 'keeps HTML and unsupported People formats separate from negotiated CSV' do
+    get people_path, headers: { 'Accept' => 'text/csv, text/html' }
+    expect(response.parsed_body.at_css('form[data-controller="csv-download"]')).to be_present
+
+    get people_path, params: { format: :csv }
+    expect(response.parsed_body.at_css('form[data-controller="csv-download"]')).to be_present
+
+    [{}, { 'Accept' => '*/*' }, { 'Accept' => 'text/html, text/csv' }].each do |headers|
+      get(people_path, headers:)
+      expect(response.parsed_body.at_css('#grid')).to be_present
+    end
+
+    get people_path(format: :html), headers: { 'Accept' => 'text/csv' }
+    expect(response.parsed_body.at_css('#grid')).to be_present
+    get people_path(format: :json), headers: { 'Accept' => 'text/csv' }
+    expect(response).to have_http_status(:not_acceptable)
   end
 
   it 'challenges CSV negotiated through the Accept header' do

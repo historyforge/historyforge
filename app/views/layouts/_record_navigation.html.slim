@@ -1,0 +1,4 @@
+nav.d-flex.flex-wrap.gap-2 aria-label="Record navigation" data-record-navigation=""
+  = previous_nav_button(previous_path)
+  = link_to 'Return to search', return_path, class: 'btn btn-light', rel: 'nofollow', data: { turbo_prefetch: false }
+  = next_nav_button(next_path)

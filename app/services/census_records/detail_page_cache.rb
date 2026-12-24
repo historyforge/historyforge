@@ -5,90 +5,97 @@ module CensusRecords
   class DetailPageCache
     # Bump when a code change makes cached anonymous Census detail HTML stale,
     # including changes to the shared layout or fingerprinted assets it references.
-    HTML_CACHE_VERSION = 5
+    HTML_CACHE_VERSION = 6
     HTML_RETENTION = 1.week
-    FAILURE_KEY = '__census_detail_cache_invalidation_failed'
     LOG_LABEL = 'Census detail cache'
 
     class << self
-      # Refreshes public layout and access settings from the primary database.
-      # @return [Boolean] Whether a store failure has suspended cache delivery.
-      def refresh_public_settings
-        DetailPages::PublicSettings.refresh(FAILURE_KEY)
-      end
-
-      # @param year [Integer, String] A supported Census year.
+      # @param definition [CensusDefinition] The record's schedule.
       # @param id [Integer, String] The persisted record ID.
-      # @param jurisdiction [String] The schedule jurisdiction in the canonical URL.
-      # @return [Array] Installation namespace followed by the canonical route path.
-      def key(year:, id:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
-        path = Rails.application.routes.url_helpers.census_record_path(jurisdiction:, year: Integer(year), id: Integer(id))
-        [*namespace, path]
+      # @return [Array<Array>] Installation, year, schedule, and record generation keys.
+      def generation_keys(definition:, id:)
+        document_generation_keys(definition, record_path(definition, id))
       end
 
-      # @return [Array<Array>] Installation, year, and record generation keys.
-      def generation_keys(year:, id:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
-        [generation_key, generation_key(Integer(year)), generation_key(key(year:, id:, jurisdiction:).last)]
+      # @return [Array<String>] Installation, year, schedule, and record generation values.
+      def version(definition:, id:)
+        cache.generations(generation_keys(definition:, id:))
       end
 
-      # @return [Array<String>] Installation, year, and record generation values.
-      def version(year:, id:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION)
-        cache.generations(generation_keys(year:, id:, jurisdiction:))
-      end
-
-      # Takes the generation snapshot before the controller refreshes public settings.
+      # Captures the document generations and versions HTML by the request publication settings.
+      # @param definition [CensusDefinition] The schedule selected by the request.
       # @param context [Array] URL origin, mount path, locale, and publication configuration.
       # @param read_only [Boolean] Leave missing generation markers untouched.
       # @return [DetailPages::Cache::Entry] The request's HTML cache entry.
-      def capture(year:, id:, context:, jurisdiction: CensusRegistry::FEDERAL_JURISDICTION, read_only: false)
-        html_key = [*key(year:, id:, jurisdiction:), 'html', HTML_CACHE_VERSION, context]
-        cache.capture(key: html_key, generation_keys: generation_keys(year:, id:, jurisdiction:), read_only:) do
-          Setting.can_people_public?
+      def capture(definition:, id:, context:, read_only: false)
+        path = record_path(definition, id)
+        html_key = [*namespace, path, 'html', HTML_CACHE_VERSION, context]
+        cache.capture(key: html_key, generation_keys: document_generation_keys(definition, path), read_only:) do
+          DetailPages::PublicSettings.version
         end
       end
 
       # Expires one record immediately. Model and bulk callers schedule this after commit.
-      def expire_record(year:, id:)
-        expire_records(year:, ids: [id])
+      def expire_record(definition:, id:)
+        expire_records(definition:, ids: [id])
       end
 
-      # @param ids [Enumerable<Integer>] Record IDs from one Census year.
-      def expire_records(year:, ids:)
+      # @param definition [CensusDefinition] The schedule containing the records.
+      # @param ids [Enumerable<Integer>] Record IDs from that schedule.
+      def expire_records(definition:, ids:)
         invalidate do
           ids.each_slice(1000) do |batch|
-            cache.expire(batch.map { |id| generation_keys(year:, id:).last })
+            cache.expire(batch.map { |id| generation_key(record_path(definition, id)) })
           end
         end
       end
 
-      # Expires all canonical details for the given year in this installation.
+      # Expires all schedules for the given year in this installation.
       def expire_year(year:)
         invalidate { cache.expire([generation_key(Integer(year))]) }
       end
 
+      # @param definition [CensusDefinition] The single schedule to expire.
+      # @return [Boolean] Whether the schedule generation expired.
+      def expire_schedule(definition:)
+        invalidate { cache.expire([schedule_generation_key(definition)]) }
+      end
+
       # Expires every canonical Census detail in this installation.
-      # @param recover [Boolean] Clear suspended-cache markers observed before a successful global expiration.
-      def expire_all(recover: false)
-        expire = -> { invalidate { cache.expire([generation_key]) } }
-        recover ? invalidation.recover(&expire) : expire.call
+      # @return [Boolean] Whether the installation-wide generation expired.
+      def expire_all
+        invalidate { cache.expire([generation_key('all')]) }
       end
 
       # @yield Resolve and invalidate the affected generations after a write commits.
       # @return [Boolean] Whether invalidation completed.
       def invalidate(&)
-        invalidation.guard(&)
+        DetailPages::Invalidation.guard(log_label: LOG_LABEL, &)
       end
 
       private
+
+      def record_path(definition, id)
+        Rails.application.routes.url_helpers.census_record_path(**definition.route_options, id: Integer(id))
+      end
+
+      def document_generation_keys(definition, path)
+        [
+          generation_key('all'),
+          generation_key(definition.year),
+          schedule_generation_key(definition),
+          generation_key(path)
+        ]
+      end
+
+      def schedule_generation_key(definition)
+        generation_key('schedule', definition.id)
+      end
 
       def cache
         DetailPages::Cache.new(
           store: Rails.cache, retention: HTML_RETENTION, logger: Rails.logger, log_label: LOG_LABEL
         )
-      end
-
-      def invalidation
-        DetailPages::Invalidation.new(failure_key: FAILURE_KEY, logger: Rails.logger, log_label: LOG_LABEL)
       end
 
       def namespace
@@ -97,8 +104,8 @@ module CensusRecords
         ['census-public-detail', installation]
       end
 
-      def generation_key(scope = 'all')
-        [*namespace, 'generation', scope]
+      def generation_key(*scope)
+        [*namespace, 'generation', *scope]
       end
     end
   end

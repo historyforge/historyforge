@@ -1,4 +1,5 @@
 - record = page.record
+- navigation = detail_navigation_params
 - set_page_title page.title
 - set_browser_title page.browser_title
 - content_for :head do
@@ -12,169 +13,45 @@
 - content_for :breadcrumb do
   nav aria-label="breadcrumb"
     ol.breadcrumb
-      li.breadcrumb-item= link_to record.year, census_grid_path(resource_class, page.navigation&.criteria)
+      li.breadcrumb-item= record.year
       li.breadcrumb-item= link_to page.fields.census_scope, path_to_census_sheet(record), class: 'float-right'
 
-- if page.public_document?
-  - content_for :pills do
-    turbo-frame#census-record-navigation target="_top" data-record-fragment="navigation" data-search-hint-cookie=navigation_hint_cookie
-      = render 'navigation_links', record_id: record.id, search: nil
-- elsif !forge_view?
-  - search = page.navigation&.search
-  = previous_nav_link(previous_census_record_path(**census_route_options, id: record.id, navigation: search))
-  = next_nav_link(next_census_record_path(**census_route_options, id: record.id, navigation: search))
+- record_route = census_route_options.merge(id: record.id, navigation:)
+- content_for :pills do
+  = render 'layouts/record_navigation',
+           previous_path: previous_census_record_path(**record_route),
+           return_path: return_to_search_census_record_path(**record_route),
+           next_path: next_census_record_path(**record_route)
 
+- btn_class = 'btn btn-sm btn-secondary'
+.mb-3.d-flex.flex-wrap.align-items-start.justify-content-between.gap-2
+  .census-record-actions.d-flex.flex-wrap.align-items-center.gap-2
+    - if can?(:create, Flag)
+      = render 'shared/flag_it', item: record, item_class: btn_class
+    - if can?(:update, record)
+      = link_to edit_polymorphic_path(record, navigation:), class: btn_class do
+        i.fa.fa-pencil
+        span.d-none.d-md-inline
+          | &nbsp;Edit
+    - if can?(:destroy, record)
+      = link_to record, method: :delete, data: { turbo_method: :delete, turbo_confirm: 'Are you sure? There is no return short of re-entering the census record.' }, class: btn_class do
+        i.fa.fa-trash
+        span.d-none.d-md-inline
+          | &nbsp;Delete
+    - if !record.reviewed? && can?(:review, record)
+      = link_to 'Review', [:reviewed, record], class: 'btn btn-sm btn-danger', data: { turbo_method: :put, turbo_confirm: 'You are about to make this census record public.' }
+    - if can_carry_census_record?(record)
+      = render 'traveling_links/action', person: nil, record:
 
-- unless forge_view?
-  - btn_class = 'btn btn-sm btn-secondary'
-  .mb-3.d-flex.flex-wrap.align-items-start.justify-content-between.gap-2
-    .census-record-actions.d-flex.flex-wrap.align-items-center.gap-2
-      - if can?(:create, Flag)
-        = render 'shared/flag_it', item: record, item_class: btn_class
-      - if can?(:update, record)
-        = link_to edit_polymorphic_path(record, navigation: page.navigation&.criteria), class: btn_class do
-          i.fa.fa-pencil
-          span.d-none.d-md-inline
-            | &nbsp;Edit
-      - if can?(:destroy, record)
-        = link_to record, method: :delete, data: { turbo_method: :delete, turbo_confirm: 'Are you sure? There is no return short of re-entering the census record.' }, class: btn_class do
-          i.fa.fa-trash
-          span.d-none.d-md-inline
-            | &nbsp;Delete
-      - if !record.reviewed? && can?(:review, record)
-        = link_to 'Review', [:reviewed, record], class: 'btn btn-sm btn-danger', data: { turbo_method: :put, turbo_confirm: 'You are about to make this census record public.' }
-      - if can_carry_census_record?(record)
-        = render 'traveling_links/action', person: nil, record:
-
-    - if can?(:create, CensusRecord)
-      .add-another-form.ml-auto.d-flex.justify-content-right
-        = form_tag([:save_as, record], method: :put, class: 'form-inline') do
-          = select_tag 'then', options_for_select([['In this family', 'family'], ['In this dwelling', 'dwelling'], ['On the same street', 'street'], ['On this page', 'page'], ['In this enumeration district', 'enumeration']], params[:then]), prompt: 'Select', class: 'form-control form-control-sm d-inline-block', style: 'width:120px'
-          = submit_tag 'Add', class: 'btn btn-sm btn-primary'
+  - if can?(:create, CensusRecord)
+    .add-another-form.ml-auto.d-flex.justify-content-right
+      = form_tag(new_census_record_path(**census_route_options), method: :get, class: 'form-inline') do
+        = hidden_field_tag 'source_id', record.id
+        = select_tag 'continuation', options_for_select(NextCensusRecordAttributes::CHOICES),
+                     prompt: 'Select', required: true, aria: { label: 'Add another person' },
+                     class: 'form-control form-control-sm d-inline-block'
+        = submit_tag 'Add another', class: 'btn btn-sm btn-primary'
 
 = render 'shared/flag_resolution', item: record
-- if forge_view? && can_carry_census_record?(record)
-  = render 'traveling_links/action', person: nil, record:, form_class: 'mb-3'
-
-= render 'source', census: page.source
-
-.row
-  .col-lg-6.col-md-12
-    = view_for record do |form|
-      .form-horizontal
-        .card.mb-3
-          .card-header
-            - if page.linked_person
-              = link_to 'Linked person record', page.linked_person, class: 'float-right mr-4'
-            | Census Scope
-          ul.list-group.list-group-flush
-            li.list-group-item
-              .form-group.row
-                .col-6.col-form-label Census reference date
-                .col-6= page.reference_date.to_fs(:long)
-            li.list-group-item
-              .form-group.row
-                .col-6.col-form-label Place
-                .col-6= page.place
-            li.list-group-item
-              .form-group.row
-                .col-6.col-form-label Census Scope
-                .col-6= page.fields.census_scope
-            - if controller.year < 1940
-              li.list-group-item
-                .form-group.row
-                  .col-6.col-form-label Dwelling
-                  .col-6= record.dwelling_number
-            li.list-group-item
-              .form-group.row
-                .col-6.col-form-label= translated_label(controller.resource_class, :family_id)
-                .col-6= record.family_id
-
-        .card.mb-3
-          .card-header Location
-          ul.list-group.list-group-flush
-            - building = page.linked_building
-            - if page.show_census_address?
-              li.list-group-item
-                .form-group.row
-                  .col-6.col-form-label Address in HistoryForge
-                  .col-6= record.street_address
-              - if building
-                li.list-group-item
-                  .form-group.row
-                    .col-6.col-form-label Linked building record
-                    .col-6= link_to_building building
-            - else
-              li.list-group-item
-                .form-group.row
-                  .col-6.col-form-label Linked building address
-                  .col-6= link_to_building building
-            li.list-group-item
-              .form-group.row
-                .col-6.col-form-label Locality in HistoryForge
-                .col-6= page.fields.locality
-            - if controller.year >= 1870 && controller.year <= 1940
-              li.list-group-item
-                .form-group.row
-                  .col-6.col-form-label Institution
-                  .col-6= record.institution || 'blank'
-            - if [1850, 1860, 1950].include?(controller.year)
-              li.list-group-item
-                .form-group.row
-                  .col-6.col-form-label Institution Name
-                  .col-6= record.institution_name || 'blank'
-              li.list-group-item
-                .form-group.row
-                  .col-6.col-form-label Institution Type
-                  .col-6= record.institution_type || 'blank'
-
-        = CensusFormGenerator.generate form, census_form_renderer, autocomplete_path: autocomplete_census_records_path(**census_route_options)
-
-  .col-md-12.col-lg-6
-    - if page.fellows.present?
-      .card.mb-3
-        .card-header
-          | Other Family Members
-        table.table.table-condensed.table-bordered
-          thead
-            tr
-              th Name
-              th Sex
-              th Age
-              - if record.year >= 1880
-                th Relation
-              th Occupation
-          tbody
-            - page.fellows.each do |row|
-              tr
-                td= link_to row.name, row.record
-                td= row.value(:sex)
-                td= row.age
-                - if record.year >= 1880
-                  td= row.record.relation_to_head
-                td= row.record.occupation
-    - if page.suggest_matches?
-      .card.mb-3
-        .card-header
-          = button_to 'Create New Person Record', [:make_person, record], method: :put, class: 'btn btn-link p-0', form: { class: 'float-right', data: { turbo_confirm: 'This will generate a new person record out of this census record.' } }
-          | Match Person Record
-        .card-body
-          details.small
-            summary How suggestions are ranked
-            p.mb-0 Suggestions are ranked by name, birth year, and links through other household members. Several distinct linked members can move a candidate up. A large birth-year gap or another record in this census can move a candidate down.
-        - if page.match_suggestions.blank?
-          .card-body
-            p No person records suggested.
-        - else
-          section.list-group.list-group-flush aria-label="Person match suggestions"
-            = render partial: 'match_suggestion', collection: page.match_suggestions, as: :suggestion, locals: { record:, record_name: page.fields.name }
-
-    - if can?(:review, CensusRecord)
-      .alert.alert-info
-        = "Entered by #{record.created_by&.name || 'a kind soul'} on #{record.created_at.to_formatted_s(:long)}"
-      - if record.reviewed?
-        .alert.alert-info
-          = "Reviewed by #{record.reviewed_by&.name || 'a kind soul'} on #{record.reviewed_at.to_formatted_s(:long)}"
-
-    = render 'shared/change_history', item: record, label_for: ->(key) { key.to_s.humanize.titleize }
-
+= render 'census_records/main/record_content', page: do
+  = render 'shared/change_history', item: record, label_for: ->(key) { key.to_s.humanize.titleize }

@@ -4,7 +4,7 @@ module People
   # Presents one authorized Person on the HTML detail page, including the evidence
   # the visitor can see and the metadata derived from that same evidence.
   class ShowViewModel
-    attr_reader :person, :navigation, :name, :canonical_url, :summary, :summary_source_links, :authored_description,
+    attr_reader :person, :name, :canonical_url, :summary, :summary_source_links, :authored_description,
                 :detail_rows, :census_records, :census_households, :photos, :audios, :videos, :narratives,
                 :census_card_columns, :photo_columns
 
@@ -12,11 +12,9 @@ module People
     # @param evidence [LoadCensusEvidence::Result] The viewer’s authorized census appearances and peers.
     # @param ability [Ability] The visitor's permissions for associated content and editing.
     # @param url_options [Hash] Request URL options for canonical and source links.
-    # @param navigation [Hash, nil] Criteria for previous and next links.
-    def initialize(person:, evidence:, ability:, url_options:, navigation:)
+    def initialize(person:, evidence:, ability:, url_options:)
       @person = person
       @editable = ability.can?(:update, person)
-      @navigation = navigation
 
       @census_records = evidence.census_records.sort_by { |record| [record.year, record.id] }
       @census_households = evidence.census_households

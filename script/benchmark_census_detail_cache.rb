@@ -11,7 +11,7 @@ require 'tmpdir'
 
 class CensusDetailCacheBenchmark
   YEAR = 1940
-  CACHE_HEADER = 'X-HistoryForge-Census-Cache'
+  CACHE_HEADER = 'X-HistoryForge-Detail-Cache'
   EVENTS = {
     'process_action.action_controller' => :action_ms,
     'render_template.action_view' => :template_ms,

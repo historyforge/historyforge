@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 class ForgeController < ApplicationController
-  include BotDetection
   include GridSearchParameters
 
   def index
