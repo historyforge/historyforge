@@ -54,8 +54,12 @@ RSpec.describe 'Building predecessor history' do
     expect(page).to have_content('Building updated.')
     expect(successor.reload.incoming_history.sole).to have_attributes(predecessor:, transition_type: 'split', effective_year: 1911)
 
-    click_link 'Edit'
-    click_button 'Edit split'
+    click_link 'Edit', href: edit_building_path(successor)
+    expect(page).to have_current_path(edit_building_path(successor))
+    within('.address-history-rows #earlier-buildings') do
+      expect(page).to have_text("Split off from #{option_label}. First year recorded separately 1911.")
+      click_button 'Edit split'
+    end
     expect(page).to have_css('ul[aria-label="Selected earlier buildings"] li', text: option_label)
     expect(page).to have_field('First year recorded separately', with: '1911')
 

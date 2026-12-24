@@ -101,7 +101,10 @@ RSpec.describe 'Combining building records' do
       expect(page).to have_no_link('Combined into 15 Cedar Ave')
     end
     result_tab = window_opened_by { click_link 'View building (new tab)', href: building_path(combined) }
-    within_window(result_tab) { expect(page).to have_current_path(building_path(combined)) }
+    within_window(result_tab) do
+      expect(page).to have_current_path(building_path(combined))
+      expect(page).to have_css('#building-details', text: '15 Cedar Ave')
+    end
     result_tab.close
     expect(page).to have_current_path(edit_building_path(unit_a))
 
@@ -120,6 +123,7 @@ RSpec.describe 'Combining building records' do
         expect(page).to have_no_link(href: polymorphic_path(celia))
         click_link 'Combined into 15 Cedar Ave'
         expect(page).to have_current_path(building_path(combined))
+        expect(page).to have_css('.card-header h2', exact_text: '1920')
       end
     end
 
