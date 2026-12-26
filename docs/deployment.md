@@ -15,22 +15,18 @@ host-level IPv4 reputation filtering.
 
 ## Choose an image repository
 
-Maintainers deploy HistoryForge releases from `ghcr.io/historyforge/historyforge`.
-The [installation guide](installation.md) uses the community package
-`dfurber/historyforge:latest`. To distribute your own version, use an image
-repository under an account you control.
+The [installation guide](installation.md) and [update guide](operating.md)
+use `ghcr.io/historyforge/historyforge:latest`. Maintainers deploy by commit
+or digest from the same repository. Public downloads need no registry login.
 
-For Docker Hub, create an account and an image repository named `historyforge`.
-If your account name is `yourname`, the image repository will be
-`yourname/historyforge`. Docker Hub hosts the **registry**; the **repository**
-holds the versions of your application within it. There is no separate registry
-server for you to install or maintain. In the examples below, replace
-`your-registry/historyforge` with your actual repository name.
-
-On the computer where you will build and publish releases, authenticate with:
+To distribute your own version, use a repository you control. Replace
+`ghcr.io/yourname/historyforge` in the examples with your repository name.
+On the computer where you build releases, [authenticate to GitHub Container
+Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#authenticating-to-the-container-registry)
+with permission to publish packages.
 
 ```sh
-docker login
+docker login ghcr.io --username yourname
 ```
 
 Owning the repository lets you distribute shared code changes and retain the
@@ -145,8 +141,14 @@ request checks do not publish. The release job builds for `linux/amd64`, runs
 `bin/image-smoke`, and pushes the tested image as
 `ghcr.io/historyforge/historyforge:COMMIT-linux-amd64`, where `COMMIT` is the
 full source SHA. The job summary gives the immutable image digest. Reruns
-reuse existing release tags. Publication does not deploy to any site or
-update a `latest` tag.
+reuse existing release tags. Publication does not deploy to any site.
+
+After publication, the `latest` job checks the current tip of `master`. If it
+matches the checked commit, the job tags the same image as
+`ghcr.io/historyforge/historyforge:latest` and verifies that both digests match.
+Only one job updates this tag at a time. If `master` has moved on, the older
+release keeps its commit tag and the job leaves `latest` unchanged. Rerunning
+the workflow for the current tip can repair a failed tag update without a rebuild.
 
 The workflow uses its job-scoped GitHub token. The organization must allow
 the repository to create and write container packages. GitHub creates the
@@ -161,7 +163,7 @@ To publish your own build, authenticate to your registry and use the local
 tool independently of deployment.
 
 ```sh
-bin/image-publish your-registry/historyforge
+bin/image-publish ghcr.io/yourname/historyforge
 ```
 
 The local tool requires a clean committed checkout and returns the digest of

@@ -75,7 +75,8 @@ yet; the later steps explain how to connect them.
 1. **A server to run the site.** This is a computer that stays online and receives
    requests from visitors. You can rent one from a hosting provider such as
    DigitalOcean, where it is called a “droplet.” This guide uses DigitalOcean as
-   its hosting example; enable automated backups when creating the Droplet.
+   its hosting example. Choose an Intel or AMD server (linux/amd64) for the
+   published image and enable automated backups when creating the Droplet.
    You can also use an existing
    Dokku server with room for another application. Each HistoryForge site gets
    its own app, database, and uploaded-file storage, even when sharing a server.
@@ -93,26 +94,23 @@ yet; the later steps explain how to connect them.
    Access to HistoryForge's administrator web interface is a separate account
    that you will create after installation.
 4. **HistoryForge itself.** The maintainer supplies a ready-to-run package named
-   `dfurber/historyforge:latest`. The commands in this guide download it for you.
-   You can use that name as written; you do not need to create your own package
-   or a Docker Hub account for this installation path.
+   `ghcr.io/historyforge/historyforge:latest`. The commands below download this
+   public image without a GitHub account or registry login.
 
 ### Use the ready-made HistoryForge package
 
 For most installations, use:
 
 ```text
-dfurber/historyforge:latest
+ghcr.io/historyforge/historyforge:latest
 ```
 
-This is the name Docker uses to find HistoryForge on Docker Hub. Docker Hub is a
-place where software packages are stored for download; Docker calls that kind of
-service a **registry**. The package itself is called an **image**. You do not need
-to operate a registry or learn how to build images to follow this guide.
+Docker downloads the HistoryForge **image** from GitHub Container Registry
+(`ghcr.io`). A registry stores software packages for download. You do not need
+to run a registry or build the image yourself.
 
-The `latest` part selects the package the maintainer currently publishes under
-that name. It can change when a new version is published, but your running site
-will not update itself just because that happens. Updating is a separate action.
+The `latest` tag follows tested releases of HistoryForge from `master`.
+Publishing a new release does not update your running site automatically.
 Later commands download the package and record its exact identifier so database
 setup and deployment use the same downloaded version.
 
@@ -164,7 +162,7 @@ Leave `HF_IMAGE` as written unless you have built a custom version.
 HF_APP=community-hf
 HF_DB=community-hf
 HF_DOMAIN=history.example.org
-HF_IMAGE='dfurber/historyforge:latest'
+HF_IMAGE='ghcr.io/historyforge/historyforge:latest'
 HF_STORAGE="/var/lib/dokku/data/storage/$HF_APP"
 
 dokku apps:create "$HF_APP"
@@ -401,7 +399,7 @@ If you want to change how HistoryForge itself works, you will need to learn more
 about Docker: how to build an image from your modified source code, test it, and
 publish it somewhere your server can download it. A **fork** is your own copy of
 the source repository on GitHub; changing that copy does not change the contents
-of `dfurber/historyforge:latest`.
+of `ghcr.io/historyforge/historyforge:latest`.
 
 Start with the [development guide](../.devcontainer/README.md) to work on the code,
 then use the [release guide](deployment.md) to build and publish your own image.
@@ -415,10 +413,8 @@ maintainer's package for all of them. Each site still has its own configuration,
 database, and uploaded files.
 
 When you want to publish your own shared version and control which releases you
-keep available, create a Docker Hub account and an **image repository**, such as
-`yourname/historyforge`. Docker Hub is the registry service; your repository is
-the place within it where you publish your HistoryForge images. You do not need
-to run a registry server yourself.
+keep available, publish to a separate repository you control, such as
+`ghcr.io/yourname/historyforge`. GitHub hosts the registry for you.
 
 You can then build and test a release once, publish it to your repository, try it
 on a separate test installation, and deploy that same release to your community sites. They can

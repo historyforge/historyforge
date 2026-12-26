@@ -29,6 +29,7 @@ else
   result = 'Published release'
 end
 
+File.open(ENV.fetch('GITHUB_OUTPUT'), 'a') { |output| output.puts "release=#{release}" }
 puts "#{result}: #{release}"
 File.open(ENV.fetch('GITHUB_STEP_SUMMARY'), 'a') do |summary|
   summary.puts "#{result} for `#{image.tagged_image}`: `#{release}`"

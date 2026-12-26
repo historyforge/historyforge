@@ -1,9 +1,11 @@
 # Update and maintain your HistoryForge site
 
-This guide is for a community site running the published
-`dfurber/historyforge:latest` package on Dokku. You do not need to clone the
-HistoryForge repository, install development tools on your computer, or publish
-an image. For your first installation, use [the installation guide](installation.md).
+This guide updates a community site on Dokku using the public
+`ghcr.io/historyforge/historyforge:latest` image for Linux on AMD or Intel
+servers. Sites using the previous Docker Hub image can switch with the same
+commands below. Public downloads require no GitHub account or registry login.
+You can update without cloning the repository or building an image.
+For your first installation, use [the installation guide](installation.md).
 Contributors publishing code changes should use [the deployment guide](deployment.md).
 
 These update instructions are still being verified on a hosted installation.
@@ -39,14 +41,14 @@ HF_DOMAIN=history.example.org
 Download the published package, then deploy that download:
 
 ```sh
-docker pull dfurber/historyforge:latest &&
-HF_IMAGE=$(docker image inspect --format '{{index .RepoDigests 0}}' dfurber/historyforge:latest) &&
+docker pull ghcr.io/historyforge/historyforge:latest &&
+HF_IMAGE=$(docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/historyforge/historyforge:latest) &&
 dokku git:from-image "$HF_APP" "$HF_IMAGE"
 ```
 
 Paste this as one block. Each command runs only if the previous one succeeds.
 The middle line automatically identifies the version just downloaded; you do
-not need to find an identifier on Docker Hub or type one yourself. This lets
+not need to find an identifier on GitHub or type one yourself. This lets
 Dokku recognize a new version even though the published name is still `latest`.
 The approach follows [Dokku's image deployment instructions](https://dokku.com/docs/deployment/methods/image/).
 If the downloaded version is already deployed, Dokku may report no change.
