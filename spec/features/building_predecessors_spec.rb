@@ -54,8 +54,7 @@ RSpec.describe 'Building predecessor history' do
     expect(page).to have_content('Building updated.')
     expect(successor.reload.incoming_history.sole).to have_attributes(predecessor:, transition_type: 'split', effective_year: 1911)
 
-    click_link 'Edit', href: edit_building_path(successor)
-    expect(page).to have_current_path(edit_building_path(successor))
+    reopen_successor_for_editing
     within('.address-history-rows #earlier-buildings') do
       expect(page).to have_text("Split off from #{option_label}. First year recorded separately 1911.")
       click_button 'Edit split'
@@ -99,7 +98,7 @@ RSpec.describe 'Building predecessor history' do
     expect(page).to have_content('Building updated.')
     expect(successor.reload.hive_year).to eq(1915)
 
-    click_link 'Edit'
+    reopen_successor_for_editing
     # The picker sets its autocomplete exclusions when it connects.
     split = find('#earlier-buildings > [data-transition-type="split"]:has([data-autocomplete-excluded-ids])')
     expect(page).to have_no_button('Record a split')
@@ -189,6 +188,16 @@ RSpec.describe 'Building predecessor history' do
     expect(page.html).not_to include('Confidential test note')
     expect(page).to have_no_link(href: polymorphic_path(earlier))
     expect_household(later, nil)
+  end
+
+  # Turbo can still be scrolling up from Save when the update notice appears.
+  # Center the link instantly so it stays under the pointer through the click.
+  def reopen_successor_for_editing
+    path = edit_building_path(successor)
+    edit = find_link('Edit', href: path)
+    scroll_to(edit, align: :center)
+    edit.click
+    expect(page).to have_current_path(path)
   end
 
   def historical_address
