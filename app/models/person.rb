@@ -132,21 +132,7 @@ class Person < ApplicationRecord
     joins('INNER JOIN people_photographs ON people_photographs.person_id=people.id')
   }
 
-  scope :name_fuzzy_matches, lambda { |names|
-    possible_names = names.squish.split.map { |name| People::Nicknames.matches_for(name) }
-    query = joins(:names).group('people.id')
-    possible_names.each do |name_set|
-      if name_set.length == 1
-        prefix = "#{sanitize_sql_like(name_set.first.downcase)}%"
-        query = query.where('person_names.last_name ILIKE ? OR person_names.first_name ILIKE ?', prefix, prefix)
-      else
-        conditions = name_set.map { 'person_names.first_name ILIKE ?' }.join(' OR ')
-        exact_aliases = name_set.map { |name| sanitize_sql_like(name.downcase) }
-        query = query.where(conditions, *exact_aliases)
-      end
-    end
-    query
-  }
+  scope :name_fuzzy_matches, ->(names) { People::FuzzyNameSearch.call(self, names) }
 
   scope :autocomplete_name_matches, lambda { |names|
     tokens = names.squish.split

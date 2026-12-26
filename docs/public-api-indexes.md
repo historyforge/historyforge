@@ -9,7 +9,7 @@ conventions for each registered census.
 
 | Parameter | Meaning |
 | --- | --- |
-| `q` | Case-insensitive literal text to match. Surrounding whitespace is ignored. Supply up to 100 characters after trimming. Buildings match names and recorded street addresses, including historical ones. People match primary and alternate names. |
+| `q` | Case-insensitive literal substring to match. Surrounding whitespace is ignored. Supply up to 100 characters after trimming. Buildings match names and recorded street addresses, including historical ones. People match the full and first-and-last forms of preferred and alternate names. |
 | `locality_id` | Positive numeric ID of the installation locality. People match recorded locality associations. |
 | `limit` | Page size from 1 to 100. Defaults to 50. |
 | `cursor` | The previous page's opaque `next_cursor`. URL-encode the value and reuse the same resource and filters. |

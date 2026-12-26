@@ -126,6 +126,29 @@ RSpec.describe 'Public record API indexes', type: :request do
     expect(response.parsed_body['next_cursor']).to be_nil
   end
 
+  it 'matches full and short preferred and alternate Person names without adding name rows' do
+    person = create(:person, first_name: 'Blanche', middle_name: 'I', last_name: 'Stillwell')
+    alternate = person.names.create!(first_name: 'Bess', middle_name: 'Anne', last_name: 'Stone_%')
+    name_ids = person.names.ids
+
+    ['Blanche Stillwell', 'Blanche I Stillwell', 'bess stone_%', 'Bess Anne Stone_%', 'ess Stone_%'].each do |query|
+      get people_url, params: { q: query }
+
+      expect(response).to have_http_status(:ok)
+      expect(item_ids).to eq([person.id]), "expected #{query.inspect} to match once, got #{item_ids.inspect}"
+    end
+
+    ['Blanche X Stillwell', 'Bess StoneX%', 'Blanche Stone_%'].each do |query|
+      get people_url, params: { q: query }
+
+      expect(response).to have_http_status(:ok)
+      expect(item_ids).to be_empty
+    end
+
+    expect(person.names.reload.ids).to eq(name_ids)
+    expect(alternate.reload.middle_name).to eq('Anne')
+  end
+
   it 'uses ascending ID keyset pagination with the same filters and a changeable page size' do
     elsewhere = create(:locality)
     first = create(:building, :reviewed, name: 'Cedar Z', locality:)

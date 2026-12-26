@@ -37,6 +37,27 @@ RSpec.describe 'people' do
     expect(person.reload.race).to eq('Iraq')
   end
 
+  scenario 'finds the preferred name with and without a middle initial in the fuzzy filter', :js do
+    create(:person, first_name: 'Blanche', middle_name: 'I', last_name: 'Stillwell')
+    create(:person, first_name: 'Blanche', middle_name: 'J', last_name: 'Stillwell')
+    visit people_path
+    click_button 'Add/edit filters'
+    find('select.attribute option[value="name"]').select_option
+    find('select.scope option[value="name_fuzzy_matches"]').select_option
+    find('input[name="s[name_fuzzy_matches]"]').set('Blanche Stillwell')
+    click_button 'Apply filters'
+    expect(page).to have_content('2 matching records')
+    expect(page).to have_link('Stillwell, Blanche I')
+    expect(page).to have_link('Stillwell, Blanche J')
+
+    click_button 'Add/edit filters'
+    find('input[name="s[name_fuzzy_matches]"]').set('Blanche I Stillwell')
+    click_button 'Apply filters'
+    expect(page).to have_content('1 matching record')
+    expect(page).to have_link('Stillwell, Blanche I')
+    expect(page).to have_no_link('Stillwell, Blanche J')
+  end
+
   scenario 'adds, edits, cancels and removes filters in the People grid', :js do
     sign_in create(:administrator)
     creator = create(:active_user, login: 'canal_reviewer')
