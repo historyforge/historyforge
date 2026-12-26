@@ -30,6 +30,18 @@ RSpec.describe 'Home search', type: :request do
     expect(search_people('Atwater ANN').pluck('name')).to contain_exactly('Annette Atwater', 'Nancy Atwater')
   end
 
+  it 'suggests the preferred name and unique two-part cross-references' do
+    person = create(:person, first_name: 'Blanche', middle_name: 'I', last_name: 'Stillwell')
+    create(:person_name, person:, first_name: 'Blanche', middle_name: nil, last_name: 'Stillwell')
+    create(:person_name, person:, first_name: 'Blanche', middle_name: 'Irene', last_name: 'Turk')
+    create(:person_name, person:, first_name: 'Blanche', middle_name: nil, last_name: 'Turk')
+
+    results = search_people('Turk')
+
+    expect(results.pluck('name')).to contain_exactly('Blanche I Stillwell', 'Blanche Turk')
+    expect(results.pluck('url').uniq.map { |url| URI.parse(url).path }).to eq([person_path(person)])
+  end
+
   it 'treats SQL wildcard characters as literal input' do
     create(:person, first_name: 'Amy', last_name: 'Atwater')
 

@@ -67,7 +67,7 @@ namespace :people do
     end
   end
 
-  desc 'Refresh searchable Person names and flag duplicate full names'
+  desc 'Refresh searchable Person names and flag duplicate first-and-last-name pairs'
   task audit_names: :environment do
     People::AuditNames.call
   end

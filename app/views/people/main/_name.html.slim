@@ -1,21 +1,14 @@
-.list-group-item.nested-form-item
+.list-group-item.nested-form-item class=('removed' if form.object.marked_for_destruction?)
   .row.g-2.align-items-end
-    .col-6.col-md-2
-      = form.label :name_prefix, 'Variant Prefix'
-      = form.input_field :name_prefix, class: 'form-control', autocomplete: 'new-password'
-    .col-6.col-md-2
+    .col-6.col-md-5
       = form.label :first_name, 'Variant First Name'
       = form.input_field :first_name, class: 'form-control', autocomplete: 'new-password'
-    .col-6.col-md-2
-      = form.label :middle_name, 'Variant Middle Name'
-      = form.input_field :middle_name, class: 'form-control', autocomplete: 'new-password'
-    .col-6.col-md-3
+    .col-6.col-md-5
       = form.label :last_name, 'Variant Last Name'
       = form.input_field :last_name, class: 'form-control', autocomplete: 'new-password'
-    .col-6.col-md-2
-      = form.label :name_suffix, 'Variant Suffix'
-      = form.input_field :name_suffix, class: 'form-control', autocomplete: 'new-password'
-    .col-auto.col-md-1
+    .col-auto
       button.remove.float-right.btn.btn-default type="button" aria-label="Remove name variant"
         | &times;
-  = form.hidden_field :_destroy
+  - form.object.errors.full_messages.each do |message|
+    p.text-danger.mb-0= message
+  = form.hidden_field :_destroy, value: form.object.marked_for_destruction? ? '1' : '0'
