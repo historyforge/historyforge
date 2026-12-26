@@ -7,6 +7,7 @@ module Api
       PRIMARY_NAME_MATCH = <<~SQL.squish.freeze
         concat_ws(' ', NULLIF(name_prefix, ''), first_name, NULLIF(middle_name, ''), last_name, NULLIF(name_suffix, '')) ILIKE ?
       SQL
+      SHORT_NAME_MATCH = "concat_ws(' ', first_name, last_name) ILIKE ?".freeze
 
       DEFAULT_LIMIT = 50
       MAX_LIMIT = 100
@@ -91,9 +92,19 @@ module Api
         scope.where('buildings.name ILIKE ?', pattern).or(scope.where(id: matching_addresses))
       end
 
+      # @param scope [ActiveRecord::Relation] The visible people after locality filtering.
+      # @param pattern [String] Escaped, case-insensitive substring pattern.
+      # @return [ActiveRecord::Relation] People with a matching preferred or indexed name.
       def people_matching(scope, pattern)
-        matching_aliases = PersonName.where('searchable_name ILIKE ?', pattern).select(:person_id)
-        scope.where(PRIMARY_NAME_MATCH, pattern).or(scope.where(id: matching_aliases))
+        preferred = scope.where(PRIMARY_NAME_MATCH, pattern)
+        names = PersonName.where('searchable_name ILIKE ?', pattern)
+        # The short name can only add a match across the first/last separator.
+        if @query.include?(' ')
+          preferred = preferred.or(scope.where(SHORT_NAME_MATCH, pattern))
+          names = names.or(PersonName.where(SHORT_NAME_MATCH, pattern))
+        end
+
+        preferred.or(scope.where(id: names.select(:person_id)))
       end
 
       # Each registered census owns a distinct table, so cursors cannot cross censuses.

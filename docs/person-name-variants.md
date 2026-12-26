@@ -24,6 +24,19 @@ matching evidence without supplying a separate label in the editor, People
 grid, autocomplete, or public API. The census observation remains the way to
 see the full name for a particular appearance.
 
+## Searching with and without a middle name
+
+Both `Blanche Stillwell` and `Blanche I Stillwell` find Blanche I Stillwell
+without creating a second name row. The People **fuzzy matches** filter
+checks first and last names for short queries. With three or more terms,
+it also checks middle-name prefixes on the same spelling. A shortened
+index row can use the Person's middle name only when its first and last
+names match the preferred pair.
+
+The public People API searches for a literal substring in both the full
+and two-part spellings. The grid's **contains exactly** filter still
+requires a contiguous match in the preferred name.
+
 ## History
 
 - The Person Record index added cross-references for maiden names,

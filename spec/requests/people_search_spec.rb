@@ -149,6 +149,47 @@ RSpec.describe 'People search', type: :request do
     expect(response).to redirect_to(row.fetch('href'))
   end
 
+  it 'finds the same preferred spelling with or without its middle initial and leaves the index alone' do
+    person = create(:person, first_name: 'Blanche', middle_name: 'I', last_name: 'Stillwell')
+    indexed = person.names.sole
+    ['Blanche Stillwell', 'Blanche I Stillwell'].each do |term|
+      get grid_people_path(format: :json), params: { s: { name_fuzzy_matches: term } }
+
+      expect(response).to have_http_status(:ok)
+      row = response.parsed_body.sole
+      expect(row.fetch('name')).to include('id' => person.id, 'name' => 'Stillwell, Blanche I')
+      expect(row).not_to have_key('see_name')
+    end
+    expect(person.names.reload.sole).to eq(indexed)
+    expect(indexed.reload.searchable_name).to eq('Blanche I Stillwell')
+  end
+
+  it 'matches the preferred middle name on a shortened index row without borrowing it for other surnames' do
+    person = create(:person, first_name: 'Blanche', middle_name: 'I', last_name: 'Stillwell')
+    person.names.sole.update!(middle_name: nil)
+    person.names.create!(first_name: 'Blanche', middle_name: 'Mary', last_name: 'Turk')
+    create(:person, first_name: 'Blanche', middle_name: 'J', last_name: 'Stillwell')
+
+    get grid_people_path(format: :json), params: { s: { name_fuzzy_matches: 'blanche i stillwell' } }
+    expect(response.parsed_body.sole.fetch('name')).to include('id' => person.id)
+
+    get grid_people_path(format: :json), params: { s: { name_fuzzy_matches: 'Blanche I Turk' } }
+    expect(response.parsed_body).to be_empty
+
+    get grid_people_path(format: :json), params: { s: { name_fuzzy_matches: 'Blanche M Turk' } }
+    expect(response.parsed_body.sole.fetch('see_name')).to eq('Stillwell, Blanche I')
+  end
+
+  it 'combines a nickname with a middle prefix and treats wildcard characters literally' do
+    person = create(:person, first_name: 'William', middle_name: 'Irving', last_name: 'Stillwell')
+
+    get grid_people_path(format: :json), params: { s: { name_fuzzy_matches: 'bill i stillwell' } }
+    expect(response.parsed_body.sole.fetch('name')).to include('id' => person.id)
+
+    get grid_people_path(format: :json), params: { s: { name_fuzzy_matches: 'bill _ stillwell' } }
+    expect(response.parsed_body).to be_empty
+  end
+
   it 'matches first and last names regardless of capitalization, including alternate names' do
     person = create(:person, first_name: 'Amy', last_name: 'Atwater')
     create(:person_name, person:, first_name: 'Amelia', last_name: 'Smith')
