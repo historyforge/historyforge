@@ -40,20 +40,22 @@ RSpec.describe 'people' do
   scenario 'finds the preferred name with and without a middle initial in the fuzzy filter', :js do
     create(:person, first_name: 'Blanche', middle_name: 'I', last_name: 'Stillwell')
     create(:person, first_name: 'Blanche', middle_name: 'J', last_name: 'Stillwell')
+    create(:person, first_name: 'Mary', last_name: 'Brown')
     visit people_path
     click_button 'Add/edit filters'
     find('select.attribute option[value="name"]').select_option
     find('select.scope option[value="name_fuzzy_matches"]').select_option
     find('input[name="s[name_fuzzy_matches]"]').set('Blanche Stillwell')
     click_button 'Apply filters'
-    expect(page).to have_content('2 matching records')
+    expect(page).to have_css('.results-count', exact_text: '2 matching records')
     expect(page).to have_link('Stillwell, Blanche I')
     expect(page).to have_link('Stillwell, Blanche J')
+    expect(page).to have_css('#attribute-filters .attribute-filter', text: 'Blanche Stillwell')
 
     click_button 'Add/edit filters'
     find('input[name="s[name_fuzzy_matches]"]').set('Blanche I Stillwell')
     click_button 'Apply filters'
-    expect(page).to have_content('1 matching record')
+    expect(page).to have_css('.results-count', exact_text: '1 matching record')
     expect(page).to have_link('Stillwell, Blanche I')
     expect(page).to have_no_link('Stillwell, Blanche J')
   end

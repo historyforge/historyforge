@@ -9,7 +9,7 @@ const code = buildSync({
   platform: 'browser',
   format: 'iife',
   write: false,
-  external: ['./js/*', './passkeys', './controllers', './loadMaps', '@hotwired/turbo-rails', '@airbrake/browser'],
+  external: ['./js/*', './passkeys', './controllers', './loadMaps', '@hotwired/turbo-rails'],
 }).outputFiles[0].text
 
 function loadApplication(userAgent) {
@@ -25,6 +25,7 @@ function loadApplication(userAgent) {
     document,
     navigator: { userAgent },
     window: new EventTarget(),
+    setTimeout,
     require(name) {
       if (name !== './loadMaps') return {}
 

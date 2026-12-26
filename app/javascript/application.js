@@ -13,9 +13,32 @@ import './controllers'
 import { loadMaps } from './loadMaps'
 import { Notifier } from '@airbrake/browser'
 
+const safariExtensionRejection = Symbol('Safari extension rejection')
+const safariExtensionMessage = 'Invalid call to runtime.sendMessage(). Tab not found.'
+const safariUserAgent = /\bVersion\/[\d.]+ (?:Mobile\/\w+ )?Safari\/[\d.]+$/
+
+class BrowserErrorNotifier extends Notifier {
+  notify(input) {
+    const error = input?.error
+    const message = typeof error === 'string' ? error : error?.message
+
+    // Check the original rejection before Airbrake builds a reporting stack.
+    if (input?.context?.unhandledRejection === true && message === safariExtensionMessage &&
+        !error.stack && !error.fileName && !error.sourceURL && !error.noStack &&
+        safariUserAgent.test(navigator.userAgent)) {
+      return super.notify({
+        ...input,
+        context: { ...input.context, [safariExtensionRejection]: true }
+      })
+    }
+
+    return super.notify(input)
+  }
+}
+
 if (window.airbrakeCreds && window.env === 'production') {
   const applicationScript = document.currentScript?.src
-  const airbrake = new Notifier({
+  const airbrake = new BrowserErrorNotifier({
     projectId: window.airbrakeCreds.app_id,
     projectKey: window.airbrakeCreds.api_key,
     host: window.airbrakeCreds.host,
@@ -23,6 +46,8 @@ if (window.airbrakeCreds && window.env === 'production') {
   })
 
   airbrake.addFilter(notice => {
+    if (notice.context[safariExtensionRejection]) return null
+
     const [{ backtrace, message }] = notice.errors
     const isMaskedExtensionFrame = frame => frame.file === 'webkit-masked-url://hidden/'
 
