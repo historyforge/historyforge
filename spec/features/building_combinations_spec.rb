@@ -123,6 +123,8 @@ RSpec.describe 'Combining building records' do
         expect(page).to have_no_link(href: polymorphic_path(celia))
         click_link 'Combined into 15 Cedar Ave'
         expect(page).to have_current_path(building_path(combined))
+        # The cached preview also shows 1920. Let Turbo finish replacing it before the next click.
+        expect(page).to have_no_css('html[aria-busy="true"]')
         expect(page).to have_css('.card-header h2', exact_text: '1920')
       end
     end
