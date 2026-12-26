@@ -37,15 +37,19 @@ module People
       )
     end
 
-    it "preserves names that differ only by middle name and deduplicates exact matches" do
+    it "preserves distinct spellings and retains the target's existing matching rows" do
+      source.update!(first_name: target.first_name, last_name: target.last_name, middle_name: "Else")
       name = { first_name: "Ada", last_name: "Jones" }
       source.names.create!(**name, middle_name: "Louise")
-      source.names.create!(**name, middle_name: "May")
       target.names.create!(**name, middle_name: "May")
+      source.names.create!(first_name: "Adah", last_name: "Jones", name_prefix: "Dr", name_suffix: "Jr")
+      preferred = target.names.find_by!(first_name: target.first_name, last_name: target.last_name)
 
       described_class.call(source:, target:)
 
-      expect(target.names.where(name).pluck(:middle_name)).to contain_exactly("Louise", "May")
+      expect(target.names.where(name).sole.middle_name).to eq("May")
+      expect(target.names.where(first_name: target.first_name, last_name: target.last_name).sole).to eq(preferred)
+      expect(target.variant_names.map(&:name)).to include("Dr Adah Jones Jr")
     end
 
     it "recalculates the target's estimated birth year from both people's census records" do

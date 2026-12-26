@@ -82,11 +82,8 @@ module People
     end
 
     def merge_names
-      source.names.each do |name|
-        next if target.names.any? { |target_name| name.exact_same_name_as?(target_name) }
-        attributes = name.attributes.except("id", "person_id", "created_at", "updated_at")
-        target.names.create!(attributes.merge("is_primary" => false))
-      end
+      # The source's editorial name may be fuller than its legacy search row.
+      [source, *source.variant_names].each { |name| target.add_name_from(name)&.save! }
     end
 
     def merge_census_records

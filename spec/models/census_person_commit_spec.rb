@@ -90,8 +90,10 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
     expect(@record.reload.person).to eq(@person)
     expect(@person.reload.birth_year).to eq(1882)
     expect(@person.localities).to contain_exactly(@other_locality, @record.locality)
-    variant = @person.variant_names.sole
-    expect(variant).to have_attributes(name: @record.name, searchable_name: @record.name, is_primary: false)
+    expect(@record.middle_name).to eq('June')
+    preferred = @person.names.sole
+    expect(preferred).to have_attributes(name: @person.name, searchable_name: @person.name, is_primary: true)
+    expect(@person.variant_names).to be_empty
     audits = @person.audit_logs.where(message: "Connected to 1910 Census Record for #{@record.name}")
     audit = audits.sole
 
@@ -99,7 +101,8 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
 
     expect(audits.reload).to eq([audit])
     expect(@record.reload.person).to eq(@person)
-    expect(@person.reload.variant_names).to eq([variant])
+    expect(@person.reload.names.sole).to eq(preferred)
+    expect(@person.variant_names).to be_empty
   end
 
   it 'refreshes both estimates when age and birthplace corrections commit together' do

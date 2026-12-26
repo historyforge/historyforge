@@ -80,7 +80,7 @@ class Person < ApplicationRecord
   has_and_belongs_to_many :narratives, dependent: :nullify,
                           after_add: expire_narrative_link, after_remove: expire_narrative_link
   has_and_belongs_to_many :localities
-  has_many :names, -> { order('last_name asc, first_name asc') },
+  has_many :names, -> { order(:last_name, :first_name, :id) },
            class_name: 'PersonName',
            dependent: :destroy,
            autosave: true,
@@ -95,7 +95,8 @@ class Person < ApplicationRecord
     self.race = nil if race.blank? || race == 'on'
   end
 
-  before_save :ensure_primary_name
+  validate -> { People::NameVariants.new(self).validate_variant_changes }
+  before_save -> { People::NameVariants.new(self).sync_preferred }
   before_create do
     creator = PaperTrail.request.whodunnit.to_s
     self.created_by_id ||= creator.to_i if creator.match?(/\A[1-9][0-9]{0,9}\z/)
@@ -187,10 +188,14 @@ class Person < ApplicationRecord
     "Other-#{race}"
   end
 
-  # @return [Array<PersonName>] Names in the association apart from the Person's current name.
+  # @return [Array<PersonName>] One representative per non-preferred name.
   def variant_names
-    primary_name = names.detect { |name| name.exact_same_name_as?(self) }
-    names - [primary_name]
+    People::NameVariants.new(self).variants
+  end
+
+  # @return [Array<String>] The preferred name followed by two-part cross-reference labels.
+  def autocomplete_display_names
+    [name, *variant_names.map(&:short_name)]
   end
 
   # To make the "Mark n Reviewed" button not show up because there is not a person review system at the moment
@@ -198,27 +203,21 @@ class Person < ApplicationRecord
     true
   end
 
-  # We want to have a "name variant" record with the person's full name in it
-  # because we use the name variant index for fuzzy name searches. We want someone
-  # to be able to search for "Robert H Treman" and have a hope of finding something.
-  # @param record [CensusRecord] The appearance providing the recorded name.
-  # @return [PersonName, nil] An unsaved name, or nil if the full name is already present.
+  # @param record [CensusRecord, Person, PersonName] The source of the name evidence.
+  # @return [PersonName, nil] An unsaved variant, or nil when the name is already represented.
   def add_name_from(record)
-    return if names.any? { |name| name.exact_same_name_as?(record) }
-
-    names.build(
-      first_name: record.first_name,
-      last_name: record.last_name,
-      middle_name: record.middle_name,
-      name_prefix: record.name_prefix,
-      name_suffix: record.name_suffix,
-      is_primary: names.none?(&:is_primary?),
-    )
+    People::NameVariants.new(self).build_from(record)
   end
 
+  # Serializes names recorded by committed Census links against the latest preferred name and variants.
+  # @param record [CensusRecord] The linked Census appearance.
   def add_name_from!(record)
-    new_name = add_name_from(record)
-    new_name&.save
+    variant = self.class.transaction do
+      name = self.class.lock.find(id).add_name_from(record)
+      name&.save!
+      name
+    end
+    association(:names).add_to_target(variant) if variant && names.loaded?
   end
 
   def add_locality_from(record)
@@ -295,15 +294,5 @@ class Person < ApplicationRecord
 
   def unattached?
     census_records.blank? && photos.blank?
-  end
-
-  # Adds a missing name entry and keeps an existing primary name selected.
-  def ensure_primary_name
-    return if first_name.blank? || last_name.blank?
-
-    remaining_names = names.reject(&:marked_for_destruction?)
-    return if remaining_names.any? { |name| name.exact_same_name_as?(self) }
-
-    names.build(attributes.slice(*PRIMARY_NAME_ATTRIBUTES).merge(is_primary: remaining_names.none?(&:is_primary?)))
   end
 end

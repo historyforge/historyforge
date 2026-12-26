@@ -320,6 +320,80 @@ RSpec.describe Person do
     end
   end
 
+  describe 'preferred and variant name persistence' do
+    let(:person) { create(:person, first_name: 'Blanche', middle_name: 'Elnora', last_name: 'Stillwell', sex: 'F') }
+
+    it 'hides all equivalent legacy rows and displays each true variant once without consulting primary flags' do
+      preferred = person.names.sole
+      preferred.update!(middle_name: nil, is_primary: false)
+      person.names.create!(first_name: 'Blanche', last_name: 'Stillwell', name_prefix: 'Dr', name_suffix: 'Jr')
+      person.names.create!(first_name: 'Blanche Elnora', last_name: 'Stillwell')
+      variant = person.names.create!(first_name: 'Blanch', last_name: 'Stilwell', middle_name: 'Elinor', is_primary: true)
+      person.names.create!(first_name: 'Blanch', last_name: 'Stilwell')
+
+      expect(person.reload.variant_names).to eq([variant])
+
+      expect { person.update!(notes: 'Review the census entry') }.not_to(
+        change { person.names.reload.pluck(:searchable_name) }
+      )
+      expect(preferred.reload.searchable_name).to eq('Blanche Stillwell')
+    end
+
+    it 'updates a matching shortened row on preferred edits and clears removed name parts' do
+      index = person.names.sole
+      index.update!(middle_name: nil)
+      person.update!(name_prefix: 'Dr', middle_name: 'E', name_suffix: 'Jr')
+      expect(person.names.reload.sole).to eq(index)
+      expect(index.reload.searchable_name).to eq('Dr Blanche E Stillwell Jr')
+
+      person.update!(middle_name: nil, name_prefix: nil, name_suffix: nil)
+      expect(person.names.reload.sole).to eq(index)
+      expect(index.reload).to have_attributes(searchable_name: 'Blanche Stillwell',
+                                              middle_name: nil, name_prefix: nil, name_suffix: nil)
+    end
+
+    it 'promotes the existing searchable variant and keeps genuine former name evidence' do
+      original = person.names.sole
+      variant = person.names.create!(first_name: 'Blanch', last_name: 'Stilwell', name_suffix: 'Jr')
+
+      person.update!(first_name: 'Blanch', last_name: 'Stilwell', middle_name: 'Elinor', name_suffix: nil)
+
+      expect(variant.reload.searchable_name).to eq('Blanch Elinor Stilwell')
+      expect(person.reload.variant_names).to eq([original])
+      expect(original.reload.searchable_name).to eq('Blanche Elnora Stillwell')
+    end
+
+    it 'indexes a changed preferred name even when its matching variant is removed in the same save' do
+      variant = person.names.create!(first_name: 'Blanche', last_name: 'Stilwell')
+
+      person.update!(last_name: 'Stilwell', names_attributes: [{ id: variant.id, _destroy: '1' }])
+
+      expect(person.reload.names.map(&:searchable_name)).to contain_exactly('Blanche Elnora Stillwell', 'Blanche Elnora Stilwell')
+      expect(person.names).not_to include(variant)
+    end
+
+    it 'rejects a submitted variant matching the preferred first and last name' do
+      expect(person.update(names_attributes: [
+        { first_name: ' Blanche ', middle_name: 'A', last_name: 'Stillwell', name_suffix: 'Jr' }
+      ])).to be(false)
+
+      expect(person.errors.full_messages).to include(a_string_matching(/same first and last name/))
+      expect(person.reload.names.size).to eq(1)
+    end
+
+    it 'rejects a submitted edit moving a variant to an existing first and last name' do
+      original = person.names.create!(first_name: 'Blanch', last_name: 'Stilwell')
+      person.names.create!(first_name: 'Blanch', last_name: 'Stillwell')
+
+      expect(person.update(names_attributes: [
+        { id: original.id, first_name: 'Blanch', last_name: 'Stillwell' }
+      ])).to be(false)
+
+      expect(person.errors.full_messages).to include(a_string_matching(/same first and last name/))
+      expect(original.reload.last_name).to eq('Stilwell')
+    end
+  end
+
   describe '#add_name_from' do
     subject { create(:person) }
 

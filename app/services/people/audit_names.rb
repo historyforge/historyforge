@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module People
-  # Refreshes searchable names and records duplicate display names for review.
+  # Refreshes searchable names and records duplicate first-and-last-name pairs for review.
   class AuditNames
     def self.call
       Person.includes(:names).find_each { |person| new(person:).call }
@@ -29,9 +29,11 @@ module People
       @person = person
     end
 
-    # @return [Array<String>] Full display names shared by multiple saved rows.
+    # @return [Array<String>] First and last names shared by multiple saved rows.
     def duplicate_names
-      person.names.map(&:name).tally.select { |_name, count| count > 1 }.keys
+      person.names.group_by { |name| [name.first_name, name.last_name] }.filter_map do |parts, names|
+        parts.join(' ') if names.size > 1
+      end
     end
   end
 end

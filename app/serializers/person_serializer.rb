@@ -31,8 +31,9 @@ class PersonSerializer < PersonIndexSerializer
     }
   end
 
+  # @return [Array<String>] Distinct variant given names and surnames.
   def alternate_names
-    @alternate_names ||= object.variant_names.map(&:name).compact_blank.uniq - [name]
+    @alternate_names ||= object.variant_names.map(&:short_name)
   end
 
   def description

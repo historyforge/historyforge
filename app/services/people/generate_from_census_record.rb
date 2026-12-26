@@ -62,9 +62,7 @@ module People
       # Add the census record association after attributes are set
       person.send("census#{record.year}_records") << record
 
-      # Add locality and name after all core attributes are set
       person.add_locality_from(record)
-      person.add_name_from(record)
 
       person
     end

@@ -53,8 +53,10 @@ RSpec.describe 'People search', type: :request do
   end
 
   it 'suggests People by alternate name on the extensionless media URL' do
-    person = create(:person, first_name: 'Mabel', last_name: 'Smith', birth_year: 1890)
-    create(:person_name, person:, first_name: 'Mabel', last_name: 'Quillford')
+    person = create(:person, first_name: 'Mabel', middle_name: 'M', last_name: 'Smith', birth_year: 1890)
+    create(:person_name, person:, first_name: 'Mabel', middle_name: nil, last_name: 'Smith')
+    create(:person_name, person:, first_name: 'Mabel', middle_name: 'Marie', last_name: 'Quillford')
+    create(:person_name, person:, first_name: 'Mabel', middle_name: nil, last_name: 'Quillford')
     headers = { 'Accept' => 'application/json' }
 
     get autocomplete_people_path, params: { term: 'Quillford' }, headers: headers
@@ -63,7 +65,7 @@ RSpec.describe 'People search', type: :request do
     expect(response.parsed_body.sole).to eq(
       'id' => person.id, 'name' => person.name, 'years' => person.years,
       'birth_year' => person.birth_year, 'death_year' => person.death_year,
-      'see_names' => person.names.reload.map(&:name),
+      'see_names' => ['Mabel M Smith', 'Mabel Quillford'],
       'sex' => person.sex
     )
 
@@ -190,6 +192,27 @@ RSpec.describe 'People search', type: :request do
       'href' => person_path(person, navigation: { s: filters, results: '1' })
     )
     expect(row.fetch('see_name')).to eq(primary_name)
+  end
+
+  it 'shows See references only for a different given name or surname' do
+    person = create(:person, first_name: 'Blanche', middle_name: 'I', last_name: 'Stillwell')
+    create(:person_name, person:, first_name: 'Blanche', middle_name: nil, last_name: 'Stillwell')
+    create(:person_name, person:, first_name: 'Blanche', middle_name: 'Irene', last_name: 'Turk')
+    preferred_name = 'Stillwell, Blanche I'
+
+    get grid_people_path(format: :json), params: { s: { names_last_name_eq: 'Stillwell' } }
+
+    expect(response).to have_http_status(:ok)
+    row = response.parsed_body.sole
+    expect(row.fetch('name')).to include('id' => person.id, 'name' => preferred_name)
+    expect(row).not_to have_key('see_name')
+
+    get grid_people_path(format: :json), params: { s: { names_last_name_eq: 'Turk' } }
+
+    expect(response).to have_http_status(:ok)
+    row = response.parsed_body.sole
+    expect(row.fetch('name')).to include('id' => person.id, 'name' => 'Turk, Blanche')
+    expect(row.fetch('see_name')).to eq(preferred_name)
   end
 
   it 'returns locality short names and ordered census links in the requested columns' do

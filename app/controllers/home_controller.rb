@@ -19,14 +19,19 @@ class HomeController < ApplicationController
 
   def saved_searches; end
 
-  # Returns name suggestions for the home-page autocomplete.
+  # Returns the preferred and cross-reference labels for up to ten matching, readable people.
   def search_people
-    @names = Person.accessible_by(current_ability)
+    people = Person.accessible_by(current_ability)
                    .autocomplete_name_matches(@autocomplete_term)
                    .limit(10)
                    .preload(:names)
-                   .flat_map { |p| p.names.map { |name| { url: url_for(p), year: p.birth_year, name: name.name, sex: p.sex } } }
-    render json: @names
+    names = people.flat_map do |person|
+      url = url_for(person)
+      person.autocomplete_display_names.map do |name|
+        { url:, year: person.birth_year, name:, sex: person.sex }
+      end
+    end
+    render json: names
   end
 
   # Returns address suggestions for the home-page autocomplete.

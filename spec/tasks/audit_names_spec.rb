@@ -4,27 +4,29 @@ require 'rails_helper'
 require 'rake'
 
 RSpec.describe 'people:audit_names' do
-  it 'does not flag distinct names from real Census links' do
+  it 'does not flag a preferred name and distinct variant from real Census links' do
     person = create(:person, first_name: 'Sophie', middle_name: 'June', last_name: 'Marsh', sex: 'F')
     name = { person:, first_name: 'Sophie', last_name: 'Marsh', sex: 'F' }
     create(:census1910_record, **name, middle_name: 'J')
     create(:census1920_record, **name, middle_name: 'June', name_suffix: 'Jr')
-    expect(person.reload.variant_names.map(&:name)).to contain_exactly('Sophie J Marsh', 'Sophie June Marsh Jr')
+    create(:census1930_record, **name.merge(first_name: 'Sophia'), middle_name: 'Jean')
+    expect(person.reload.variant_names.map(&:name)).to eq(['Sophia Jean Marsh'])
 
     run_task
 
     expect(person.flags.reload).to be_empty
   end
 
-  it 'persists a flag for a repeated full variant name that differs from the preferred name' do
+  it 'persists a flag for existing rows with the same first and last names' do
     person = create(:person, first_name: 'Sophie', middle_name: 'June', last_name: 'Marsh')
-    2.times { person.names.create!(first_name: 'Sophia', middle_name: 'Jean', last_name: 'Marsh', name_suffix: 'Jr') }
+    person.names.create!(first_name: 'Sophia', middle_name: 'Jean', last_name: 'Marsh')
+    person.names.create!(first_name: 'Sophia', middle_name: 'May', last_name: 'Marsh', name_suffix: 'Jr')
 
     run_task
 
     flag = person.flags.reload.sole
     expect(flag).to be_persisted
-    expect(flag).to have_attributes(reason: 'incorrect', message: include('Sophia Jean Marsh Jr'))
+    expect(flag).to have_attributes(reason: 'incorrect', message: include('Sophia Marsh'))
   end
 
   it 'reuses the persisted flag when auditing an exact preferred-name duplicate again' do
@@ -41,7 +43,7 @@ RSpec.describe 'people:audit_names' do
   it 'tracks an open generated flag separately from resolved and user-submitted flags' do
     person = create(:person, first_name: 'Sophie', middle_name: 'June', last_name: 'Marsh')
     person.names.create!(first_name: 'Sophie', middle_name: 'June', last_name: 'Marsh')
-    message = 'Possible duplicate name variant: "Sophie June Marsh".'
+    message = 'Possible duplicate name variant: "Sophie Marsh".'
     resolved_at = 1.day.ago
     resolved = person.flags.create!(reason: 'incorrect', message:, resolved_at:)
     user = create(:active_user)

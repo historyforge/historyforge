@@ -30,11 +30,13 @@
   .card.mb-1
     .card-header Name Variants
     .card-body
+      - @person.errors[:base].each do |message|
+        p.text-danger role="alert" = message
       .nested-form.list-group
         .nested-form-items
-          = form.fields_for :names, @person.variant_names do |form2|
+          = form.fields_for :names, @editable_names do |form2|
             = render 'people/main/name', form: form2
-        p= add_child_link 'Add alternate, additional, or historical name for this person', form, :names, object: form.object.names.build, partial: 'people/main/name'
+        p= add_child_link 'Add alternate, additional, or historical name for this person', form, :names, partial: 'people/main/name'
 
   .card.mb-1
     .card-body

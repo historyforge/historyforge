@@ -3,7 +3,7 @@
 module People
   # Supplies person suggestions to media forms.
   class AutocompleteController < ApplicationController
-    # Returns up to ten matches by primary or alternate name as JSON.
+    # Returns up to ten matching people as JSON, with the preferred name and cross-reference labels.
     def index
       authorize! :read, Person
       term = params[:term].to_s.strip
@@ -19,7 +19,7 @@ module People
           birth_year: person.birth_year,
           death_year: person.death_year,
           name: person.name,
-          see_names: person.names.map(&:name),
+          see_names: person.autocomplete_display_names,
           sex: person.sex,
         }
       end
