@@ -189,6 +189,7 @@ class RolloutTest(unittest.TestCase):
     def prepare_ci_publisher(self, registry='present'):
         self.use_ghcr(registry)
         self.env.update(GHCR_TOKEN='fake-secret', GITHUB_ACTOR='publisher',
+                        GITHUB_OUTPUT=str(self.path / 'output'),
                         GITHUB_STEP_SUMMARY=str(self.path / 'summary'),
                         RELEASE_REVISION=self.revision, EXPECT_GHCR_LOGIN='1')
         self.fake_image_tools()
@@ -409,11 +410,63 @@ class RolloutTest(unittest.TestCase):
         ], self.calls()[1:])
         self.assertIn(GHCR_RELEASE, (self.path / 'summary').read_text())
 
+        output = self.path / 'output'
+        self.assertEqual(f'release={GHCR_RELEASE}\n', output.read_text())
+        output.unlink()
         previous_calls = len(self.calls())
         result = self.run_ci_publisher()
+        self.assertEqual(f'release={GHCR_RELEASE}\n', output.read_text())
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(2, len(self.calls()[previous_calls:]))
         self.assertIn(f'Reused existing release: {GHCR_RELEASE}', result.stdout)
+
+    def test_latest_only_tags_the_published_digest_at_master(self):
+        # Exercise the Actions shell step with fake GitHub and Docker transports.
+        workflow = ROOT / '.github/workflows/publish-application-image.yml'
+        script = subprocess.check_output([
+            'ruby', '-ryaml', '-e',
+            'puts YAML.load_file(ARGV.first).fetch("jobs").fetch("latest").fetch("steps").last.fetch("run")',
+            workflow
+        ], text=True)
+        gh = self.path / 'bin/gh'
+        gh.write_text('#!/bin/sh\n'
+                      '[ "$*" = "api repos/historyforge/historyforge/git/ref/heads/master --jq .object.sha" ] || exit 1\n'
+                      'echo "$MASTER"\n')
+        gh.chmod(0o755)
+        self.fake_docker(
+            '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n'
+            'case "$1:$3" in\n'
+            '  login:--username) read -r token; [ "$token" = fake-secret ];;\n'
+            '  buildx:create) exit 0;;\n'
+            '  buildx:inspect) echo "Digest: $DIGEST";;\n'
+            '  *) exit 1;;\n'
+            'esac\n')
+        summary = self.path / 'summary'
+
+        def promote(master, digest=GHCR_RELEASE.split('@')[1]):
+            env = dict(self.env, GH_TOKEN='fake-secret', GITHUB_ACTOR='publisher',
+                       RELEASE_REVISION=CHECKED_SHA, RELEASE=GHCR_RELEASE,
+                       MASTER=master, DIGEST=digest, GITHUB_STEP_SUMMARY=str(summary))
+            return subprocess.run(['bash', '-eo', 'pipefail', '-c', script], env=env,
+                                  capture_output=True, text=True)
+
+        self.assertNotEqual(0, promote('').returncode)
+        self.assertEqual(0, promote('d' * 40).returncode)
+        self.assertIn('Skipped latest', summary.read_text())
+        self.assertEqual([], self.calls())
+
+        result = promote(CHECKED_SHA)
+        self.assertEqual(0, result.returncode, result.stderr)
+        latest = f'{GHCR_REPOSITORY}:latest'
+        self.assertEqual([
+            'login ghcr.io --username publisher --password-stdin',
+            f'buildx imagetools create --prefer-index=false --tag {latest} {GHCR_RELEASE}',
+            f'buildx imagetools inspect {latest}'
+        ], self.calls())
+        self.assertIn(f'Published {latest} from {GHCR_RELEASE}', summary.read_text())
+        result = promote(CHECKED_SHA, 'sha256:' + 'b' * 64)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn(f'Expected {GHCR_RELEASE}', result.stderr)
 
     def test_publisher_stops_on_registry_failure_or_wrong_checkout(self):
         self.prepare_ci_publisher('denied')

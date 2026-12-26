@@ -24,8 +24,8 @@ settings and reference lists, but no sample community collection.
 ## Start a collection for your community
 
 Follow [the installation guide](installation.md) to run the published
-`dfurber/historyforge:latest` package on a server. You do not need to clone the
-repository, build software, or create a Docker Hub account. You will need hosting,
+`ghcr.io/historyforge/historyforge:latest` image on a server. You do not need
+to clone the repository, build software, or sign in to GitHub. You will need hosting,
 a domain, and access to configure them; the guide explains each requirement.
 
 You can begin with a small collection and invite more people as you get familiar

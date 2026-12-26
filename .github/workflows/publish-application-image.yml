@@ -34,6 +34,8 @@ jobs:
     if: needs.eligibility.outputs.revision != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    outputs:
+      release: ${{ steps.publish.outputs.release }}
     permissions:
       contents: read
       packages: write
@@ -54,8 +56,45 @@ jobs:
           path: source
           persist-credentials: false
       - name: Build, smoke-test, and publish the application image
+        id: publish
         working-directory: source
         env:
           GHCR_TOKEN: ${{ github.token }}
           RELEASE_REVISION: ${{ needs.eligibility.outputs.revision }}
         run: ruby "$GITHUB_WORKSPACE/release-tools/script/publish_application_image.rb"
+
+  latest:
+    needs: [eligibility, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    # Serialize only the mutable tag. Preserve pending runs even if an old build finishes last.
+    concurrency:
+      group: application-image-latest
+      queue: max
+    steps:
+      - name: Tag the published master image as latest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_REVISION: ${{ needs.eligibility.outputs.revision }}
+          RELEASE: ${{ needs.publish.outputs.release }}
+        run: |
+          master=$(gh api repos/historyforge/historyforge/git/ref/heads/master --jq .object.sha)
+          [[ "$master" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid master SHA" >&2; exit 1; }
+          if [[ "$master" != "$RELEASE_REVISION" ]]; then
+            echo "Skipped latest because master moved to $master." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          latest=ghcr.io/historyforge/historyforge:latest
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create --prefer-index=false --tag "$latest" "$RELEASE"
+          digest=$(docker buildx imagetools inspect "$latest" | awk '/^Digest:/ {print $2}')
+          if [[ "$digest" != "${RELEASE#*@}" ]]; then
+            echo "Expected $RELEASE for $latest, got digest '$digest'." >&2
+            exit 1
+          fi
+          echo "Published $latest from $RELEASE." >> "$GITHUB_STEP_SUMMARY"
