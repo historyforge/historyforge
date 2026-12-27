@@ -3,6 +3,7 @@
 class ForgeController < ApplicationController
   include GridSearchParameters
 
+  # Only signed-in readers receive summary destinations in the map state.
   def index
     @kiosk = request.path_parameters[:kiosk] == true
     @layers = MapOverlay.visible_on_map(Current.locality_id)
@@ -16,7 +17,7 @@ class ForgeController < ApplicationController
       {
         id: definition.id, year:, jurisdiction:, name: definition.name,
         search: census_search_path(jurisdiction:, year:),
-        summary: census_summary_path(jurisdiction:, year:)
+        summary: (census_summary_path(jurisdiction:, year:) if user_signed_in?)
       }
     end
     @census_return = census_return_link
@@ -44,13 +45,16 @@ class ForgeController < ApplicationController
 
     year, jurisdiction, search, summary = census.values_at(:year, :jurisdiction, :search, :summary)
     index = census_records_path(jurisdiction:, year:)
-    paths = { index => index, search => search, summary => summary }
+    paths = { index => index, search => search }
+    paths[summary] = summary if summary
     federal = jurisdiction == CensusRegistry::FEDERAL_JURISDICTION
     if federal
-      paths.merge!(
-        legacy_census_records_path(year:) => search, legacy_census_search_path(year:) => search,
-        legacy_year_census_summary_path(year:) => summary, legacy_census_summary_path(year:) => summary
-      )
+      paths[legacy_census_records_path(year:)] = search
+      paths[legacy_census_search_path(year:)] = search
+      if summary
+        paths[legacy_year_census_summary_path(year:)] = summary
+        paths[legacy_census_summary_path(year:)] = summary
+      end
     end
 
     path, query = href.split('?', 2)

@@ -8,11 +8,36 @@ RSpec.describe 'Census summaries', type: :request do
   include CensusPublicationSettings
 
   before do
-    CensusYears.each { |year| set_census_publication(year, public: year == 1910) }
+    CensusYears.each { |year| set_census_publication(year, public: year == 1910, private: false) }
+  end
+
+  before do |example|
+    sign_in create(:active_user) unless example.metadata[:signed_out]
+  end
+
+  it 'requires login for public schedule summaries and omits guest destinations', :signed_out do
+    path = census_summary_path(year: 1910, facet: 'race')
+    get census_search_path(year: 1910, results: '1')
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.at_css('#search-map')).to be_present
+    expect(response.parsed_body.at_css('a[href*="/summary"]')).to be_nil
+
+    get forge_path, params: { people: 1910, census_return: path }
+    search = JSON.parse(response.parsed_body.at_css('#forge')['data-initial-state']).fetch('search')
+    expect(search.fetch('censuses').sole.fetch('summary')).to be_nil
+    expect(search.fetch('returnLink')).to be_nil
+
+    get path
+    expect(response).to redirect_to(new_user_session_path)
+    reader = create(:active_user)
+    post user_session_path, params: { user: { email: reader.email, password: 'b1g_sekrit' } }
+    expect(response).to redirect_to(path)
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.at_css('select[name="facet"] option[selected]')['value']).to eq('race')
   end
 
   it 'compares sex within each race and drills into the same pair of values through List and Map' do
-    sign_in create(:active_user)
     locality = create(:locality)
     locality.census_coverages.create!(census_year: 1910, expected_records: 10,
                                       target_basis: 'Published population', source: 'Census Table 1')
@@ -126,7 +151,6 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'paginates charts without limiting the table, numeric sort, or CSV' do
-    sign_in create(:active_user)
     attributes = { reviewed_at: Time.current, sex: 'F' }
     places = %w[Belgium Canada Denmark England France Germany Greece Ireland Italy Mexico Norway Russia Sweden]
     places.each { |pob| create(:census1910_record, **attributes, pob:) }
@@ -166,12 +190,12 @@ RSpec.describe 'Census summaries', type: :request do
     expect(response).to have_http_status(:ok)
   end
 
-  it 'allows summaries for a private census only after signing in' do
+  it 'allows summaries for a private census only after signing in', :signed_out do
     set_census_publication(1910, public: false, private: true)
     path = census_summary_path(year: 1910, facet: 'race')
 
     get path
-    expect(response).to redirect_to(root_path)
+    expect(response).to redirect_to(new_user_session_path)
 
     administrator = create(:administrator)
     post user_session_path, params: { user: { email: administrator.email, password: 'b1g_sekrit' } }
@@ -185,7 +209,7 @@ RSpec.describe 'Census summaries', type: :request do
     expect(response).to redirect_to(root_path)
   end
 
-  it 'opens the full summary results without restoring or replacing the current census search' do
+  it 'opens the full summary results without restoring or replacing the current census search', :signed_out do
     administrator = create(:administrator)
     post user_session_path, params: { user: { email: administrator.email, password: 'b1g_sekrit' } }
     create(:census1910_record, sex: 'F')
@@ -208,7 +232,7 @@ RSpec.describe 'Census summaries', type: :request do
     expect(Rack::Utils.parse_nested_query(URI.parse(response.location).query)).not_to have_key('f')
   end
 
-  it 'keeps the List scope in the Summary form without rendering the scope buttons' do
+  it 'keeps the List scope in the Summary form without rendering the scope buttons', :signed_out do
     administrator = create(:administrator)
     post user_session_path, params: { user: { email: administrator.email, password: 'b1g_sekrit' } }
 
@@ -467,7 +491,6 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'preserves grid filters and reports the chart denominator separately from locality coverage' do
-    sign_in create(:active_user)
     locality = create(:locality)
     locality.census_coverages.create!(census_year: 1910, expected_records: 5,
                                       target_basis: 'Published population', source: 'Census Table 1')
@@ -533,7 +556,6 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'shows an ordered age distribution and counts unknown ages outside the denominator' do
-    sign_in create(:active_user)
     create(:census1910_record, age: 24, reviewed_at: Time.current)
     create(:census1910_record, age: 25, reviewed_at: Time.current)
     create(:census1910_record, age: 999, reviewed_at: Time.current)
@@ -566,7 +588,7 @@ RSpec.describe 'Census summaries', type: :request do
     expect(response.parsed_body.map { |record| record.dig('name', 'id') }).to contain_exactly(one_year_old.id, twelve_months_old.id)
   end
 
-  it 'shows administrators a coverage setup link when there are no targets for this census' do
+  it 'shows administrators a coverage setup link when there are no targets for this census', :signed_out do
     CensusYears.each { |year| set_census_publication(year, private: year == 1910) }
     administrator = create(:administrator)
     post user_session_path, params: { user: { email: administrator.email, password: 'b1g_sekrit' } }

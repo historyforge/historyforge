@@ -6,6 +6,7 @@ RSpec.describe 'Exploring a census summary' do
   include CensusPublicationSettings
 
   scenario 'keeps the selection when refining a summary and moving between census views', :js do
+    sign_in create(:active_user)
     locality = create(:locality)
     building = create(:building, :reviewed, locality:)
     create(:census1900_record, locality:, reviewed_at: Time.current, building:, pob: 'Belgium', sex: 'F', first_name: 'Marie')
@@ -55,6 +56,7 @@ RSpec.describe 'Exploring a census summary' do
   end
 
   scenario 'returns to the original summary after changing filters on the map', :js do
+    sign_in create(:active_user)
     locality = create(:locality)
     building = create(:building, :reviewed, locality:)
     %w[F M].each do |sex|

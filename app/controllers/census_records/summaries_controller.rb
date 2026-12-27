@@ -8,8 +8,10 @@ module CensusRecords
 
     prepend_before_action :check_access
     prepend_around_action :load_settings
-    prepend_before_action :authenticate_user!, if: -> { request.format.csv? }
+    prepend_before_action :authenticate_user!
 
+    # Builds a report only for signed-in readers with access to this schedule.
+    # CSV exports additionally require a verified download POST.
     def show
       authorize! :read, resource_class
       response.headers['X-Robots-Tag'] = 'noindex'

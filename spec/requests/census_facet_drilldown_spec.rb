@@ -4,6 +4,9 @@ require 'rails_helper'
 
 RSpec.describe 'Census facet drill-downs', type: :request do
   include CensusPublicationSettings
+  include Devise::Test::IntegrationHelpers
+
+  before { sign_in create(:active_user) }
 
   it 'excludes property sentinels while preserving 999 as a recorded amount and narrowing a cross-tab cell' do
     set_census_publication(1860, public: true)

@@ -6,5 +6,5 @@
   button.btn.btn-outline-primary#search-map type="button" form="new_s" data-year=controller.year data-census-id=census_definition.id data-locality-id=Current.locality_id Map
   - if active == :summary
     span.btn.btn-primary aria-current="page" Summary
-  - else
+  - elsif user_signed_in?
     = link_to 'Summary', census_summary_path(destination), class: 'btn btn-outline-primary'

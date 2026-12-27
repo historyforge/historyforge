@@ -65,7 +65,7 @@ RSpec.describe 'Census coverage import', type: :request do
     expect(rows['expected_records']).to all(be_nil)
   end
 
-  it 'uploads an edited copy of the exported template and shows the target in the public summary' do
+  it 'uploads an edited copy of the exported template and shows the target in a signed-in reader’s summary' do
     sign_in_administrator
     set_census_publication(1910, public: true)
     village = create(:locality, name: '+Québec, "North"')
@@ -95,10 +95,12 @@ RSpec.describe 'Census coverage import', type: :request do
     follow_redirect!
     expect(response.body).to include('0 created, 0 updated, 1 unchanged')
 
-    guest = open_session
-    guest.get census_summary_path(year: 1910, facet: 'race', summary_locality: village.id)
-    expect(guest.response).to have_http_status(:ok)
-    expect(guest.response.parsed_body.text).to include(
+    reader = create(:active_user)
+    visitor = open_session
+    visitor.post user_session_path, params: { user: { email: reader.email, password: 'b1g_sekrit' } }
+    visitor.get census_summary_path(year: 1910, facet: 'race', summary_locality: village.id)
+    expect(visitor.response).to have_http_status(:ok)
+    expect(visitor.response.parsed_body.text).to include(
       '2 transcribed / 42 expected', '1 reviewed', target['source'], target['scope_note']
     )
   end
