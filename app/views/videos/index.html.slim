@@ -1,5 +1,6 @@
-- content_for :pills do
-  = link_to 'Add Video', { action: :new }, class: 'btn btn-light'
+- if can?(:create, Video)
+  - content_for :pills do
+    = link_to 'Add Video', { action: :new }, class: 'btn btn-light'
 
 - set_page_title "Videos #{@building && "of #{@building.name}"}#{@person && "of #{@person.name}"}"
 

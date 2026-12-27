@@ -32,6 +32,8 @@ class MediaController < ApplicationController
     authorize! :read, @asset
   end
 
+  # Opens the contribution form after sign-in and create authorization.
+  # A nested form starts with the parent association selected.
   def new
     @asset = scoped_model.new
     authorize! :create, @asset
@@ -111,6 +113,7 @@ class MediaController < ApplicationController
     end
   end
 
+  # Saves a directly requested form URL so the visitor can resume after sign-in.
   def store_location!
     return if user_signed_in?
 
