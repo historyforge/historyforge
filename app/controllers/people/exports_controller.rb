@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 
 module People
-  # Delivers the People CSV challenge and streams the full search after verification.
+  # Delivers the People CSV form and streams the full search after verification.
   class ExportsController < ApplicationController
     include GridSearchParameters
     include RenderCsv
     include SqlInjectionProtection
 
-    # Authorizes both the challenge and the verified download before constructing the search.
+    # Authorizes both the form and the verified download before constructing the search.
     def index
       authorize! :read, Person
       render_csv(

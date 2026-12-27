@@ -35,12 +35,30 @@ Maps account. Converting addresses into map coordinates is a separate operation,
 called geocoding, which uses a configured Google geocoding key. Set up the
 integrations you intend to use and verify them with your own records.
 
-CSV downloads require reCAPTCHA v3 credentials for the site's hostname. Set
-`recaptcha_site_key` and `recaptcha_secret_key` before offering downloads.
-These credentials also enable the contact form's reCAPTCHA check.
 Facebook authentication is optional; configure its enabled
 setting and startup credentials together if used. External service account setup
 and pricing belong in those providers' current documentation.
+
+## Protect searches, downloads and forms with reCAPTCHA
+
+We recommend setting up **reCAPTCHA v3 before opening a site to the public**.
+Besides helping prevent spam on contact, registration and volunteer forms,
+it helps limit automated requests that run expensive Census queries, generate
+summaries or export entire result sets as CSV.
+
+Register your site's hostname for reCAPTCHA v3 and enter both
+`recaptcha_site_key` and `recaptcha_secret_key` under **Admin → Settings → API Keys**.
+If either key is missing or blank, visitors can use public Census searches,
+summaries and CSV downloads without a human check. Existing permissions and
+Census publication settings still apply.
+
+With both keys configured, anonymous visitors complete one check at
+`/human-check` for Census searches, Census summaries and all CSV downloads.
+The check requires JavaScript and cookies. A successful result (action
+`human_check`, minimum score 0.5) returns visitors to their original URL
+and lasts up to 24 hours in that browser session. If verification fails,
+visitors can retry or sign in. Signed-in users skip the check. Individual
+public records and People and Buildings searches remain open.
 
 ## Server settings
 
@@ -104,7 +122,7 @@ census searches under `/census/search/`, and summaries under `/census/summary/`.
 Bare year pages and individual census records remain crawlable. Filtered year
 and search URLs render directly with `X-Robots-Tag: noindex`. Legacy Census URLs
 preserve their original query strings when redirecting to the corresponding
-jurisdiction-aware URL. List CSV challenges and downloads use
+jurisdiction-aware URL. List CSV forms and downloads use
 `X-Robots-Tag: noindex, nofollow`.
 
 ### Public sitemaps

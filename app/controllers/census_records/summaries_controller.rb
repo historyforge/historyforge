@@ -12,7 +12,11 @@ module CensusRecords
     def show
       authorize! :read, resource_class
       response.headers['X-Robots-Tag'] = 'noindex'
-      return if request.format.csv? && !verify_csv_download(path: census_summary_path(**census_route_options, format: :csv))
+      if request.format.csv?
+        return unless verify_csv_download(path: census_summary_path(**census_route_options, format: :csv))
+      else
+        return unless require_human_check
+      end
 
       @report = CensusSummaries::Report.new(
         definition: census_definition, params: grid_search_params(:locality_slug, :summary_locality, :facet, :split_by, :chart_mode, :chart_page, :order, summary_rows: {}),

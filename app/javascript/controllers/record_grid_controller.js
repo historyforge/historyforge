@@ -1,3 +1,4 @@
+import { requiresHumanCheck } from '../search/humanCheck'
 import { Controller } from 'stimulus'
 import AdvancedSearch from '../search/AdvancedSearch'
 import QuerySearch from '../search/QuerySearch'
@@ -91,6 +92,7 @@ export default class extends Controller {
         cache: 'no-store',
         signal
       })
+      if (requiresHumanCheck(response)) return
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const rows = await response.json()
       if (signal.aborted) return

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Buildings
-  # Delivers the Buildings CSV challenge and streams the full search after verification.
+  # Delivers the Buildings CSV form and streams the full search after verification.
   class ExportsController < ApplicationController
     include GridSearchParameters
     include RenderCsv

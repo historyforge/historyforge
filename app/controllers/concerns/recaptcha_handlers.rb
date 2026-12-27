@@ -10,7 +10,7 @@ module RecaptchaHandlers
   private
 
   def using_recaptcha?
-    AppConfig[:recaptcha_site_key].present? && AppConfig[:recaptcha_secret_key].present?
+    AppConfig.recaptcha_configured?
   end
 
   def lazy_configure_recaptcha

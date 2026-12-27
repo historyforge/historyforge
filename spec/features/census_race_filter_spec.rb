@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Census race filters' do
-  scenario 'searches for multiple 1950 write-ins and keeps them in the active filters', :js do
+  scenario 'searches for multiple 1950 write-ins and keeps them in the active filters', :js, browser_human_check: true do
     visit census_records_path(year: 1950)
     click_button 'Add/edit filters'
     select 'Race'

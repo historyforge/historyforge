@@ -1,3 +1,4 @@
+import { requiresHumanCheck } from './humanCheck'
 import { cleanQueryInput, creatorSuggestionTerm, encodeQueryValue, formatQuery, listValueHint, parseQuery, querySuggestions, queryValueHint, recordedValueSuggestionTerm, unfinishedField, withQueryNames } from './hfql'
 import { creationFormCriteria, creationQueryCriteria, creationQueryFields, creationQueryScopes, creatorQueryValue } from './creationQuery'
 import CensusRefinements from './CensusRefinements'
@@ -225,6 +226,7 @@ export default class QuerySearch {
     const timer = setTimeout(async () => {
       try {
         const response = await fetch(url, { signal, headers: { Accept: 'application/json' } })
+        if (requiresHumanCheck(response)) return
         const values = response.ok ? await response.json() : []
         if (signal.aborted || this.input.value.slice(0, this.input.selectionStart) !== beforeCaret) return
 

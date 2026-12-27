@@ -21,7 +21,7 @@ RSpec.describe 'Shared settings for Census requests', type: :request do
     allow(SiteLookupCache).to receive(:directory).and_return(@cache_directory)
   end
 
-  it 'serves warm canonical and legacy verification GETs without querying settings' do
+  it 'serves warm canonical and legacy CSV form GETs without querying settings' do
     csv_paths.each { |path| get path }
     expect(File.stat(@cache_directory.join('restricted')).mode & 0o777).to eq(0o700)
 
@@ -36,7 +36,8 @@ RSpec.describe 'Shared settings for Census requests', type: :request do
         follow_redirect! if response.redirect?
         expect(response).to have_http_status(:ok)
         expect(response.media_type).to eq('text/html')
-        expect(response.body).to include('csv_recaptcha_token')
+        form = response.parsed_body.at_css('form[data-controller="csv-download"]')
+        expect(form.at_css('input[name="csv_download_status_cookie"]')['value']).to match(/\Acsv_download_[0-9a-f]{32}\z/)
       end
     end
 

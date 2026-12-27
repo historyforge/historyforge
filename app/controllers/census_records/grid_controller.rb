@@ -3,6 +3,7 @@
 module CensusRecords
   # Serves rows and search suggestions for a readable Census schedule.
   class GridController < ApplicationController
+    include HumanCheck
     include HasCensusDefinition
     include GridSearchParameters
     include SqlInjectionProtection
@@ -44,6 +45,13 @@ module CensusRecords
       return permission_denied unless can_census?(year)
 
       authorize! :read, resource_class
+      # Column preferences redirect to the guarded HTML search without returning rows.
+      return if action_name == 'columns' || !human_check_required?
+
+      # Fetch requests need a machine-readable signal rather than an HTML redirect.
+      no_store
+      response.headers['X-Human-Check'] = 'required'
+      head :forbidden
     end
 
     def build_search(criteria)

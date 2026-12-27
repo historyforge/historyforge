@@ -16,6 +16,6 @@
   = form.input :experience, as: :radio_buttons, bare: true, collection: [['Yes', 'yes'], ['No', 'no'], ['Maybe', 'maybe']], label: 'Do you have any experience with data digitization, maps, georectification, or another related skill?'
   = form.input :experience_details, label: 'Please explain:', required: false
   = form.input :comments, label: 'Questions/Comments?'
-  - if AppConfig[:recaptcha_site_key].present? && AppConfig[:recaptcha_secret_key].present?
+  - if AppConfig.recaptcha_configured?
     = recaptcha_v3 action: 'volunteer_application', site_key: AppConfig[:recaptcha_site_key], turbo: true, script_defer: true
   = form.submit 'Submit application', class: 'btn btn-primary'

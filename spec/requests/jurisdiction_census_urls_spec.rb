@@ -2,9 +2,10 @@
 
 require 'rails_helper'
 
-RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
+RSpec.describe 'Jurisdiction-aware Census URLs', :unverified, type: :request do
   include CensusRegistryFixture
   include Devise::Test::IntegrationHelpers
+  include_context 'Verified visitor'
 
   let(:record) do
     create(:census1910_record, first_name: 'Daisy', last_name: 'Drake', middle_name: nil, reviewed_at: Time.current)
@@ -178,6 +179,7 @@ RSpec.describe 'Jurisdiction-aware Census URLs', type: :request do
     )
     expect(search.dig('params', 'census')).to eq(state.id)
     expect(search.dig('returnLink', 'href')).to eq(path)
+    verify_visitor
     get search.dig('returnLink', 'href')
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body.at_css('#grid')['data-results-url']).to include('/census/us-ny/1910/')

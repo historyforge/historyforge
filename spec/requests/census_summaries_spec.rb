@@ -163,7 +163,7 @@ RSpec.describe 'Census summaries', type: :request do
     expect(response).to have_http_status(:ok)
   end
 
-  it 'allows summaries for a private census only after signing in' do
+  it 'allows summaries for a private census only after signing in', :unverified do
     set_census_publication(1910, public: false, private: true)
     path = census_summary_path(year: 1910, facet: 'race')
 

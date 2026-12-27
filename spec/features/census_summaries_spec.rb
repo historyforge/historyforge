@@ -5,7 +5,7 @@ require 'rails_helper'
 RSpec.describe 'Exploring a census summary' do
   include CensusPublicationSettings
 
-  scenario 'keeps the selection when refining a summary and moving between census views', :js do
+  scenario 'keeps the selection when refining a summary and moving between census views', :js, browser_human_check: true do
     locality = create(:locality)
     building = create(:building, :reviewed, locality:)
     create(:census1900_record, locality:, reviewed_at: Time.current, building:, pob: 'Belgium', sex: 'F', first_name: 'Marie')
@@ -54,7 +54,7 @@ RSpec.describe 'Exploring a census summary' do
     expect(page).to have_css('tbody td', exact_text: '2')
   end
 
-  scenario 'returns to the original summary after changing filters on the map', :js do
+  scenario 'returns to the original summary after changing filters on the map', :js, browser_human_check: true do
     locality = create(:locality)
     building = create(:building, :reviewed, locality:)
     %w[F M].each do |sex|

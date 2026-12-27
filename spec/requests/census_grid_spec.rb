@@ -99,7 +99,7 @@ RSpec.describe 'Census grid', type: :request do
     expect(response.parsed_body.to_json).not_to include('Carpet weaver')
   end
 
-  it 'checks schedule visibility before building a search for rows, values or columns' do
+  it 'checks schedule visibility before building a search for rows, values or columns', :unverified do
     set_census_publication(1910, public: false, private: false)
     expect(CensusRecordSearch).not_to receive(:generate)
 

@@ -33,6 +33,8 @@ Rails.application.routes.draw do
   end
 
   root 'home#index'
+  get 'human-check', to: 'human_checks#show', as: :human_check, format: false, defaults: { format: 'html' }
+  post 'human-check', to: 'human_checks#create', format: false, defaults: { format: 'html' }
   get 'sitemap.xml', to: 'sitemaps#index', as: :sitemap, format: false
   get 'sitemap-people-:shard.xml', to: 'sitemaps#people', as: :people_sitemap,
                                  constraints: { shard: /0|[1-9]\d{0,4}/ }, format: false

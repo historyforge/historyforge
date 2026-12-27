@@ -5,7 +5,7 @@ require "rails_helper"
 RSpec.describe "1880 US Census" do
   include_context 'Census transcription'
 
-  scenario "offers census scope to signed-out visitors", :js do
+  scenario "offers census scope to signed-out visitors", :js, browser_human_check: true do
     visit census_records_path(year: 1880)
 
     click_button "Add/edit filters"

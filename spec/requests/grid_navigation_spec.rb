@@ -2,9 +2,10 @@
 
 require 'rails_helper'
 
-RSpec.describe 'Search result navigation', type: :request do
+RSpec.describe 'Search result navigation', :unverified, type: :request do
   include Devise::Test::IntegrationHelpers
   include CensusPublicationSettings
+  include_context 'Verified visitor'
 
   def navigation_links
     page = Nokogiri::HTML(response.body)
@@ -393,6 +394,7 @@ RSpec.describe 'Search result navigation', type: :request do
   end
 
   it 'keeps Census filters, scope, and sorting when moving between records' do
+    verify_visitor
     reviewed_at = 1.day.ago
     youngest = create(:census1910_record, reviewed_at:, age: 20, last_name: 'Brown')
     middle = create(:census1910_record, reviewed_at:, age: 30, last_name: 'Brown')
@@ -444,6 +446,7 @@ RSpec.describe 'Search result navigation', type: :request do
   end
 
   it 'keeps an explicit Census locality when a guest opens a shared grid result in a fresh session' do
+    verify_visitor
     locality = create(:locality)
     other_locality = create(:locality)
     reviewed_at = Time.current
@@ -460,6 +463,7 @@ RSpec.describe 'Search result navigation', type: :request do
 
     guest = open_session
     expect_shared_locality_next(guest, rows)
+    verify_visitor(guest)
     guest.get grid_path, params: criteria.merge(locality_slug: other_locality.slug)
     expect(guest.response.parsed_body.map { |row| row.fetch('name').fetch('id') }).to eq([elsewhere.id])
     expect_shared_locality_next(guest, rows)
@@ -496,6 +500,7 @@ RSpec.describe 'Search result navigation', type: :request do
   end
 
   it 'explains a Census search on the grid and escapes the filter value' do
+    verify_visitor
     record = create(:census1910_record, reviewed_at: Time.current)
     surname = 'Smith <em>family</em>'
     navigation = { results: '1', s: { last_name_eq: surname } }
@@ -584,6 +589,7 @@ RSpec.describe 'Search result navigation', type: :request do
   end
 
   it 'follows mixed Census sorting across blank values and tied rows' do
+    verify_visitor
     reviewed_at = 1.day.ago
     older = create(:census1910_record, reviewed_at:, age: 40, last_name: 'Brown')
     tied = create_list(:census1910_record, 2, reviewed_at:, age: 30, last_name: 'Brown')

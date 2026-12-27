@@ -3,6 +3,8 @@
 require 'rails_helper'
 
 RSpec.describe 'Census record JSON search', type: :request do
+  include_context 'Verified visitor'
+
   it 'rejects malformed filters before saving them as the last search' do
     { 1900 => 'A', 1950 => '74' }.each do |year, value|
       get "/census/#{year}?s=#{value}", headers: { 'User-Agent' => 'Mozilla 5.0 (ExaSearchBot/1.0)' }
