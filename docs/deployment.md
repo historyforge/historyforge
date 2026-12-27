@@ -107,7 +107,7 @@ A direct `dokku git:from-image` deployment leaves the host's current policy in p
 
 The policy allows 120 requests per minute per client IP, with a burst of 20
 shared between Census record and People detail pages. It applies to HTTPS GET
-and HEAD requests. Canonical Census summary GETs and HEADs have a separate
+and HEAD requests. Census summary GETs and HEADs have a separate
 per-IP budget of 30 requests per minute with a burst of 12. This covers
 extensionless and `.html` URLs, including query variants. Explicit `.csv`
 URLs and POSTs stay outside the summary limit. HTTPS POSTs to `/u/sign_in`
@@ -115,6 +115,15 @@ have a separate per-IP limit of 10 requests per minute with a burst of 5.
 HTML and JSON submissions share this budget, including query variants.
 Loading the sign-in form and requesting a passkey challenge do not consume it.
 Excess submissions receive HTTP 429.
+
+Each site also shares an 8 requests per second budget for HTTPS GET and HEAD
+requests to legacy and canonical Census search, summary, and CSV URLs. The
+limit admits a burst of 24 without delay and returns HTTP 429 above that
+budget. Census year landing URLs enter the budget when they have a query
+string, use a `.csv` extension, or request CSV via `Accept`. A bare year
+landing, individual record pages, grid JSON, and POST submissions are outside
+the aggregate policy. All clients share the budget. Rails remains responsible
+for validating session cookies and authenticating users.
 
 The limits use the hostname from the deployment inventory. Apps on the
 same host have independent budgets. If a CDN proxies the site, configure
@@ -128,8 +137,10 @@ the original detail rule and retains its rejection log.
 
 Check rejections in `/var/log/nginx/historyforge-<app>-detail-limit.log` or
 `/var/log/nginx/hf-detail-limit.log` on Tompkins. Each record contains the time,
-client IP, route family, status, and user agent. Run `bin/detail-rate-limit-test`
-locally with Nginx and OpenSSL to exercise the policy.
+client IP, route family, status, and user agent. To identify the limit that
+rejected a request, look for the zone name in the Nginx error log. Aggregate
+Census rejections name the `hf_census_site_<app key>` zone. Run
+`bin/detail-rate-limit-test` locally with Nginx and OpenSSL to exercise the policy.
 
 ## Publish a release
 

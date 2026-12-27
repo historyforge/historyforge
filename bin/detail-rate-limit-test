@@ -63,6 +63,8 @@ def exercise(root):
     events {{}}
     http {{
         access_log off;
+        set_real_ip_from 127.0.0.1;
+        real_ip_header X-Forwarded-For;
         ssl_certificate {root}/cert.pem;
         ssl_certificate_key {root}/key.pem;
         map $uri $search_key {{
@@ -91,12 +93,12 @@ def exercise(root):
                 if nginx.poll() is not None or time.monotonic() >= deadline:
                     raise
 
-        def requests(host, path, count, method="GET"):
+        def requests(host, path, count, method="GET", headers=None):
             statuses = Counter()
             client = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=2)
             try:
                 for _ in range(count):
-                    client.request(method, path, headers={"Host": host})
+                    client.request(method, path, headers={"Host": host, **(headers or {})})
                     response = client.getresponse()
                     statuses[response.status] += 1
                     response.read()
@@ -133,20 +135,64 @@ def exercise(root):
         assert requests(first, "/u/sign_in", 8) == {200: 8}
         assert requests(first, "/u/sign_in/new_challenge", 8, method="POST") == {200: 8}
         assert requests(second, "/u/sign_in", 6, method="POST") == {200: 6}
+
+        # Each synthetic address contributes one request, so no per-IP limit can
+        # account for the rejections. Every route competes for the same site budget.
+        census_routes = (
+            ("/census/search/1920?race=1", {}),
+            ("/census/summary/1920.csv", {}),
+            ("/census/1920/summary.html", {}),
+            ("/census/1920.html?order=1", {}),
+            ("/census/1920.csv", {}),
+            ("/census/us/1920/search.csv", {}),
+            ("/census/us/1930/summary?facet=race", {}),
+            ("/census/us/1950?locale=en&locality=1", {}),
+            ("/census/us/1920", {"Accept": "text/csv"}),
+        )
+        distributed = Counter()
+        for index in range(50):
+            distributed.update(requests(second, census_routes[0][0], 1, headers={
+                "X-Forwarded-For": f"192.0.2.{index + 1}",
+            }))
+        assert distributed[200] >= 20 and distributed[429], distributed
+        assert distributed[200] + distributed[429] == 50, distributed
+
+        route_rejections = Counter()
+        for index, (path, headers) in enumerate(census_routes, start=1):
+            result = requests(second, path, 3, method="HEAD" if index % 2 else "GET", headers={
+                "X-Forwarded-For": f"198.51.100.{index}",
+                "Cookie": "_hf_session=forged",
+                **headers,
+            })
+            assert result[429] and result[200] + result[429] == 3, (path, result)
+            route_rejections[path] = result[429]
+
+        assert requests(first, "/census/us/1920/search", 1) == {200: 1}
+        assert requests(unmanaged, "/census/us/1920/search", 30) == {200: 30}
+        for path in ("/census/1920", "/census/us/1920.html", "/census/us/1920/grid.json"):
+            assert requests(second, path, 30) == {200: 30}, path
+        assert requests(second, "/census/us/1920/search.csv", 30, method="POST") == {200: 30}
     finally:
         nginx.terminate()
         nginx.wait(timeout=5)
 
     for log, expected in (
-        (log_a, {"people": people[429], "census": census[429] + slugged[429], "summary": summary[429] + summary_head[429]}),
-        (log_b, {"people": independent[429]}),
+        (log_a, {
+            "people": people[429], "census": census[429] + slugged[429],
+            "summary": summary[429] + summary_head[429], "sign_in": sign_in[429] + 1,
+        }),
+        (log_b, {"people": independent[429], "summary": route_rejections["/census/us/1930/summary?facet=race"]}),
     ):
         rows = [json.loads(line) for line in log.read_text().splitlines()]
         assert Counter(row["route"] for row in rows) == expected, rows
         assert all(str(row["status"]) == "429" for row in rows), rows
 
+    error_log = (root / "error.log").read_text()
+    assert error_log.count('by zone "search"') == 1, error_log
+    assert error_log.count('by zone "hf_census_site_two"') == distributed[429] + sum(route_rejections.values()), error_log
+
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="hf-detail-rate-limit-") as directory:
         exercise(Path(directory))
-    print("Detail, summary, and sign-in policies, host isolation, and existing search limit passed.")
+    print("Per-IP limits, distributed Census limit, host isolation, and rejection logging passed.")
