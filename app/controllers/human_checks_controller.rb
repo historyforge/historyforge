@@ -40,11 +40,10 @@ class HumanChecksController < ApplicationController
     @page_title = 'Checking your browser'
     @return_to = local_destination
     return head :bad_request unless @return_to
-    return resume_visit if human_verified?
+    return resume_visit unless human_check_required?
 
     @site_key = AppConfig[:recaptcha_site_key]
     @secret_key = AppConfig[:recaptcha_secret_key]
-    unavailable if @site_key.blank? || @secret_key.blank?
   end
 
   # @return [String, nil] A root-relative URL on this site. Reject protocol-

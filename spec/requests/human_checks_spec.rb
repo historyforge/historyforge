@@ -123,15 +123,41 @@ RSpec.describe 'Shared human check', type: :request do
     end
   end
 
-  it 'fails visibly without granting clearance if the provider or keys are unavailable' do
+  it 'fails visibly without granting clearance if the configured provider is unreachable' do
     allow(Recaptcha).to receive(:api_verification_free).and_raise(Recaptcha::RecaptchaError, 'unreachable')
     post human_check_path, params: { return_to: summary, human_check_token: human_token }
-    expect(response).to have_http_status(:service_unavailable)
-    allow(AppConfig).to receive(:[]).with(:recaptcha_secret_key).and_return(nil)
-    get human_check_path(return_to: search)
     expect(response).to have_http_status(:service_unavailable)
     expect(response.body).to include('temporarily unavailable')
     get search
     expect(response).to redirect_to(human_check_path(return_to: search))
+  end
+
+  [[nil, nil], [' ', 'secret'], ['site', nil]].each do |site_key, secret_key|
+    it "skips verification with site key #{site_key.inspect} and secret #{secret_key.inspect} without issuing a pass" do
+      allow(AppConfig).to receive(:[]).with(:recaptcha_site_key).and_return(site_key)
+      allow(AppConfig).to receive(:[]).with(:recaptcha_secret_key).and_return(secret_key)
+
+      get search
+      expect(response.parsed_body.at_css('#grid')).to be_present
+      get grid
+      expect(response.media_type).to eq('application/json')
+      get summary
+      expect(response).to have_http_status(:ok)
+      get people_path(format: :csv)
+      form = response.parsed_body.at_css('form[data-controller="csv-download"]')
+      post form['action']
+      expect(response.headers['Content-Disposition']).to include('historyforge-people.csv')
+
+      get human_check_path(return_to: summary)
+      expect(response).to redirect_to(summary)
+      post human_check_path, params: { return_to: search, human_check_token: human_token }
+      expect(response).to redirect_to(search)
+      expect(Recaptcha).not_to have_received(:api_verification_free)
+
+      allow(AppConfig).to receive(:[]).with(:recaptcha_site_key).and_return('test-site-key')
+      allow(AppConfig).to receive(:[]).with(:recaptcha_secret_key).and_return('test-secret-key')
+      get summary
+      expect(response).to redirect_to(human_check_path(return_to: summary))
+    end
   end
 end

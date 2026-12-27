@@ -46,7 +46,7 @@ module CensusRecords
 
       authorize! :read, resource_class
       # Column preferences redirect to the guarded HTML search without returning rows.
-      return if action_name == 'columns' || human_verified?
+      return if action_name == 'columns' || !human_check_required?
 
       # Fetch requests need a machine-readable signal rather than an HTML redirect.
       no_store

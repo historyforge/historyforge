@@ -7,6 +7,12 @@ class AppConfig
     Setting.value_of(key) || ENV.fetch(key.to_s.upcase, nil)
   end
 
+  # @return [Boolean] Whether this installation has both reCAPTCHA credentials.
+  #   This checks configuration only, independent of Google's availability.
+  def self.recaptcha_configured?
+    self[:recaptcha_site_key].present? && self[:recaptcha_secret_key].present?
+  end
+
   # Returns the sanitized app name for use as Google Maps API channel parameter
   # Channel parameter must be alphanumeric with underscores only
   # Defaults to "historyforge" if app_name is not set
