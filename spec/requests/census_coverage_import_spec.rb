@@ -96,6 +96,7 @@ RSpec.describe 'Census coverage import', type: :request do
     expect(response.body).to include('0 created, 0 updated, 1 unchanged')
 
     guest = open_session
+    verify_visitor(guest)
     guest.get census_summary_path(year: 1910, facet: 'race', summary_locality: village.id)
     expect(guest.response).to have_http_status(:ok)
     expect(guest.response.parsed_body.text).to include(

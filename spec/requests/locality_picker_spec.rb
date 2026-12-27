@@ -2,7 +2,9 @@
 
 require 'rails_helper'
 
-RSpec.describe 'Header locality picker' do
+RSpec.describe 'Header locality picker', :unverified do
+  include_context 'Verified visitor'
+
   it 'omits locality controls on a single-locality site' do
     create(:locality)
 
@@ -16,6 +18,7 @@ RSpec.describe 'Header locality picker' do
   end
 
   it 'keeps the new locality when returning from a Census record to its search' do
+    verify_visitor
     previous = create(:locality)
     selected = create(:locality)
     record = create(:census1910_record, locality: previous, last_name: 'Smith', reviewed_at: Time.current)
@@ -40,6 +43,7 @@ RSpec.describe 'Header locality picker' do
     get return_link['href'], params: { navigation: criteria }
     expect(response).to redirect_to(census_search_path(year: 1910, **navigation))
     follow_redirect!
+    expect(response).to have_http_status(:ok)
 
     get picker_localities_path(return_to: record_path)
     expect(response.parsed_body.at_css('[aria-current="true"]').text.strip).to eq("#{selected.short_name} (current)")
@@ -47,6 +51,7 @@ RSpec.describe 'Header locality picker' do
   end
 
   it 'keeps Show All selected when returning to a search with a stale locality in its record URL' do
+    verify_visitor
     locality = create(:locality)
     create(:locality)
     record = create(:census1910_record, locality:, reviewed_at: Time.current)
@@ -64,6 +69,7 @@ RSpec.describe 'Header locality picker' do
     get return_link['href'], params: { navigation: criteria }
     expect(response).to redirect_to(census_search_path(year: 1910, **navigation))
     follow_redirect!
+    expect(response).to have_http_status(:ok)
 
     get picker_localities_path(return_to: census_search_path(year: 1910, **navigation))
     expect(response.parsed_body.at_css('[aria-current="true"]')).to be_nil

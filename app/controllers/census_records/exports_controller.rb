@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module CensusRecords
-  # Challenges and streams list CSV for the schedule selected by the URL.
+  # Prepares and streams list CSV for the schedule selected by the URL.
   class ExportsController < ApplicationController
     include HasCensusDefinition
     include GridSearchParameters
@@ -11,7 +11,7 @@ module CensusRecords
     prepend_before_action :authorize_export
     prepend_around_action :load_settings
 
-    # Handles the list challenge or verified download.
+    # Handles the list form or verified download.
     def index
       query = request.query_parameters
       filters = query['s']

@@ -1,0 +1,15 @@
+- if @error
+  p.alert.alert-warning role="alert" = @error
+  = link_to 'Try again', human_check_path(return_to: @return_to), class: 'btn btn-primary'
+- else
+  = form_with url: human_check_path, method: :post, local: true, data: { controller: 'human-check', human_check_site_key: @site_key, human_check_action: HumanChecksController::ACTION } do
+    = hidden_field_tag :return_to, @return_to
+    = hidden_field_tag :human_check_token, nil, data: { target: 'human-check.token' }
+    p role="status" data-target="human-check.status" Please wait while we verify your browser. You will continue automatically.
+    .alert.alert-warning role="alert" hidden=true data-target="human-check.error"
+      | Verification could not start. Check that your browser allows reCAPTCHA.
+      =< link_to 'Try again', human_check_path(return_to: @return_to)
+    noscript Enable JavaScript to verify your browser, or sign in.
+p.mt-3
+  = link_to 'Sign in', new_user_session_path
+  |  to use HistoryForge without this check.

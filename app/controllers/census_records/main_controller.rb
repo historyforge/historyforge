@@ -3,6 +3,8 @@
 module CensusRecords
   # Serves census records and grids and handles editing and review.
   class MainController < ApplicationController
+    include HumanCheck
+    before_action :require_human_check, only: :index, if: :accepts_html?
     include AdvancedRestoreSearch
     include HasCensusDefinition
     include CensusFormReturns

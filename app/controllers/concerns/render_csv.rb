@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Verifies grid downloads and streams only the supported columns.
+# Streams supported grid columns after a cleared visitor submits the download form.
 module RenderCsv
   extend ActiveSupport::Concern
 
@@ -13,7 +13,7 @@ module RenderCsv
   # @param path [String] The local route that accepts the download POST.
   # @param retry_path [String] The local GET route that starts a new download.
   # @param values_for [Proc, Method, nil] Optional formatter receiving a row and its supported column names.
-  # @yield Set up @search after verification if the caller has deferred it.
+  # @yield Set up @search after the human check and POST if the caller has deferred it.
   def render_csv(filename, resource_class, path:, retry_path: path, values_for: nil)
     return unless verify_csv_download(path:, retry_path:)
 

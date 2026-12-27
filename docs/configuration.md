@@ -35,9 +35,14 @@ Maps account. Converting addresses into map coordinates is a separate operation,
 called geocoding, which uses a configured Google geocoding key. Set up the
 integrations you intend to use and verify them with your own records.
 
-CSV downloads require reCAPTCHA v3 credentials for the site's hostname. Set
-`recaptcha_site_key` and `recaptcha_secret_key` before offering downloads.
-These credentials also enable the contact form's reCAPTCHA check.
+Set `recaptcha_site_key` and `recaptcha_secret_key` for the site's hostname.
+Anonymous Census searches, Census summaries and all CSV downloads share one
+reCAPTCHA v3 check at `/human-check` (action `human_check`, minimum score 0.5).
+Visitors need JavaScript and cookies. A successful check returns them to their
+original URL and lasts up to 24 hours in that browser session. Missing keys
+make the check unavailable (HTTP 503). Signed-in users skip the check.
+Existing access rules still apply. Individual public records and People and
+Buildings searches remain open. The contact form also uses these credentials.
 Facebook authentication is optional; configure its enabled
 setting and startup credentials together if used. External service account setup
 and pricing belong in those providers' current documentation.
@@ -104,7 +109,7 @@ census searches under `/census/search/`, and summaries under `/census/summary/`.
 Bare year pages and individual census records remain crawlable. Filtered year
 and search URLs render directly with `X-Robots-Tag: noindex`. Legacy Census URLs
 preserve their original query strings when redirecting to the corresponding
-jurisdiction-aware URL. List CSV challenges and downloads use
+jurisdiction-aware URL. List CSV forms and downloads use
 `X-Robots-Tag: noindex, nofollow`.
 
 ### Public sitemaps

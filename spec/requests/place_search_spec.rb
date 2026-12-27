@@ -2,7 +2,9 @@
 
 require 'rails_helper'
 
-RSpec.describe 'Place search', type: :request do
+RSpec.describe 'Place search', :unverified, type: :request do
+  include_context 'Verified visitor'
+
   it 'allows a census record to be saved without Place even when a site has a city configured' do
     user = create(:administrator)
     post user_session_path, params: { user: { email: user.email, password: 'b1g_sekrit' } }
@@ -43,6 +45,7 @@ RSpec.describe 'Place search', type: :request do
   end
 
   it 'matches the census record’s own Place regardless of capitalization' do
+    verify_visitor
     matching = create(:census1920_record, city: 'Forest Home')
     other = create(:census1920_record, city: 'Ithaca')
     [matching, other].each { |record| record.update_columns(reviewed_at: Time.current) }

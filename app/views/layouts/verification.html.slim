@@ -1,0 +1,18 @@
+doctype 5
+html lang="en"
+  head
+    title= "#{page_title} | HistoryForge"
+    meta name="viewport" content="width=device-width, initial-scale=1"
+    meta name="turbo-visit-control" content="reload"
+    meta name="turbo-cache-control" content="no-cache"
+    = csrf_meta_tags
+    = stylesheet_link_tag 'bootstrap'
+    = javascript_include_tag 'verification', defer: true
+  body.bg-light
+    main.container.py-5
+      .row.justify-content-center
+        .col-md-8.col-lg-6
+          = link_to root_path, class: 'd-inline-block mb-4' do
+            = image_tag 'logo-text.png', alt: 'HistoryForge', class: 'img-fluid'
+          h1.h3.mb-3= page_title
+          = yield

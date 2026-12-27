@@ -77,6 +77,7 @@ RSpec.describe 'Locality-scoped search responses', type: :request do
       it 'does not leak the selection into another browser session' do
         get grid_path, params: { locality_slug: first_locality.slug, f: fields, from: 0, to: 100 }
         other = open_session
+        verify_visitor(other) if directory == :census
         other.get grid_path, params: { f: fields, from: 0, to: 100 }
         expect(other.response).to have_http_status(:ok)
         expect(other.response.parsed_body.map { |row| row.fetch(cell).fetch('id') })

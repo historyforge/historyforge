@@ -2,9 +2,10 @@
 
 require 'rails_helper'
 
-RSpec.describe 'Anonymous Census detail pages', type: :request do
+RSpec.describe 'Anonymous Census detail pages', :unverified, type: :request do
   include CensusPublicationSettings
   include Devise::Test::IntegrationHelpers
+  include_context 'Verified visitor'
 
   let(:record) { create(:census1910_record, reviewed_at: Time.current, first_name: 'Mabel', middle_name: nil, last_name: 'Brown') }
   let(:path) { census_record_path(year: 1910, id: record.id) }
@@ -54,8 +55,10 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
 
     fresh_body = response.body
     allow_any_instance_of(CensusRecords::MainController).to receive(:allow_forgery_protection).and_return(false)
+    verify_visitor
     put set_locality_path(other_locality)
     get census_search_path(year: 1910), params: { s: filter }
+    expect(response).to have_http_status(:ok)
     get census_record_path(year: 1910, id: create(:census1910_record, locality: record.locality).id)
     expect(response).to redirect_to(root_path)
     allow_any_instance_of(CensusRecords::MainController).to receive(:allow_forgery_protection).and_return(true)
@@ -94,6 +97,7 @@ RSpec.describe 'Anonymous Census detail pages', type: :request do
     expect(response).to redirect_to(landing_path)
     expect(response.headers['Cache-Control']).to include('no-store')
 
+    verify_visitor
     get search_path, params: { s: filter, sort: }
     expect(response).to have_http_status(:ok)
     expect(response.headers['Set-Cookie'].to_s).not_to include('hf_census_navigation')

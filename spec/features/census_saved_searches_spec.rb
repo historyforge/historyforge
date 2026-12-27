@@ -3,7 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Census saved searches' do
-  scenario 'replays legacy and canonical searches for the same census', :js do
+  scenario 'replays legacy and canonical searches for the same census', :js, browser_human_check: true do
     create(:census1910_record, last_name: 'RegistryReplayAble', reviewed_at: Time.current)
     create(:census1910_record, last_name: 'RegistryReplayZed', reviewed_at: Time.current)
     create(:census1910_record, last_name: 'RegistryExcluded', reviewed_at: Time.current)

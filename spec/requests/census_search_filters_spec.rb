@@ -5,6 +5,7 @@ require 'rails_helper'
 RSpec.describe 'Census search filter metadata', type: :request do
   include CensusPublicationSettings
   include Devise::Test::IntegrationHelpers
+  include_context 'Verified visitor'
 
   it 'uses the schedule from the URL for both canonical and legacy clients' do
     set_census_publication(1940, public: true, private: false)
@@ -23,7 +24,7 @@ RSpec.describe 'Census search filter metadata', type: :request do
     expect(response.parsed_body.fetch('filters')).to eq(filters)
   end
 
-  it 'applies the schedule visibility settings to filter metadata' do
+  it 'applies the schedule visibility settings to filter metadata', :unverified do
     set_census_publication(1940, public: false, private: true)
     path = advanced_search_filters_census_records_path(year: 1940, format: :json)
 

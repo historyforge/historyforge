@@ -1,3 +1,4 @@
+import { requiresHumanCheck } from './humanCheck'
 import { formatQuery, parseQuery } from './hfql'
 
 const preferenceKey = 'historyforge:census-refinements'
@@ -42,6 +43,7 @@ export default class CensusRefinements {
     url.searchParams.set('refine', '1')
     try {
       const response = await fetch(url, { signal: this.search.signal, headers: { Accept: 'application/json' } })
+      if (requiresHumanCheck(response)) return
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const groups = await response.json()
       if (this.search.signal.aborted) return

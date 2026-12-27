@@ -9,24 +9,43 @@ RSpec.describe 'CSV downloads', type: :request do
   include Devise::Test::IntegrationHelpers
   include_context 'CSV download verification'
 
-  it 'challenges both Census entry points and rejects unverified posts without building a search' do
-    allow(CensusRecordSearch).to receive(:generate).and_call_original
+  it 'sends both Census CSV entry points and an uncleared POST to the human check', :unverified do
+    expect(CensusRecordSearch).not_to receive(:generate)
     search_path = census_search_path(year: 1910, format: :csv)
 
     [census_records_path(year: 1910, format: :csv), search_path].each do |path|
       get path
 
-      expect(response).to have_http_status(:ok)
-      expect(response.media_type).to eq('text/html')
+      expect(response).to have_http_status(:found)
+      expect(response).to redirect_to(human_check_path(return_to: search_path))
       expect(response.headers['Content-Disposition']).to be_nil
-      form = Nokogiri::HTML(response.body).at_css('form[data-controller="csv-download"]')
-      expect(form['action']).to eq(search_path)
     end
 
     post search_path
 
-    expect(response).to have_http_status(:unprocessable_content)
-    expect(CensusRecordSearch).not_to have_received(:generate)
+    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(human_check_path(return_to: search_path))
+    expect(response.headers['Content-Disposition']).to be_nil
+  end
+
+  it 'accepts a manual POST after one shared check and reuses it for another CSV' do
+    expect(Recaptcha).to have_received(:api_verification_free).once
+
+    get people_path(format: :csv)
+    form = response.parsed_body.at_css('form[data-controller="csv-download"]')
+    expect(form['method']).to eq('post')
+    expect(form.at_css('button[type="submit"]').text.strip).to eq('Download CSV')
+    expect(response.headers['Content-Disposition']).to be_nil
+
+    post form['action']
+
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq('text/csv')
+    expect(response.headers['Content-Disposition']).to include('historyforge-people.csv')
+
+    download_csv buildings_path(format: :csv)
+    expect(response.headers['Content-Disposition']).to include('historyforge-buildings.csv')
+    expect(Recaptcha).to have_received(:api_verification_free).once
   end
 
   it 'negotiates Census CSV without taking HTML or unsupported formats from the list' do
@@ -52,7 +71,7 @@ RSpec.describe 'CSV downloads', type: :request do
     path = census_search_path(year: 1910, format: :csv)
     get path
     expect(response).to redirect_to(root_path)
-    post path, params: { csv_recaptcha_token: csv_token }
+    post path
     expect(response).to redirect_to(root_path)
   end
 
@@ -116,7 +135,7 @@ RSpec.describe 'CSV downloads', type: :request do
     end
   end
 
-  it 'requires a verified POST for each public and administrative download' do
+  it 'requires a POST for each public and administrative download for administrators', :unverified do
     administrator = create(:administrator)
     sign_in administrator
     vocabulary = Vocabulary.create!(name: 'Test terms', machine_name: 'test_terms')
@@ -134,7 +153,7 @@ RSpec.describe 'CSV downloads', type: :request do
       coverage_template => coverage_template,
     }
     paths.each do |path, post_path|
-      get path, params: { csv_recaptcha_token: csv_token }
+      get path
       expect(response).to have_http_status(:ok)
       expect(response.media_type).to eq('text/html')
       expect(response.headers['Content-Disposition']).to be_nil
@@ -145,9 +164,10 @@ RSpec.describe 'CSV downloads', type: :request do
       expect(form['action']).to eq(post_path)
       expect(form['method']).to eq('post')
 
-      post post_path, params: { csv_recaptcha_token: ['unexpected token shape'] }
-      expect(response).to have_http_status(:unprocessable_content)
-      expect(response.headers['Content-Disposition']).to be_nil
+      post post_path
+      expect(response).to have_http_status(:ok)
+      expect(response.media_type).to eq('text/csv')
+      expect(response.headers['Content-Disposition']).to include('attachment;')
     end
     expect(Recaptcha).not_to have_received(:api_verification_free)
 
@@ -167,43 +187,6 @@ RSpec.describe 'CSV downloads', type: :request do
 
     get people_path
     expect(response.parsed_body.at_css('a[data-grid-csv]')['rel']).to eq('nofollow')
-  end
-
-  it 'does not accept a token carried only in the query string' do
-    post download_people_csv_path(csv_recaptcha_token: csv_token)
-    expect(response).to have_http_status(:unprocessable_content)
-    expect(Recaptcha).not_to have_received(:api_verification_free)
-  end
-
-  it 'denies low scores and tokens issued for another action' do
-    [
-      { 'score' => 0.3 },
-      { 'action' => 'contact' },
-    ].each do |reply|
-      csv_recaptcha_reply.merge!('score' => 0.9, 'action' => 'csv_download')
-      csv_recaptcha_reply.merge!(reply)
-
-      status_cookie = "csv_download_#{'a' * 32}"
-      post download_people_csv_path, params: { csv_recaptcha_token: csv_token, csv_download_status_cookie: status_cookie }
-      expect(response).to have_http_status(:unprocessable_content)
-      expect(response.media_type).to eq('text/html')
-      expect(response.headers['Content-Disposition']).to be_nil
-      expect(response.cookies).not_to have_key(status_cookie)
-      document = Nokogiri::HTML(response.body)
-      expect(document.at_css('[role="alert"]').text).to include('Your download could not start.')
-      retry_link = document.css('a[rel="nofollow"]').find { |link| link.text == 'Try again' }
-      expect(retry_link['href']).to eq(people_path(format: :csv))
-      expect(document.at_css('form[data-controller="csv-download"]')).to be_nil
-    end
-  end
-
-  it 'fails closed when reCAPTCHA credentials are unavailable' do
-    allow(AppConfig).to receive(:[]).with(:recaptcha_secret_key).and_return(nil)
-
-    post download_people_csv_path, params: { csv_recaptcha_token: csv_token }
-    expect(response).to have_http_status(:service_unavailable)
-    expect(response.headers['Content-Disposition']).to be_nil
-    expect(Recaptcha).not_to have_received(:api_verification_free)
   end
 
   it 'exports only supported grid columns in selection order' do
@@ -244,24 +227,31 @@ RSpec.describe 'CSV downloads', type: :request do
 
     get buildings_path(format: :csv)
     expect(response).to redirect_to(root_path)
-    post download_buildings_csv_path, params: { csv_recaptcha_token: csv_token }
+    post download_buildings_csv_path
     expect(response).to redirect_to(root_path)
   end
 
-  it 'carries Building criteria through the challenge and retry without generating an unverified export' do
+  it 'carries Building criteria through the human check and the manual download form', :unverified do
     expect(Buildings::SearchCriteria).not_to receive(:new)
     criteria = { near: '42.44+-76.49', f: %w[year_earliest street_address] }
-    get buildings_path(format: :csv, **criteria)
+    retry_path = buildings_path(format: :csv, **criteria)
+
+    post download_buildings_csv_path(**criteria)
+
+    expect(response).to have_http_status(:see_other)
+    expect(response).to redirect_to(human_check_path(return_to: retry_path))
+    expect(response.headers['Content-Disposition']).to be_nil
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+    post human_check_path, params: { return_to: retry_path, human_check_token: human_token }
+    expect(response).to redirect_to(retry_path)
+    follow_redirect!
 
     expect(response.headers['Cache-Control']).to include('no-store')
     expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
     form = response.parsed_body.at_css('form[data-controller="csv-download"]')
     expect(form['action']).to eq(download_buildings_csv_path(**criteria))
-
-    post download_buildings_csv_path(**criteria, csv_recaptcha_token: csv_token)
-    expect(response).to have_http_status(:unprocessable_content)
-    links = response.parsed_body.css('a').map { |link| link['href'] }
-    expect(links).to include(buildings_path(format: :csv, **criteria))
+    expect(form.at_css('a[rel="nofollow"]')['href']).to eq(retry_path)
   end
 
   it 'keeps HTML and unsupported Buildings formats separate from negotiated CSV' do
@@ -293,22 +283,8 @@ RSpec.describe 'CSV downloads', type: :request do
 
     get people_path(format: :csv)
     expect(response).to redirect_to(root_path)
-    post download_people_csv_path, params: { csv_recaptcha_token: csv_token }
+    post download_people_csv_path
     expect(response).to redirect_to(root_path)
-  end
-
-  it 'carries People criteria through the challenge and retry without building a search' do
-    expect(PersonSearch).not_to receive(:generate)
-    criteria = { s: { names_last_name_eq: 'Smith' }, f: %w[name birth_year] }
-    get people_path(format: :csv, **criteria)
-
-    expect(response.headers['Cache-Control']).to include('no-store')
-    form = response.parsed_body.at_css('form[data-controller="csv-download"]')
-    expect(form['action']).to eq(download_people_csv_path(**criteria))
-
-    post form['action'], params: { csv_recaptcha_token: ['invalid'] }
-    expect(response).to have_http_status(:unprocessable_content)
-    expect(response.parsed_body.css("a").map { |link| link["href"] }).to include(people_path(format: :csv, **criteria))
   end
 
   it 'keeps HTML and unsupported People formats separate from negotiated CSV' do
@@ -329,17 +305,13 @@ RSpec.describe 'CSV downloads', type: :request do
     expect(response).to have_http_status(:not_acceptable)
   end
 
-  it 'challenges CSV negotiated through the Accept header' do
-    get people_path, headers: { 'Accept' => 'text/plain, text/csv;q=0.9' }
+  it 'preserves negotiated People CSV and its filters when starting the human check', :unverified do
+    criteria = { s: { names_last_name_eq: 'Smith' }, f: %w[name birth_year] }
+    get people_path(**criteria), headers: { 'Accept' => 'text/plain, text/csv;q=0.9' }
 
-    expect(response).to have_http_status(:ok)
-    expect(response.media_type).to eq('text/html')
+    expect(response).to have_http_status(:found)
+    expect(response).to redirect_to(human_check_path(return_to: people_path(format: :csv, **criteria)))
     expect(response.headers['Content-Disposition']).to be_nil
-    document = Nokogiri::HTML(response.body)
-    expect(document.text).to include('We are preparing your download.')
-    expect(document.text).not_to include('Your download has started.')
-    form = document.at_css('form[data-controller="csv-download"]')
-    expect(form.at_css('button')).to be_nil
-    expect(form.at_css('input[data-target="csv-download.token"]')['name']).to eq('csv_recaptcha_token')
+    expect(Recaptcha).not_to have_received(:api_verification_free)
   end
 end

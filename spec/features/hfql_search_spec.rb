@@ -36,7 +36,7 @@ RSpec.describe "List query search" do
     expect(current_search_params.dig("s", "street_name_eq")).to eq("state")
   end
 
-  scenario "matches a Census street name independently of the rest of the address", :js do
+  scenario "matches a Census street name independently of the rest of the address", :js, browser_human_check: true do
     create(:census1910_record, street_name: "State", street_house_number: "42", street_suffix: "St", reviewed_at: Time.current)
     create(:census1910_record, street_name: "State Line", reviewed_at: Time.current)
     visit census_records_path(year: 1910)
@@ -63,7 +63,7 @@ RSpec.describe "List query search" do
     expect(current_search_params.dig("s", "street_address_cont")).to eq("Cayuga Heights")
   end
 
-  scenario "accepts the first recorded value on Return while suggestions load", :js do
+  scenario "accepts the first recorded value on Return while suggestions load", :js, browser_human_check: true do
     create(:census1910_record, relation_to_head: "Head", reviewed_at: Time.current)
     visit census_records_path(year: 1910, s: { relation_to_head_eq: "hea" })
     click_button "Advanced query search"
@@ -83,7 +83,7 @@ RSpec.describe "List query search" do
     expect(current_search_params.dig("s", "relation_to_head_eq")).to eq("Head")
   end
 
-  scenario "accepts the only field suggestion with Return and finds recorded values", :js do
+  scenario "accepts the only field suggestion with Return and finds recorded values", :js, browser_human_check: true do
     create(:census1910_record, relation_to_head: "Servant", occupation: "Domestic Servant", reviewed_at: Time.current)
     create(:census1910_record, relation_to_head: "Head", occupation: "Carpenter", reviewed_at: Time.current)
     visit census_records_path(year: 1910)
@@ -138,7 +138,7 @@ RSpec.describe "List query search" do
     expect(current_search_params.dig("s", "occupation_eq_any")).to eq(["Domestic Servant", "Carpenter"])
   end
 
-  scenario "matches the beginning of a full Census name with a trailing wildcard", :js do
+  scenario "matches the beginning of a full Census name with a trailing wildcard", :js, browser_human_check: true do
     create(:census1910_record, first_name: "Sarah", last_name: "Smith", reviewed_at: Time.current)
     create(:census1910_record, first_name: "Ada", last_name: "Sarah", reviewed_at: Time.current)
     visit census_records_path(year: 1910)
@@ -152,7 +152,7 @@ RSpec.describe "List query search" do
     expect(current_search_params.dig("s", "name_start")).to eq("Sarah")
   end
 
-  scenario "adds a Census refinement to the query and updates the matching counts", :js do
+  scenario "adds a Census refinement to the query and updates the matching counts", :js, browser_human_check: true do
     create(:census1910_record, last_name: "Smith", pob: "Italy", reviewed_at: Time.current)
     create(:census1910_record, last_name: "Smith", pob: "New York", reviewed_at: Time.current)
     create(:census1910_record, last_name: "Jones", pob: "Italy", reviewed_at: Time.current)
@@ -184,7 +184,7 @@ RSpec.describe "List query search" do
     expect(page).to have_no_css("#census-refinements")
   end
 
-  scenario "builds a starts-with query from the field and comparison suggestions", :js do
+  scenario "builds a starts-with query from the field and comparison suggestions", :js, browser_human_check: true do
     create(:census1910_record, last_name: "Smith", reviewed_at: Time.current)
     create(:census1910_record, last_name: "Goldsmith", reviewed_at: Time.current)
     visit census_records_path(year: 1910)
@@ -386,7 +386,7 @@ RSpec.describe "List query search" do
     expect(current_search_params.dig("s", "creator_id")).to eq(creator.id.to_s)
   end
 
-  scenario "uses fuzzy name search for a bare census name and restores the old URL", :js do
+  scenario "uses fuzzy name search for a bare census name and restores the old URL", :js, browser_human_check: true do
     locality = create(:locality)
     smith = create(:census1910_record, locality:, first_name: "Ada", last_name: "Smith", reviewed_at: Time.current)
     brown = create(:census1910_record, locality:, first_name: "Ada", last_name: "Brown", reviewed_at: Time.current)
@@ -410,7 +410,7 @@ RSpec.describe "List query search" do
     expect(current_search_params.dig("sort", "0")).to eq("colId" => "race", "sort" => "asc")
   end
 
-  scenario "combines census ranges with grouped coded values", :js do
+  scenario "combines census ranges with grouped coded values", :js, browser_human_check: true do
     locality = create(:locality)
     records = { "White" => ["W", 25], "Blank" => ["", 30], "Young" => ["W", 18], "Other" => ["B", 35] }
     records.each_with_index do |(last_name, (race, age)), index|

@@ -57,7 +57,7 @@ RSpec.describe 'Anonymous census record details' do
     expect(page).to have_css(label, text: other_locality.short_name, exact_text: true)
   end
 
-  scenario 'keeps explicit grid criteria through record navigation and browser history', :js do
+  scenario 'keeps explicit grid criteria through record navigation and browser history', :js, browser_human_check: true do
     locality = create(:locality)
     first = create(:census1910_record, locality:, last_name: 'Smith', line_number: 1, reviewed_at: Time.current)
     second = create(:census1910_record, locality:, last_name: 'Smith', line_number: 2, reviewed_at: Time.current)
