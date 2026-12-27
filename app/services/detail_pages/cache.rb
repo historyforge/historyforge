@@ -40,7 +40,8 @@ module DetailPages
     def capture(key:, generation_keys:, read_only: false, &version_context)
       Entry.new(
         store: @store, retention: @retention, logger: @logger, log_label: @log_label,
-        key:, generations: read_generations(generation_keys, read_only:), version_context:
+        key: [*key, LayoutAssets.version],
+        generations: read_generations(generation_keys, read_only:), version_context:
       )
     end
 

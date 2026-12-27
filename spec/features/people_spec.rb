@@ -221,7 +221,9 @@ RSpec.describe 'people' do
     within('#person-census-table') do
       expect(page).to have_link(href: polymorphic_path(relative_record))
     end
+    expect(page).to have_no_css('html[aria-busy="true"]')
     click_button 'Cards'
+    expect(page).to have_css('button[aria-pressed="true"]', text: 'Cards')
     expect(page).to have_css('#person-census-cards')
     expect(page).to have_no_css('#person-census-table')
   end
@@ -415,7 +417,7 @@ RSpec.describe 'people' do
     expect(person.reload.first_name).to be_present
   end
 
-  scenario 'edit people' do
+  scenario 'edit people', :js do
     sign_in create(:administrator)
     person = create(:person, death_year: 1940, is_death_year_estimated: false)
     visit person_path(person.id)
@@ -425,12 +427,20 @@ RSpec.describe 'people' do
     within('.person-actions') do
       click_on 'Edit'
     end
+    expect(page).to have_current_path(edit_person_path(person))
+    expect(page).to have_css('html:not([aria-busy="true"]) form.edit_person')
     fill_in 'Birth Year', with: '1850'
     find(:checkbox, 'person_is_birth_year_estimated', checked: true)
     find(:checkbox, 'person_is_death_year_estimated', checked: false)
     fill_in 'Place of Birth', with: 'New Orleans'
     find(:checkbox, 'person_is_pob_estimated', checked: true)
-    click_on 'Save', match: :first
-    expect(page).to have_content '1850'
+    within('.pills') { click_button 'Save' }
+
+    expect(page).to have_current_path(person_path(person))
+    expect(person.reload).to have_attributes(birth_year: 1850, pob: 'New Orleans')
+    within('table[aria-label="Person details"]') do
+      expect(page).to have_content 'About 1850'
+      expect(page).to have_content 'New Orleans'
+    end
   end
 end
