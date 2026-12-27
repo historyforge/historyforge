@@ -11,6 +11,18 @@ RSpec.describe DetailPages::Generations do
 
   after { markers.delete_all }
 
+  it 'persists distinct UUIDs without a database token default' do
+    column = DetailPageGeneration.connection.columns(:detail_page_generations).find { |c| c.name == 'token' }
+    expect(column.null).to be(false)
+    expect(column.default).to be_nil
+    expect(column.default_function).to be_nil
+
+    tokens = described_class.fetch(keys)
+    expect(tokens).to all(match(/\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/))
+    expect(tokens.uniq.size).to eq(2)
+    expect(markers.pluck(:token)).to match_array(tokens)
+  end
+
   it 'preserves order, does not extend deadlines, and replaces only expired markers' do
     expect(described_class.fetch(keys, read_only: true)).to be_nil
     expect(markers).to be_empty
@@ -39,7 +51,7 @@ RSpec.describe DetailPages::Generations do
 
       winner = Thread.new do
         DetailPageGeneration.connection_pool.with_connection do
-          DetailPageGeneration.create!(key: keys.last.to_json, expires_at: 1.day.from_now).reload
+          DetailPageGeneration.create!(key: keys.last.to_json, token: SecureRandom.uuid, expires_at: 1.day.from_now).reload
         end
       end.value
     end

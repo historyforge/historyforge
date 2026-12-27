@@ -22,7 +22,9 @@ module DetailPages
       if missing.any?
         return if read_only
 
-        rows = missing.sort.map { |key| { key: } }
+        # Bulk upserts bypass model callbacks. Each candidate needs its own
+        # token, including expired rows replaced through EXCLUDED.token.
+        rows = missing.sort.map { |key| { key:, token: SecureRandom.uuid } }
         result = DetailPageGeneration.upsert_all(rows, on_duplicate: RENEW_EXPIRED, returning: %w[key token])
         found.merge!(result.rows.to_h)
       end
