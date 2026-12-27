@@ -37,6 +37,8 @@
 #  roles_mask                :integer
 #  user_group_id             :bigint
 #  unconfirmed_email         :string
+#  webauthn_id               :string
+#  full_name                 :string
 #  failed_attempts           :integer          default(0), not null
 #  unlock_token              :string
 #  locked_at                 :datetime
@@ -46,8 +48,9 @@
 #  index_users_on_invitation_token                   (invitation_token) UNIQUE
 #  index_users_on_invited_by_id                      (invited_by_id)
 #  index_users_on_invited_by_type_and_invited_by_id  (invited_by_type,invited_by_id)
-#  index_users_on_unlock_token                      (unlock_token) UNIQUE
+#  index_users_on_unlock_token                       (unlock_token) UNIQUE
 #  index_users_on_user_group_id                      (user_group_id)
+#  index_users_on_webauthn_id                        (webauthn_id) UNIQUE
 #
 
 # frozen_string_literal: true

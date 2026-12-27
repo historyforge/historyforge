@@ -65,7 +65,7 @@
 #  index_census_1850_records_on_locality_id      (locality_id)
 #  index_census_1850_records_on_person_id        (person_id)
 #  index_census_1850_records_on_reviewed_by_id   (reviewed_by_id)
-#  index_census_1850_records_on_searchable_name  (searchable_name) USING gin
+#  index_census_1850_records_on_searchable_name  (searchable_name gin_trgm_ops) USING gin
 #
 class Census1850Record < CensusRecord
   self.table_name = 'census_1850_records'

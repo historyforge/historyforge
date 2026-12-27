@@ -1,5 +1,27 @@
 # frozen_string_literal: true
 
+# == Schema Information
+#
+# Table name: addresses
+#
+#  id           :bigint           not null, primary key
+#  building_id  :bigint           not null
+#  is_primary   :boolean          default(FALSE)
+#  house_number :string
+#  prefix       :string
+#  name         :string
+#  suffix       :string
+#  city         :string
+#  postal_code  :string
+#  created_at   :datetime         not null
+#  updated_at   :datetime         not null
+#  year         :integer
+#
+# Indexes
+#
+#  index_addresses_on_building_id  (building_id)
+#
+
 require 'rails_helper'
 
 RSpec.describe Address do

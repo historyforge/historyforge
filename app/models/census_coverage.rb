@@ -2,8 +2,8 @@
 #
 # Table name: census_coverages
 #
-#  id                :integer          not null, primary key
-#  locality_id       :integer          not null
+#  id                :bigint           not null, primary key
+#  locality_id       :bigint           not null
 #  census_year       :integer          not null
 #  expected_records  :integer          not null
 #  target_basis      :string           not null
@@ -13,7 +13,7 @@
 #  updated_at        :datetime         not null
 #  verified_at       :datetime
 #  verification_note :text
-#  verified_by_id    :integer
+#  verified_by_id    :bigint
 #
 # Indexes
 #

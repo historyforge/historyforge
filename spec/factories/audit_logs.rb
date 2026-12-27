@@ -2,10 +2,10 @@
 #
 # Table name: audit_logs
 #
-#  id            :integer          not null, primary key
+#  id            :bigint           not null, primary key
 #  loggable_type :string
 #  loggable_id   :integer
-#  user_id       :integer
+#  user_id       :bigint
 #  message       :string
 #  logged_at     :datetime
 #
