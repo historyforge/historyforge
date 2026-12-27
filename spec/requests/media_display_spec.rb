@@ -9,6 +9,28 @@ RSpec.describe 'Media display', type: :request do
 
   before { sign_in editor }
 
+  it 'offers contribution forms on global and nested indexes only to authorized contributors' do
+    parents = [nil, create(:building, :reviewed), create(:person)]
+    routes = parents.product([Audio, Photograph, Narrative, Video]).map do |parent, model|
+      resource = [parent, model].compact
+      [polymorphic_path(resource), new_polymorphic_path(resource)]
+    end
+
+    sign_out editor
+    routes.each do |index_path, form_path|
+      get index_path
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.at_css("a[href='#{form_path}']")).to be_nil
+    end
+
+    sign_in create(:active_user)
+    routes.each do |index_path, form_path|
+      get index_path
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.at_css("a[href='#{form_path}']")).to be_present
+    end
+  end
+
   it 'orders linked buildings by street and house number and people by surname on both pages' do
     places = [['Oak', '3'], ['Elm', '10'], ['Elm', '2']].map do |street, number|
       create(:building, addresses: [build(:address, name: street, house_number: number, prefix: nil, suffix: 'St')])

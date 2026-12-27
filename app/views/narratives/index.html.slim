@@ -1,5 +1,6 @@
-- content_for :pills do
-  = link_to 'Add Narrative', { action: :new }, class: 'btn btn-light'
+- if can?(:create, Narrative)
+  - content_for :pills do
+    = link_to 'Add Narrative', { action: :new }, class: 'btn btn-light'
 
 - set_page_title "Narratives #{@building && "of #{@building.name}"}#{@person && "of #{@person.name}"}"
 
