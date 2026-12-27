@@ -1810,6 +1810,17 @@ ALTER SEQUENCE public.contacts_id_seq OWNED BY public.contacts.id;
 
 
 --
+-- Name: detail_page_generations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.detail_page_generations (
+    key text NOT NULL,
+    token uuid DEFAULT gen_random_uuid() NOT NULL,
+    expires_at timestamp with time zone DEFAULT (statement_timestamp() + '14 days'::interval) NOT NULL
+);
+
+
+--
 -- Name: devise_invitations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3732,6 +3743,14 @@ ALTER TABLE ONLY public.contacts
 
 
 --
+-- Name: detail_page_generations detail_page_generations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.detail_page_generations
+    ADD CONSTRAINT detail_page_generations_pkey PRIMARY KEY (key);
+
+
+--
 -- Name: devise_invitations devise_invitations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4727,6 +4746,13 @@ CREATE INDEX index_cms_pages_on_controller_and_action ON public.cms_pages USING 
 --
 
 CREATE INDEX index_cms_pages_on_url_path ON public.cms_pages USING btree (url_path);
+
+
+--
+-- Name: index_detail_page_generations_on_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_detail_page_generations_on_expires_at ON public.detail_page_generations USING btree (expires_at);
 
 
 --
@@ -5991,6 +6017,7 @@ ALTER TABLE ONLY public.buildings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261227000000'),
 ('20261224000000'),
 ('20261221000000'),
 ('20261220000000'),

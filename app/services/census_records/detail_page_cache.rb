@@ -19,7 +19,7 @@ module CensusRecords
 
       # @return [Array<String>] Installation, year, schedule, and record generation values.
       def version(definition:, id:)
-        cache.generations(generation_keys(definition:, id:))
+        DetailPages::Generations.fetch(generation_keys(definition:, id:))
       end
 
       # Captures the document generations and versions HTML by the request publication settings.
@@ -45,26 +45,26 @@ module CensusRecords
       def expire_records(definition:, ids:)
         invalidate do
           ids.each_slice(1000) do |batch|
-            cache.expire(batch.map { |id| generation_key(record_path(definition, id)) })
+            DetailPages::Generations.expire(batch.map { |id| generation_key(record_path(definition, id)) })
           end
         end
       end
 
       # Expires all schedules for the given year in this installation.
       def expire_year(year:)
-        invalidate { cache.expire([generation_key(Integer(year))]) }
+        invalidate { DetailPages::Generations.expire([generation_key(Integer(year))]) }
       end
 
       # @param definition [CensusDefinition] The single schedule to expire.
       # @return [Boolean] Whether the schedule generation expired.
       def expire_schedule(definition:)
-        invalidate { cache.expire([schedule_generation_key(definition)]) }
+        invalidate { DetailPages::Generations.expire([schedule_generation_key(definition)]) }
       end
 
       # Expires every canonical Census detail in this installation.
       # @return [Boolean] Whether the installation-wide generation expired.
       def expire_all
-        invalidate { cache.expire([generation_key('all')]) }
+        invalidate { DetailPages::Generations.expire([generation_key('all')]) }
       end
 
       # @yield Resolve and invalidate the affected generations after a write commits.
