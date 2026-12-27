@@ -16,7 +16,8 @@ module VerifyCsvDownload
   private
 
   # Renders a challenge for a download link and allows generation only after a
-  # successful POST. The response token comes from the form body.
+  # successful POST. Callers authenticate and authorize the user before invoking
+  # this check. The response token comes from the form body.
   # @param path [String] The local route that accepts the download POST.
   # @param retry_path [String] The local GET route that starts a new download.
   # @return [Boolean] Whether the caller can generate the CSV.

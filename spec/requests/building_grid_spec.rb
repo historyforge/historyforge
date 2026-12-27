@@ -28,6 +28,8 @@ RSpec.describe 'Building grid', type: :request do
   end
 
   it 'compares the rendered grid blocks, Next and the verified CSV without changing preferences' do
+    user = create(:active_user)
+    sign_in user
     matching = 103.times.map { |index| create(:building, :reviewed, name: format('Warehouses %03d', index)) }
     create(:building, :reviewed, name: 'Other')
     fields = %w[street_address city]
@@ -38,7 +40,8 @@ RSpec.describe 'Building grid', type: :request do
     url = grid['data-results-url']
     expect(URI.parse(url).path).to eq(grid_buildings_path(format: :json))
     expect(grid['data-filters-url']).to eq(advanced_search_filters_buildings_path(format: :json))
-    saved = session[:searches].deep_dup
+    preference = user.search_params.sole
+    saved = preference.params
 
     first = rows(url)
     second = rows(url, from: 100, to: 200)
@@ -53,10 +56,11 @@ RSpec.describe 'Building grid', type: :request do
     get next_building_path(matching[99], navigation:)
     expect(response).to redirect_to(second.first.fetch('href'))
     expect(csv_ids(page, from: 100, to: 101)).to eq(matching.map(&:id))
-    expect(session[:searches]).to eq(saved)
+    expect(preference.reload.params).to eq(saved)
   end
 
   it 'deduplicates matching addresses before slicing rows or exporting' do
+    sign_in create(:active_user)
     address = { name: 'Cayuga', prefix: nil, suffix: 'St' }
     first = create(:building, :reviewed, name: 'Alpha', addresses: [
       build(:address, **address, house_number: '10', is_primary: true),
@@ -74,6 +78,7 @@ RSpec.describe 'Building grid', type: :request do
   end
 
   it 'slices only the five nearest rows and exports all five' do
+    sign_in create(:active_user)
     nearby = 6.times.map do |index|
       create(:building, :reviewed, name: "Nearby #{index}", lat: -42.50002 - index * 0.0001, lon: 71.20002)
     end
@@ -93,7 +98,7 @@ RSpec.describe 'Building grid', type: :request do
 
     page = load_grid(sort:)
     expect(rows(page.at_css('#grid')['data-results-url']).pluck('id')).to eq([published.id])
-    expect(csv_ids(page)).to eq([published.id])
+    expect(page.at_css('[data-grid-csv]')).to be_nil
 
     sign_in user
     page = load_grid(sort:)

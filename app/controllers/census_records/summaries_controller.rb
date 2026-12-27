@@ -8,6 +8,7 @@ module CensusRecords
 
     prepend_before_action :check_access
     prepend_around_action :load_settings
+    prepend_before_action :authenticate_user!, if: -> { request.format.csv? }
 
     def show
       authorize! :read, resource_class

@@ -4,8 +4,6 @@
 - columns_path = search_year ? columns_census_records_path(jurisdiction:, year: search_year) : (resource_class == Building ? columns_buildings_path : columns_people_path)
 - columns_url = "#{columns_path}?#{grid_results_query.to_query}"
 - search_path = search_year ? census_search_path(jurisdiction:, year: search_year) : url_for()
-- csv_path = search_year ? census_search_path(jurisdiction:, year: search_year, format: :csv) : url_for(action: :index, format: :csv, only_path: true)
-- csv_url = "#{csv_path}?#{grid_results_query.merge('f' => @search.f).to_query}"
 - content_for :pills do
   .d-flex.flex-wrap.align-items-center.justify-content-md-end.gap-2.mb-2
     - if can?(:create, resource_class)
@@ -36,7 +34,10 @@
     .dropdown data-controller="load-saved-search" data-search-kind=search_kind data-search-year=search_year data-search-jurisdiction=jurisdiction
       button.dropdown-toggle.btn.btn-sm.btn-light type="button" data-bs-toggle="dropdown" aria-expanded="false" Load Search
       .dropdown-menu.dropdown-menu-end
-    = link_to 'CSV', csv_url, class: 'btn btn-sm btn-primary', rel: 'nofollow', data: { grid_csv: true }
+    - if user_signed_in?
+      - csv_path = search_year ? census_search_path(jurisdiction:, year: search_year, format: :csv) : url_for(action: :index, format: :csv, only_path: true)
+      - csv_url = "#{csv_path}?#{grid_results_query.merge('f' => @search.f).to_query}"
+      = link_to 'CSV', csv_url, class: 'btn btn-sm btn-primary', rel: 'nofollow', data: { grid_csv: true }
     - if search_year
       - facet = @search.summary_fields.map(&:to_s).include?(params[:facet]) ? params[:facet] : 'race'
       - summary_params = grid_results_query.slice('locality_slug', 'split_by', 'chart_mode', 'order').merge(jurisdiction:, year: search_year, facet: facet, s: @search.s.presence, scope: @search.scope, summary_rows: @search.summary_rows.presence)

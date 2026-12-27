@@ -7,6 +7,8 @@ module Buildings
     include RenderCsv
     include SqlInjectionProtection
 
+    prepend_before_action :authenticate_user!
+
     wrap_parameters format: []
 
     # Authorizes both requests and builds the expanded list only for a verified download.

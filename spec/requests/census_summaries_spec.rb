@@ -3,6 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Census summaries', type: :request do
+  include Devise::Test::IntegrationHelpers
   include_context 'CSV download verification'
   include CensusPublicationSettings
 
@@ -11,6 +12,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'compares sex within each race and drills into the same pair of values through List and Map' do
+    sign_in create(:active_user)
     locality = create(:locality)
     locality.census_coverages.create!(census_year: 1910, expected_records: 10,
                                       target_basis: 'Published population', source: 'Census Table 1')
@@ -124,6 +126,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'paginates charts without limiting the table, numeric sort, or CSV' do
+    sign_in create(:active_user)
     attributes = { reviewed_at: Time.current, sex: 'F' }
     places = %w[Belgium Canada Denmark England France Germany Greece Ireland Italy Mexico Norway Russia Sweden]
     places.each { |pob| create(:census1910_record, **attributes, pob:) }
@@ -464,6 +467,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'preserves grid filters and reports the chart denominator separately from locality coverage' do
+    sign_in create(:active_user)
     locality = create(:locality)
     locality.census_coverages.create!(census_year: 1910, expected_records: 5,
                                       target_basis: 'Published population', source: 'Census Table 1')
@@ -529,6 +533,7 @@ RSpec.describe 'Census summaries', type: :request do
   end
 
   it 'shows an ordered age distribution and counts unknown ages outside the denominator' do
+    sign_in create(:active_user)
     create(:census1910_record, age: 24, reviewed_at: Time.current)
     create(:census1910_record, age: 25, reviewed_at: Time.current)
     create(:census1910_record, age: 999, reviewed_at: Time.current)

@@ -4,6 +4,7 @@ require 'rails_helper'
 require 'tmpdir'
 
 RSpec.describe 'Shared settings for Census requests', type: :request do
+  include Devise::Test::IntegrationHelpers
   include_context 'CSV download verification'
 
   self.use_transactional_tests = false
@@ -22,6 +23,8 @@ RSpec.describe 'Shared settings for Census requests', type: :request do
   end
 
   it 'serves warm canonical and legacy verification GETs without querying settings' do
+    user = create(:active_user)
+    sign_in user
     csv_paths.each { |path| get path }
     expect(File.stat(@cache_directory.join('restricted')).mode & 0o777).to eq(0o700)
 
@@ -41,9 +44,13 @@ RSpec.describe 'Shared settings for Census requests', type: :request do
     end
 
     expect(queries).to be_empty
+  ensure
+    user&.destroy!
   end
 
   it 'uses the database when the settings cache directory is accessible to other users' do
+    user = create(:active_user)
+    sign_in user
     get csv_paths.first
     restricted = @cache_directory.join('restricted')
     File.chmod(0o755, restricted)
@@ -54,12 +61,13 @@ RSpec.describe 'Shared settings for Census requests', type: :request do
     expect(response).to have_http_status(:ok)
   ensure
     File.chmod(0o700, restricted) if restricted&.exist?
+    user&.destroy!
   end
 
   it 'denies the next anonymous Census request after public access is disabled' do
     setting = Setting.find_by!(key: 'enabled_public_1910')
     original_value = setting.value
-    path = csv_paths.first
+    path = census_search_path(year: 1910, results: '1')
     get path
     expect(response).to have_http_status(:ok)
 

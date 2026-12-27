@@ -10,6 +10,7 @@ module CensusRecords
 
     prepend_before_action :authorize_export
     prepend_around_action :load_settings
+    prepend_before_action :authenticate_user!
 
     # Handles the list challenge or verified download.
     def index
@@ -30,6 +31,7 @@ module CensusRecords
 
     private
 
+    # Enforces the schedule's publication settings and record read policy for authenticated users.
     def authorize_export
       return permission_denied unless can_census?(year)
 

@@ -154,6 +154,7 @@ RSpec.describe 'people' do
   end
 
   scenario 'keeps the active sort and the other tab’s columns when changing People columns', :js do
+    sign_in create(:active_user)
     older = create(:person, first_name: 'William', last_name: 'Brown', birth_year: 1850)
     newer = create(:person, first_name: 'Mary', last_name: 'Smith', birth_year: 1900)
     visit people_path

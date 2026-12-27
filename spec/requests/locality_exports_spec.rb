@@ -4,6 +4,7 @@ require 'rails_helper'
 require 'csv'
 
 RSpec.describe 'Locality-scoped search responses', type: :request do
+  include Devise::Test::IntegrationHelpers
   include_context 'CSV download verification'
 
   let!(:first_locality) { create(:locality) }
@@ -39,17 +40,19 @@ RSpec.describe 'Locality-scoped search responses', type: :request do
       end
 
       if directory != :people
-        it 'keeps unreviewed records out of public JSON and CSV exports' do
+        it 'keeps unreviewed records out of public JSON and regular users’ CSV exports' do
           unreviewed = directory_record(directory, first_locality)
           unreviewed.update!(reviewed_at: nil)
           get grid_path, params: { locality_slug: first_locality.slug, f: fields, from: 0, to: 100 }
           expect(response.parsed_body.map { |row| row.fetch(cell).fetch('id') }).to eq([first_record.id])
+          viewer = create(:active_user)
+          sign_in viewer
           download_csv "#{path}.csv", f: fields
           expect(response).to have_http_status(:ok)
           expect(CSV.parse(response.body).drop(1).map { |row| row.last.to_i }).to eq([first_record.id])
 
-          user = create(:administrator)
-          post user_session_path, params: { user: { email: user.email, password: 'b1g_sekrit' } }
+          sign_out viewer
+          sign_in create(:administrator)
           get grid_path, params: { f: fields, from: 0, to: 100 }
           expect(response.parsed_body.map { |row| row.fetch(cell).fetch('id') })
             .to contain_exactly(first_record.id, unreviewed.id)
@@ -57,6 +60,7 @@ RSpec.describe 'Locality-scoped search responses', type: :request do
       end
 
       it 'streams only the selected locality into CSV after the controller finishes' do
+        sign_in create(:active_user)
         notes = "Archive, \"canal warehouse\"\nCafé records"
         first_record.update!(notes:)
         download_csv "#{path}.csv", locality_slug: first_locality.slug, f: fields + ['notes']

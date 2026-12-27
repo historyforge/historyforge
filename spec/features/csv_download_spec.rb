@@ -8,6 +8,7 @@ RSpec.describe 'CSV download' do
   include_context 'CSV download verification'
 
   scenario 'automatically verifies and downloads the filtered People CSV', :js do
+    sign_in create(:active_user)
     match = create(:person, first_name: 'Mabel', last_name: 'Harris', birth_year: 1880)
     create(:person, first_name: 'Julia', last_name: 'Carpenter', birth_year: 1881)
     browser = page.driver.browser

@@ -9,7 +9,54 @@ RSpec.describe 'CSV downloads', type: :request do
   include Devise::Test::IntegrationHelpers
   include_context 'CSV download verification'
 
+  it 'requires sign-in before a CSV challenge or verified POST' do
+    vocabulary = Vocabulary.create!(name: 'Test terms', machine_name: 'test_terms')
+    census_list = census_search_path(year: 1910, format: :csv)
+    census_summary = census_summary_path(year: 1910, format: :csv, facet: 'race')
+
+    {
+      people_path(format: :csv) => download_people_csv_path,
+      buildings_path(format: :csv) => download_buildings_csv_path,
+      census_list => census_list,
+      census_summary => census_summary,
+      vocabulary_terms_path(vocabulary, format: :csv) => download_terms_csv_path(vocabulary),
+    }.each do |path, post_path|
+      get path
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.headers['Content-Disposition']).to be_nil
+
+      post post_path, params: { csv_recaptcha_token: csv_token }
+      expect(response).to have_http_status(:unauthorized)
+      expect(response.headers['Content-Disposition']).to be_nil
+    end
+
+    path = census_coverage_template_localities_path
+    get path
+    expect(response).to redirect_to(new_user_session_path)
+    post path, params: { csv_recaptcha_token: csv_token }
+    expect(response).to redirect_to(new_user_session_path)
+    expect(Recaptcha).not_to have_received(:api_verification_free)
+  end
+
+  it 'keeps the People, Building, and Census grids public and hides their CSV links for guests' do
+    paths = [people_path, buildings_path, census_search_path(year: 1910, results: '1')]
+    paths.each do |path|
+      get path
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.at_css('#grid')).to be_present
+      expect(response.parsed_body.at_css('a[data-grid-csv]')).to be_nil
+    end
+
+    sign_in create(:active_user)
+    paths.each do |path|
+      get path
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.at_css('a[data-grid-csv]')['rel']).to eq('nofollow')
+    end
+  end
+
   it 'challenges both Census entry points and rejects unverified posts without building a search' do
+    sign_in create(:active_user)
     allow(CensusRecordSearch).to receive(:generate).and_call_original
     search_path = census_search_path(year: 1910, format: :csv)
 
@@ -30,6 +77,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'negotiates Census CSV without taking HTML or unsupported formats from the list' do
+    sign_in create(:active_user)
     [census_records_path(year: 1910), census_search_path(year: 1910)].each do |path|
       get path, headers: { 'Accept' => 'text/csv, text/html' }
       form = response.parsed_body.at_css('form[data-controller="csv-download"]')
@@ -44,7 +92,8 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'checks Census schedule access before a challenge or verified export' do
-    set_census_publication(1910, public: false)
+    sign_in create(:active_user)
+    set_census_publication(1910, public: false, private: false)
     expect(CensusRecordSearch).not_to receive(:generate)
 
     get census_records_path(year: 1910, format: :csv)
@@ -57,6 +106,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'uses the canonical schedule model and post path for the same year in a different jurisdiction' do
+    sign_in create(:active_user)
     register_state_census
     federal = create(:census1910_record, last_name: 'Federal', reviewed_at: Time.current)
     row = create(:census1940_record, id: federal.id, last_name: 'State', reviewed_at: Time.current)
@@ -70,6 +120,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'builds the filtered Census search for a verified CSV export' do
+    sign_in create(:active_user)
     path = census_search_path(year: 1910, format: :csv)
     allow(CensusRecordSearch).to receive(:generate).and_call_original
 
@@ -83,6 +134,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'uses the same census display values in the grid and a verified export' do
+    sign_in create(:active_user)
     record = create(:census1900_record, reviewed_at: Time.current, first_name: 'Mabel', middle_name: nil,
                     last_name: 'Harris', age: 2, age_months: 3, sex: 'F', attended_school: 1)
     fields = %w[name age sex attended_school]
@@ -101,6 +153,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'sends bookmarked legacy CSV links to the current download form' do
+    sign_in create(:active_user)
     search = 's%5Benum_dist_eq%5D=171'
     {
       "/census/search/1910.csv?#{search}" => "/census/us/1910/search.csv?#{search}",
@@ -162,20 +215,27 @@ RSpec.describe 'CSV downloads', type: :request do
     expect(CSV.parse(response.body)).to eq([['Mill worker']])
 
     sign_out administrator
+    sign_in create(:active_user)
     get vocabulary_terms_path(vocabulary, format: :csv)
     expect(response).to redirect_to(root_path)
+    post download_terms_csv_path(vocabulary), params: { csv_recaptcha_token: csv_token }
+    expect(response).to redirect_to(root_path)
 
-    get people_path
-    expect(response.parsed_body.at_css('a[data-grid-csv]')['rel']).to eq('nofollow')
+    get coverage_template
+    expect(response).to redirect_to(root_path)
+    post coverage_template, params: { csv_recaptcha_token: csv_token }
+    expect(response).to redirect_to(root_path)
   end
 
   it 'does not accept a token carried only in the query string' do
+    sign_in create(:active_user)
     post download_people_csv_path(csv_recaptcha_token: csv_token)
     expect(response).to have_http_status(:unprocessable_content)
     expect(Recaptcha).not_to have_received(:api_verification_free)
   end
 
   it 'denies low scores and tokens issued for another action' do
+    sign_in create(:active_user)
     [
       { 'score' => 0.3 },
       { 'action' => 'contact' },
@@ -198,6 +258,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'fails closed when reCAPTCHA credentials are unavailable' do
+    sign_in create(:active_user)
     allow(AppConfig).to receive(:[]).with(:recaptcha_secret_key).and_return(nil)
 
     post download_people_csv_path, params: { csv_recaptcha_token: csv_token }
@@ -207,6 +268,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'exports only supported grid columns in selection order' do
+    sign_in create(:active_user)
     person = create(:person, first_name: 'Mabel', last_name: 'Harris', birth_year: 1880)
 
     download_csv people_path(format: :csv), f: %w[birth_year unlisted_column notes name]
@@ -218,6 +280,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'uses the same building display values in the grid and a verified export' do
+    sign_in create(:active_user)
     building = create(:building, :reviewed, year_earliest: 1890, year_earliest_circa: true)
     fields = %w[year_earliest street_address building_type stories]
 
@@ -237,6 +300,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'checks Building read access before starting or generating an export' do
+    sign_in create(:active_user)
     ability = Ability.new(nil)
     ability.cannot :read, Building
     allow_any_instance_of(Buildings::ExportsController).to receive(:current_ability).and_return(ability)
@@ -249,6 +313,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'carries Building criteria through the challenge and retry without generating an unverified export' do
+    sign_in create(:active_user)
     expect(Buildings::SearchCriteria).not_to receive(:new)
     criteria = { near: '42.44+-76.49', f: %w[year_earliest street_address] }
     get buildings_path(format: :csv, **criteria)
@@ -265,6 +330,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'keeps HTML and unsupported Buildings formats separate from negotiated CSV' do
+    sign_in create(:active_user)
     get buildings_path, headers: { 'Accept' => 'text/csv, text/html' }
     expect(response.parsed_body.at_css('form[data-controller="csv-download"]')).to be_present
 
@@ -286,6 +352,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'checks People read access before starting or generating an export' do
+    sign_in create(:active_user)
     ability = Ability.new(nil)
     ability.cannot :read, Person
     allow_any_instance_of(People::ExportsController).to receive(:current_ability).and_return(ability)
@@ -298,6 +365,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'carries People criteria through the challenge and retry without building a search' do
+    sign_in create(:active_user)
     expect(PersonSearch).not_to receive(:generate)
     criteria = { s: { names_last_name_eq: 'Smith' }, f: %w[name birth_year] }
     get people_path(format: :csv, **criteria)
@@ -312,6 +380,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'keeps HTML and unsupported People formats separate from negotiated CSV' do
+    sign_in create(:active_user)
     get people_path, headers: { 'Accept' => 'text/csv, text/html' }
     expect(response.parsed_body.at_css('form[data-controller="csv-download"]')).to be_present
 
@@ -330,6 +399,7 @@ RSpec.describe 'CSV downloads', type: :request do
   end
 
   it 'challenges CSV negotiated through the Accept header' do
+    sign_in create(:active_user)
     get people_path, headers: { 'Accept' => 'text/plain, text/csv;q=0.9' }
 
     expect(response).to have_http_status(:ok)

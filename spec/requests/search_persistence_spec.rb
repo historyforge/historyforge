@@ -3,6 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Search persistence over HTTP', type: :request do
+  include Devise::Test::IntegrationHelpers
   include_context 'CSV download verification'
 
   def query(url)
@@ -14,7 +15,7 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
   end
 
   def csv_url(response)
-    Nokogiri::HTML(response.body).css('a').find { |link| link.text == 'CSV' }['href']
+    Nokogiri::HTML(response.body).at_css('a[data-grid-csv]')&.[]('href')
   end
 
   def apply_columns(path, **params)
@@ -26,6 +27,7 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
   end
 
   it 'downloads every matching People row in grid order despite a supplied row range' do
+    sign_in create(:active_user)
     locality = create(:locality)
     people = (1800..1902).map do |year|
       create(:person, last_name: 'Smith', birth_year: year, localities: [locality])
@@ -93,7 +95,11 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
         csv = csv_url(response)
         expect(URI.parse(results).path).to eq(grid_people_path(format: :json))
         expect(query(results)).to include(JSON.parse(criteria.to_json).merge('f' => fields))
-        expect(query(csv)).to include(JSON.parse(criteria.to_json).merge('f' => fields))
+        if authenticated
+          expect(query(csv)).to include(JSON.parse(criteria.to_json).merge('f' => fields))
+        else
+          expect(csv).to be_nil
+        end
 
         apply_columns(columns_people_path(**criteria), f: %w[name description birth_year])
         expect(query(grid_url(response))).to include(
@@ -113,13 +119,15 @@ RSpec.describe 'Search persistence over HTTP', type: :request do
         get next_person_path(newer, navigation:)
         expect(response).to redirect_to(second_row.fetch('href'))
 
-        download_csv csv
-        expect(response).to have_http_status(:ok)
-        expect(CSV.parse(response.body)).to match([
-          [Translator.label(Person, 'name'), Translator.label(Person, 'birth_year'), Translator.label(Person, 'id')],
-          [anything, '1900', newer.id.to_s],
-          [anything, '1850', older.id.to_s]
-        ])
+        if authenticated
+          download_csv csv
+          expect(response).to have_http_status(:ok)
+          expect(CSV.parse(response.body)).to match([
+            [Translator.label(Person, 'name'), Translator.label(Person, 'birth_year'), Translator.label(Person, 'id')],
+            [anything, '1900', newer.id.to_s],
+            [anything, '1850', older.id.to_s]
+          ])
+        end
 
         get grid_people_path(format: :json), params: { s: { birth_year_eq: '1950' }, f: ['name'] }
         expect(response.parsed_body.sole.dig('name', 'id')).to eq(outside_search.id)

@@ -3,6 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Census crawl routes', type: :request do
+  include Devise::Test::IntegrationHelpers
   include_context 'CSV download verification'
 
   let(:query) { 's%5Blast_name_cont%5D=Van+Dyke&facet=race&facet=sex&ref=https%3a%2f%2fexample.test%2fsearch%20results' }
@@ -21,6 +22,7 @@ RSpec.describe 'Census crawl routes', type: :request do
   end
 
   it 'permanently redirects legacy CSV to the canonical year challenge with its query string' do
+    sign_in create(:active_user)
     get "/census/1910.csv?#{query}"
 
     expect(response).to have_http_status(:moved_permanently)
@@ -108,6 +110,7 @@ RSpec.describe 'Census crawl routes', type: :request do
   end
 
   it 'rejects invalid search filters on HTML and CSV landing pages' do
+    sign_in create(:active_user)
     [census_records_path(year: 1910), census_records_path(year: 1910, format: :csv)].each do |path|
       get path, params: { s: '["invalid"]' }
       expect(response).to have_http_status(:bad_request)

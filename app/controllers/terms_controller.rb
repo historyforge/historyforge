@@ -3,9 +3,11 @@
 class TermsController < ApplicationController
   include RestoreSearch
   include VerifyCsvDownload
+  prepend_before_action :authenticate_user!, only: :index, if: -> { request.format.csv? }
   before_action :check_administrator_role
   before_action :load_vocabulary
 
+  # Lists vocabulary terms for administrators or exports them after a verified CSV POST.
   def index
     params[:q] ||= {}
     params[:q][:s] ||= 'name asc'

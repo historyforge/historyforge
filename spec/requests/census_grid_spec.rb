@@ -51,6 +51,8 @@ RSpec.describe 'Census grid', type: :request do
   end
 
   it 'bounds rows from the rendered URL while Next and CSV use the full ordered list' do
+    user = create(:active_user)
+    sign_in user
     locality = create(:locality)
     records = 103.times.map do |index|
       create(:census1910_record, locality:, last_name: 'Bishop', page_number: index / 50 + 1,
@@ -65,7 +67,8 @@ RSpec.describe 'Census grid', type: :request do
     document = response.parsed_body
     url = document.at_css('#grid')['data-results-url']
     expect(URI.parse(url).path).to eq(grid_census_records_path(year: 1910, format: :json))
-    saved = session[:searches].deep_dup
+    preference = user.search_params.sole
+    saved = preference.params
 
     first = grid_rows(url)
     second = grid_rows(url, from: 100)
@@ -74,7 +77,7 @@ RSpec.describe 'Census grid', type: :request do
     expect(grid_rows(url, to: 500)).to eq(first)
     expect(grid_rows(url, from: 100, to: 99)).to be_empty
     expect((first + second).pluck('id')).to eq(records.map(&:id))
-    expect(session[:searches]).to eq(saved)
+    expect(preference.reload.params).to eq(saved)
 
     navigation = query(first.last.fetch('href')).fetch('navigation')
     get next_census_record_path(year: 1910, id: records[99].id, navigation:)
