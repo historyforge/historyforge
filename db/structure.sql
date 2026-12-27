@@ -1815,7 +1815,7 @@ ALTER SEQUENCE public.contacts_id_seq OWNED BY public.contacts.id;
 
 CREATE TABLE public.detail_page_generations (
     key text NOT NULL,
-    token uuid DEFAULT gen_random_uuid() NOT NULL,
+    token uuid NOT NULL,
     expires_at timestamp with time zone DEFAULT (statement_timestamp() + '14 days'::interval) NOT NULL
 );
 
@@ -6017,6 +6017,7 @@ ALTER TABLE ONLY public.buildings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261227000001'),
 ('20261227000000'),
 ('20261224000000'),
 ('20261221000000'),

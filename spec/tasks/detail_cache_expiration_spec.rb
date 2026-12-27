@@ -38,7 +38,7 @@ RSpec.describe 'Detail cache expiration tasks' do
       ENV['YEAR'] = year
       ENV['JURISDICTION'] = jurisdiction
       key = ["#{family}-public-detail", ENV.fetch('BASE_URL'), 'generation', *generation_scope].to_json
-      marker = DetailPageGeneration.create!(key:)
+      marker = DetailPageGeneration.create!(key:, token: SecureRandom.uuid)
       allow(DetailPages::Generations).to receive(:expire).and_raise(ActiveRecord::StatementTimeout)
 
       expect do
@@ -58,7 +58,7 @@ RSpec.describe 'Detail cache expiration tasks' do
     ENV['YEAR'] = '1925'
 
     key = ['census-public-detail', ENV.fetch('BASE_URL'), 'generation', 1925].to_json
-    DetailPageGeneration.create!(key:)
+    DetailPageGeneration.create!(key:, token: SecureRandom.uuid)
     expect { invoke_expire('census') }.not_to output.to_stderr
     expect(DetailPageGeneration.exists?(key)).to be(false)
   end
@@ -80,8 +80,8 @@ RSpec.describe 'Detail cache expiration tasks' do
   end
 
   it 'reclaims expired markers and HTML without removing live entries' do
-    current = DetailPageGeneration.create!(key: 'current')
-    expired = DetailPageGeneration.create!(key: 'expired', expires_at: 1.day.ago)
+    current = DetailPageGeneration.create!(key: 'current', token: SecureRandom.uuid)
+    expired = DetailPageGeneration.create!(key: 'expired', token: SecureRandom.uuid, expires_at: 1.day.ago)
     @store.write('live', 'document', expires_in: 1.week)
     @store.write('stale', 'old', expires_in: 0.seconds)
     expect(@store).to receive(:cleanup).and_call_original
