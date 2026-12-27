@@ -19,7 +19,7 @@ RSpec.describe 'Anonymous Person detail pages' do
   let(:picker_frame) { 'turbo-frame#header-locality-picker' }
   let(:picker_label) { "#{picker} a[data-locality-picker-label]" }
 
-  scenario 'updates the live locality label after changing and clearing the selection', :js do
+  scenario 'loads the locality picker on demand and preserves the selection through browser history', :js do
     store = ActiveSupport::Cache::FileStore.new(@cache_directory)
     allow(Rails).to receive(:cache).and_return(store)
     locality = create(:locality)
@@ -27,24 +27,27 @@ RSpec.describe 'Anonymous Person detail pages' do
     person, neighbor = create_list(:person, 2, localities: [locality, another_locality])
 
     visit person_path(person)
-    expect(page).to have_css("#{picker_frame}[loading=eager] form", visible: :all)
+    expect(page).to have_css("#{picker_frame}[src][loading=lazy]", visible: :all)
+    expect(page).to have_no_css("#{picker_frame} form", visible: :all)
     within(picker) do
       click_link 'Localities', exact: true
       click_button locality.short_name, exact: true
     end
 
     expect(page).to have_current_path(person_path(person))
-    expect(page).to have_css(picker_label, exact_text: locality.short_name)
+    expect(page).to have_css(picker_label, exact_text: 'Localities')
     click_link 'Next', exact: true
     expect(page).to have_current_path(person_path(neighbor))
     page.go_back
     expect(page).to have_current_path(person_path(person))
+    within(picker) { click_link 'Localities', exact: true }
+    expect(page).to have_css("#{picker_frame} [aria-current=true]", exact_text: "#{locality.short_name} (current)")
     expect(page).to have_css(picker_label, exact_text: locality.short_name)
 
     page.go_forward
     expect(page).to have_current_path(person_path(neighbor))
     within(picker) do
-      click_link locality.short_name, exact: true
+      click_link 'Localities', exact: true
       click_button 'Show All', exact: true
     end
 
@@ -78,7 +81,7 @@ RSpec.describe 'Anonymous Person detail pages' do
       end
       expect(page).to have_no_css('h1[data-before-locality-submit]')
       expect(page).to have_current_path(filtered_path)
-      expect(page).to have_css(picker_label, exact_text: locality.short_name)
+      expect(page).to have_css(picker_label, exact_text: 'Localities')
       other_tab = open_new_window
       within_window(other_tab) do
         other_search = people_path(s: { names_last_name_eq: 'Other' })

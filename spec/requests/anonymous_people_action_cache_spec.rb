@@ -200,7 +200,7 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
     public_html = response.body
     menu = Nokogiri::HTML(public_html).at_css('li[data-locality-picker]')
     expect(menu.at_css('a[data-locality-picker-label]').text.strip).to eq('Localities')
-    expect(menu.at_css('turbo-frame#header-locality-picker[loading=eager]')).to be_present
+    expect(menu.at_css('turbo-frame#header-locality-picker[loading=lazy]')).to be_present
     expect(menu.css('form')).to be_empty
 
     picker_path = picker_localities_path(return_to: path)
@@ -293,16 +293,22 @@ RSpec.describe 'Anonymous Person detail action cache', type: :request do
 
   it 'renders signed-in requests without reusing anonymous HTML' do
     allow(People::BuildDetailPage).to receive(:call).and_call_original
+    locality, = create_list(:locality, 2)
 
     get path
     expect(cache_status).to eq('MISS')
 
     sign_in create(:administrator)
+    put set_locality_path(locality), params: { return_to: path }
     get path
 
     expect(response).to have_http_status(:ok)
     expect(cache_status).to eq('BYPASS')
     expect(response.headers['Cache-Control']).to include('no-store')
+    menu = Nokogiri::HTML(response.body).at_css('li[data-locality-picker]')
+    expect(menu.at_css('a[data-locality-picker-label]').text.strip).to eq(locality.short_name)
+    expect(menu.at_css('form')).to be_present
+    expect(menu.at_css('turbo-frame#header-locality-picker')).to be_nil
     expect(People::BuildDetailPage).to have_received(:call).twice
   end
 

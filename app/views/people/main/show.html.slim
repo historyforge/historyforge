@@ -1,6 +1,5 @@
 - person = page.person
 - set_page_title page.name
-- content_for :eager_locality_picker, '1' if @public_detail_document
 - content_for :head do
   link rel="canonical" href=page.canonical_url
 - unless user_signed_in?

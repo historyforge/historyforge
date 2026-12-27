@@ -1,6 +1,6 @@
 # Anonymous detail-page action caches
 
-The cache stores the complete public HTML document in Rails FileStore. A hit skips the show template and application layout. The full record includes Previous, Return to search, and Next. The application header loads the locality picker from a private, uncached endpoint.
+The cache stores the complete public HTML document in Rails FileStore. A hit skips the show template and application layout. The full record includes Previous, Return to search, and Next. The public header shows `Localities` and loads the visitor's options from a private, uncached endpoint when the menu opens. Signed-in pages render the picker and current label with the document.
 
 The [Rails action-caching gem](https://github.com/rails/actionpack-action_caching) supports full HTML caching and an uncached layout option. HistoryForge uses a controller-level equivalent to bind reads and writes to the same generations and check publication settings before delivering stored HTML.
 
