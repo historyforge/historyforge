@@ -3,8 +3,7 @@
 module CensusRecords
   # Configures canonical Census detail document keys, settings, and expiration scopes.
   class DetailPageCache
-    # Bump when a code change makes cached anonymous Census detail HTML stale,
-    # including changes to the shared layout or fingerprinted assets it references.
+    # Bump for HTML changes. LayoutAssets tracks fingerprinted layout files.
     HTML_CACHE_VERSION = 7
     HTML_RETENTION = 1.week
     LOG_LABEL = 'Census detail cache'

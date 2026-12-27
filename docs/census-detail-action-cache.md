@@ -15,7 +15,9 @@ The [Rails action-caching gem](https://github.com/rails/actionpack-action_cachin
 
 The key includes the installation, canonical route, Census HTML cache version, URL origin, mount path and locale. Each document captures four generations for its installation, year, schedule, and record. Committed changes to the record, household peers, linked data and global layout dependencies expire the affected generations. Settings that change the shared Data menu, analytics or person visibility expire all years. See the [dependency graph and write audit](census-detail-invalidation.md).
 
-Bump `HTML_CACHE_VERSION` in `CensusRecords::DetailPageCache` in the same PR as a code change that makes previously rendered anonymous Census detail HTML stale. Check the detail templates, field definitions, helpers, translations, shared layout, and fingerprinted asset URLs the page includes. Deploys with the same version can reuse unexpired HTML.
+Bump `HTML_CACHE_VERSION` in `CensusRecords::DetailPageCache` in the same PR as a code change that makes previously rendered anonymous Census detail HTML stale. Check the detail templates, field definitions, helpers, translations and shared layout.
+
+All three detail caches include a digest of the asset paths resolved by Rails for the anonymous layout. A changed application or Bootstrap bundle, map script, worker or header logo automatically gives the next release a separate HTML key. An unrelated bundle change leaves warm pages available. Precompiled deployments compute the digest on first use in each web process. Keep `DetailPages::LayoutAssets::FILES` in sync when adding or removing local assets in the layout. Changes to the contents of those files alone need no manual version bump. Changes to HTML or external resource URLs still require a bump for each affected record type.
 
 ## How the response format selects the cache path
 
@@ -40,7 +42,7 @@ The same switch covers canonical anonymous Person HTML. Direct links, explicit H
 
 The shared delivery path negotiates HTML before looking up the Person. It returns an empty 406 for unsupported formats. A warm hit uses the shared publication settings snapshot and skips querying the Person, loading census evidence and rendering the layout. Signed-in requests and explicit locality changes render live with the visitor's session. Forge embeds render independently with `Cache-Control: no-store`.
 
-Committed changes to Person data, census households, publication settings, linked buildings, and media invalidate affected pages. Building review changes expire residents with reviewed Census appearances and people linked through narratives. Address edits change the building labels on narratives, while Census appearances use the transcribed address. Name and sex changes expire household readers. Deletions capture affected links before Rails clears them and expire pages after commit. `people:recalculate_birth_years` expires a Person page when it successfully writes a changed estimate. Use `bin/rails people_detail_cache:expire` to expire all Person pages. Bump `People::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
+Committed changes to Person data, census households, publication settings, linked buildings, and media invalidate affected pages. Building review changes expire residents with reviewed Census appearances and people linked through narratives. Address edits change the building labels on narratives, while Census appearances use the transcribed address. Name and sex changes expire household readers. Deletions capture affected links before Rails clears them and expire pages after commit. `people:recalculate_birth_years` expires a Person page when it successfully writes a changed estimate. Use `bin/rails people_detail_cache:expire` to expire all Person pages. Bump `People::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML.
 
 ## Building detail pages
 
@@ -50,7 +52,7 @@ The shared delivery path returns an empty 406 for unsupported detail formats. Fo
 
 Census edits invalidate the building at the old and new address links and any split or combination pages that can show those residents. Media links and edits expire associated pages. Building and address writes expire the affected records and relevant split and combination links. A changed public marker expires candidate maps within the display radius of its old and new locations. The reverse lookup has no five-marker limit because the nearest-neighbor relationship is asymmetric. Locality renames expire buildings in the locality and people with Census appearances there. Creating or deleting a locality can change the shared picker. Those operations, shared publication settings, and map-overlay changes still use the installation-wide generation.
 
-Use `bin/rails buildings_detail_cache:expire` to expire all Building pages. Bump `Buildings::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML or referenced assets.
+Use `bin/rails buildings_detail_cache:expire` to expire all Building pages. Bump `Buildings::DetailPageCache::HTML_CACHE_VERSION` for changes to its rendered HTML.
 
 ## Rollout, purging and recovery
 
