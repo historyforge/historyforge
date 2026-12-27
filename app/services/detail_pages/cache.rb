@@ -20,19 +20,6 @@ module DetailPages
       @log_label = log_label
     end
 
-    # Missing markers get fresh values so surviving HTML cannot become current again.
-    # @param keys [Array<Array>] Generation keys in version order.
-    # @param read_only [Boolean] Read existing markers without creating missing ones.
-    # @return [Array<String>, nil] Current generations, or nil on a read-only miss.
-    def generations(keys, read_only: false)
-      values = @store.read_multi(*keys)
-      return if read_only && !keys.all? { |key| values.key?(key) }
-
-      keys.map do |key|
-        values.fetch(key) { @store.fetch(key, expires_in: 2 * @retention) { SecureRandom.uuid } }
-      end
-    end
-
     # Capture before loading historical records. A version component can represent request settings.
     # @param read_only [Boolean] Use stored markers without creating any that are missing.
     # @yieldreturn [Object] Optional version component from the request's settings.
@@ -45,26 +32,11 @@ module DetailPages
       )
     end
 
-    # @param keys [Array<Array>] Generation markers to replace or delete.
-    # @raise [WriteFailed] If FileStore reports a failed write.
-    def expire(keys)
-      if @store.is_a?(ActiveSupport::Cache::FileStore)
-        # FileStore deletion can report a missing file when storage is inaccessible.
-        keys.each do |key|
-          unless @store.write(key, SecureRandom.uuid, expires_in: 2 * @retention)
-            raise WriteFailed, 'Could not replace a FileStore generation marker'
-          end
-        end
-      else
-        @store.delete_multi(keys)
-      end
-    end
-
     private
 
     def read_generations(keys, read_only:)
-      generations(keys, read_only:)
-    rescue SystemCallError, IOError => error
+      Generations.fetch(keys, read_only:)
+    rescue ActiveRecord::QueryAborted, ActiveRecord::LockWaitTimeout => error
       @logger.warn("#{@log_label} generation read failed: #{error.class}")
       nil
     end

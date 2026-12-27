@@ -83,10 +83,10 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     ENV['BASE_URL'] = 'https://publication.example'
     namespace = ['census-public-detail', ENV['BASE_URL']]
     record_path = path
-    generations = %w[installation-generation year-generation schedule-generation record-generation]
+    generations = Array.new(4) { SecureRandom.uuid }
     scopes = [['all'], [1910], ['schedule', record.census_definition.id], [record_path]]
     scopes.zip(generations).each do |scope, value|
-      store.write([*namespace, 'generation', *scope], value)
+      DetailPageGeneration.create!(key: [*namespace, 'generation', *scope].to_json, token: value)
     end
     context = ['http://www.example.com', '', I18n.locale, *ENV.values_at('BASE_URL', 'APP_NAME', 'CENSUS_DATA_LICENSE_URL')]
     key = [*namespace, record_path, 'html', CensusRecords::DetailPageCache::HTML_CACHE_VERSION, context, DetailPages::LayoutAssets.version]
@@ -209,6 +209,37 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(response).to have_http_status(:ok)
     expect(cache_status).to be_nil
     expect(response.headers['Cache-Control']).to include('no-store')
+  end
+
+  it 'stores only HTML in FileStore and reuses the same PostgreSQL markers when the file disappears' do
+    Dir.mktmpdir do |dir|
+      files = ActiveSupport::Cache::FileStore.new(dir)
+      allow(Rails).to receive(:cache).and_return(files)
+      keys = CensusRecords::DetailPageCache.generation_keys(definition: record.census_definition, id: record.id)
+      markers = DetailPageGeneration.where(key: keys.map(&:to_json))
+      markers.delete_all
+      head path
+      expect(cache_status).to eq('BYPASS')
+      expect(markers.count).to eq(0)
+      get path
+      expect(cache_status).to eq('MISS')
+      original = markers.pluck(:key, :token).to_h
+      expect(original.size).to eq(4)
+      expect(Dir.glob(File.join(dir, '**', '*generation*'))).to be_empty
+
+      files.clear
+      get path
+      expect(cache_status).to eq('MISS')
+      expect(markers.pluck(:key, :token).to_h).to eq(original)
+      get path
+      expect(cache_status).to eq('HIT')
+
+      markers.delete_all
+      get path
+      expect(cache_status).to eq('MISS')
+      expect(markers.pluck(:token) & original.values).to be_empty
+      expect(markers.count).to eq(4)
+    end
   end
 
   it 'uses a warm Census cache entry for HEAD' do
@@ -371,8 +402,8 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
 
   it 'serves the historical document when reading generation markers fails' do
     key_arguments = CensusRecords::DetailPageCache.generation_keys(definition: record.census_definition, id: record.id)
-    allow(store).to receive(:read_multi).and_call_original
-    allow(store).to receive(:read_multi).with(*key_arguments).and_raise(IOError, 'Cache unavailable')
+    allow(DetailPages::Generations).to receive(:fetch).with(key_arguments, read_only: false)
+      .and_raise(ActiveRecord::StatementTimeout, 'Marker lookup timed out')
 
     get path
 
@@ -387,8 +418,8 @@ RSpec.describe 'Anonymous Census detail action cache', type: :request do
     expect(cache_status).to eq('MISS')
     original_html = response.body
     record_key = cache.generation_keys(definition: record.census_definition, id: record.id).last
-    allow(store).to receive(:delete_multi).and_call_original
-    allow(store).to receive(:delete_multi).with([record_key]).and_raise(IOError, 'Cache unavailable')
+    allow(DetailPages::Generations).to receive(:expire).and_call_original
+    allow(DetailPages::Generations).to receive(:expire).with([record_key]).and_raise(ActiveRecord::LockWaitTimeout)
 
     record.update!(notes: 'A freshly corrected transcription')
     get path

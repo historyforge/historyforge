@@ -28,13 +28,13 @@ module DetailPages
       return if ids.empty?
 
       invalidate do
-        ids.each_slice(1000) { |batch| cache.expire(batch.map { |id| generation_key(id) }) }
+        ids.each_slice(1000) { |batch| Generations.expire(batch.map { |id| generation_key(id) }) }
       end
     end
 
     # @return [Boolean] Whether the installation-wide generation expired.
     def self.expire_all
-      invalidate { cache.expire([generation_key]) }
+      invalidate { Generations.expire([generation_key]) }
     end
 
     def self.invalidate(&)

@@ -65,7 +65,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     Nokogiri::HTML(html).at_css("#miniforge #building-list a[href='#{building_url}']")
   end
 
-  def expect_no_sql(path)
+  def expect_only_marker_queries(path)
     queries = []
     capture = ->(event) { queries << event.payload.fetch(:sql) }
     ActiveRecord::Base.uncached do
@@ -74,13 +74,16 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
         expect(guest.response).to have_http_status(:ok)
         expect(guest.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
 
+        expect(queries).to contain_exactly(a_string_matching(/SELECT .* FROM detail_page_generations WHERE/i))
+        queries.clear
+
         guest.head path
         expect(guest.response).to have_http_status(:ok)
         expect(guest.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
         expect(guest.response.body).to be_empty
       end
     end
-    expect(queries).to be_empty
+    expect(queries).to contain_exactly(a_string_matching(/SELECT .* FROM detail_page_generations WHERE/i))
   end
 
   def change_setting(key, value)
@@ -113,7 +116,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     $stdout = previous_stdout
   end
 
-  it 'uses warm People, Building and Census GET and HEAD without any SQL' do
+  it 'uses one marker query per warm People, Building and Census GET and HEAD' do
     locality = track(create(:locality))
     person = track(create(:person))
     building = track(create(:building, :reviewed, locality:))
@@ -122,7 +125,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     [person, building, row].each do |record|
       path = polymorphic_path(record)
       warm(path)
-      expect_no_sql(path)
+      expect_only_marker_queries(path)
     end
   end
 
@@ -149,8 +152,8 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     expect(shifted.reload.birth_year).to eq(1870)
 
     allow(Rails).to receive(:cache).and_return(reader)
-    expect_no_sql(person_url)
-    expect_no_sql(unrelated_url)
+    expect_only_marker_queries(person_url)
+    expect_only_marker_queries(unrelated_url)
 
     allow(Rails).to receive(:cache).and_return(writer)
     apply = JSON.parse(run_people_task('recalculate_birth_years', people:, apply: '1'))
@@ -158,11 +161,11 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     expect(shifted.reload.birth_year).to eq(1880)
 
     allow(Rails).to receive(:cache).and_return(reader)
-    expect_no_sql(unrelated_url)
+    expect_only_marker_queries(unrelated_url)
     refreshed = warm(person_url)
     expect(refreshed).to include('About 1880')
     expect(refreshed).not_to include('About 1870')
-    expect_no_sql(person_url)
+    expect_only_marker_queries(person_url)
   end
 
   it 'refreshes only the legacy Person whose death year was marked exact across FileStore instances' do
@@ -189,7 +192,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     expect(legacy.reload).to have_attributes(is_death_year_estimated: true, updated_at: legacy_time)
 
     allow(Rails).to receive(:cache).and_return(reader)
-    [person_url, *unchanged_urls].each { |path| expect_no_sql(path) }
+    [person_url, *unchanged_urls].each { |path| expect_only_marker_queries(path) }
 
     allow(Rails).to receive(:cache).and_return(writer)
     applied = run_people_task('mark_legacy_death_years_exact', people:, apply: '1', before: cutoff.iso8601)
@@ -203,8 +206,8 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     rendered = Nokogiri::HTML(warm(person_url))
     death_row = rendered.css('table[aria-label="Person details"] tr').find { |row| row.at_css('th').text == 'Died' }
     expect(death_row.at_css('td').text).to eq('1930')
-    expect_no_sql(person_url)
-    unchanged_urls.each { |path| expect_no_sql(path) }
+    expect_only_marker_queries(person_url)
+    unchanged_urls.each { |path| expect_only_marker_queries(path) }
   end
 
   it 'denies guest GET and HEAD after Building and Census review withdrawals commit in FileStore' do
@@ -218,7 +221,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     [building, row].each do |record|
       path = polymorphic_path(record)
       warm(path)
-      expect_no_sql(path)
+      expect_only_marker_queries(path)
 
       record.update!(reviewed_at: nil)
 
@@ -265,7 +268,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     expect(Nokogiri::HTML(warm(person_url)).at_css(building_link).text).to eq(row.street_address)
     expect(Nokogiri::HTML(warm(census_url)).at_css(building_link).text).to eq(building.name)
     expect(nearby_link(warm(neighbor_url), building_url)).to be_present
-    [person_url, census_url, neighbor_url, *unaffected_paths].each { |path| expect_no_sql(path) }
+    [person_url, census_url, neighbor_url, *unaffected_paths].each { |path| expect_only_marker_queries(path) }
   end
 
   it 'refreshes the old and new nearby lists after a move, then reflects address changes and deletion' do
@@ -286,19 +289,19 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     moving.update!(lat: 42.45)
     expect(nearby_link(warm(old_url), moving_url)).to be_nil
     expect(nearby_link(warm(new_url), moving_url).text.squish).to include('41 Lantern St')
-    expect_no_sql(distant_url)
+    expect_only_marker_queries(distant_url)
 
     address.update!(house_number: '51')
     updated_link = nearby_link(warm(new_url), moving_url).text.squish
     expect(updated_link).to include('51 Lantern St')
     expect(updated_link).not_to include('41 Lantern St')
-    [old_url, distant_url].each { |path| expect_no_sql(path) }
+    [old_url, distant_url].each { |path| expect_only_marker_queries(path) }
 
     sign_in administrator
     delete moving_url
     expect(response).to redirect_to(buildings_path)
     expect(nearby_link(warm(new_url), moving_url)).to be_nil
-    [old_url, distant_url].each { |path| expect_no_sql(path) }
+    [old_url, distant_url].each { |path| expect_only_marker_queries(path) }
   end
 
   it 'refreshes the primary postal code in structured data without expiring nearby maps' do
@@ -315,7 +318,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     expect(postal_code.call).to eq('14850')
     address.update!(postal_code: '14853')
     expect(postal_code.call).to eq('14853')
-    expect_no_sql(building_path(neighbor))
+    expect_only_marker_queries(building_path(neighbor))
   end
 
   it 'refreshes the building link after an address edit and removes a deleted shared narrative' do
@@ -340,7 +343,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     address.update!(house_number: '51')
     expect(Nokogiri::HTML(warm(person_url)).at_css(building_link).text.squish).to include('51 Lantern St')
     expect(Nokogiri::HTML(warm(building_url)).at_css(narrative_selector)).to be_present
-    other_paths.each { |path| expect_no_sql(path) }
+    other_paths.each { |path| expect_only_marker_queries(path) }
 
     sign_in administrator
     delete building_narrative_path(building, narrative)
@@ -348,7 +351,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     [person_url, building_url].each do |path|
       expect(Nokogiri::HTML(warm(path)).at_css(narrative_selector)).to be_nil
     end
-    other_paths.each { |path| expect_no_sql(path) }
+    other_paths.each { |path| expect_only_marker_queries(path) }
   end
 
   it 'refreshes narrative names and household links after a Person change or deletion' do
@@ -376,7 +379,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     person.update!(first_name: 'Claire')
     expect(Nokogiri::HTML(warm(building_url)).at_css(narrative_link).text).to eq('Claire Bell')
     expect(Nokogiri::HTML(warm(peer_url)).at_css(household_link)).to be_present
-    expect_no_sql(distant_url)
+    expect_only_marker_queries(distant_url)
 
     sign_in administrator
     delete person_url
@@ -385,7 +388,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     peer_page = Nokogiri::HTML(warm(peer_url))
     expect(peer_page.at_css(household_link)).to be_nil
     expect(peer_page.at_css(census_link)).to be_present
-    expect_no_sql(distant_url)
+    expect_only_marker_queries(distant_url)
   end
 
   it 'refreshes a household peer after the matching job links a Census record' do
@@ -414,7 +417,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     updated_page = Nokogiri::HTML(warm(peer_url))
     expect(updated_page.at_css(match_link)).to be_present
     expect(updated_page.at_css(census_link)).to be_nil
-    expect_no_sql(unrelated_url)
+    expect_only_marker_queries(unrelated_url)
   end
 
   it 'refreshes a distant successor summary when its predecessor is renamed' do
@@ -448,7 +451,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     locality.update!(name: 'Town of Cedar Grove', short_name: 'Cedar Grove')
     expect(warm(person_path(person))).to include('Cedar Grove')
     expect(warm(building_path(building))).to include('Town of Cedar Grove')
-    unaffected.each { |path| expect_no_sql(path) }
+    unaffected.each { |path| expect_only_marker_queries(path) }
   end
 
   it 'replaces the split link on both parent pages only when the new parent commits' do
@@ -468,7 +471,7 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
       raise ActiveRecord::Rollback
     end
     expect(child.reload.parent).to eq(old_parent)
-    [old_url, new_url].each { |path| expect_no_sql(path) }
+    [old_url, new_url].each { |path| expect_only_marker_queries(path) }
 
     child.update!(parent: new_parent)
     expect(Nokogiri::HTML(warm(old_url)).at_css(split_link)).to be_nil
