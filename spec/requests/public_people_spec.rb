@@ -91,34 +91,74 @@ RSpec.describe 'Public Person pages', type: :request do
     expect(head.css('link[rel="canonical"]').size).to eq(1)
   end
 
-  it 'disallows Forge, filtered census searches, and summaries while allowing individual records' do
+  it 'disallows navigation, CSV and filtered Census URLs while leaving bare landings and records crawlable' do
     get '/robots.txt'
 
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq('text/plain')
-    disallows = response.body.scan(/^Disallow:[ \t]+([^\s]+)/).flatten
+    directives = response.body.scan(/^(Allow|Disallow):[ \t]+([^\s]+)/)
 
-    rules = disallows.map do |pattern|
-      /\A#{Regexp.escape(pattern).gsub('\\*', '.*')}/
+    rules = directives.map do |directive, pattern|
+      # Robots patterns are prefixes unless they end in $, and * may span a
+      # slash or the query delimiter. Match the full path and query below.
+      prefix = Regexp.escape(pattern.delete_suffix('$')).gsub('\\*', '.*')
+      ending = pattern.end_with?('$') ? '\z' : ''
+      [/\A#{prefix}#{ending}/, pattern.bytesize, directive]
     end
-    blocked = ['/forge', '/locality/forge']
-    crawlable = ['/people/123?ref=search', '/buildings/123']
-    CensusYears::YEARS.each do |year|
-      legacy = "/census/#{year}"
-      canonical = "/census/us/#{year}"
-      blocked.concat(["/census/search/#{year}?s%5Bage_eq%5D=30", "/census/summary/#{year}.csv?facet=age",
-                      "#{legacy}/summary", "#{canonical}/search?results=1", "#{canonical}/summary.csv?facet=age"])
-      [legacy, canonical].each do |landing|
-        crawlable.concat([landing, "#{landing}/123", "#{landing}/123?navigation=previous", "#{landing}/123?ref=/summary"])
+    # The most specific matching rule wins. Allow wins a tie.
+    allowed = lambda do |path|
+      matches = rules.select { |regexp, _, _| regexp.match?(path) }
+      winner = matches.max_by { |_, length, directive| [length, directive == 'Allow' ? 1 : 0] }
+      winner.nil? || winner.last == 'Allow'
+    end
+    blocked = [
+      '/forge', '/locality/forge', '/people.csv?f%5B%5D=name', '/people/download.csv',
+      '/buildings.csv', '/buildings/download.csv', '/localities/census_coverage_template',
+      '/vocabularies/12/terms.csv', '/vocabularies/12/terms/download.csv',
+    ]
+    expect(census_records_path(jurisdiction: 'us', year: 1880)).to eq('/census/us/1880')
+    # Include a future year and a non-federal jurisdiction outside the current registry.
+    legacy_landings = CensusYears::YEARS.map { |year| "/census/#{year}" } + ['/census/2060']
+    canonical_landings = CensusRegistry.all.map { |definition| "/census/#{definition.jurisdiction}/#{definition.year}" }
+    canonical_landings.concat(%w[/census/us/2060 /census/us-ny/1925])
+    blocked.concat(%w[/census/search/1880?s%5Bage_eq%5D=30 /census/summary/1880.csv?facet=age])
+    legacy_landings.each { |landing| blocked << "#{landing}/summary" }
+    canonical_landings.each do |landing|
+      blocked.concat(["#{landing}/search", "#{landing}/summary", "#{landing}/search?results=1", "#{landing}/summary.csv?facet=age"])
+    end
+
+    landings = legacy_landings + canonical_landings
+    crawlable = landings.flat_map { |landing| [landing, "#{landing}/", "#{landing}.html"] }
+    landings.each do |landing|
+      blocked.concat(["#{landing}?s%5Bage_eq%5D=30", "#{landing}/?locality_slug=ithaca",
+                      "#{landing}.html?results=1", "#{landing}.html/?results=1", "#{landing}.csv?f%5B%5D=name"])
+    end
+
+    filters = %w[s%5Bage_eq%5D=30 s=Smith results=1 sort%5B0%5D=age scope=unhoused
+                 summary_rows%5Bsex%5D=value locality_slug=ithaca facet=race f%5B%5D=age g%5Bname%5D=test]
+    filters.each do |filter|
+      blocked.concat(["/census/us/1880?#{filter}", "/census/us/1880?locale=en&#{filter}"])
+    end
+
+    records = ['/people/123', '/buildings/123'] + landings.map { |landing| "#{landing}/123" }
+    records.each do |record|
+      crawlable.concat([record, "#{record}?navigation=previous", "#{record}?ref=/summary", "#{record}.html?ref=/summary"])
+      crawlable << "#{record}?navigation%5Bresults%5D=1&navigation%5Bs%5D%5Bage_eq%5D=30"
+      %w[next previous return_to_search].each do |action|
+        endpoint = "#{record}/#{action}"
+        blocked.concat([endpoint, "#{endpoint}?navigation%5Bresults%5D=1", "#{endpoint}/"])
       end
+    end
+    canonical_landings.each do |landing|
+      crawlable.concat(["#{landing}/123-daisy-drake?ref=/summary", "#{landing}/1910?navigation=next"])
     end
 
     aggregate_failures 'robots.txt URL matching' do
       blocked.each do |path|
-        expect(rules.any? { |rule| rule.match?(path.split('?').first) }).to be(true), "Expected robots.txt to disallow #{path}"
+        expect(allowed.call(path)).to be(false), "Expected robots.txt to disallow #{path}"
       end
       crawlable.each do |path|
-        expect(rules.none? { |rule| rule.match?(path.split('?').first) }).to be(true), "Expected robots.txt to allow #{path}"
+        expect(allowed.call(path)).to be(true), "Expected robots.txt to allow #{path}"
       end
     end
   end

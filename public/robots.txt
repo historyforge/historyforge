@@ -6,9 +6,73 @@ User-agent: *
 Disallow: /forge
 Disallow: /*/forge
 
-# Filtered census searches and summaries can generate many views of the same records.
+# Record navigation is interactive. Keep the underlying records crawlable.
+Disallow: /people/*/next$
+Disallow: /people/*/next?
+Disallow: /people/*/next/
+Disallow: /people/*/previous$
+Disallow: /people/*/previous?
+Disallow: /people/*/previous/
+Disallow: /people/*/return_to_search$
+Disallow: /people/*/return_to_search?
+Disallow: /people/*/return_to_search/
+Disallow: /buildings/*/next$
+Disallow: /buildings/*/next?
+Disallow: /buildings/*/next/
+Disallow: /buildings/*/previous$
+Disallow: /buildings/*/previous?
+Disallow: /buildings/*/previous/
+Disallow: /buildings/*/return_to_search$
+Disallow: /buildings/*/return_to_search?
+Disallow: /buildings/*/return_to_search/
+Disallow: /census/*/*/next$
+Disallow: /census/*/*/next?
+Disallow: /census/*/*/next/
+Disallow: /census/*/*/previous$
+Disallow: /census/*/*/previous?
+Disallow: /census/*/*/previous/
+Disallow: /census/*/*/return_to_search$
+Disallow: /census/*/*/return_to_search?
+Disallow: /census/*/*/return_to_search/
+
+# CSV download and template URLs.
+Disallow: /people.csv
+Disallow: /people/download.csv
+Disallow: /buildings.csv
+Disallow: /buildings/download.csv
+Disallow: /localities/census_coverage_template
+Disallow: /vocabularies/*/terms.csv
+Disallow: /vocabularies/*/terms/download.csv
+
+# Canonical /census/<jurisdiction>/<year> and legacy /census/<year>.
 Disallow: /census/search/
 Disallow: /census/summary/
-Disallow: /census/*/*/search
-Disallow: /census/*/*/summary
+Disallow: /census/*/search
 Disallow: /census/*/summary
+Disallow: /census/*.csv
+
+# A path in a record's ref parameter can also match a wildcard above.
+Allow: /census/*/*?ref=/*
+
+# Match top-level list criteria in any position. A blanket query ban would
+# also hide individual records carrying nested navigation parameters.
+Disallow: /census/*?results=
+Disallow: /census/*?*&results=
+Disallow: /census/*?s=
+Disallow: /census/*?*&s=
+Disallow: /census/*?s%5B
+Disallow: /census/*?*&s%5B
+Disallow: /census/*?sort%5B
+Disallow: /census/*?*&sort%5B
+Disallow: /census/*?scope=
+Disallow: /census/*?*&scope=
+Disallow: /census/*?locality_slug=
+Disallow: /census/*?*&locality_slug=
+Disallow: /census/*?summary_rows%5B
+Disallow: /census/*?*&summary_rows%5B
+Disallow: /census/*?facet=
+Disallow: /census/*?*&facet=
+Disallow: /census/*?f%5B
+Disallow: /census/*?*&f%5B
+Disallow: /census/*?g%5B
+Disallow: /census/*?*&g%5B
