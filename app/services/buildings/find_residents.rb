@@ -3,6 +3,8 @@
 module Buildings
   # Loads the residents of a building record.
   class FindResidents
+    # @return [Array<CensusRecord>] Readable records in census order, including eligible
+    #   predecessors. The default loader returns complete records.
     def self.call(**)
       new(**).call
     end
@@ -63,7 +65,12 @@ module Buildings
         selection = @census_search.scoped.except(:order, :includes).select(:id)
         records = records.where(id: selection)
       end
-      records.in_census_order.order(:id).to_a.uniq(&:id)
+      load_records(records.in_census_order.order(:id)).uniq(&:id)
+    end
+
+    # @param records [ActiveRecord::Relation] Authorized, filtered and ordered rows for one schedule.
+    def load_records(records)
+      records.to_a
     end
 
     def sources_for_year(year)
