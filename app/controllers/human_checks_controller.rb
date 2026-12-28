@@ -23,20 +23,17 @@ class HumanChecksController < ApplicationController
       resume_visit
     else
       flash.delete(:recaptcha_error)
-      @error = 'We could not verify your browser. Please try again or sign in.'
-      render :show, status: :unprocessable_content
+      verification_error('We could not verify your browser. Please try again or sign in.', :unprocessable_content)
     end
   rescue Recaptcha::RecaptchaError => error
     Rails.error.report(error, handled: true)
-    unavailable
+    verification_error('Browser verification is temporarily unavailable. Please try again later or sign in.', :service_unavailable)
   end
 
   private
 
   def prepare_check
-    no_store
-    response.headers['X-Robots-Tag'] = 'noindex, nofollow'
-    response.headers['Referrer-Policy'] = 'same-origin'
+    protect_human_check_response
     @page_title = 'Checking your browser'
     @return_to = local_destination
     return head :bad_request unless @return_to
@@ -58,12 +55,18 @@ class HumanChecksController < ApplicationController
     nil
   end
 
+  # The scripted POST replaces the challenge in browser history. An ordinary
+  # form submission or an already-cleared GET resumes via HTTP redirect.
   def resume_visit
+    return render json: { destination: @return_to } if request.post? && request.xhr?
+
     redirect_to @return_to, allow_other_host: false, status: :see_other
   end
 
-  def unavailable
-    @error = 'Browser verification is temporarily unavailable. Please try again later or sign in.'
-    render :show, status: :service_unavailable
+  def verification_error(message, status)
+    return render(json: { error: message }, status:) if request.xhr?
+
+    @error = message
+    render :show, status:
   end
 end

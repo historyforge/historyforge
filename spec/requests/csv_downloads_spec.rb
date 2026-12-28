@@ -16,8 +16,7 @@ RSpec.describe 'CSV downloads', type: :request do
     [census_records_path(year: 1910, format: :csv), search_path].each do |path|
       get path
 
-      expect(response).to have_http_status(:found)
-      expect(response).to redirect_to(human_check_path(return_to: search_path))
+      expect_human_handoff(search_path)
       expect(response.headers['Content-Disposition']).to be_nil
     end
 
@@ -309,8 +308,7 @@ RSpec.describe 'CSV downloads', type: :request do
     criteria = { s: { names_last_name_eq: 'Smith' }, f: %w[name birth_year] }
     get people_path(**criteria), headers: { 'Accept' => 'text/plain, text/csv;q=0.9' }
 
-    expect(response).to have_http_status(:found)
-    expect(response).to redirect_to(human_check_path(return_to: people_path(format: :csv, **criteria)))
+    expect_human_handoff(people_path(format: :csv, **criteria))
     expect(response.headers['Content-Disposition']).to be_nil
     expect(Recaptcha).not_to have_received(:api_verification_free)
   end

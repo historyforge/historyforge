@@ -1,0 +1,14 @@
+doctype 5
+html lang="en"
+  head
+    meta charset="utf-8"
+    meta name="viewport" content="width=device-width, initial-scale=1"
+    meta name="turbo-visit-control" content="reload"
+    meta name="turbo-cache-control" content="no-cache"
+    title Checking your browser | HistoryForge
+  body
+    script data-check-path=check_path
+      | window.location.replace(document.currentScript.dataset.checkPath)
+    p role="status" Checking your browser…
+    noscript Enable JavaScript and cookies to continue.
+    p= link_to 'Sign in', new_user_session_path, rel: 'nofollow'

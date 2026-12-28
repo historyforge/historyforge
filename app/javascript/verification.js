@@ -2,7 +2,7 @@ import { Application, Controller } from 'stimulus'
 import CsvDownloadController from './controllers/csv_download_controller'
 
 class HumanCheckController extends Controller {
-  static targets = ['token', 'status', 'error']
+  static targets = ['token', 'status', 'error', 'message']
 
   async connect() {
     const siteKey = this.data.get('site-key')
@@ -21,11 +21,39 @@ class HumanCheckController extends Controller {
       const token = await captcha.execute(siteKey, { action: this.data.get('action') })
       if (!this.element.isConnected) return
       this.tokenTarget.value = token
-      this.element.requestSubmit()
-    } catch {
-      this.statusTarget.hidden = true
-      this.errorTarget.hidden = false
+      await this.submitCheck()
+    } catch (error) {
+      console.error('Browser verification failed', error)
+      this.showError()
     }
+  }
+
+  async submitCheck() {
+    // A native POST would add a history entry for the challenge. Submit the
+    // same form (including its CSRF token) and replace it with the cleared GET.
+    const response = await fetch(this.element.action, {
+      method: 'POST',
+      body: new FormData(this.element),
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      redirect: 'error'
+    })
+    const result = await response.json()
+    if (!this.element.isConnected) return
+    if (response.ok && typeof result.destination === 'string') {
+      const destination = new URL(result.destination, window.location.origin)
+      if (destination.origin !== window.location.origin) throw new Error('Unexpected verification destination')
+      window.location.replace(destination.href)
+    } else if (!response.ok && typeof result.error === 'string') {
+      this.messageTarget.textContent = result.error
+      this.showError()
+    } else {
+      throw new Error(`Unexpected verification response (HTTP ${response.status})`)
+    }
+  }
+
+  showError() {
+    this.statusTarget.hidden = true
+    this.errorTarget.hidden = false
   }
 }
 
