@@ -61,15 +61,15 @@ module SearchResultNavigation
   def follow_search_result(neighbor_key)
     record = readable_navigation_record
     navigation = search_navigation_context
-    neighbors = with_search_locality(navigation) do
-      navigation_search(navigation || {}).adjacent_record_ids(record.id)
+    neighbor_id = with_search_locality(navigation) do
+      navigation_search(navigation || {}).adjacent_record_id(record.id, neighbor_key)
     end
-    unless neighbors
+    unless neighbor_id
       notice = SearchResultNotice.call(record:, navigation:)
       return redirect_to grid_results_path(**(navigation || {})), status: :see_other, notice:
     end
 
-    redirect_to navigation_detail_path(neighbors.fetch(neighbor_key), navigation:), status: :see_other
+    redirect_to navigation_detail_path(neighbor_id, navigation:), status: :see_other
   end
 
   # A shared result can select a locality for this query without changing the visitor's selection.
