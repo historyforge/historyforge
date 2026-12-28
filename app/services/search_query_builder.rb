@@ -40,6 +40,12 @@ class SearchQueryBuilder
     @creator_filter ||= CreatorFilter.new(scope: @creator_scope, params: s)
   end
 
+  # @param neighbor_key [:previous_id, :next_id] Direction in grid order.
+  # @return [Integer, nil] The requested neighbor, or nil for an anchor outside the search.
+  def adjacent_record_id(record_id, neighbor_key)
+    adjacent_record_ids(record_id)&.fetch(neighbor_key)
+  end
+
   def default_field?(field)
     default_fields.include?(field.to_s)
   end
