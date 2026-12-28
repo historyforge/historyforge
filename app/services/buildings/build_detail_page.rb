@@ -8,14 +8,20 @@ module Buildings
     # @return [ShowViewModel] The building's detail page.
     def self.call(building:, user:, ability:, map_locality_id:, url_options:,
                   year: nil, census_definition: nil, census_search: nil)
-      evidence = LoadEvidence.new(building:, user:, ability:, year:, census_definition:, census_search:)
+      evidence = detail_evidence(building:, user:, ability:, year:, census_definition:, census_search:)
       unless user
         filtered = [year, census_definition, census_search].any?(&:present?)
-        public_evidence = filtered ? LoadEvidence.new(building:, user: nil) : evidence
+        public_evidence = filtered ? detail_evidence(building:, user: nil) : evidence
       end
 
       ShowViewModel.new(building:, evidence:, public_evidence:, ability:, map_locality_id:,
                         url_options:)
     end
+
+    # Both the visible households and the unfiltered public citations use the page projection.
+    def self.detail_evidence(**options)
+      LoadEvidence.new(**options, resident_loader: DetailPageResidents)
+    end
+    private_class_method :detail_evidence
   end
 end

@@ -15,11 +15,14 @@ module Buildings
       end
     end
 
-    def initialize(building:, user:, ability: Ability.new(user), year: nil, census_definition: nil, census_search: nil)
+    # @param resident_loader [Class<FindResidents>] The HTML page requests read-only display
+    #   fields. Forge, API and editor consumers retain complete census records.
+    def initialize(building:, user:, ability: Ability.new(user), year: nil, census_definition: nil, census_search: nil,
+                   resident_loader: FindResidents)
       @building = building
       @ability = ability
       @history = LoadHistory.new(building:, ability:)
-      @records = FindResidents.call(building:, year:, census_definition:, census_search:, user:, ability:)
+      @records = resident_loader.call(building:, year:, census_definition:, census_search:, user:, ability:)
     end
 
     def census_observations
