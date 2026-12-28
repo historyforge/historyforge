@@ -107,10 +107,12 @@ A direct `dokku git:from-image` deployment leaves the host's current policy in p
 
 The policy allows 120 requests per minute per client IP, with a burst of 20
 shared between Census record and People detail pages. It applies to HTTPS GET
-and HEAD requests. Canonical Census summary GETs and HEADs have a separate
-per-IP budget of 30 requests per minute with a burst of 12. This covers
-extensionless and `.html` URLs, including query variants. Explicit `.csv`
-URLs and POSTs stay outside the summary limit. HTTPS POSTs to `/u/sign_in`
+and HEAD requests. Building detail pages and canonical Census summaries each
+have their own independent per-IP limit of 30 requests per minute with a
+burst of 12. Both limits cover HTTPS GET and HEAD requests for extensionless
+and `.html` URLs, including query variants. Building navigation and editing
+routes stay outside the Building limit. Explicit `.csv` URLs and POSTs stay
+outside the summary limit. HTTPS POSTs to `/u/sign_in`
 have a separate per-IP limit of 10 requests per minute with a burst of 5.
 HTML and JSON submissions share this budget, including query variants.
 Loading the sign-in form and requesting a passkey challenge do not consume it.
