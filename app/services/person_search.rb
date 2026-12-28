@@ -46,6 +46,17 @@ class PersonSearch < SearchQueryBuilder
 
   memoize :scoped
 
+  # Only the unrestricted primary-name order matches index_people_on_name_order.
+  # Session criteria and the current locality apply even when the URL is bare.
+  # @return [Integer, nil] The requested neighbor with wraparound, or nil outside the search.
+  def adjacent_record_id(record_id, neighbor_key)
+    return super if active? || scope.present? || Current.locality_id
+    ordering = sort_columns
+    return super unless ordering.empty? || ordering == [['name', 'asc']]
+
+    People::NameOrder.neighbor_id(record_id, neighbor_key)
+  end
+
   # Finds neighbors in the full filtered grid, keeping the first matching name for each person.
   # @param record_id [Integer] The current person's ID.
   # @return [Hash, nil] Adjacent person IDs with wraparound, or nil when the person is outside the results.
@@ -150,11 +161,9 @@ class PersonSearch < SearchQueryBuilder
   def name_sort_expressions
     matched = has_names_joined?
     table = matched ? PersonName.arel_table : Person.arel_table
-    parts = matched ? %w[last_name first_name] : %w[last_name first_name middle_name]
+    parts = matched ? %w[last_name first_name] : People::NameOrder::PARTS
     parts.map do |part|
-      fallback = Arel::Nodes.build_quoted('')
-      name = Arel::Nodes::NamedFunction.new('COALESCE', [table[part], fallback])
-      expression = Arel::Nodes::NamedFunction.new('LOWER', [name])
+      expression = People::NameOrder.expression(table, part)
       next expression if navigation
 
       key = "sortable_#{part}"

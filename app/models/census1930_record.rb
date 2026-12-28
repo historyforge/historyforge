@@ -14,8 +14,6 @@
 #  county                 :string
 #  city                   :string
 #  state                  :string
-#  ward_str               :string
-#  enum_dist_str          :string
 #  street_prefix          :string
 #  street_name            :string
 #  street_suffix          :string
@@ -95,7 +93,7 @@
 #  index_census_1930_records_on_occupation1930_code_id  (occupation1930_code_id)
 #  index_census_1930_records_on_person_id               (person_id)
 #  index_census_1930_records_on_reviewed_by_id          (reviewed_by_id)
-#  index_census_1930_records_on_searchable_name         (searchable_name) USING gin
+#  index_census_1930_records_on_searchable_name         (searchable_name gin_trgm_ops) USING gin
 #
 
 # frozen_string_literal: true

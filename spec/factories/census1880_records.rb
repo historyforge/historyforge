@@ -17,8 +17,6 @@
 #  county              :string
 #  city                :string
 #  state               :string
-#  ward_str            :string
-#  enum_dist_str       :string
 #  street_house_number :string
 #  street_prefix       :string
 #  street_name         :string
@@ -74,7 +72,7 @@
 #  index_census_1880_records_on_locality_id      (locality_id)
 #  index_census_1880_records_on_person_id        (person_id)
 #  index_census_1880_records_on_reviewed_by_id   (reviewed_by_id)
-#  index_census_1880_records_on_searchable_name  (searchable_name) USING gin
+#  index_census_1880_records_on_searchable_name  (searchable_name gin_trgm_ops) USING gin
 #
 FactoryBot.define do
   factory :census1880_record do

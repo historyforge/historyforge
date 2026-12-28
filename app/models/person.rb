@@ -10,7 +10,6 @@
 #  middle_name             :string
 #  sex                     :string(12)
 #  race                    :string
-#  ever_enslaved           :boolean          default(False)
 #  name_prefix             :string
 #  name_suffix             :string
 #  searchable_name         :text
@@ -23,11 +22,13 @@
 #  sortable_name           :string
 #  death_year              :integer
 #  is_death_year_estimated :boolean          default(FALSE)
-#
+#  ever_enslaved           :boolean          default(FALSE)
+#  created_by_id           :bigint
 #
 # Indexes
 #
-#  people_name_trgm  (searchable_name) USING gist
+#  index_people_on_created_by_id  (created_by_id)
+#  people_name_trgm               (searchable_name gist_trgm_ops) USING gist
 #
 
 # frozen_string_literal: true

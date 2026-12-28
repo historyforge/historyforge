@@ -2,19 +2,21 @@
 #
 # Table name: bulk_updates
 #
-#  id              :integer          not null, primary key
+#  id              :bigint           not null, primary key
 #  year            :integer
 #  field           :string
 #  value_from      :string
 #  value_to        :string
-#  user_id         :integer          not null
+#  user_id         :bigint           not null
 #  created_at      :datetime         not null
 #  updated_at      :datetime         not null
 #  search_criteria :jsonb
+#  jurisdiction    :string           default("us"), not null
 #
 # Indexes
 #
-#  index_bulk_updates_on_user_id  (user_id)
+#  index_bulk_updates_on_jurisdiction_and_year  (jurisdiction,year)
+#  index_bulk_updates_on_user_id                (user_id)
 #
 
 # frozen_string_literal: true

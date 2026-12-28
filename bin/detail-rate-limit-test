@@ -117,7 +117,16 @@ def exercise(root):
         assert summary[200] >= 13 and summary[429] and sum(summary.values()) == summary[200] + summary[429], summary
         summary_head = requests(first, "/census/summary/1950", 5, method="HEAD")
         assert summary_head[429], summary_head
-        for path in ("/census/1920", "/people/123/edit", "/census/1920/123.json",
+        # Exhausted People/Census and summary budgets must not affect Buildings.
+        assert requests(first, "/buildings/123", 13) == {200: 13}
+        assert requests(first, "/buildings/456.html/?year=1920", 1) == {429: 1}
+        assert requests(first, "/buildings/789", 1, method="HEAD") == {429: 1}
+        assert requests(first, "/buildings/123", 1, method="POST") == {200: 1}
+        assert requests(second, "/buildings/123", 3) == {200: 3}
+        assert requests(unmanaged, "/buildings/123", 15) == {200: 15}
+
+        for path in ("/buildings", "/buildings/123/edit", "/buildings/123/next", "/buildings/123.json",
+                     "/census/1920", "/people/123/edit", "/census/1920/123.json",
                      "/census/1920/summary", "/census/summary/1920.csv", "/robots.txt"):
             assert requests(first, path, 3) == {200: 3}, path
         independent = requests(second, "/people/123", 32)
@@ -138,7 +147,13 @@ def exercise(root):
         nginx.wait(timeout=5)
 
     for log, expected in (
-        (log_a, {"people": people[429], "census": census[429] + slugged[429], "summary": summary[429] + summary_head[429]}),
+        (log_a, {
+            "people": people[429],
+            "census": census[429] + slugged[429],
+            "summary": summary[429] + summary_head[429],
+            "buildings": 2,
+            "sign_in": sign_in[429] + 1,
+        }),
         (log_b, {"people": independent[429]}),
     ):
         rows = [json.loads(line) for line in log.read_text().splitlines()]
@@ -149,4 +164,4 @@ def exercise(root):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="hf-detail-rate-limit-") as directory:
         exercise(Path(directory))
-    print("Detail, summary, and sign-in policies, host isolation, and existing search limit passed.")
+    print("People/Census detail, Building detail, summary, and sign-in policies, host isolation, and existing search limit passed.")

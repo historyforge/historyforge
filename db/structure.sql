@@ -4945,6 +4945,13 @@ CREATE INDEX index_people_on_created_by_id ON public.people USING btree (created
 
 
 --
+-- Name: index_people_on_name_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_people_on_name_order ON public.people USING btree (lower((COALESCE(last_name, ''::character varying))::text), lower((COALESCE(first_name, ''::character varying))::text), lower((COALESCE(middle_name, ''::character varying))::text), id);
+
+
+--
 -- Name: index_people_videos_on_person_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -6025,6 +6032,7 @@ SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
 ('20261228000001'),
+('20261228000000'),
 ('20261227000001'),
 ('20261227000000'),
 ('20261224000000'),

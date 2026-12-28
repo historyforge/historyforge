@@ -1,5 +1,31 @@
 # frozen_string_literal: true
 
+# == Schema Information
+#
+# Table name: volunteer_applications
+#
+#  id                    :bigint           not null, primary key
+#  user_id               :integer
+#  name                  :string           not null
+#  email                 :string           not null
+#  how_heard             :text             not null
+#  locality_names        :string           default([]), not null, is an Array
+#  opportunity_interests :string           default([]), not null, is an Array
+#  experience            :string
+#  experience_details    :text
+#  other_interest        :text
+#  comments              :text
+#  status                :string           default("submitted"), not null
+#  staff_notes           :text
+#  created_at            :datetime         not null
+#  updated_at            :datetime         not null
+#
+# Indexes
+#
+#  index_volunteer_applications_on_status_and_created_at  (status,created_at)
+#  index_volunteer_applications_on_user_id                (user_id)
+#
+
 require 'rails_helper'
 
 RSpec.describe VolunteerApplication do
