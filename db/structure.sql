@@ -4217,6 +4217,13 @@ CREATE INDEX index_buildings_on_frame_type_id ON public.buildings USING btree (f
 
 
 --
+-- Name: index_buildings_on_lat_lon; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_buildings_on_lat_lon ON public.buildings USING btree (lat, lon);
+
+
+--
 -- Name: index_buildings_on_lining_type_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -6024,6 +6031,7 @@ ALTER TABLE ONLY public.buildings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261228000001'),
 ('20261228000000'),
 ('20261227000001'),
 ('20261227000000'),
