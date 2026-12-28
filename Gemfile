@@ -50,7 +50,7 @@ gem 'slim'
 gem 'sprockets-rails'
 
 group :development do
-  gem 'annotate'
+  gem 'annotaterb', '~> 4.26', require: false
   gem 'byebug'
   gem 'letter_opener'
   gem 'letter_opener_web'

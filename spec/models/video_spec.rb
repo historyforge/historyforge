@@ -2,9 +2,9 @@
 #
 # Table name: videos
 #
-#  id                     :integer          not null, primary key
-#  created_by_id          :integer          not null
-#  reviewed_by_id         :integer
+#  id                     :bigint           not null, primary key
+#  created_by_id          :bigint           not null
+#  reviewed_by_id         :bigint
 #  reviewed_at            :datetime
 #  description            :text
 #  notes                  :text

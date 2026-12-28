@@ -2,19 +2,20 @@
 #
 # Table name: narratives
 #
-#  id             :bigint           not null, primary key
-#  created_by_id  :bigint           not null
-#  reviewed_by_id :bigint
-#  reviewed_at    :datetime
-#  weight         :integer          default(0)
-#  source         :string
-#  notes          :text
-#  date_type      :integer
-#  date_text      :string
-#  date_start     :date
-#  date_end       :date
-#  created_at     :datetime         not null
-#  updated_at     :datetime         not null
+#  id              :bigint           not null, primary key
+#  created_by_id   :bigint           not null
+#  reviewed_by_id  :bigint
+#  reviewed_at     :datetime
+#  weight          :integer          default(0)
+#  source          :string
+#  notes           :text
+#  date_type       :integer
+#  date_text       :string
+#  date_start      :date
+#  date_end        :date
+#  created_at      :datetime         not null
+#  updated_at      :datetime         not null
+#  searchable_text :text
 #
 # Indexes
 #

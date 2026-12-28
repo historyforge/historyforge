@@ -97,9 +97,9 @@ GEM
       activerecord (>= 5.2.6)
       logger
     android_key_attestation (0.3.0)
-    annotate (2.6.5)
-      activerecord (>= 2.3.0)
-      rake (>= 0.8.7)
+    annotaterb (4.26.0)
+      activerecord (>= 6.0.0)
+      activesupport (>= 6.0.0)
     anonymous_loader (0.1.5)
       version_gem (~> 1.1, >= 1.1.17)
     ar_doc_store (2.1.4)
@@ -557,7 +557,7 @@ DEPENDENCIES
   airbrake
   amazing_print
   ancestry
-  annotate
+  annotaterb (~> 4.26)
   ar_doc_store
   benchmark
   bootsnap

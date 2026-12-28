@@ -1,5 +1,26 @@
 # frozen_string_literal: true
 
+# == Schema Information
+#
+# Table name: passkeys
+#
+#  id           :bigint           not null, primary key
+#  user_id      :bigint           not null
+#  label        :string           not null
+#  external_id  :string           not null
+#  public_key   :string           not null
+#  sign_count   :integer          default(0), not null
+#  last_used_at :datetime
+#  created_at   :datetime         not null
+#  updated_at   :datetime         not null
+#
+# Indexes
+#
+#  index_passkeys_on_external_id  (external_id) UNIQUE
+#  index_passkeys_on_public_key   (public_key) UNIQUE
+#  index_passkeys_on_user_id      (user_id)
+#
+
 class Passkey < ApplicationRecord
   belongs_to :user
 
