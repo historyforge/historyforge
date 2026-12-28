@@ -22,9 +22,7 @@ RSpec.describe 'Shared human check', type: :request do
     expect(CensusSummaries::Report).not_to receive(:new)
     [search, summary, census_records_path(year: 1910), census_records_path(year: 1910, s: { age_eq: 12 })].each do |url|
       get url
-      expect(response).to have_http_status(:found)
-      expect(response).to redirect_to(human_check_path(return_to: url))
-      expect(response.headers['Cache-Control']).to include('no-store')
+      expect_human_handoff(url)
     end
     get human_check_path(return_to: search)
     expect(response.headers['X-Robots-Tag']).to eq('noindex, nofollow')
@@ -44,8 +42,7 @@ RSpec.describe 'Shared human check', type: :request do
       expect(response.parsed_body.at_css('#grid')).to be_present
       other = open_session
       other.get summary
-      expect(other.response.status).to eq(302)
-      expect(other.response.location).to eq("http://www.example.com#{human_check_path(return_to: summary)}")
+      expect_human_handoff(summary, other.response)
       travel 23.hours
       get summary
       expect(response).to have_http_status(:ok)
@@ -55,7 +52,7 @@ RSpec.describe 'Shared human check', type: :request do
       expect(response.parsed_body.at_css('form[data-controller="csv-download"]')).to be_present
       travel 1.hour
       get summary
-      expect(response).to redirect_to(human_check_path(return_to: summary))
+      expect_human_handoff(summary)
       get grid
       expect(response).to have_http_status(:forbidden)
       expect(response.headers['X-Human-Check']).to eq('required')
@@ -88,13 +85,33 @@ RSpec.describe 'Shared human check', type: :request do
     expect(Recaptcha).not_to have_received(:api_verification_free)
   end
 
-  it 'renders the check as HTML when following a negotiated CSV redirect' do
+  it 'renders the check as HTML when following a negotiated CSV handoff' do
     headers = { 'Accept' => 'text/csv' }
     get census_search_path(year: 1910), headers: headers
-    expect(response).to redirect_to(human_check_path(return_to: census_search_path(year: 1910, format: :csv)))
-    get response.location, headers: headers
+    path = expect_human_handoff(census_search_path(year: 1910, format: :csv))
+    get path, headers: headers
     expect(response.media_type).to eq('text/html')
     expect(response.parsed_body.at_css('input[name="human_check_token"]')).to be_present
+  end
+
+  it 'returns a validated destination to the browser only after a successful check' do
+    post human_check_path, params: { return_to: search, human_check_token: human_token }, xhr: true
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body).to eq('destination' => search)
+    get search
+    expect(response.parsed_body.at_css('#grid')).to be_present
+    post human_check_path, params: { return_to: summary }, xhr: true
+    expect(response.parsed_body).to eq('destination' => summary)
+    expect(Recaptcha).to have_received(:api_verification_free).once
+  end
+
+  it 'keeps failed browser checks retryable without clearing the session' do
+    human_reply['success'] = false
+    post human_check_path, params: { return_to: search, human_check_token: human_token }, xhr: true
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.fetch('error')).to include('could not verify')
+    get search
+    expect_human_handoff(search)
   end
 
   it 'rejects off-site, malformed and recursive destinations before verification' do
@@ -102,6 +119,8 @@ RSpec.describe 'Shared human check', type: :request do
       get human_check_path, params: { return_to: bad }
       expect(response).to have_http_status(:bad_request)
       post human_check_path, params: { return_to: bad, human_check_token: human_token }
+      expect(response).to have_http_status(:bad_request)
+      post human_check_path, params: { return_to: bad, human_check_token: human_token }, xhr: true
       expect(response).to have_http_status(:bad_request)
     end
     expect(Recaptcha).not_to have_received(:api_verification_free)
@@ -119,7 +138,7 @@ RSpec.describe 'Shared human check', type: :request do
       expect(response).to have_http_status(:unprocessable_content)
       expect(response.parsed_body.at_css('[role="alert"]').text).to include('could not verify')
       get summary
-      expect(response).to redirect_to(human_check_path(return_to: summary))
+      expect_human_handoff(summary)
     end
   end
 
@@ -128,8 +147,11 @@ RSpec.describe 'Shared human check', type: :request do
     post human_check_path, params: { return_to: summary, human_check_token: human_token }
     expect(response).to have_http_status(:service_unavailable)
     expect(response.body).to include('temporarily unavailable')
+    post human_check_path, params: { return_to: summary, human_check_token: human_token }, xhr: true
+    expect(response).to have_http_status(:service_unavailable)
+    expect(response.parsed_body.fetch('error')).to include('temporarily unavailable')
     get search
-    expect(response).to redirect_to(human_check_path(return_to: search))
+    expect_human_handoff(search)
   end
 
   [[nil, nil], [' ', 'secret'], ['site', nil]].each do |site_key, secret_key|
@@ -157,7 +179,7 @@ RSpec.describe 'Shared human check', type: :request do
       allow(AppConfig).to receive(:[]).with(:recaptcha_site_key).and_return('test-site-key')
       allow(AppConfig).to receive(:[]).with(:recaptcha_secret_key).and_return('test-secret-key')
       get summary
-      expect(response).to redirect_to(human_check_path(return_to: summary))
+      expect_human_handoff(summary)
     end
   end
 end

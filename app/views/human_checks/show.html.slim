@@ -7,7 +7,7 @@
     = hidden_field_tag :human_check_token, nil, data: { target: 'human-check.token' }
     p role="status" data-target="human-check.status" Please wait while we verify your browser. You will continue automatically.
     .alert.alert-warning role="alert" hidden=true data-target="human-check.error"
-      | Verification could not start. Check that your browser allows reCAPTCHA.
+      span data-target="human-check.message" Verification could not finish. Check your connection and allow reCAPTCHA.
       =< link_to 'Try again', human_check_path(return_to: @return_to)
     noscript Enable JavaScript to verify your browser, or sign in.
 p.mt-3

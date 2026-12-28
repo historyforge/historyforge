@@ -5,6 +5,25 @@ RSpec.shared_context 'Human check provider' do
   let(:human_token) { 'human-check-token-' * 10 }
   let(:human_reply) { { 'success' => true, 'score' => 0.9, 'action' => 'human_check' } }
 
+  # Unverified GETs deliver a script, never an HTTP redirect or a challenge form.
+  def expect_human_handoff(destination, result = response)
+    expect(result).to have_http_status(:ok)
+    expect(result.media_type).to eq('text/html')
+    expect(result.headers['Location']).to be_nil
+    expect(result.headers['Cache-Control']).to include('no-store')
+    expect(result.headers['X-Robots-Tag']).to eq('noindex, nofollow')
+    expect(result.headers['Referrer-Policy']).to eq('same-origin')
+    page = result.parsed_body
+    expect(page.at_css('meta[name="turbo-visit-control"]')['content']).to eq('reload')
+    expect(page.at_css('meta[name="turbo-cache-control"]')['content']).to eq('no-cache')
+    expect(page.at_css('noscript').text).to include('JavaScript')
+    expect(page.at_css('a')['href']).to eq(new_user_session_path)
+    expect(page.css('form, script[src], meta[name="csrf-token"], #main-header')).to be_empty
+    path = page.at_css('script[data-check-path]')['data-check-path']
+    expect(path).to eq(human_check_path(return_to: destination))
+    path
+  end
+
   before do
     allow(AppConfig).to receive(:[]).and_call_original
     allow(AppConfig).to receive(:[]).with(:recaptcha_site_key).and_return('test-site-key')

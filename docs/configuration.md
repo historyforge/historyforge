@@ -60,6 +60,14 @@ and lasts up to 24 hours in that browser session. If verification fails,
 visitors can retry or sign in. Signed-in users skip the check. Individual
 public records and People and Buildings searches remain open.
 
+An unverified GET returns a small, uncached HTML page. Its script opens
+`/human-check` with the original destination. Clients that only follow HTTP
+redirects stop at that first response. The verification page submits its
+CSRF-protected form and replaces itself in browser history with the local
+URL validated by Rails. CSV requests return to the download page, which
+submits the separate download POST. An expired pass on a download POST
+triggers a 303 redirect to verification so the browser can restart from GET.
+
 ## Server settings
 
 Set these with `dokku config:set --no-restart APP KEY=value` before deploying, or

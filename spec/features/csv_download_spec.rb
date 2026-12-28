@@ -24,6 +24,7 @@ RSpec.describe 'CSV download' do
     Dir.mktmpdir do |directory|
       browser.execute_cdp('Browser.setDownloadBehavior', behavior: 'allow', downloadPath: directory)
       fields = %w[birth_year name]
+      visit people_path
       visit people_path(format: :csv, f: fields, s: { names_last_name_eq: 'Harris' })
 
       expect(page).to have_css('[role="status"]', text: 'Your download has started.')
@@ -34,6 +35,9 @@ RSpec.describe 'CSV download' do
         ['Birth Year', 'Name', 'ID'],
         ['1880', 'Harris, Mabel', match.id.to_s]
       ])
+      page.go_back
+      expect(page).to have_current_path(people_path)
+      expect(Recaptcha).to have_received(:api_verification_free).once
     ensure
       browser.execute_cdp('Browser.setDownloadBehavior', behavior: 'default')
     end

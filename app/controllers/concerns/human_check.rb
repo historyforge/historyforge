@@ -17,13 +17,24 @@ module HumanCheck
   end
 
   # @param return_to [String] Local GET destination, including search criteria.
-  # @return [Boolean] False once the response redirects to the check. A POST
-  #   resumes at its GET form so the browser never replays the request body.
+  # @return [Boolean] False when the browser must verify. Only JavaScript follows
+  #   the GET handoff. A POST redirects with 303 so its body is never replayed.
   def require_human_check(return_to: request.fullpath)
     return true unless human_check_required?
 
-    no_store
-    redirect_to human_check_path(return_to:), status: request.get? || request.head? ? :found : :see_other
+    protect_human_check_response
+    check_path = human_check_path(return_to:)
+    if request.get? || request.head?
+      render 'human_checks/handoff', layout: false, formats: [:html], content_type: 'text/html', locals: { check_path: }
+    else
+      redirect_to check_path, status: :see_other
+    end
     false
+  end
+
+  def protect_human_check_response
+    no_store
+    response.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    response.headers['Referrer-Policy'] = 'same-origin'
   end
 end
