@@ -10,6 +10,11 @@ The image contains only the test toolchain and dependencies. CI streams the trac
 
 1. Merge the CI workflow and image definition to `master`. The **Publish CI dependency image** workflow builds and publishes from that branch. It also supports a manual run from `master` for refreshing base images and system packages.
 2. In the organization package settings, make the `historyforge-ci` container package public once the first image is published. Fork pull requests pull it anonymously. Only the publisher needs package write permission.
-3. A missing fingerprint or private package produces a notice and uses the hosted runner setup. This covers the first run and dependency changes in pull requests. Other pull errors and container test failures surface as job failures.
+
+## Pull failures
+
+The hosted runner installs dependencies only when Docker reports a missing manifest for the requested fingerprint. This can happen when a pull request changes dependencies before the corresponding image has been published from `master`.
+
+Authorization failures, network errors, missing layers and unrecognized errors fail the job with Docker's original diagnostic. For `unauthorized` or `denied`, check that the package is public and that the exact tag can be pulled anonymously.
 
 The image is dedicated to tests. Production images and deployments use their existing workflows.

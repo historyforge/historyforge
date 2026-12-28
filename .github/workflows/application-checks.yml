@@ -100,14 +100,22 @@ jobs:
         run: |
           image="ghcr.io/historyforge/historyforge-ci:deps-$FINGERPRINT"
           pull_log=$(mktemp)
+          trap 'rm -f "$pull_log"' EXIT
           if docker pull "$image" 2>"$pull_log"; then
             echo "image=$image" >> "$GITHUB_OUTPUT"
           else
             cat "$pull_log" >&2
-            if ! grep -Eiq 'manifest unknown|manifest .*not found|denied|unauthorized' "$pull_log"; then
-              exit 1
-            fi
-            echo "::notice::Dependency image is missing or not public for this checkout. Installing on the runner."
+            # Match the complete Docker diagnostic. Access failures and missing
+            # layers must never be mistaken for an unpublished dependency tag.
+            error=$(<"$pull_log")
+            case "${error#Error response from daemon: }" in
+              "manifest unknown" | "manifest unknown: manifest unknown" | \
+              "manifest for $image not found: manifest unknown: manifest unknown" | \
+              "failed to resolve reference \"$image\": $image: not found")
+                echo "::notice::No manifest for $image. Installing on the runner."
+                ;;
+              *) exit 1 ;;
+            esac
           fi
       - name: Run Rails checks in the CI image
         shell: bash
