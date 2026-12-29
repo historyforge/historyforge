@@ -487,6 +487,10 @@ GEM
     snaky_hash (2.0.9)
       hashie (>= 0.1.0, < 6)
       version_gem (~> 1.1, >= 1.1.16)
+    solid_cache (1.0.10)
+      activejob (>= 7.2)
+      activerecord (>= 7.2)
+      railties (>= 7.2)
     sprockets (4.4.1)
       concurrent-ruby (~> 1.1)
       logger
@@ -495,6 +499,8 @@ GEM
       actionpack (>= 6.1)
       activesupport (>= 6.1)
       sprockets (>= 3.0.0)
+    sqlite3 (2.12.0-arm64-darwin)
+    sqlite3 (2.12.0-x86_64-linux-gnu)
     strong_migrations (3.0.0)
       activerecord (>= 8)
     strscan (3.1.8)
@@ -618,7 +624,9 @@ DEPENDENCIES
   simple_form
   simplecov
   slim
+  solid_cache (~> 1.0)
   sprockets-rails
+  sqlite3 (~> 2.9)
   strong_migrations
   turbo-rails
   web-console

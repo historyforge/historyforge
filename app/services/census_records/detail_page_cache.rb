@@ -93,7 +93,7 @@ module CensusRecords
 
       def cache
         DetailPages::Cache.new(
-          store: Rails.cache, retention: HTML_RETENTION, logger: Rails.logger, log_label: LOG_LABEL
+          store: DetailPages::Cache.store, retention: HTML_RETENTION, logger: Rails.logger, log_label: LOG_LABEL
         )
       end
 

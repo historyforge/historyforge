@@ -3,11 +3,13 @@ set -euo pipefail
 image="${1:?Usage: bin/image-smoke IMAGE}"
 platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")
 network="historyforge-smoke-$$-$RANDOM"
+cache_volume=""
 database=""
 container=""
 cleanup() {
   [ -z "$container" ] || docker rm -f "$container" >/dev/null || true
   [ -z "$database" ] || docker rm -fv "$database" >/dev/null || true
+  [ -z "$cache_volume" ] || docker volume rm "$cache_volume" >/dev/null
   docker network rm "$network" >/dev/null || true
 }
 docker network create "$network" >/dev/null
@@ -59,6 +61,33 @@ docker run --rm "${runtime[@]}" -e "SMOKE_LOGIN=$smoke_login" -e "SMOKE_EMAIL=$s
       abort "Bootstrap did not load 1930 occupation codes"
     end
   '
+# Match Dokku's shared /app/storage mount across release and web containers.
+cache_volume=$(docker volume create)
+storage=(--mount "type=volume,source=$cache_volume,target=/app/storage")
+docker run --rm "${runtime[@]}" "${storage[@]}" "$image" mkdir -m 700 /app/storage/detail-cache
+runtime+=("${storage[@]}" -e HF_ACTION_CACHE=1 -e HF_SOLID_CACHE_DIR=/app/storage/detail-cache)
+docker run --rm "${runtime[@]}" "$image" bundle exec rails runner '
+  abort "Wrong cache backend" unless DetailPages::Cache.store.is_a?(SolidCache::Store)
+  abort "Wrong primary database" unless ApplicationRecord.connection.adapter_name == "PostgreSQL"
+  person = Person.create!(first_name: "Cache", last_name: "Before", sex: "M")
+  client = ActionDispatch::Integration::Session.new(Rails.application)
+  client.https!
+  client.get("/people/#{person.id}")
+  abort "Missing initial render (#{client.response.status}, cache #{client.response.headers["X-HistoryForge-Detail-Cache"].inspect})" unless client.response.status == 200 &&
+    client.response.headers["X-HistoryForge-Detail-Cache"] == "MISS" && client.response.body.include?("Cache Before")
+'
+docker run --rm "${runtime[@]}" "$image" bundle exec rails runner '
+  person = Person.find_by!(first_name: "Cache", last_name: "Before")
+  client = ActionDispatch::Integration::Session.new(Rails.application)
+  client.https!
+  client.get("/people/#{person.id}")
+  abort "Missing cross-container hit (#{client.response.status}, cache #{client.response.headers["X-HistoryForge-Detail-Cache"].inspect})" unless client.response.status == 200 &&
+    client.response.headers["X-HistoryForge-Detail-Cache"] == "HIT" && client.response.body.include?("Cache Before")
+  person.update!(last_name: "After")
+  client.get("/people/#{person.id}")
+  abort "Stale HTML after edit (#{client.response.status}, cache #{client.response.headers["X-HistoryForge-Detail-Cache"].inspect})" unless client.response.status == 200 &&
+    client.response.headers["X-HistoryForge-Detail-Cache"] == "MISS" && client.response.body.include?("Cache After")
+'
 container=$(docker run -d "${runtime[@]}" "$image")
 for attempt in {1..60}; do
   if docker exec "$container" ruby -rnet/http -e 'r = Net::HTTP.get_response(URI("http://127.0.0.1:5000/check.txt")); exit(r.code == "200" && r.body.include?("simple_check") ? 0 : 1)' 2>/dev/null; then

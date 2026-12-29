@@ -42,7 +42,7 @@ module DetailPages
     end
 
     def self.cache
-      Cache.new(store: Rails.cache, retention: HTML_RETENTION, logger: Rails.logger, log_label: self::LOG_LABEL)
+      Cache.new(store: DetailPages::Cache.store, retention: HTML_RETENTION, logger: Rails.logger, log_label: self::LOG_LABEL)
     end
     private_class_method :cache
 

@@ -47,6 +47,8 @@ gem 'ruby-vips'
 gem 'sassc'
 gem 'simple_form'
 gem 'slim'
+gem 'solid_cache', '~> 1.0'
+gem 'sqlite3', '~> 2.9', require: false
 gem 'sprockets-rails'
 gem 'strong_migrations'
 

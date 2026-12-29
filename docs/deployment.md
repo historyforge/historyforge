@@ -95,6 +95,38 @@ Enable anonymous Census, People, and Building detail-page caching together with 
 See [detail cache operation](census-detail-action-cache.md) for when to bump the
 HTML versions and how to purge or clean up entries.
 
+### Optional Solid Cache for a single Dokku host
+
+Use a separate, persistent local directory per installation. SQLite WAL requires
+all containers to run on the same host with local filesystem locking. Keep
+FileStore for multi-host installations. Never put the database under the Rails
+cache directory, where nightly cleanup walks every file.
+
+For Tompkins, deploy the image first. Confirm that both run and deploy mount
+`/var/lib/dokku/data/storage/storage` at `/app/storage`. On hfith run
+
+```sh
+dokku storage:report hf
+sudo install -d -m 0700 -o 32767 -g 32767 /var/lib/dokku/data/storage/storage/detail-cache
+dokku config:set hf HF_ACTION_CACHE=1 HF_SOLID_CACHE_DIR=/app/storage/detail-cache
+```
+
+The config change restarts the app. At boot Rails verifies the directory and WAL
+mode and initializes the cache table under a filesystem lock. No PostgreSQL
+migration, additional service or job worker is needed. A missing or unwritable
+directory prevents startup. For rollback run `dokku config:unset hf HF_SOLID_CACHE_DIR`.
+Both stores use the same PostgreSQL generation checks. Old FileStore entries
+age out through the existing nightly task.
+
+Request the same public detail URL twice without cookies and check
+`X-HistoryForge-Detail-Cache` for a hit on the second request. Check the
+database and WAL under `detail-cache` for activity and logs for
+`SolidCacheStore` errors. Allow space for both stores during warmup.
+Solid Cache uses write-triggered eviction with a 3 GiB estimated entry target
+and a one-week age limit. Monitor actual disk usage separately. Indexes, free
+pages and WAL can take the directory above the target. Exclude this disposable
+directory from backups and never move it while containers are using it.
+
 ## Request rate limits on Dokku
 
 `bin/deploy` applies the checkout's Nginx policy to each selected installation

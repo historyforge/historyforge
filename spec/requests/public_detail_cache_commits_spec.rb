@@ -129,6 +129,39 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     end
   end
 
+  it 'shares Solid Cache documents across readers and honors committed PostgreSQL invalidation' do
+    directory = @lookup_directory.join('html').tap(&:mkpath)
+    SolidCache::Record.establish_connection(adapter: 'sqlite3', database: directory.join('test.sqlite3').to_s)
+    config = Rails.application.config.x.detail_pages
+    config.html_store = DetailPages::SolidStore.build(directory)
+    locality = track(create(:locality))
+    person = track(create(:person))
+    building = track(create(:building, :reviewed, locality:))
+    row = track(create(:census1910_record, locality:, person:, building:, reviewed_at: Time.current))
+    documents = [person, building, row].to_h do |record|
+      path = polymorphic_path(record)
+      [path, warm(path)]
+    end
+    expect(SolidCache::Entry.count).to be >= 3
+
+    config.html_store = DetailPages::SolidStore.build(directory)
+    documents.each do |path, html|
+      guest.get path
+      expect(guest.response.headers['X-HistoryForge-Detail-Cache']).to eq('HIT')
+      expect(guest.response.body).to eq(html)
+    end
+
+    building.update!(reviewed_at: nil)
+    %i[get head].each do |method|
+      guest.public_send(method, building_path(building))
+      expect(guest.response).to have_http_status(:found)
+      expect(guest.response.location).to eq("http://www.example.com#{root_path}")
+    end
+  ensure
+    Rails.application.config.x.detail_pages.delete(:html_store)
+    SolidCache::Record.remove_connection
+  end
+
   it 'refreshes only the changed Person across FileStore instances when birth-year recalculation is applied' do
     directory = @lookup_directory.join('detail-pages').to_s
     reader = ActiveSupport::Cache::FileStore.new(directory)

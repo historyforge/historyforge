@@ -42,6 +42,31 @@ Rails.application.configure do
   # Web and maintenance processes share the installation's mounted cache directory.
   config.cache_store = :file_store, ENV['HF_RAILS_CACHE_DIR'].presence || Rails.root.join('storage/rails-cache')
 
+  # Only public detail HTML uses this optional, single-host database. Keep it
+  # separate from the primary PostgreSQL connection and the FileStore cleanup.
+  if ENV.key?('HF_SOLID_CACHE_DIR')
+    directory = Pathname.new(ENV.fetch('HF_SOLID_CACHE_DIR'))
+    unless directory.absolute? && directory.directory? && directory.writable?
+      raise 'HF_SOLID_CACHE_DIR must be an existing writable absolute directory on persistent local storage'
+    end
+
+    file_store = Pathname.new(config.cache_store.last).expand_path
+    file_store = file_store.realpath if file_store.exist?
+    if directory.realpath.ascend.include?(file_store)
+      raise 'HF_SOLID_CACHE_DIR must be outside Rails FileStore to avoid cleanup scanning the SQLite database'
+    end
+
+    config.solid_cache.connects_to = {
+      database: { writing: {
+        adapter: 'sqlite3', database: directory.join('detail-pages-v1.sqlite3').to_s,
+        pool: Integer(ENV.fetch('RAILS_MAX_THREADS', 5)) + 1, timeout: 1000
+      } }
+    }
+    config.after_initialize do |app|
+      app.config.x.detail_pages.html_store = DetailPages::SolidStore.build(directory)
+    end
+  end
+
   # Replace the default in-process and non-durable queuing backend for Active Job.
   # config.active_job.queue_adapter = :resque
 

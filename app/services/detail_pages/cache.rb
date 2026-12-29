@@ -5,6 +5,12 @@ module DetailPages
   class Cache
     WriteFailed = Class.new(StandardError)
 
+    # @return [ActiveSupport::Cache::Store] The installation's document store.
+    #   Other Rails cache consumers, including settings and sitemaps, stay independent.
+    def self.store
+      Rails.application.config.x.detail_pages.fetch(:html_store) { Rails.cache }
+    end
+
     # @return [Boolean] Whether this environment serves cached detail documents.
     def self.enabled?
       ENV['HF_ACTION_CACHE'] == '1' &&
