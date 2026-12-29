@@ -41,6 +41,8 @@ module HistoryForge
     # HistoryForge configuration — preserve when running rails app:update.
     require 'csv'
     config.active_storage.variant_processor = :vips
+    # CMS audio is served as-is. Avoid a second download and an external parser for unused metadata.
+    config.active_storage.analyzers.delete(ActiveStorage::Analyzer::AudioAnalyzer)
     config.generators.test_framework :rspec
     config.active_record.schema_format = :sql
 

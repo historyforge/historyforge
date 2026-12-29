@@ -91,7 +91,7 @@ RSpec.describe 'Public Person pages', type: :request do
     expect(head.css('link[rel="canonical"]').size).to eq(1)
   end
 
-  it 'disallows navigation, CSV and filtered Census URLs while leaving bare landings and records crawlable' do
+  it 'disallows contribution forms, navigation, CSV and filtered Census URLs while leaving bare landings and records crawlable' do
     get '/robots.txt'
 
     expect(response).to have_http_status(:ok)
@@ -151,6 +151,12 @@ RSpec.describe 'Public Person pages', type: :request do
     end
     canonical_landings.each do |landing|
       crawlable.concat(["#{landing}/123-daisy-drake?ref=/summary", "#{landing}/1910?navigation=next"])
+    end
+
+    ['', '/people/123', '/buildings/123'].product(%w[photographs videos audios narratives]).each do |parent, media|
+      index = "#{parent}/#{media}"
+      blocked.concat(["#{index}/new", "#{index}/new?source=record", "#{index}/new/"])
+      crawlable.concat([index, "#{index}/456"])
     end
 
     aggregate_failures 'robots.txt URL matching' do

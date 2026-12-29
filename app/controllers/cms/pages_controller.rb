@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class Cms::PagesController < ApplicationController
+  include MultipartUploads
 
   layout 'application', except: [:show]
   before_action :load_page, only: %i[show edit update destroy]
@@ -32,9 +33,9 @@ class Cms::PagesController < ApplicationController
   end
 
   def create
-    @page = Cms::Page.new resource_params
+    @page = Cms::Page.new
     authorize! :create, @page
-    if @page.save
+    if @page.update(resource_params)
       flash[:notice] = "Successfully created page \"#{@page.title}\"!"
       redirect_to params[:next] == 'edit' ? edit_cms_page_path(@page) : @page
     else
@@ -66,7 +67,7 @@ class Cms::PagesController < ApplicationController
   private
 
   def resource_params
-    params.require(:cms_page).permit(
+    attributes = params.require(:cms_page).permit(
       :title, :show_title, :automatic_url_alias, :url_path, :published,
       :controller, :action, :browser_title, :keywords, :description, :template, :notes,
       widgets_attributes: %i[
@@ -75,6 +76,8 @@ class Cms::PagesController < ApplicationController
         outlink new_tab nofollow title description embed_url embed_code
       ]
     )
+    Cms::WidgetUploads.validate!(@page, attributes[:widgets_attributes]) if attributes.key?(:widgets_attributes)
+    attributes
   end
 
   def load_page

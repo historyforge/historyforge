@@ -4,8 +4,8 @@
   = panel 'File Upload' do
     .row
       .col-8
-        = form.input :file, as: :file, label: form.object.file.attached? ? 'Replace file' : 'Upload file', input_html: { direct_upload: true }
-      - if form.object.file.attached?
+        = form.input :file, as: :file, label: form.object.file.attached? ? 'Replace file' : 'Upload file', hint: 'PDF, up to 25 MiB', input_html: { accept: MediaUpload::DOCUMENT.types.join(',') }
+      - if form.object.url
         .col-4
           = link_to 'Download', form.object.url
 

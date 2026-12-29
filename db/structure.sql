@@ -4322,6 +4322,13 @@ CREATE INDEX index_census_1850_records_on_locality_id ON public.census_1850_reco
 
 
 --
+-- Name: index_census_1850_records_on_page_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1850_records_on_page_order ON public.census_1850_records USING btree (((page_number IS NULL)), COALESCE(page_number, 0), ((page_side IS NULL)), COALESCE(page_side, ''::character varying), ((line_number IS NULL)), COALESCE(line_number, 0), id);
+
+
+--
 -- Name: index_census_1850_records_on_person_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4361,6 +4368,13 @@ CREATE INDEX index_census_1860_records_on_created_by_id ON public.census_1860_re
 --
 
 CREATE INDEX index_census_1860_records_on_locality_id ON public.census_1860_records USING btree (locality_id);
+
+
+--
+-- Name: index_census_1860_records_on_page_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1860_records_on_page_order ON public.census_1860_records USING btree (((page_number IS NULL)), COALESCE(page_number, 0), ((page_side IS NULL)), COALESCE(page_side, ''::character varying), ((line_number IS NULL)), COALESCE(line_number, 0), id);
 
 
 --
@@ -4406,6 +4420,13 @@ CREATE INDEX index_census_1870_records_on_locality_id ON public.census_1870_reco
 
 
 --
+-- Name: index_census_1870_records_on_page_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1870_records_on_page_order ON public.census_1870_records USING btree (((page_number IS NULL)), COALESCE(page_number, 0), ((page_side IS NULL)), COALESCE(page_side, ''::character varying), ((line_number IS NULL)), COALESCE(line_number, 0), id);
+
+
+--
 -- Name: index_census_1870_records_on_person_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4445,6 +4466,13 @@ CREATE INDEX index_census_1880_records_on_created_by_id ON public.census_1880_re
 --
 
 CREATE INDEX index_census_1880_records_on_locality_id ON public.census_1880_records USING btree (locality_id);
+
+
+--
+-- Name: index_census_1880_records_on_page_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1880_records_on_page_order ON public.census_1880_records USING btree (((ward IS NULL)), COALESCE(ward, 0), (((NULLIF(regexp_replace(NULLIF((enum_dist)::text, ''::text), '[^0-9]+'::text, ''::text, 'g'::text), ''::text))::numeric IS NULL)), COALESCE((NULLIF(regexp_replace(NULLIF((enum_dist)::text, ''::text), '[^0-9]+'::text, ''::text, 'g'::text), ''::text))::numeric, (0)::numeric), enum_dist, ((page_number IS NULL)), COALESCE(page_number, 0), ((page_side IS NULL)), COALESCE(page_side, ''::character varying), ((line_number IS NULL)), COALESCE(line_number, 0), id);
 
 
 --
@@ -4490,6 +4518,13 @@ CREATE INDEX index_census_1900_records_on_locality_id ON public.census_1900_reco
 
 
 --
+-- Name: index_census_1900_records_on_page_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1900_records_on_page_order ON public.census_1900_records USING btree (((ward IS NULL)), COALESCE(ward, 0), (((NULLIF(regexp_replace(NULLIF((enum_dist)::text, ''::text), '[^0-9]+'::text, ''::text, 'g'::text), ''::text))::numeric IS NULL)), COALESCE((NULLIF(regexp_replace(NULLIF((enum_dist)::text, ''::text), '[^0-9]+'::text, ''::text, 'g'::text), ''::text))::numeric, (0)::numeric), enum_dist, ((page_number IS NULL)), COALESCE(page_number, 0), ((page_side IS NULL)), COALESCE(page_side, ''::character varying), ((line_number IS NULL)), COALESCE(line_number, 0), id);
+
+
+--
 -- Name: index_census_1900_records_on_person_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4532,6 +4567,13 @@ CREATE INDEX index_census_1910_records_on_locality_id ON public.census_1910_reco
 
 
 --
+-- Name: index_census_1910_records_on_page_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1910_records_on_page_order ON public.census_1910_records USING btree (((ward IS NULL)), COALESCE(ward, 0), (((NULLIF(regexp_replace(NULLIF((enum_dist)::text, ''::text), '[^0-9]+'::text, ''::text, 'g'::text), ''::text))::numeric IS NULL)), COALESCE((NULLIF(regexp_replace(NULLIF((enum_dist)::text, ''::text), '[^0-9]+'::text, ''::text, 'g'::text), ''::text))::numeric, (0)::numeric), enum_dist, ((page_number IS NULL)), COALESCE(page_number, 0), ((page_side IS NULL)), COALESCE(page_side, ''::character varying), ((line_number IS NULL)), COALESCE(line_number, 0), id);
+
+
+--
 -- Name: index_census_1910_records_on_person_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4564,6 +4606,13 @@ CREATE INDEX index_census_1920_records_on_building_id ON public.census_1920_reco
 --
 
 CREATE INDEX index_census_1920_records_on_locality_id ON public.census_1920_records USING btree (locality_id);
+
+
+--
+-- Name: index_census_1920_records_on_page_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1920_records_on_page_order ON public.census_1920_records USING btree (((ward IS NULL)), COALESCE(ward, 0), (((NULLIF(regexp_replace(NULLIF((enum_dist)::text, ''::text), '[^0-9]+'::text, ''::text, 'g'::text), ''::text))::numeric IS NULL)), COALESCE((NULLIF(regexp_replace(NULLIF((enum_dist)::text, ''::text), '[^0-9]+'::text, ''::text, 'g'::text), ''::text))::numeric, (0)::numeric), enum_dist, ((page_number IS NULL)), COALESCE(page_number, 0), ((page_side IS NULL)), COALESCE(page_side, ''::character varying), ((line_number IS NULL)), COALESCE(line_number, 0), id);
 
 
 --
@@ -4616,6 +4665,13 @@ CREATE INDEX index_census_1930_records_on_occupation1930_code_id ON public.censu
 
 
 --
+-- Name: index_census_1930_records_on_page_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1930_records_on_page_order ON public.census_1930_records USING btree (((ward IS NULL)), COALESCE(ward, 0), (((NULLIF(regexp_replace(NULLIF((enum_dist)::text, ''::text), '[^0-9]+'::text, ''::text, 'g'::text), ''::text))::numeric IS NULL)), COALESCE((NULLIF(regexp_replace(NULLIF((enum_dist)::text, ''::text), '[^0-9]+'::text, ''::text, 'g'::text), ''::text))::numeric, (0)::numeric), enum_dist, ((page_number IS NULL)), COALESCE(page_number, 0), ((page_side IS NULL)), COALESCE(page_side, ''::character varying), ((line_number IS NULL)), COALESCE(line_number, 0), id);
+
+
+--
 -- Name: index_census_1930_records_on_person_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4658,6 +4714,13 @@ CREATE INDEX index_census_1940_records_on_locality_id ON public.census_1940_reco
 
 
 --
+-- Name: index_census_1940_records_on_page_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1940_records_on_page_order ON public.census_1940_records USING btree (((ward IS NULL)), COALESCE(ward, 0), (((NULLIF(regexp_replace(NULLIF((enum_dist)::text, ''::text), '[^0-9]+'::text, ''::text, 'g'::text), ''::text))::numeric IS NULL)), COALESCE((NULLIF(regexp_replace(NULLIF((enum_dist)::text, ''::text), '[^0-9]+'::text, ''::text, 'g'::text), ''::text))::numeric, (0)::numeric), enum_dist, ((page_number IS NULL)), COALESCE(page_number, 0), ((page_side IS NULL)), COALESCE(page_side, ''::character varying), ((line_number IS NULL)), COALESCE(line_number, 0), id);
+
+
+--
 -- Name: index_census_1940_records_on_person_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4697,6 +4760,13 @@ CREATE INDEX index_census_1950_records_on_created_by_id ON public.census_1950_re
 --
 
 CREATE INDEX index_census_1950_records_on_locality_id ON public.census_1950_records USING btree (locality_id);
+
+
+--
+-- Name: index_census_1950_records_on_page_order; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1950_records_on_page_order ON public.census_1950_records USING btree (((ward IS NULL)), COALESCE(ward, 0), (((NULLIF(regexp_replace(NULLIF((enum_dist)::text, ''::text), '[^0-9]+'::text, ''::text, 'g'::text), ''::text))::numeric IS NULL)), COALESCE((NULLIF(regexp_replace(NULLIF((enum_dist)::text, ''::text), '[^0-9]+'::text, ''::text, 'g'::text), ''::text))::numeric, (0)::numeric), enum_dist, ((page_number IS NULL)), COALESCE(page_number, 0), ((page_side IS NULL)), COALESCE(page_side, ''::character varying), ((line_number IS NULL)), COALESCE(line_number, 0), id);
 
 
 --
@@ -6031,6 +6101,7 @@ ALTER TABLE ONLY public.buildings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261229000000'),
 ('20261228000001'),
 ('20261228000000'),
 ('20261227000001'),
