@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-RSpec.describe Buildings::DetailPageNeighbors do
+RSpec.describe Buildings::FindNeighbors do
   let(:center) { create(:building, :reviewed, lat: 41, lon: -75) }
   let(:guest) { Ability.new(nil) }
 
@@ -11,7 +11,17 @@ RSpec.describe Buildings::DetailPageNeighbors do
   end
 
   def neighbors(building = center, ability: guest)
-    described_class.call(building:, ability:)
+    described_class.new(building:, ability:).for_detail_page
+  end
+
+  it 'loads only IDs and preloaded address fields for Forge' do
+    other = marker
+    row = described_class.new(building: center, ability: guest).for_forge.sole
+    expect(row.id).to eq(other.id)
+    expect(row).to be_readonly
+    expect(row.attribute_names).to eq(['id'])
+    expect(row.association(:addresses)).to be_loaded
+    expect(row.addresses.sole.attribute_names).to match_array(%w[id building_id is_primary house_number prefix name suffix city])
   end
 
   it 'matches Geocoder distances at the last latitude increment inside the radius and excludes box corners' do
