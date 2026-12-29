@@ -38,7 +38,7 @@ class CensusFormHint
     html = @prefix.dup
     html << "<br />#{template.image_tag(@image)}" if @image
     if @show_unknown
-      html << "<br /><hr />The scribble for &ldquo;Unknown&rdquo; often looks like this:<br />#{template.image_tag('unknown-scribble.png')}"
+      html << "<br /><hr />The scribble for &ldquo;Unknown&rdquo; often looks like this:<br />#{template.census_unknown_scribble_tag}"
     end
     html.html_safe
   end
