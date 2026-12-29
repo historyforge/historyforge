@@ -29,7 +29,7 @@ article class=(as_card ? "person-narrative-card border rounded p-3 p-md-4 shadow
     - if buildings.any?
       p= media_building_links(buildings)
   - elsif parent.is_a?(Building)
-    p= media_person_links(narrative.people.accessible_by(current_ability))
+    p= media_person_links(local_assigns.fetch(:people))
 
   - if can?(:update, narrative)
     span.badge.badge-info.float-right.ml-1 style="margin-top:-20px"
