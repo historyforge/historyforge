@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class MediaController < ApplicationController
+  include BotDetection
   include SqlInjectionProtection
   include Devise::Controllers::StoreLocation
   before_action :normalize_search_query, except: :review
@@ -113,9 +114,15 @@ class MediaController < ApplicationController
     end
   end
 
-  # Saves a directly requested form URL so the visitor can resume after sign-in.
+  # Save the requested form for a visitor to resume after sign-in. Anonymous
+  # crawlers get no redirect or saved destination, even for a known form URL.
   def store_location!
     return if user_signed_in?
+
+    if bot?
+      no_store
+      return head :not_found
+    end
 
     store_location_for(:user, request.fullpath)
     flash[:error] = 'Please sign in or create a HistoryForge account first.'
