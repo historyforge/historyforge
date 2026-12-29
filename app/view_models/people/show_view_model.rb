@@ -65,7 +65,10 @@ module People
 
       linked = census_households.values.flat_map(&:fellows).select(&:person_id)
       @linked_households = linked.group_by(&:year).sort.map do |year, records|
-        ordered = records.sort_by { |record| [record.page_number.to_i, record.page_side.to_s, record.line_number.to_i] }
+        # Break ties before selecting one appearance per linked person.
+        ordered = records.sort_by do |record|
+          [record.page_number.to_i, record.page_side.to_s, record.line_number.to_i, record.id]
+        end
         [year, ordered.uniq(&:person_id)]
       end
     end
