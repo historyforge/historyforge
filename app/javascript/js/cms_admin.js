@@ -60,3 +60,21 @@ function addWidget(widget, name) {
     tokens.textContent = [...document.querySelectorAll('.page-section input.name')].map(input => '{{' + input.value + '}}').join(', ')
   }
 }
+
+// A proxy can reject the whole multipart request before Rails can respond.
+// Keep the editor and its file inputs in place, including on a gateway timeout.
+document.addEventListener('turbo:before-fetch-response', event => {
+  if (event.target.id !== 'cms-page-form') return
+  const status = event.detail.fetchResponse.statusCode
+  if (status !== 413 && status !== 504) return
+
+  event.preventDefault()
+  const alert = document.createElement('div')
+  alert.className = 'alert alert-danger'
+  alert.setAttribute('role', 'alert')
+  alert.textContent = status === 413
+    ? 'The combined page upload is too large. Choose smaller files or save fewer files at a time.'
+    : 'The server timed out. Check the page in another tab before saving again. Your changes may have been saved.'
+  document.getElementById('alerts').replaceChildren(alert)
+  alert.scrollIntoView({ block: 'center' })
+})
