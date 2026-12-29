@@ -6,7 +6,7 @@ html
   body class=('record-list' if content_for?(:record_list)) data-turbo-suppress-warning="true" data-bs-no-jquery=""
     = yield :announcement
     - unless @kiosk
-      = render 'layouts/header'
+      = application_header
     - if user_signed_in? && !@kiosk && (traveling_person || traveling_census_record)
       = render 'traveling_links/status', person: traveling_person, record: traveling_census_record
     - if @full_layout

@@ -1,6 +1,19 @@
 # frozen_string_literal: true
 
 module ApplicationHelper
+  # @return [ActiveSupport::SafeBuffer] Navigation for this request. Only the
+  # anonymous detail layout defers all visitor state to the lazy locality picker.
+  def application_header
+    locals = {
+      localities: LocalityPicker.entries,
+      years: CensusYears.visible_to_user(current_user),
+      document_title: AppConfig[:document_page_title] || 'Resources & Credits'
+    }
+    return render('layouts/header', locals) unless @public_detail_document
+
+    DetailPages::PublicHeader.fetch(request:, **locals) { render('layouts/header', locals) }
+  end
+
   def browser_title
     title = @browser_title || page_title
     "#{title ? "#{title} | " : nil}#{Rails.application.name}"
