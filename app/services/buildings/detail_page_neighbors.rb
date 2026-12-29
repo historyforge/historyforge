@@ -5,6 +5,16 @@ module Buildings
   class DetailPageNeighbors
     FIELDS = %i[id name lat lon year_earliest year_latest building_types_mask].freeze
 
+    # Geocoder::Sql.full_distance coerces its inputs to floats and inlines
+    # them. Keep its operation order and numeric subtraction with bound centers.
+    DISTANCE_SELECT = <<~SQL.squish.freeze
+      $9::numeric * 2 * ASIN(SQRT(
+        POWER(SIN(($1::numeric - buildings.lat) * PI() / 180 / 2), 2) +
+        COS($1::numeric * PI() / 180) * COS(buildings.lat * PI() / 180) *
+        POWER(SIN(($2::numeric - buildings.lon) * PI() / 180 / 2), 2)
+      )) AS distance
+    SQL
+
     # @param building [Building] The geocoded center of the detail map.
     # @param ability [Ability] The viewer's permissions, applied before ranking.
     # @return [Array<Building>] Up to five read-only markers with addresses,
@@ -31,7 +41,7 @@ module Buildings
     # first avoids repeating the distance expression in the candidate scan.
     def sql
       nearest = Building.accessible_by(@ability)
-                        .select(*FIELDS, "#{distance_sql} AS distance")
+                        .select(*FIELDS, DISTANCE_SELECT)
                         .where('buildings.lat BETWEEN $3 AND $4 AND buildings.lon BETWEEN $5 AND $6')
                         .where('buildings.id != $7')
                         .order(:distance, :id).limit(5)
@@ -42,25 +52,14 @@ module Buildings
       SQL
     end
 
-    # Geocoder::Sql.full_distance coerces its inputs to floats and inlines
-    # them. Keep its operation order and numeric subtraction with bound centers.
-    def distance_sql
-      <<~SQL.squish
-        #{Geocoder::Calculations.earth_radius} * 2 * ASIN(SQRT(
-          POWER(SIN(($1::numeric - buildings.lat) * PI() / 180 / 2), 2) +
-          COS($1::numeric * PI() / 180) * COS(buildings.lat * PI() / 180) *
-          POWER(SIN(($2::numeric - buildings.lon) * PI() / 180 / 2), 2)
-        ))
-      SQL
-    end
-
     def binds
       lat, lon = Geocoder::Calculations.extract_coordinates(@building)
       radius = Building::NEARBY_DISTANCE
       south, west, north, east = Geocoder::Calculations.bounding_box([lat, lon], radius)
       # Preserve Geocoder's decimal literals, including bounds more precise
       # than the stored coordinates. PostgreSQL infers each parameter's type.
-      [lat, lon, south, north, west, east, @building.id, radius].map do |value|
+      values = [lat, lon, south, north, west, east, @building.id, radius, Geocoder::Calculations.earth_radius]
+      values.map do |value|
         ActiveRecord::Relation::QueryAttribute.new('neighbor', value.to_s, ActiveRecord::Type::String.new)
       end
     end
