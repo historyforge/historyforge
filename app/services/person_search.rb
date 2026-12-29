@@ -29,9 +29,13 @@ class PersonSearch < SearchQueryBuilder
 
   memoize :results
 
+  # Preloading names and localities and projecting Census IDs leave one row
+  # per person. Grouping those rows prevents an ordered index scan with LIMIT.
+  # @return [ActiveRecord::Relation] The ordered search with the requested page and columns.
   def scoped
+    deduplicate = !unrestricted_name_order?
     builder.preload(:names) unless navigation
-    builder.group("people.id")
+    builder.group("people.id") if deduplicate
     builder.offset(from) if from
     builder.limit(to.to_i - from.to_i) if from && to
     builder.uncensused if uncensused?
@@ -41,7 +45,7 @@ class PersonSearch < SearchQueryBuilder
     add_sorts
     scope_to_locality if Current.locality_id && !s.key?("localities_id_in")
     builder.preload(:localities) if f.include?("locality_ids") && !navigation
-    builder.scoped.distinct
+    builder.scoped.distinct(deduplicate)
   end
 
   memoize :scoped
@@ -50,9 +54,7 @@ class PersonSearch < SearchQueryBuilder
   # Session criteria and the current locality apply even when the URL is bare.
   # @return [Integer, nil] The requested neighbor with wraparound, or nil outside the search.
   def adjacent_record_id(record_id, neighbor_key)
-    return super if active? || scope.present? || Current.locality_id
-    ordering = sort_columns
-    return super unless ordering.empty? || ordering == [['name', 'asc']]
+    return super unless unrestricted_name_order?
 
     People::NameOrder.neighbor_id(record_id, neighbor_key)
   end
@@ -69,7 +71,10 @@ class PersonSearch < SearchQueryBuilder
     SearchNavigationNeighbors.new(relation, deduplicate:).call(record_id)
   end
 
+  # @return [Integer] People across all pages, counting multiple matching names only once.
   def count
+    return entity_class.count if unrestricted_name_order?
+
     entity_class.where(id: unpaginated_scope.select("people.id")).count
   end
 
@@ -141,6 +146,14 @@ class PersonSearch < SearchQueryBuilder
   end
 
   private
+
+  # Restored criteria and locality can restrict a search even on a bare URL.
+  def unrestricted_name_order?
+    return false if active? || scope.present? || Current.locality_id
+
+    ordering = sort_columns
+    ordering.empty? || ordering == [['name', 'asc']]
+  end
 
   def orders_for(column, direction)
     sort_expressions(column).map { |expression| expression.public_send(direction) }
