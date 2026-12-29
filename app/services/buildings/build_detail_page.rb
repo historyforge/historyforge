@@ -3,16 +3,22 @@
 module Buildings
   # Assembles the HTML presentation with filtered content and unfiltered guest metadata.
   module BuildDetailPage
-    # Check for annotations in the detail lookup. Buildings with annotations
-    # still load them through the association to preserve overlay ordering.
+    # Link checks can prove absence only. Load linked content through the
+    # original associations and reader scopes for authorization and ordering.
     # @param id [String, Integer] Building ID from the detail route.
-    # @return [Building] Record with a linked_annotations flag. The caller must authorize it.
+    # @return [Building] Record with link flags. The caller must authorize it.
     # @raise [ActiveRecord::RecordNotFound] if the building does not exist.
     def self.find_building(id)
-      Building.select(<<~SQL.squish).find(id)
+      building = Building.select(<<~SQL.squish).find(id)
         buildings.*,
+        EXISTS (SELECT 1 FROM audios_buildings WHERE building_id = buildings.id) AS linked_audios,
+        EXISTS (SELECT 1 FROM buildings_videos WHERE building_id = buildings.id) AS linked_videos,
+        EXISTS (SELECT 1 FROM buildings_narratives WHERE building_id = buildings.id) AS linked_narratives,
+        EXISTS (SELECT 1 FROM architects_buildings WHERE building_id = buildings.id) AS linked_architects,
         EXISTS (SELECT 1 FROM annotations WHERE building_id = buildings.id) AS linked_annotations
       SQL
+      building.association(:architects).loaded! unless building.linked_architects
+      building
     end
 
     # @param building [Building] The authorized record from {.find_building}.
