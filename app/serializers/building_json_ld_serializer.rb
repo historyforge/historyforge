@@ -51,7 +51,7 @@ class BuildingJsonLdSerializer < ApplicationSerializer
   end
 
   def census_documents
-    object.census_observations.map do |observation|
+    object.census_citations.map do |observation|
       url = observation.fetch(:source_url)
       {
         '@type' => 'CreativeWork',
