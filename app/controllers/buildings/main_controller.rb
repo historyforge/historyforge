@@ -23,7 +23,7 @@ module Buildings
     # Builds the authorized HTML page with the requested map and resident evidence.
     def show
       serve_detail_page(cache: DetailPageCache) do
-        building = Building.find(params[:id])
+        building = BuildDetailPage.find_building(params[:id])
         authorize! :read, building
         BuildDetailPage.call(
           building:,
