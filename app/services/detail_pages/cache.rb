@@ -58,10 +58,10 @@ module DetailPages
         @generations.present?
       end
 
-      # @return [String] Installation-wide token captured before reading the
-      #   document. All record caches put this scope first.
+      # @return [String, nil] Installation-wide token captured before reading
+      #   the document, or nil when a cache failure invalidated the snapshot.
       def installation_generation
-        @generations.fetch(0)
+        @generations.fetch(0) if ready?
       end
 
       # @return [String, nil] Cached HTML, or nil when missing or unreadable.
