@@ -28,11 +28,14 @@ module ApplicationHelper
     end
   end
 
+  # @return [ActiveSupport::SafeBuffer, nil] first available notice, application error, or Devise alert
   def flash_messages
     if flash[:notice].present?
       alert_message 'success', flash[:notice]
     elsif flash[:error].present?
       alert_message 'danger', flash[:error]
+    elsif flash[:alert].present?
+      alert_message 'danger', flash[:alert]
     end
   end
 

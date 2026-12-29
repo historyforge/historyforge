@@ -6,6 +6,18 @@ module Users
 
     respond_to :html, :json
 
+    # A Turbo redirect can arrive from any page running analytics. Hand off to a
+    # fresh document before displaying the flash so removing tracked scripts
+    # cannot consume it. Devise also calls new on a failed POST with flash.now.
+    # @return [void]
+    def new
+      return super unless request.get? && Turbo.current_request_id.present? && flash.any?
+
+      no_store
+      flash.keep
+      render html: helpers.turbo_page_requires_reload_tag, layout: false
+    end
+
     # Password and passkey clients both establish a cookie session.
     # JSON clients receive the post-login destination instead of a redirect.
     def create
