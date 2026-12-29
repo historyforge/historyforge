@@ -4252,6 +4252,13 @@ CREATE INDEX index_buildings_on_reviewed_by_id ON public.buildings USING btree (
 
 
 --
+-- Name: index_buildings_photographs_on_building_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_buildings_photographs_on_building_id ON public.buildings_photographs USING btree (building_id);
+
+
+--
 -- Name: index_buildings_videos_on_building_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -6171,6 +6178,7 @@ ALTER TABLE ONLY public.buildings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261229000002'),
 ('20261229000001'),
 ('20261229000000'),
 ('20261228000001'),
