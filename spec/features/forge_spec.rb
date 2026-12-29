@@ -3,6 +3,7 @@
 require "rails_helper"
 
 RSpec.describe "The Forge" do
+  include WmsFixture
   include CensusRegistryFixture
   include CensusPublicationSettings
   scenario "opens header links as normal page navigation", :js do
@@ -282,15 +283,14 @@ RSpec.describe "The Forge" do
 
   scenario "toggles the Ithaca Sanborn overlay and changes its Leaflet opacity", :js do
     name = "1888 Sanborn Fire Insurance Atlas of Ithaca"
-    endpoint = "https://maps.historyforge.net/mosaics/wms/185"
     MapOverlay.create!(name: name, year_depicted: 1888, active: true,
-           url: "#{endpoint}?request=GetCapabilities&service=WMS&version=1.1.1")
+           url: "#{wms_endpoint}?request=GetCapabilities&service=WMS&version=1.1.1")
 
     visit forge_path
     find("#forge-sidebar-left-toggle", wait: 10).click
     check name
     pane = "#map .leaflet-historicalMaps-pane"
-    expect(page).to have_css(%(#{pane} img[src^="#{endpoint}?"][src*="GetMap"]), visible: :all)
+    expect_wms_tile(pane)
 
     within("#forge-left-col .layer", text: name) do
       find("input[type=range]").send_keys(:left)

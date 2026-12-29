@@ -59,4 +59,8 @@ Rails.application.configure do
   config.action_controller.perform_caching = false
   config.action_mailer.perform_caching = false
   config.public_file_server.enabled = true
+
+  # Serve Leaflet's WMS requests inside the browser suite without contacting HFMaps.
+  config.middleware.use Rack::Static, urls: { '/mosaics/wms/185' => '/wms-tile.png' },
+                                      root: Rails.root.join('spec/fixtures/files')
 end

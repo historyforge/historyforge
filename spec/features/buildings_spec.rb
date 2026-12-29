@@ -3,6 +3,7 @@
 require "rails_helper"
 
 RSpec.describe "buildings" do
+  include WmsFixture
   # TODO: merge a building
 
   scenario 'saves buildings unreviewed and reviews them from the detail page', :js do
@@ -104,7 +105,7 @@ RSpec.describe "buildings" do
       other = create(:building, :reviewed, locality: other_locality, addresses: [build(:address, name: 'Market')])
       second = create(:building, :reviewed, locality:, addresses: [build(:address, name: 'Foundry')])
       overlay = MapOverlay.create!(name: 'Market Street Atlas', year_depicted: 1888, active: true,
-                                  url: 'https://maps.historyforge.net/mosaics/wms/185', localities: [other_locality])
+                                  url: wms_endpoint, localities: [other_locality])
       navigation = { results: '1', s: { street_address_cont: 'Foundry' }, sort: { '0' => { colId: 'id', sort: 'asc' } } }
       search_path = buildings_path(**navigation)
       first_path = building_path(first, navigation:)
@@ -162,7 +163,7 @@ RSpec.describe "buildings" do
   scenario "clearing a historical MiniForge overlay keeps the street map and building marker", :js do
     building = create(:building, :reviewed)
     overlay = MapOverlay.create!(name: "1888 Sanborn Atlas", year_depicted: 1888, active: true,
-                                url: "https://maps.historyforge.net/mosaics/wms/185")
+                                url: wms_endpoint)
     historical_tiles = "#miniforge .leaflet-historicalMaps-pane .leaflet-layer"
     street_attribution = "#miniforge .leaflet-control-attribution"
     building_marker = "#miniforge .leaflet-marker-pane .leaflet-marker-icon"
@@ -171,10 +172,12 @@ RSpec.describe "buildings" do
     visit building_path(building)
     find(layer_selector).select(overlay.name)
     expect(page).to have_css(historical_tiles, visible: :all)
+    expect_wms_tile(historical_tiles)
 
     page.refresh
     expect(page).to have_css("#{layer_selector} option:checked", text: overlay.name, visible: :all)
     expect(page).to have_css(historical_tiles, visible: :all)
+    expect_wms_tile(historical_tiles)
 
     find(layer_selector).select("No historic map")
     expect(page).to have_no_css(historical_tiles, visible: :all)
