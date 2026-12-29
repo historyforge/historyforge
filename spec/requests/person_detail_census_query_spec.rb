@@ -35,6 +35,22 @@ RSpec.describe 'Person detail Census queries', type: :request do
     expect(links.map { |link| link['href'] }).to eq(records.map { |record| polymorphic_path(record) })
   end
 
+  it 'orders tied household lines by record ID in both cards and the linked comparison' do
+    set_census_publication(1910, public: true)
+    sheet = { locality: create(:locality), family_id: '7', enum_dist: '2', reviewed_at: Time.current }
+    create(:census1910_record, **sheet, person:, line_number: 1, relation_to_head: 'Head')
+    peers = [4, 3, 2].map do |line|
+      create(:census1910_record, **sheet, person: create(:person), line_number: line, relation_to_head: 'Son')
+    end
+    # A correction can leave two rows at the same sheet position.
+    peers.first.update!(line_number: 3)
+
+    page = fetch_page
+    expected = [peers.last, peers.first, peers.second].map { |row| person_path(row.person_id) }
+    expect(page.css('.person-census-entry details a').map { |link| link['href'] }).to eq(expected)
+    expect(page.css('#person-census-table table').last.css('tbody a').map { |link| link['href'] }).to eq(expected)
+  end
+
   it 'shows a signed-in reader only their own unreviewed appearance' do
     creator = create(:active_user)
     set_census_publication(1910, public: true)
