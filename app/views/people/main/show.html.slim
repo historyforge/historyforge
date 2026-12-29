@@ -20,7 +20,7 @@
         span.d-none.d-lg-inline
           | &nbsp; Edit
     = render 'merge_modal', person:, btn_class:
-    - if can?(:destroy, person) && person.census_records.blank?
+    - if page.deletable?
       = link_to person, method: :delete, data: { turbo_method: :delete, turbo_confirm: 'Are you sure?' }, class: btn_class do
         i.fa.fa-trash
         span.d-none.d-lg-inline
