@@ -1,38 +1,52 @@
 # frozen_string_literal: true
 
-# Generates the contents of the question mark hint bubbles on the census forms. Hint text comes from the
-# census-hints.en.yml file. Column numbers and images currently live in the model files for each year because
-# it didn't feel appropriate to use the translation system for those even though it would work.
+require 'concurrent/map'
+
+# Census hint definitions come from the year model and census-hints translations.
+# Only the current view can resolve the image URLs for a particular request.
 class CensusFormHint
+  HINTS = Concurrent::Map.new
+  private_constant :HINTS
+
+  # @param field [Symbol] A field from the census form definition.
+  # @param type [Symbol, nil] The configured Simple Form input type.
+  # @return [ActiveSupport::SafeBuffer, false] Trusted hint HTML or false to disable the hint.
   def self.generate(form, field, type)
-    new(form, field, type).generate
+    klass = form.object.class
+    # Locale files can change independently of the model code during development.
+    hint = if Rails.application.config.enable_reloading
+             new(klass, field, type)
+           else
+             HINTS.compute_if_absent([klass, field, type, I18n.locale]) { new(klass, field, type) }
+           end
+    hint.render(form.template)
   end
 
-  # Everything below here is private
-
-  def initialize(form, field, type)
-    @klass = form.object.class
-    @template = form.template
-    @year = form.object.year
-    @field = field
-    @type = type
+  def initialize(klass, field, type)
+    column = formatted_column(klass::COLUMNS[field], klass.year)
+    text = Translator.translate(klass, field, 'hints') || Translator.translate(klass, type || 'string', 'hints')
+    @prefix = "#{column}#{text}".freeze if column.present? || text.present?
+    @image = klass::IMAGES[field]
+    @show_unknown = show_unknown?(klass.year, field, type)
+    freeze
   end
 
-  def generate
-    column.present? || text.present? ? "#{column}#{text}#{image}#{unknown}".html_safe : false
+  # @return [ActiveSupport::SafeBuffer, false] A fresh buffer for each form with a hint.
+  def render(template)
+    return false unless @prefix
+
+    html = @prefix.dup
+    html << "<br />#{template.image_tag(@image)}" if @image
+    if @show_unknown
+      html << "<br /><hr />The scribble for &ldquo;Unknown&rdquo; often looks like this:<br />#{template.image_tag('unknown-scribble.png')}"
+    end
+    html.html_safe
   end
 
-  attr_reader :klass, :field, :type, :template, :year
+  private
 
-  def column
-    @column ||= formatted_column klass::COLUMNS[field]
-  end
-
-  def name_for_column
-    @year == 1950 ? 'Item' : 'Column'
-  end
-
-  def formatted_column(name)
+  def formatted_column(name, year)
+    name_for_column = year == 1950 ? 'Item' : 'Column'
     case name
     when nil
       nil
@@ -45,21 +59,10 @@ class CensusFormHint
     end
   end
 
-  def text
-    @text ||= Translator.translate(klass, field, 'hints') ||
-              Translator.translate(klass, type || 'string', 'hints')
-  end
+  def show_unknown?(year, field, type)
+    return false if year >= 1940
+    return false if field =~ /name|head|house|page|line_|apartment|dwelling|family|occupation|code|post_office|misfortune|person_id/
 
-  def image
-    img = klass::IMAGES[field]
-    img && "<br />#{template.image_tag(img)}"
-  end
-
-  def unknown
-    return if year >= 1940
-    return if field =~ /name|head|house|page|line_|apartment|dwelling|family|occupation|code|post_office|misfortune|person_id/
-    return unless %i[integer radio_buttons radio_buttons_other].include?(type) || type.blank?
-
-    "<br /><hr />The scribble for &ldquo;Unknown&rdquo; often looks like this:<br />#{template.image_tag('unknown-scribble.png')}"
+    %i[integer radio_buttons radio_buttons_other].include?(type) || type.blank?
   end
 end
