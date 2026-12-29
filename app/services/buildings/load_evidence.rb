@@ -21,6 +21,13 @@ module Buildings
                    resident_loader: FindResidents)
       @building = building
       @ability = ability
+      # Only the detail lookup projects these flags. API and Forge records
+      # have no link information and always use the scoped association loaders.
+      if building.has_attribute?(:linked_audios)
+        @audios = [] unless building.linked_audios
+        @videos = [] unless building.linked_videos
+        @narratives = [] unless building.linked_narratives
+      end
       @history = LoadHistory.new(building:, ability:)
       @records = resident_loader.call(building:, year:, census_definition:, census_search:, user:, ability:)
     end
