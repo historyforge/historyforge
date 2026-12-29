@@ -1,6 +1,12 @@
 # frozen_string_literal: true
 
 module CensusRecordsHelper
+  # Keep the resolved asset URL on this view, out of the shared hint definitions.
+  # @return [ActiveSupport::SafeBuffer] The image reused by fields with an Unknown example.
+  def census_unknown_scribble_tag
+    @census_unknown_scribble_tag ||= image_tag('unknown-scribble.png')
+  end
+
   # @param appearance [CensusRecord] A readable appearance from the same census as the matching row.
   # @return [String] The recorded name and context that help distinguish the two rows.
   def same_census_appearance_label(appearance)

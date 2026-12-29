@@ -4,7 +4,19 @@ require 'rails_helper'
 
 RSpec.describe CensusFormHint do
   def form_for(model)
-    FormViewBuilder.new(:record, model.new, ActionView::Base.empty, {})
+    FormViewBuilder.new(:record, model.new, CensusRecords::MainController.new.view_context, {})
+  end
+
+  it 'renders the same Unknown example across fields and resolves the tag once per view' do
+    tag = ActionView::Base.empty.image_tag('unknown-scribble.png')
+    example = "<br /><hr />The scribble for &ldquo;Unknown&rdquo; often looks like this:<br />#{tag}"
+
+    2.times do
+      form = form_for(Census1910Record)
+      expect(form.template).to receive(:image_tag).with('unknown-scribble.png').once.and_call_original
+      expect(described_class.generate(form, :age, :integer)).to end_with(example)
+      expect(described_class.generate(form, :sex, :radio_buttons)).to end_with(example)
+    end
   end
 
   it 'reuses translated text across records but renders images with the current view' do
