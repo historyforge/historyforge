@@ -49,7 +49,7 @@ class Cms::PagesController < ApplicationController
       flash[:notice] = "Successfully updated page \"#{@page.title}\"!"
       redirect_to params[:next] == 'edit' ? edit_cms_page_path(@page) : @page
     else
-      render_form_with_errors(:edit)
+      render_page_errors
     end
   end
 
@@ -65,6 +65,20 @@ class Cms::PagesController < ApplicationController
   end
 
   private
+
+  # Keep the live form on validation failure. A full HTML response necessarily
+  # clears the browser's selection, so warn when the request included new files.
+  def render_page_errors
+    respond_to do |format|
+      format.turbo_stream { render_upload_alert(helpers.error_messages_for(@page)) }
+      format.html do
+        if @page.widgets.grep(Cms::MediaWidget).any? { |widget| widget.file.attached? && widget.file.blob.new_record? }
+          flash.now[:error] = 'The page was not saved. Select your files again before saving.'
+        end
+        render_form_with_errors(:edit)
+      end
+    end
+  end
 
   def resource_params
     attributes = params.require(:cms_page).permit(

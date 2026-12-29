@@ -70,4 +70,36 @@ RSpec.describe 'CMS media uploads', type: :feature do
       picture.file.purge
     end
   end
+
+  scenario 'retains a replacement picture while correcting a duplicate page URL' do
+    sign_in create(:administrator)
+    record = Cms::Page.create!(title: 'Gallery', url_path: '/gallery-review', published: true, template: '{{photo}}')
+    picture = record.widgets.create!(type: 'Cms::Picture', name: 'photo', human_name: 'Photo')
+    old = Vips::Image.black(12, 14).pngsave_buffer
+    picture.file.attach(io: StringIO.new(old), filename: 'old.png')
+    Cms::Page.create!(title: 'Taken', url_path: '/taken')
+    visit edit_cms_page_path(record)
+    within('.nav-tabs') do
+      click_link 'Media'
+      click_link 'Photo'
+    end
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'new.png')
+      replacement = Vips::Image.black(5, 10).pngsave_buffer
+      File.binwrite(path, replacement)
+      attach_file 'File to upload', path
+      click_link 'Meta'
+      uncheck 'cms_page_automatic_url_alias'
+      fill_in 'cms_page_url_path', with: '/taken'
+      click_button 'Save & Edit'
+      expect(page).to have_css('#alerts [role="alert"]', text: 'already been taken')
+      expect(picture.reload.file.download).to eq(old)
+      fill_in 'cms_page_url_path', with: '/new-gallery'
+      click_button 'Save & Edit'
+      expect(page).to have_content('Successfully updated page')
+      expect(picture.reload.file.download).to eq(replacement)
+    end
+  ensure
+    picture.file.purge if picture
+  end
 end

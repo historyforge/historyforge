@@ -193,4 +193,15 @@ RSpec.describe 'Media upload boundaries', type: :request do
   ensure
     page&.widgets&.each { |widget| widget.file.purge }
   end
+
+  it 'warns about cleared selections when an HTML page validation response replaces the form' do
+    sign_in admin
+    widgets = { '0' => { id: picture.id, file: upload } }
+    expect do
+      patch cms_page_path(cms_page), params: { cms_page: { title: '', widgets_attributes: widgets } }
+    end.not_to change(ActiveStorage::Blob, :count)
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.at_css('#alerts').text).to include('Select your files again')
+    expect(picture.reload.file).not_to be_attached
+  end
 end

@@ -49,3 +49,25 @@ extracted metadata, so Active Storage does not run its audio analyzer.
   the intended service before migration. No browser write permissions are
   needed. Rails uploads after commit, so a storage failure can leave a record
   without its file. Monitor write errors and reconcile separately.
+
+## Check the upload path before rollout
+
+1. On a staging host with the intended configuration, inspect the effective
+   Nginx configuration with `sudo nginx -T`. Keep its output private. Follow
+   the HTTPS server and matching location for `/cms/pages/:id`, including
+   inherited settings and any proxy in front of Nginx.
+2. Compare [client_max_body_size](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size)
+   at each layer with the largest combined page save editors need. One file
+   at each limit totals 85 MiB **before** multipart headers, template text
+   and other fields. A page may have multiple sections of each kind. Keep a
+   finite limit and budget temporary storage for simultaneous saves.
+3. Check [client_body_timeout](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_body_timeout)
+   and [proxy_read_timeout](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout).
+   These measure gaps between reads. Test a representative slow upload and
+   measure how long Rails spends saving all files before responding. Check
+   any separate total request deadline at the outer proxy.
+4. Save a representative batch on a disposable staging page. Reload it and
+   download each file. Verify that an over-limit save returns 413 and keeps
+   the editor open. Reduce the batch or file sizes before submitting again.
+   A 504 leaves the outcome uncertain. Inspect the saved page and files in a
+   separate tab before retrying, since storage writes happen after commit.
