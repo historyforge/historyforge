@@ -58,6 +58,12 @@ module DetailPages
         @generations.present?
       end
 
+      # @return [String, nil] Installation-wide token captured before reading
+      #   the document, or nil when a cache failure invalidated the snapshot.
+      def installation_generation
+        @generations.fetch(0) if ready?
+      end
+
       # @return [String, nil] Cached HTML, or nil when missing or unreadable.
       def read
         @store.read(@key, version: version)

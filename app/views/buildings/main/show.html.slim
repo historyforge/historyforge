@@ -176,8 +176,8 @@ div.mb-3.clearfix.d-flex.justify-content-between
                   tr
                     td
                       = link_to row.name, row
-                      - if (person = page.person_for(row))
-                        = link_to person, class: 'd-inline-block ms-1 px-1', title: 'Person record', aria: { label: "Person record for #{row.name}" } do
+                      - if (person_id = page.person_id_for(row))
+                        = link_to person_path(person_id), class: 'd-inline-block ms-1 px-1', title: 'Person record', aria: { label: "Person record for #{row.name}" } do
                           i.fa.fa-user aria-hidden="true"
                     td= row.sex
                     td= row.age
