@@ -8,7 +8,7 @@ module People
                 :detail_rows, :census_records, :census_households, :photos, :audios, :videos, :narratives,
                 :census_card_columns, :photo_columns
 
-    # @param person [Person] The record already authorized by the controller.
+    # @param person [Person] The authorized record with link flags from {BuildDetailPage.find_person}.
     # @param evidence [LoadCensusEvidence::Result] The viewer’s authorized census appearances and peers.
     # @param has_census_records [Boolean] Includes links the viewer cannot read, which still prevent deletion.
     # @param ability [Ability] The visitor's permissions for associated content and editing.
@@ -32,12 +32,12 @@ module People
       @summary_source_links = summary ? @representation.summary_source_links : []
       @authored_description = person.description
       @detail_rows = build_detail_rows
-      @photos = readable_media(person.photos, ability)
+      @photos = person.linked_photos ? readable_media(person.photos, ability) : []
       @census_card_columns = grid_columns(census_records.size)
       @photo_columns = grid_columns(photos.size)
-      @audios = readable_media(person.audios, ability)
-      @videos = readable_media(person.videos, ability)
-      @narratives = person.narratives.accessible_by(ability).with_all_rich_text.to_a
+      @audios = person.linked_audios ? readable_media(person.audios, ability) : []
+      @videos = person.linked_videos ? readable_media(person.videos, ability) : []
+      @narratives = person.linked_narratives ? person.narratives.accessible_by(ability).with_all_rich_text.to_a : []
     end
 
     # @return [String, nil] Plain description for public discovery metadata.

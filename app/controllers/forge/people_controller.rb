@@ -9,7 +9,7 @@ module Forge
     def show
       no_store
 
-      @forge_record = Person.find(params[:id])
+      @forge_record = ::People::BuildDetailPage.find_person(params[:id])
       authorize! :read, @forge_record
       @forge_record_url = person_path(@forge_record)
       page = ::People::BuildDetailPage.call(
