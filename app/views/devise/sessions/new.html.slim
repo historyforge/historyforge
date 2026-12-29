@@ -1,5 +1,6 @@
 .ml-auto.mr-auto style="max-width: 450px"
-  = simple_form_for(resource, as: resource_name, url: session_path(resource_name), html: { id: 'sign-in-form' }) do |form|
+  / Load the destination with its analytics scripts and sign-in notice in one request.
+  = simple_form_for(resource, as: resource_name, url: session_path(resource_name), html: { id: 'sign-in-form', data: { turbo: false } }) do |form|
     .card
       .card-header
         h3.card-title= t('.sign_in')
