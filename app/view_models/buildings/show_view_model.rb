@@ -55,9 +55,10 @@ module Buildings
       @predecessor_links[building_id]&.predecessor
     end
 
-    # @return [Person, nil] The resident's linked person if visible to the current visitor.
-    def person_for(resident)
-      evidence.people_by_id[resident.person_id]
+    # @return [Integer, nil] ID for the resident's Person link, if readable.
+    def person_id_for(resident)
+      id = resident.person_id
+      id if id && evidence.readable_person_ids.include?(id)
     end
 
     # @return [Enumerable<Building>] Up to five readable records near the mapped building.
