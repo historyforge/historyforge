@@ -10,14 +10,16 @@ module People
 
     # @param person [Person] The record already authorized by the controller.
     # @param evidence [LoadCensusEvidence::Result] The viewer’s authorized census appearances and peers.
+    # @param has_census_records [Boolean] Includes links the viewer cannot read, which still prevent deletion.
     # @param ability [Ability] The visitor's permissions for associated content and editing.
     # @param census_readable [Proc] Checks Census schedule and record visibility for a potential match.
     # @param url_options [Hash] Request URL options for canonical and source links.
-    def initialize(person:, evidence:, ability:, census_readable:, url_options:)
+    def initialize(person:, evidence:, has_census_records:, ability:, census_readable:, url_options:)
       @person = person
       @ability = ability
       @census_readable = census_readable
       @editable = ability.can?(:update, person)
+      @deletable = !has_census_records && ability.can?(:destroy, person)
 
       @census_records = evidence.census_records.sort_by { |record| [record.year, record.id] }
       @census_households = evidence.census_households
@@ -45,6 +47,9 @@ module People
     def json_ld
       PersonJsonLdSerializer.new(@representation).serializable_hash
     end
+
+    # @return [Boolean] Whether the page can offer deletion of an unlinked person.
+    def deletable? = @deletable
 
     # @return [Boolean] Whether the page can offer Person editing and matching tools.
     def editable? = @editable

@@ -54,7 +54,7 @@ RSpec.describe PersonSerializer do
     unlinked = create(:census1910_record, **published, person: create(:person), relation_to_head: 'Son')
     unlinked.update!(person: nil)
 
-    evidence = People::LoadCensusEvidence.call(person: subject_person, readable: ->(row) { row.reviewed? })
+    evidence = People::LoadCensusEvidence.call(records: subject_person.census_records, readable: ->(row) { row.reviewed? })
     record = evidence.census_records.first
     members = evidence.census_households.fetch(record).members
     expect(members).to contain_exactly(fellow, unlinked)
