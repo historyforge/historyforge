@@ -29,7 +29,7 @@ module Buildings
       @photos = evidence.photos
       @audios = evidence.audios
       @videos = evidence.videos
-      @narratives = evidence.narratives
+      @narratives = DetailPageNarratives.call(narratives: evidence.narratives, ability:)
 
       representation = PublicBuildingSerializer.new(building, evidence:, url_options:)
       @canonical_url = representation.canonical_url
