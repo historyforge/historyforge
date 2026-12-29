@@ -76,8 +76,7 @@ module Cms
 
     def page_widget_template_vars
       page.widgets.inject({}) { |hash, widget|
-        callback = widget.access_callback
-        if callback.blank? || !template.respond_to?(callback) || template.send(callback)
+        if Cms::Visibility.allowed?(template, widget.access_callback)
           hash[widget.name] = widget.render
         end
         hash

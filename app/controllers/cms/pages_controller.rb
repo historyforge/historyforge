@@ -87,25 +87,13 @@ class Cms::PagesController < ApplicationController
     page_not_found if @page.blank?
   end
 
+  # Check the page callback even for editors previewing a draft.
   def check_page_access
-    check_access_via_callback
+    raise CanCan::AccessDenied unless Cms::Visibility.allowed?(self, @page.access_callback)
+    return if Cms::Visibility.public_page?(@page)
+    return page_not_found unless can?(:update, @page)
+    return if @page.is_app_page?
 
-    if @page.controller.present? && @page.action.present?
-      page_not_found unless can?(:update, @page)
-    elsif !@page.published?
-      if can?(:update, @page)
-        flash[:notice] = 'This page is not published. You can see it only because you can edit pages.'
-      else
-        page_not_found
-      end
-    end
-  end
-
-  def check_access_via_callback
-    access_callback = @page.access_callback
-    return unless access_callback
-    return unless respond_to?(access_callback)
-
-    raise CanCan::AccessDenied unless public_send(access_callback)
+    flash[:notice] = 'This page is not published. You can see it only because you can edit pages.'
   end
 end
