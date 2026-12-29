@@ -23,12 +23,20 @@ RSpec.describe 'Anonymous Census detail pages', :unverified, type: :request do
       attributes[:post_office] = 'Ithaca' if [1860, 1870].include?(year)
       attributes.merge!(relation_to_head: 'Head', enum_dist: '1') if year >= 1880
       census_record = create(:"census#{year}_record", **attributes)
+      child = attributes.merge(first_name: 'Lucy', middle_name: nil, line_number: 2, sex: 'F', age: nil)
+      child[:relation_to_head] = 'Daughter' if year >= 1880
+      child[year == 1950 ? :birth_month : :age_months] = 4
+      member = create(:"census#{year}_record", **child)
       record_path = census_record_path(year:, id: census_record.id)
       get record_path
 
       expect(response).to have_http_status(:ok)
       expect(document.at_css('h1').text).to eq(CensusRecords::DisplayFields.new(census_record).name)
       expect(document.css('.card-header').map { |heading| heading.text.strip }).to include(a_string_ending_with('Census Scope'), 'Location')
+      row = document.at_css("tr:has(a[href='#{polymorphic_path(member)}'])")
+      expect(row.at_css('a').text).to include('Lucy', 'Brown')
+      expect(row.css('td')[2].text).to eq(year == 1950 ? '<1' : '4mo')
+      expect(row.css('td')[3].text).to eq('Daughter') if year >= 1880
       expect(document.at_css('nav[aria-label="Record navigation"][data-record-navigation]')).to be_present
     end
   end
