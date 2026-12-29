@@ -48,6 +48,7 @@ gem 'sassc'
 gem 'simple_form'
 gem 'slim'
 gem 'sprockets-rails'
+gem 'strong_migrations'
 
 group :development do
   gem 'annotaterb', '~> 4.26', require: false

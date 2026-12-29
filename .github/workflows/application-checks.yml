@@ -24,6 +24,58 @@ jobs:
       - name: Run Brakeman
         run: bin/brakeman
 
+  migrations:
+    name: Migration safety
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env: &rails_env
+      RAILS_ENV: test
+      BASE_URL: localhost:3000
+      RECAPTCHA_SITE_KEY: test-site-key
+      DATABASE_USERNAME: postgres
+      DATABASE_PASSWORD: postgres
+    services: &rails_services
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Install system dependencies
+        timeout-minutes: 6
+        run: &install_rails_dependencies |
+          # Stop on a failed index refresh instead of downloading from stale indexes.
+          if ! timeout 30s sudo apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=0; then
+            echo "::warning::APT index refresh failed; retrying with the MIT Ubuntu mirror"
+            sudo sed -i 's|mirror+file:/etc/apt/apt-mirrors.txt|https://mirrors.mit.edu/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+            sudo apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=0
+          fi
+          sudo apt-get install -y libpq-dev libvips imagemagick postgresql-client
+      - name: Read the Ruby version
+        id: ruby
+        run: awk '$1 == "ruby" { print "version=" $2; exit }' Gemfile.lock >> "$GITHUB_OUTPUT"
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ steps.ruby.outputs.version }}
+          bundler-cache: true
+      - name: Migrate from the first parent schema
+        run: |
+          cp config/database.example.yml config/database.yml
+          # On pull requests the merge commit's first parent is the base branch.
+          git show HEAD^1:db/structure.sql > "$RUNNER_TEMP/base.sql"
+          SCHEMA="$RUNNER_TEMP/base.sql" bin/rails db:create db:schema:load
+          bin/rails db:migrate
+
   assets:
     name: Build test assets
     runs-on: ubuntu-24.04
@@ -67,24 +119,8 @@ jobs:
           - Other browser B
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    env:
-      RAILS_ENV: test
-      BASE_URL: localhost:3000
-      RECAPTCHA_SITE_KEY: test-site-key
-      DATABASE_USERNAME: postgres
-      DATABASE_PASSWORD: postgres
-    services:
-      postgres:
-        image: postgres:15
-        env:
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+    env: *rails_env
+    services: *rails_services
     steps:
       - uses: actions/checkout@v6
         with:
@@ -137,14 +173,7 @@ jobs:
       - name: Install system dependencies
         if: steps.image.outputs.image == ''
         timeout-minutes: 6
-        run: |
-          # Stop on a failed index refresh instead of downloading from stale indexes.
-          if ! timeout 30s sudo apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=0; then
-            echo "::warning::APT index refresh failed; retrying with the MIT Ubuntu mirror"
-            sudo sed -i 's|mirror+file:/etc/apt/apt-mirrors.txt|https://mirrors.mit.edu/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
-            sudo apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=0
-          fi
-          sudo apt-get install -y libpq-dev libvips imagemagick postgresql-client
+        run: *install_rails_dependencies
       - name: Read the Ruby version
         if: steps.image.outputs.image == ''
         id: ruby
