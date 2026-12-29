@@ -10,14 +10,6 @@ RSpec.describe 'CMS picture variants', type: :request do
   let(:picture) { page.widgets.create!(type: 'Cms::Picture', name: 'photo', human_name: 'Photo') }
   let(:path) { picture_path(picture, 'half', 'phone') }
 
-  around do |example|
-    previous = ENV['BASE_URL']
-    ENV['BASE_URL'] = 'www.example.com'
-    example.run
-  ensure
-    ENV['BASE_URL'] = previous
-  end
-
   before do
     bytes = Vips::Image.black(800, 400).pngsave_buffer
     picture.file.attach(io: StringIO.new(bytes), filename: 'photo.png')
