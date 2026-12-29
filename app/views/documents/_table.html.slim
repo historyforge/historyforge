@@ -16,13 +16,22 @@
             = link_to move_to_bottom_document_path(row), class: 'btn btn-sm btn-light', data: { turbo_method: :put } do
               i.fa.fa-long-arrow-down
 
+      - permalink = document_path(row) if row.url.blank? && row.file.attached?
       h3
         - if row.url.present?
-          = link_to row.name, row.url, target: '_blank'
-        - elsif row.file.attached?
-          = link_to row.name, row.file, target: '_blank'
+          - if document_web_url?(row.url)
+            = link_to row.name, row.url, target: '_blank', rel: 'noopener noreferrer'
+          - else
+            = row.name
+            span.badge.bg-danger INVALID URL
+        - elsif permalink
+          = link_to row.name, permalink, target: '_blank', rel: 'noopener'
         - else
           = row.name
-          span.badge.badge-danger MISSING FILE
+          span.badge.bg-danger MISSING FILE
+      - if permalink
+        .mb-2 data-controller="clipboard"
+          = link_to 'Copy permanent link', permalink, class: 'btn btn-sm btn-outline-secondary', data: { action: 'clipboard#copyLink' }
+          span.small.text-muted.ms-2 role="status" data-target="clipboard.status"
       = simple_format row.description
 

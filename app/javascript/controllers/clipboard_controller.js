@@ -15,9 +15,9 @@ export default class extends Controller {
     const url = event.currentTarget.href
     try {
       await navigator.clipboard.writeText(url)
-      this.statusTarget.textContent = 'Summary link copied.'
+      this.statusTarget.textContent = 'Link copied.'
     } catch {
-      window.prompt('Copy this summary link:', url)
+      window.prompt('Copy this link:', url)
     }
   }
 

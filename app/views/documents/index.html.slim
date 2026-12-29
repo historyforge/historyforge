@@ -1,3 +1,6 @@
+- content_for :head do
+  meta name="turbo-cache-control" content="no-cache"
+
 - if params[:document_category_id]
   - set_page_title parent.name
 - else
