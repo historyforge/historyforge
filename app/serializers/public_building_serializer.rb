@@ -84,15 +84,21 @@ class PublicBuildingSerializer < BuildingIndexSerializer
     history_links(@evidence.outgoing_history, :successor_id)
   end
 
+  # @return [Array<Hash>] Year and canonical source URL for each JSON-LD
+  #   citation, without resolving recorded addresses or linked people.
+  def census_citations
+    ordered_observations.map do |observation|
+      { year: observation.year, source_url: census_url(observation) }
+    end
+  end
+
+  # @return [Array<Hash>] Full public API observations in citation order.
   def census_observations
-    @evidence.census_observations
-             .uniq { |observation| [observation.year, observation.record_id] }
-             .sort_by { |observation| [observation.year, observation.record_id] }
-             .map do |observation|
+    ordered_observations.map do |observation|
       {
         year: observation.year,
         record_id: observation.record_id,
-        source_url: routes.polymorphic_url(observation.record, canonical_url_options),
+        source_url: census_url(observation),
         origin_building_id: observation.origin_building_id,
         recorded_address: observation.recorded_address,
         person_url: person_url(observation.record.person_id),
@@ -114,6 +120,16 @@ class PublicBuildingSerializer < BuildingIndexSerializer
 
   private
 
+  def ordered_observations
+    @evidence.census_observations
+             .uniq { |observation| [observation.year, observation.record_id] }
+             .sort_by { |observation| [observation.year, observation.record_id] }
+  end
+
+  def census_url(observation)
+    routes.polymorphic_url(observation.record, canonical_url_options)
+  end
+
   def summary_result
     @summary_result ||= Buildings::Summary.call(building: object, evidence: @evidence)
   end
@@ -131,7 +147,7 @@ class PublicBuildingSerializer < BuildingIndexSerializer
   end
 
   def person_url(person_id)
-    return unless person_id && @evidence.people_by_id.key?(person_id)
+    return unless person_id && @evidence.readable_person_ids.include?(person_id)
 
     routes.person_url(person_id, **canonical_url_options)
   end

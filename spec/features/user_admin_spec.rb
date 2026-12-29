@@ -37,12 +37,14 @@ RSpec.describe "User management" do
     visit users_path
     expect(page).to have_content("Users")
     click_on "Create User"
+    expect(page).to have_current_path(new_user_path)
     expect(page).to have_content("Add New User")
     email = Faker::Internet.email
     login = Faker::FunnyName.name
     fill_in "Email", with: email
     fill_in "Username", with: login
     click_on "Submit"
+    expect(page).to have_current_path(%r{\A/users/\d+\z}, url: false)
     expect(page).to have_content("Showing User \"#{login}\"")
     expect(page).to have_content("An invitation email has been sent to #{email}.")
     expect(ActionMailer::Base.deliveries).to_not be_empty
@@ -57,6 +59,7 @@ RSpec.describe "User management" do
       fill_in("Password", with: "b1g_sekrit")
       fill_in("Repeat password", with: "b1g_sekrit")
       click_on("Set my password")
+      expect(page).to have_current_path(root_path)
       expect(page).to have_content("Welcome to HistoryForge. You are up and running.")
       expect(user.reload.invitation_accepted_at).to be_present
       expect(user).to be_enabled
@@ -67,6 +70,7 @@ RSpec.describe "User management" do
       fill_in("Email", with: user.email)
       fill_in("Password", with: "b1g_sekrit")
       click_on("Volunteer Log In")
+      expect(page).to have_current_path(root_path)
       expect(page).to have_no_content("Volunteer Log In")
     end
   end

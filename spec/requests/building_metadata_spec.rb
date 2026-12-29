@@ -69,6 +69,39 @@ RSpec.describe 'Building search metadata', type: :request do
     expect(page.at_css('head meta[name="description"]')['content']).to eq(prose)
   end
 
+  it 'uses only readable Person IDs for household links and keeps API details out of citation generation' do
+    person = create(:person)
+    row = create(:census1910_record, building:, locality: building.locality, person:, reviewed_at: Time.current,
+                                    street_house_number: '12', street_name: 'Oak')
+    url = "#{origin}#{polymorphic_path(row)}"
+    queries = []
+    listener = ->(event) { queries << event.payload.fetch(:sql) }
+    page = ActiveSupport::Notifications.subscribed(listener, 'sql.active_record') { building_page }
+
+    expect(JSON.parse(metadata_script(page).text).fetch('subjectOf')).to eq([
+      { '@type' => 'CreativeWork', '@id' => "#{url}#census-record", 'url' => url, 'name' => '1910 census record' }
+    ])
+    expect(page.at_css("#building-census-1910 a[href='#{person_path(person)}']")).to be_present
+    expect(queries.grep(/FROM "people"/)).to contain_exactly(a_string_starting_with('SELECT "people"."id" FROM'))
+
+    get api_v1_building_path(building)
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.fetch('census_observations').sole).to include(
+      'source_url' => url, 'person_url' => "#{origin}#{person_path(person)}", 'recorded_address' => row.street_address.squish
+    )
+  end
+
+  it 'does not look up people for unfiltered citations when no households are displayed' do
+    row = create(:census1910_record, person: create(:person), building:, locality: building.locality, reviewed_at: Time.current)
+    queries = []
+    listener = ->(event) { queries << event.payload.fetch(:sql) }
+    page = ActiveSupport::Notifications.subscribed(listener, 'sql.active_record') { building_page(people: 1920) }
+
+    expect(page.at_css('#building-census-1910')).to be_nil
+    expect(JSON.parse(metadata_script(page).text).fetch('subjectOf').pluck('url')).to eq(["#{origin}#{polymorphic_path(row)}"])
+    expect(queries.grep(/FROM "people"/)).to be_empty
+  end
+
   it 'matches the public API citations independently of viewer filters and omits restricted evidence' do
     visible = [resident(1910, 'Clara'), resident(1910, 'Julia'), resident(1920, 'Clara')]
     resident(1910, 'Clara', reviewed_at: nil)
