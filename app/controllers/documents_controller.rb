@@ -1,9 +1,12 @@
 # frozen_string_literal: true
 
 class DocumentsController < ApplicationController
+  include ActiveStorage::SetCurrent
   include MultipartUploads
   include Moveable
   include FastMemoize
+
+  before_action :no_store, only: %i[index show]
 
   def index
     authorize! :read, Document
@@ -14,20 +17,33 @@ class DocumentsController < ApplicationController
         @categories = DocumentCategory
                         .order(:position)
                         .joins(:documents)
+                        .merge(visible_documents)
                         .group('document_categories.id')
-                        .having('COUNT(documents.id) > 0')
                         .select('document_categories.*, COUNT(documents.id) AS documents_count')
-        if Current.locality_id
-          @categories = @categories
-                          .joins('LEFT JOIN documents_localities ON documents_localities.document_id=documents.id')
-                          .where('locality_id IS NULL OR locality_id=?', Current.locality_id)
-
-        end
       end
     else
       @documents = collection.group_by(&:document_category_id)
       @categories = DocumentCategory.order(:position)
     end
+  end
+
+  # Resolve the current attachment on each visit. Only the configured storage
+  # service may supply a cross-host redirect, never a document's external URL.
+  # @return [void] Out-of-scope records are indistinguishable from missing ones.
+  def show
+    scope = visible_documents
+    scope = scope.where(document_category_id: params[:document_category_id]) if params[:document_category_id]
+    document = scope.find_by(id: params[:id])
+    return head :not_found unless document
+
+    authorize! :read, document
+    return head :not_found if document.url.present?
+    return render plain: 'Missing file for this document.', status: :not_found unless document.file.attached?
+
+    blob = document.file.blob
+    raise 'Document downloads require private storage' if blob.service.public?
+
+    redirect_to blob.url, allow_other_host: true
   end
 
   def new
@@ -81,12 +97,16 @@ class DocumentsController < ApplicationController
     document.permit :file, :name, :description, :document_category_id, :url, :available_to_public, locality_ids: []
   end
 
+  # @return [ActiveRecord::Relation<Document>] Includes unassigned documents
+  #   in every locality and all localities when the visitor has selected none.
+  def visible_documents
+    Document.authorized_for(current_user).for_locality_id(Current.locality_id)
+  end
+
   def collection
-    (parent&.documents || Document)
-      .authorized_for(current_user)
-      .includes(file_attachment: :blob)
-      .order(:position)
-      .for_locality_id(Current.locality_id)
+    scope = visible_documents
+    scope = scope.where(document_category: parent) if parent
+    scope.includes(file_attachment: :blob).order(:position)
   end
   memoize :collection
 
