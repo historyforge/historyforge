@@ -255,6 +255,21 @@ RSpec.describe 'Anonymous Building detail action cache', type: :request do
     expect(response.headers['Set-Cookie']).to be_nil
   end
 
+  it 'renders live map layers and reports the error if the HTML cache read fails' do
+    overlay = MapOverlay.create!(name: 'Live atlas', active: true)
+    html_key = satisfy do |key|
+      Array(key).first == Buildings::DetailPageCache::NAMESPACE && key.include?('html')
+    end
+    allow(store).to receive(:read).and_call_original
+    allow(store).to receive(:read).with(html_key, any_args).and_raise(IOError)
+
+    get path
+    expect(response).to have_http_status(:ok)
+    expect(cache_status).to eq('ERROR')
+    state = JSON.parse(response.parsed_body.at_css('#miniforge')['data-initial-state'])
+    expect(state.fetch('layers').fetch('layers').pluck('id')).to include(overlay.id)
+  end
+
   it 'delivers the public document if the cache write fails' do
     html_key = satisfy do |key|
       Array(key).first == Buildings::DetailPageCache::NAMESPACE && key.include?('html')

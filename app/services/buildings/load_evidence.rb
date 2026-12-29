@@ -64,8 +64,9 @@ module Buildings
       @narratives ||= @building.narratives.accessible_by(@ability).to_a
     end
 
-    def people_by_id
-      @people_by_id ||= Person.accessible_by(@ability).where(id: @records.filter_map(&:person_id)).index_by(&:id)
+    # @return [Set<Integer>] IDs authorized for household links and API URLs.
+    def readable_person_ids
+      @readable_person_ids ||= Person.accessible_by(@ability).where(id: @records.filter_map(&:person_id)).pluck(:id).to_set
     end
 
     private
