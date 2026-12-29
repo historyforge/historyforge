@@ -1,42 +1,53 @@
 # frozen_string_literal: true
 
 module Buildings
-  # Nearby markers shared by the detail map and its address links.
-  class DetailPageNeighbors
-    FIELDS = %i[id name lat lon year_earliest year_latest building_types_mask].freeze
+  # Authorized neighbors for the Building detail map and Forge's Nearby tab.
+  class FindNeighbors
+    MARKER_FIELDS = %i[id name lat lon year_earliest year_latest building_types_mask distance].freeze
+    FORGE_ADDRESS_FIELDS = %i[id building_id is_primary house_number prefix name suffix city].freeze
 
-    # @param building [Building] The geocoded center of the detail map.
+    # @param building [Building] The authorized center of the search.
     # @param ability [Ability] The viewer's permissions, applied before ranking.
-    # @return [Array<Building>] Up to five read-only markers with addresses,
-    #   ordered by spherical distance and then ID for coincident or tied markers.
-    def self.call(building:, ability:)
-      new(building:, ability:).call
-    end
-
     def initialize(building:, ability:)
       @building = building
       @ability = ability
     end
 
-    def call
-      rows = Building.find_by_sql(sql, binds, preparable: true)
-      rows.each(&:readonly!)
-      ActiveRecord::Associations::Preloader.new(records: rows, associations: :addresses).call
-      rows
+    # @return [Array<Building>] Up to five read-only map markers with distance
+    #   and complete addresses for the dated links on the detail page.
+    def for_detail_page
+      neighbors(fields: MARKER_FIELDS, limit: 5)
+    end
+
+    # @return [Array<Building>] Up to eight read-only IDs with the address
+    #   fields needed by Building#primary_street_address, including alternate
+    #   addresses so the model retains control of primary address selection.
+    def for_forge
+      neighbors(fields: [:id], limit: 8, address_scope: Address.select(*FORGE_ADDRESS_FIELDS).readonly)
     end
 
     private
 
+    # Both views omit neighbors for centers without latitude and break ties by ID.
+    def neighbors(fields:, limit:, address_scope: nil)
+      return [] unless @building.lat?
+
+      rows = Building.find_by_sql(sql(fields, limit), binds, preparable: true)
+      rows.each(&:readonly!)
+      ActiveRecord::Associations::Preloader.new(records: rows, associations: :addresses, scope: address_scope).call
+      rows
+    end
+
     # A candidate beyond the radius cannot displace one inside it. Limiting
     # first avoids repeating the distance expression in the candidate scan.
-    def sql
+    def sql(fields, limit)
       nearest = Building.accessible_by(@ability)
-                        .select(*FIELDS, "#{distance_sql} AS distance")
+                        .select(*(fields - [:distance]), "#{distance_sql} AS distance")
                         .where('buildings.lat BETWEEN $3 AND $4 AND buildings.lon BETWEEN $5 AND $6')
                         .where('buildings.id != $7')
-                        .order(:distance, :id).limit(5)
+                        .order(:distance, :id).limit(limit)
       <<~SQL
-        SELECT * FROM (#{nearest.to_sql}) nearest
+        SELECT #{fields.join(', ')} FROM (#{nearest.to_sql}) nearest
         WHERE distance BETWEEN 0 AND $8
         ORDER BY distance, id
       SQL

@@ -63,9 +63,7 @@ module Buildings
 
     # @return [Array<Building>] The same ordered markers for the map and fallback links.
     def nearby_buildings
-      return [] unless building.lat?
-
-      @nearby_buildings ||= DetailPageNeighbors.call(building:, ability: @ability)
+      @nearby_buildings ||= FindNeighbors.new(building:, ability: @ability).for_detail_page
     end
 
     # @return [Hash] Center, locality overlays, and readable markers for the browser map.
