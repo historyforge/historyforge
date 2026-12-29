@@ -18,19 +18,12 @@
 
 class Cms::Document < Cms::PageWidget
 
-  has_one_attached :file
+  include Cms::MediaWidget
 
   json_attribute :title, as: :string
   json_attribute :description, as: :string
 
-  before_save :cache_html
-
-  # @return [String, false] A relative download path, or false when no file is attached.
-  def url
-    file.attached? && Rails.application.routes.url_helpers.rails_blob_path(file, only_path: true)
-  end
-
-  # @return [ActiveSupport::SafeBuffer] The document link and optional caption for the widget cache.
+  # @return [ActiveSupport::SafeBuffer] The document link and optional caption for the published widget.
   def render
     DocumentRenderer.new(self).render
   end

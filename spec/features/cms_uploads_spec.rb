@@ -1,34 +1,72 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
-require 'tempfile'
 require 'vips'
 
-RSpec.describe 'CMS direct uploads', type: :feature do
-  scenario 'uploads a picture directly and attaches it when the page is saved' do
+RSpec.describe 'CMS media uploads', type: :feature do
+  # One tenth of a second of silent mono PCM at 8 kHz.
+  def wave
+    ['RIFF', 836, 'WAVEfmt ', 16, 1, 1, 8000, 8000, 1, 8, 'data', 800].pack('a4Va8VvvVVvva4V') + "\x80".b * 800
+  end
+
+  scenario 'adds all three sections with JavaScript and saves their files together' do
     sign_in create(:administrator)
     cms_page = Cms::Page.create!(title: 'Upload test', url_path: '/upload-test')
-    picture = cms_page.widgets.create!(type: 'Cms::Picture', name: 'picture', human_name: 'Picture')
+    visit edit_cms_page_path(cms_page)
 
-    Tempfile.create(['cms-picture', '.jpg']) do |file|
-      bytes = Vips::Image.black(20, 10).jpegsave_buffer
-      file.binmode
-      file.write(bytes)
-      file.flush
-
-      visit edit_cms_page_path(cms_page)
-      within('.nav-tabs') do
-        click_link 'Media'
-        click_link 'Picture'
+    files = { 'picture.jpg' => Vips::Image.black(20, 10).jpegsave_buffer,
+              'document.pdf' => Rails.root.join('spec/fixtures/files/blank.pdf').binread, 'audio.wav' => wave }
+    Dir.mktmpdir do |dir|
+      files.each do |filename, bytes|
+        type = File.basename(filename, '.*')
+        path = File.join(dir, filename)
+        File.binwrite(path, bytes)
+        find('#add-section .dropdown-toggle').click
+        accept_prompt(with: type) { find("#add-#{type}-button").click }
+        within('.page-section.active') do
+          attach_file(type == 'document' ? 'Upload file' : 'File to upload', path)
+        end
       end
-      page.execute_script("document.addEventListener('direct-upload:end', () => { sessionStorage.setItem('cms-upload-finished', 'true') })")
-      attach_file 'File to upload', file.path
-      find('#cms-page-form input[type="submit"]', match: :first).click
-
+      click_button 'Save & Edit'
       expect(page).to have_content('Successfully updated page')
-      expect(page.evaluate_script("sessionStorage.getItem('cms-upload-finished')")).to eq('true')
-      expect(picture.reload.file).to be_attached
-      expect(picture.file.download).to eq(bytes)
+      expect(page).to have_current_path(edit_cms_page_path(cms_page))
+      widgets = cms_page.widgets.reload.index_by(&:name)
+      expect(widgets.keys).to match_array(%w[picture document audio])
+      files.each do |filename, bytes|
+        widget = widgets.fetch(File.basename(filename, '.*'))
+        expect(widget.file.filename.to_s).to eq(filename)
+        expect(widget.file.download).to eq(bytes)
+      end
+    ensure
+      cms_page.widgets.reload.each { |widget| widget.file.purge }
+    end
+  end
+
+  scenario 'corrects a rejected picture in an existing section without losing the form' do
+    sign_in create(:administrator)
+    cms_page = Cms::Page.create!(title: 'Picture test', url_path: '/picture-test')
+    picture = cms_page.widgets.create!(type: 'Cms::Picture', name: 'picture', human_name: 'Picture')
+    visit edit_cms_page_path(cms_page)
+    within('.nav-tabs') do
+      click_link 'Media'
+      click_link 'Picture'
+    end
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, 'picture.jpg')
+      File.binwrite(path, 'Invalid image')
+      attach_file 'File to upload', path
+      click_button 'Save & Edit'
+      expect(page).to have_css('#alerts [role="alert"]', text: 'File contents and extension')
+      expect(picture.reload.file).not_to be_attached
+
+      bytes = Vips::Image.black(20, 10).jpegsave_buffer
+      replacement = File.join(dir, 'replacement.jpg')
+      File.binwrite(replacement, bytes)
+      attach_file 'File to upload', replacement
+      click_button 'Save & Edit'
+      expect(page).to have_content('Successfully updated page')
+      expect(picture.reload.file.download).to eq(bytes)
+    ensure
       picture.file.purge
     end
   end

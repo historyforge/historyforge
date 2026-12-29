@@ -18,13 +18,10 @@
 
 class Cms::Audio < Cms::PageWidget
 
-  has_one_attached :file
-  # delegate :url, :current_path, :content_type, :filename, :to => :file
+  include Cms::MediaWidget
 
   json_attribute :title, as: :string
   json_attribute :description, as: :string
-
-  before_save :cache_html
 
   def render
     AudioRenderer.new(self).render
@@ -48,11 +45,10 @@ class Cms::Audio < Cms::PageWidget
       html << content_tag(:p, audio.description, class: 'caption') if audio.description?
 
       # put them together
-      html_options = { class: 'cms-slide cms-audio ' }
-      html_options[:class] << audio.css_class if audio.css_class?
+      html_options = { class: ['cms-slide', 'cms-audio', audio.css_class.presence] }
       html_options[:id] = audio.css_id if audio.css_id?
       if audio.css_clear.present? && audio.css_clear != 'none'
-        html_options[:style] << "clear: #{audio.css_clear};"
+        html_options[:style] = "clear: #{audio.css_clear};"
       end
 
       content_tag :div, html, html_options

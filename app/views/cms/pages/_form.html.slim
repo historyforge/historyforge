@@ -13,7 +13,7 @@
           a.dropdown-item data-turbo="false" id="add-embed-button" = t('cms.add.embed')
           a.dropdown-item data-turbo="false" id="add-audio-button" = t('cms.add.audio')
 
-= simple_form_for @page, wrapper: :horizontal_form, html: { id: 'cms-page-form' } do |form|
+= simple_form_for @page, wrapper: :horizontal_form, html: { id: 'cms-page-form', multipart: true } do |form|
   - if @page.persisted?
     - content_for :html_end do
       link rel="stylesheet" type="text/css" href="https://unpkg.com/trix@2.1.19/dist/trix.css"
