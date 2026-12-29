@@ -64,6 +64,19 @@ class CensusRecordSearch < SearchQueryBuilder
 
   memoize :scoped
 
+  # Only the unrestricted default order matches the page index. Restored
+  # criteria and the selected locality apply even to a bare navigation URL.
+  # @param neighbor_key [:previous_id, :next_id] Direction in the ordered grid.
+  # @return [Integer, nil] Adjacent readable ID with wraparound, or nil outside the search.
+  def adjacent_record_id(record_id, neighbor_key)
+    return super if active? || scope.present? || Current.locality_id
+
+    ordering = sort_columns
+    return super unless ordering.empty? || ordering == [['census_scope', 'asc']]
+
+    CensusRecords::PageNeighbor.new(readable_records, census_page_sort_expressions).call(record_id, neighbor_key)
+  end
+
   # Finds the neighbors in the full filtered grid, without the grid's pagination.
   # @param record_id [Integer] The current record's primary key.
   # @return [Hash, nil] Previous and next IDs with wraparound, or nil when the record is outside the results.
@@ -204,6 +217,8 @@ class CensusRecordSearch < SearchQueryBuilder
     end
   end
 
+  # Shared by grid sorting and indexed navigation. District numbers sort
+  # numerically first, with the original text distinguishing e.g. 10 and 10A.
   def census_page_sort_expressions
     table = entity_class.arel_table
     page = [table[:page_number], table[:page_side], table[:line_number]]
