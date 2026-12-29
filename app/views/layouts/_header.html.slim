@@ -50,7 +50,7 @@ header data-turbo-permanent="true" id="main-header"
                   span.badge.badge-danger id="editor-badge" style="#{flags_count > 0 ? '' : 'display: none;'}"
                     = flags_count
 
-          = render 'layouts/locality_picker'
+          = render 'layouts/locality_picker', localities: localities
 
           li.nav-item= link_to 'The Forge', forge_path, class: 'nav-link'
           li.nav-item.dropdown
@@ -59,12 +59,12 @@ header data-turbo-permanent="true" id="main-header"
             .dropdown-menu.dropdown-menu-lg-end.two-column-dropdown
               .row.row-cols-1.row-cols-lg-2.g-0
                 .col
-                  - CensusYears.each_visible_to_user(user_signed_in?) do |year|
+                  - years.each do |year|
                     = link_to "#{year} US Census", census_records_path(year: year), class: 'dropdown-item'
                 .col
                   = link_to 'Buildings', buildings_path, class: 'dropdown-item'
                   = link_to 'All People', people_path, class: 'dropdown-item'
-                  = link_to AppConfig[:document_page_title] || 'Resources & Credits', documents_path, class: 'dropdown-item'
+                  = link_to document_title, documents_path, class: 'dropdown-item'
                   = link_to "Photographs", photographs_path, class: 'dropdown-item'
                   = link_to 'Audio Recordings', audios_path, class: 'dropdown-item'
                   = link_to 'Videos', videos_path, class: 'dropdown-item'
