@@ -61,18 +61,9 @@ module Buildings
       id if id && evidence.readable_person_ids.include?(id)
     end
 
-    # Geocoder still selects distance for ordering. The map and its fallback
-    # links need only marker fields and addresses, unlike the merge dialog.
-    # @return [Enumerable<Building>] Up to five authorized, read-only neighbors.
+    # @return [Array<Building>] The same ordered markers for the map and fallback links.
     def nearby_buildings
-      return [] unless building.lat?
-
-      @nearby_buildings ||= building.nearbys(
-        Building::NEARBY_DISTANCE,
-        select: 'buildings.id, buildings.name, buildings.lat, buildings.lon, buildings.year_earliest, ' \
-                'buildings.year_latest, buildings.building_types_mask',
-        select_bearing: false
-      ).merge(Building.accessible_by(@ability)).includes(:addresses).limit(5).readonly
+      @nearby_buildings ||= FindNeighbors.new(building:, ability: @ability).for_detail_page
     end
 
     # @return [Hash] Center, locality overlays, and readable markers for the browser map.
