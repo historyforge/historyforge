@@ -433,6 +433,16 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     expect(warm(building_path(child))).to include('predecessor called Orchard Mill')
   end
 
+  it 'refreshes the building address when only the short name starts matching Place' do
+    locality = track(create(:locality, name: 'Town of Caroline', short_name: 'Caroline Town'))
+    address = build(:address, house_number: '1', prefix: nil, name: 'Main', suffix: 'St', city: 'Caroline')
+    building = track(create(:building, :reviewed, locality:, addresses: [address]))
+
+    expect(warm(building_path(building))).to include('1 Main St, Caroline, Town of Caroline')
+    locality.update!(short_name: 'Caroline')
+    expect(warm(building_path(building))).to include('1 Main St Town of Caroline')
+  end
+
   it 'refreshes locality labels only on pages that use them' do
     locality = track(create(:locality))
     other = track(create(:locality))

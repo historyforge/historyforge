@@ -55,7 +55,7 @@ div.mb-3.clearfix.d-flex.justify-content-between
                 - page.incoming_history.each do |transition|
                   = render 'buildings/main/transition', transition: transition, other: transition.predecessor, direction: :incoming
                 - fields.addresses.each do |address|
-                  = address.address_with_locality
+                  = fields.address_with_locality(address)
                   - if address.year?
                     = " (as of #{address.year})"
                   br

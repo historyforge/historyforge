@@ -52,14 +52,16 @@ module DetailPages
       People::DetailPageDependencies.expire_building_narratives(ids) if marker_changed
     end
 
-    # Public pages load the picker options separately. Only the Census label
-    # and the Building's place name are embedded in their respective pages.
+    # Building addresses compare Place with both Locality names. Census
+    # and People pages use the short name for their labels.
     def self.locality_updated(locality)
       if locality.saved_change_to_short_name?
         CensusRecords::DetailPageDependencies.expire_linked(:locality_id, [locality.id])
         People::DetailPageDependencies.locality_changed(locality.id)
       end
-      Buildings::DetailPageDependencies.locality_changed(locality.id) if locality.saved_change_to_name?
+      if locality.saved_change_to_name? || locality.saved_change_to_short_name?
+        Buildings::DetailPageDependencies.locality_changed(locality.id)
+      end
     end
 
     # Review changes affect Census links and Person pages that show the building.

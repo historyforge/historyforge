@@ -75,10 +75,6 @@ class Address < ApplicationRecord
     [house_number, prefix, name, suffix, place].compact_blank.join(' ')
   end
 
-  def address_with_locality
-    address(place: building.locality&.name).squish
-  end
-
   # @param place [String, nil] Place to append, defaulting to the recorded city.
   # @return [String] The address with its effective year when known.
   def address_with_year(place: city)

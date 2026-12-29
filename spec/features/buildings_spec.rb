@@ -280,9 +280,9 @@ RSpec.describe "buildings" do
     using_session(:guest) do
       visit building_path(building)
       within(:xpath, '//dt[normalize-space(.)="Address"]/following-sibling::dd[1]') do
-        expect(page).to have_text('207 N Adams St Town of Ithaca (as of 1925)')
-        expect(page).to have_text('15 Adams St Town of Ithaca (as of 1899)')
-        expect(page).to have_text('17 Adams St Town of Ithaca')
+        expect(page).to have_text('207 N Adams St, Ithaca, Town of Ithaca (as of 1925)')
+        expect(page).to have_text('15 Adams St, Ithaca, Town of Ithaca (as of 1899)')
+        expect(page).to have_text('17 Adams St, Ithaca, Town of Ithaca')
         expect(page).to have_link('Split from 13 Adams St', href: building_path(earlier))
         expect(page).to have_link('Combined into 209 Adams St', href: building_path(later))
         expect(page).to have_text('First year recorded separately: 1889')
