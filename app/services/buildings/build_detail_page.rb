@@ -11,12 +11,17 @@ module Buildings
     def self.find_building(id)
       building = Building.select(<<~SQL.squish).find(id)
         buildings.*,
+        EXISTS (SELECT 1 FROM buildings child WHERE child.parent_id = buildings.id) AS linked_children,
+        EXISTS (SELECT 1 FROM buildings unit WHERE unit.combined_into_id = buildings.id) AS linked_combined_from,
         EXISTS (SELECT 1 FROM audios_buildings WHERE building_id = buildings.id) AS linked_audios,
         EXISTS (SELECT 1 FROM buildings_videos WHERE building_id = buildings.id) AS linked_videos,
         EXISTS (SELECT 1 FROM buildings_narratives WHERE building_id = buildings.id) AS linked_narratives,
         EXISTS (SELECT 1 FROM architects_buildings WHERE building_id = buildings.id) AS linked_architects,
         EXISTS (SELECT 1 FROM annotations WHERE building_id = buildings.id) AS linked_annotations
       SQL
+      # Both history links and Census source selection consult these collections.
+      building.association(:children).loaded! unless building.linked_children
+      building.association(:combined_from).loaded! unless building.linked_combined_from
       building.association(:architects).loaded! unless building.linked_architects
       building
     end
