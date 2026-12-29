@@ -28,6 +28,7 @@ module ApplicationHelper
     end
   end
 
+  # @return [ActiveSupport::SafeBuffer, nil] notice or error markup, with notices taking precedence
   def flash_messages
     if flash[:notice].present?
       alert_message 'success', flash[:notice]

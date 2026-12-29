@@ -29,6 +29,17 @@ RSpec.describe 'Sign-in analytics' do
   context 'when the installation configures a GA4 measurement ID' do
     let(:measurement_id) { 'G-TEST12345' }
 
+    scenario 'shows the reset instructions notice after returning to sign-in', :js do
+      user = create(:administrator)
+      visit new_user_password_path
+      fill_in 'user_email', with: user.email
+      find('input[type="submit"]').click
+
+      expect(page).to have_current_path(new_user_session_path)
+      expect(page).to have_css('#alerts .alert-success', text: I18n.t('devise.passwords.send_instructions'))
+      expect(page.evaluate_script('typeof window.dataLayer')).to eq('undefined')
+    end
+
     scenario 'uses the direct tag instead of the legacy tag and clears it on sign-in', :js do
       visit root_path
       expect(page).to have_css('script[src*="/gtag/js?id=G-TEST12345"]', visible: :all)
