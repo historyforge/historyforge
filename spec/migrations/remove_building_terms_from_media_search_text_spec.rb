@@ -1,9 +1,12 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
-require Rails.root.join('db/migrate/20261224000000_remove_building_terms_from_media_search_text')
 
-RSpec.describe RemoveBuildingTermsFromMediaSearchText do
+RSpec.describe 'RemoveBuildingTermsFromMediaSearchText' do
+  let(:migration) do
+    ActiveRecord::Base.connection_pool.migration_context.migrations.index_by(&:name).fetch('RemoveBuildingTermsFromMediaSearchText')
+  end
+
   it 'removes stored building names and addresses, including terms from disconnected buildings' do
     editor = create(:administrator)
     address = build(:address, name: 'Brickyard', house_number: '14')
@@ -32,7 +35,7 @@ RSpec.describe RemoveBuildingTermsFromMediaSearchText do
     timestamps = expected_text.keys.to_h { |asset| [asset, asset.reload.updated_at] }
 
     expect(DetailPages::SharedDependencies).not_to receive(:media_changed)
-    ActiveRecord::Migration.suppress_messages { described_class.new.migrate(:up) }
+    ActiveRecord::Migration.suppress_messages { migration.migrate(:up) }
 
     expected_text.each do |asset, text|
       expect(asset.reload).to have_attributes(searchable_text: text, updated_at: timestamps.fetch(asset))

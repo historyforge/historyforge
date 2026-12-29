@@ -1,9 +1,12 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
-require Rails.root.join('db/migrate/20261202000000_add_building_combination')
 
-RSpec.describe AddBuildingCombination do
+RSpec.describe 'AddBuildingCombination' do
+  let(:migration) do
+    ActiveRecord::Base.connection_pool.migration_context.migrations.index_by(&:name).fetch('AddBuildingCombination')
+  end
+
   it 'adds combination columns without rewriting dated or undated splits or census attachments' do
     locality = create(:locality)
     parent = create(:building, locality:)
@@ -13,8 +16,8 @@ RSpec.describe AddBuildingCombination do
     connection = Building.connection
 
     ActiveRecord::Migration.suppress_messages do
-      described_class.new.migrate(:down)
-      described_class.new.migrate(:up)
+      migration.migrate(:down)
+      migration.migrate(:up)
     end
 
     expect(connection.table_exists?(:building_transitions)).to be(false)
