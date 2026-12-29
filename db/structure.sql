@@ -4315,6 +4315,13 @@ CREATE INDEX index_census_1850_records_on_created_by_id ON public.census_1850_re
 
 
 --
+-- Name: index_census_1850_records_on_household; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1850_records_on_household ON public.census_1850_records USING btree (locality_id, family_id);
+
+
+--
 -- Name: index_census_1850_records_on_locality_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4361,6 +4368,13 @@ CREATE INDEX index_census_1860_records_on_building_id ON public.census_1860_reco
 --
 
 CREATE INDEX index_census_1860_records_on_created_by_id ON public.census_1860_records USING btree (created_by_id);
+
+
+--
+-- Name: index_census_1860_records_on_household; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1860_records_on_household ON public.census_1860_records USING btree (locality_id, family_id);
 
 
 --
@@ -4413,6 +4427,13 @@ CREATE INDEX index_census_1870_records_on_created_by_id ON public.census_1870_re
 
 
 --
+-- Name: index_census_1870_records_on_household; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1870_records_on_household ON public.census_1870_records USING btree (locality_id, family_id);
+
+
+--
 -- Name: index_census_1870_records_on_locality_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4459,6 +4480,13 @@ CREATE INDEX index_census_1880_records_on_building_id ON public.census_1880_reco
 --
 
 CREATE INDEX index_census_1880_records_on_created_by_id ON public.census_1880_records USING btree (created_by_id);
+
+
+--
+-- Name: index_census_1880_records_on_household; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1880_records_on_household ON public.census_1880_records USING btree (locality_id, family_id, enum_dist);
 
 
 --
@@ -4511,6 +4539,13 @@ CREATE INDEX index_census_1900_records_on_data ON public.census_1900_records USI
 
 
 --
+-- Name: index_census_1900_records_on_household; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1900_records_on_household ON public.census_1900_records USING btree (locality_id, family_id, enum_dist);
+
+
+--
 -- Name: index_census_1900_records_on_locality_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4560,6 +4595,13 @@ CREATE INDEX index_census_1910_records_on_data ON public.census_1910_records USI
 
 
 --
+-- Name: index_census_1910_records_on_household; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1910_records_on_household ON public.census_1910_records USING btree (locality_id, family_id, enum_dist);
+
+
+--
 -- Name: index_census_1910_records_on_locality_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4602,6 +4644,13 @@ CREATE INDEX index_census_1920_records_on_building_id ON public.census_1920_reco
 
 
 --
+-- Name: index_census_1920_records_on_household; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1920_records_on_household ON public.census_1920_records USING btree (locality_id, family_id, enum_dist);
+
+
+--
 -- Name: index_census_1920_records_on_locality_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4641,6 +4690,13 @@ CREATE INDEX index_census_1930_records_on_building_id ON public.census_1930_reco
 --
 
 CREATE INDEX index_census_1930_records_on_created_by_id ON public.census_1930_records USING btree (created_by_id);
+
+
+--
+-- Name: index_census_1930_records_on_household; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1930_records_on_household ON public.census_1930_records USING btree (locality_id, family_id, enum_dist);
 
 
 --
@@ -4707,6 +4763,13 @@ CREATE INDEX index_census_1940_records_on_created_by_id ON public.census_1940_re
 
 
 --
+-- Name: index_census_1940_records_on_household; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1940_records_on_household ON public.census_1940_records USING btree (locality_id, family_id, enum_dist);
+
+
+--
 -- Name: index_census_1940_records_on_locality_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -4753,6 +4816,13 @@ CREATE INDEX index_census_1950_records_on_building_id ON public.census_1950_reco
 --
 
 CREATE INDEX index_census_1950_records_on_created_by_id ON public.census_1950_records USING btree (created_by_id);
+
+
+--
+-- Name: index_census_1950_records_on_household; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_census_1950_records_on_household ON public.census_1950_records USING btree (locality_id, family_id, enum_dist);
 
 
 --
@@ -6101,6 +6171,7 @@ ALTER TABLE ONLY public.buildings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261229000001'),
 ('20261229000000'),
 ('20261228000001'),
 ('20261228000000'),
