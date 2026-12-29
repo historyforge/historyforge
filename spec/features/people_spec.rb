@@ -222,7 +222,10 @@ RSpec.describe 'people' do
       expect(page).to have_link(href: polymorphic_path(relative_record))
     end
     expect(page).to have_no_css('html[aria-busy="true"]')
-    click_button 'Cards'
+    # Turbo can clear aria-busy while the page is still scrolling back to the top.
+    cards = find_button('Cards')
+    scroll_to(cards, align: :center)
+    cards.click
     expect(page).to have_css('button[aria-pressed="true"]', text: 'Cards')
     expect(page).to have_css('#person-census-cards')
     expect(page).to have_no_css('#person-census-table')
