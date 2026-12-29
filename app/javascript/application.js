@@ -12,6 +12,7 @@ import './js/record_navigation'
 import './controllers'
 import { loadMaps } from './loadMaps'
 import { Notifier } from '@airbrake/browser'
+import { airbrakeOptions } from './airbrakeOptions'
 
 const safariExtensionRejection = Symbol('Safari extension rejection')
 const safariExtensionMessage = 'Invalid call to runtime.sendMessage(). Tab not found.'
@@ -39,9 +40,7 @@ class BrowserErrorNotifier extends Notifier {
 if (window.airbrakeCreds && window.env === 'production') {
   const applicationScript = document.currentScript?.src
   const airbrake = new BrowserErrorNotifier({
-    projectId: window.airbrakeCreds.app_id,
-    projectKey: window.airbrakeCreds.api_key,
-    host: window.airbrakeCreds.host,
+    ...airbrakeOptions(window.airbrakeCreds),
     environment: 'production'
   })
 

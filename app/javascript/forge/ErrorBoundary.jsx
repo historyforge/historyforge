@@ -1,16 +1,13 @@
 import React from 'react'
 import { Notifier } from '@airbrake/browser'
+import { airbrakeOptions } from '../airbrakeOptions'
 
 class ErrorBoundary extends React.PureComponent {
   constructor(props) {
     super(props)
     this.state = { hasError: false }
     if (window.airbrakeCreds) {
-      this.airbrake = new Notifier({
-        projectId: window.airbrakeCreds.app_id,
-        projectKey: window.airbrakeCreds.api_key,
-        host: window.airbrakeCreds.host
-      })
+      this.airbrake = new Notifier(airbrakeOptions(window.airbrakeCreds))
     }
   }
 

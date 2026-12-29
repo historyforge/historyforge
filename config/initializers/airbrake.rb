@@ -23,7 +23,12 @@ Airbrake.configure do |c|
   c.project_key = ENV.fetch('AIRBRAKE_KEY', nil)
   c.performance_stats = false
 
-  c.host = ENV.fetch('AIRBRAKE_URL', nil)
+  # The gem polls Airbrake's hosted settings service independently of the
+  # notice endpoint. Custom servers own their project IDs and settings.
+  if (host = ENV['AIRBRAKE_URL'].presence)
+    c.remote_config = false unless host.delete_suffix('/') == c.error_host
+    c.error_host = host
+  end
 
   # Configures the root directory of your project. Expects a String or a
   # Pathname, which represents the path to your project. Providing this option
