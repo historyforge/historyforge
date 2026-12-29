@@ -11,21 +11,26 @@ const code = buildSync({
   external: ['./js/*', './passkeys', './controllers', './loadMaps', '@hotwired/turbo-rails'],
 }).outputFiles[0].text
 
-function loadApplication(userAgent) {
+function loadApplication(userAgent, host = 'https://airbrake.example.test') {
   const events = new EventTarget()
   const notices = []
+  const requests = []
+  const polls = []
   const window = {
     env: 'production',
-    airbrakeCreds: { app_id: 1, api_key: 'test', host: 'https://airbrake.example.test' },
+    airbrakeCreds: { app_id: 1, api_key: 'test', host },
     addEventListener: events.addEventListener.bind(events),
     navigator: { userAgent },
     require: () => ({}),
     document: new EventTarget(),
-    fetch(_url, { body }) {
+    fetch(url, { body }) {
+      requests.push(url)
+      if (!body) return Promise.resolve({ status: 404 })
       notices.push(JSON.parse(body))
       return Promise.resolve({ status: 204 })
     },
-    setInterval() {},
+    setInterval(fn, delay) { if (delay === 0) polls.push(fn) },
+    clearInterval() {},
     setTimeout() {},
   }
   window.document.currentScript = { src: applicationScript }
@@ -39,8 +44,22 @@ function loadApplication(userAgent) {
     window.onerror?.(message, filename, lineno, colno, error)
   }
 
-  return { events, notices, reportError }
+  return { events, notices, reportError, requests, polls }
 }
+
+test('custom error hosts receive notices without sending the project ID to Airbrake settings', () => {
+  const { requests, polls, reportError } = loadApplication()
+  polls.forEach(poll => poll())
+  reportError({ error: new Error('test') })
+  assert.deepEqual(requests, ['https://airbrake.example.test/api/v3/projects/1/notices?key=test'])
+})
+
+test('the default Airbrake API retains hosted settings', () => {
+  const { requests, polls } = loadApplication(undefined, 'https://api.airbrake.io')
+  polls.forEach(poll => poll())
+  assert.equal(requests.length, 1)
+  assert.equal(new URL(requests[0]).hostname, 'notifier-configs.airbrake.io')
+})
 
 test('window errors preserve the exception message and original stack', () => {
   const { notices, reportError } = loadApplication()

@@ -97,7 +97,7 @@ the app has not been deployed yet. Keep passwords and application secrets privat
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD` | Outgoing mail service connection. |
 | `RAILS_MAX_THREADS` | Puma threads and the container database connection pool; tune together with memory and workload. |
 | `FACEBOOK_LOGIN_APP_ID`, `FACEBOOK_LOGIN_SECRET` | Optional OAuth credentials read during initialization. |
-| `AIRBRAKE_ID`, `AIRBRAKE_KEY`, `AIRBRAKE_URL` | Optional error reporting configuration. |
+| `AIRBRAKE_ID`, `AIRBRAKE_KEY`, `AIRBRAKE_URL` | Optional error reporting. Custom notice servers use local settings. Only the default Airbrake API uses hosted configuration polling. |
 | `GA4_MEASUREMENT_ID` | Optional Google Analytics 4 measurement ID (`G-…`). A valid ID loads the Google tag directly and takes precedence over `GOOGLE_ANALYTICS`. |
 | `GOOGLE_ANALYTICS` | Optional legacy tag or container ID. Used when no valid `GA4_MEASUREMENT_ID` is configured. |
 
