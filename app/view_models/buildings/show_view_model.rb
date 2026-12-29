@@ -12,12 +12,14 @@ module Buildings
     # @param public_evidence [LoadEvidence, nil] Unfiltered guest evidence, or nil for signed-in visitors.
     # @param ability [Ability] The visitor's permissions for the map and its nearby buildings.
     # @param map_locality_id [Integer, nil] The visitor's selected locality for map overlays.
+    # @param overlay_generation [String, nil] Public Building cache generation, absent for live maps.
     # @param url_options [Hash] Request URL options for canonical and source links.
-    def initialize(building:, evidence:, public_evidence:, ability:, map_locality_id:, url_options:)
+    def initialize(building:, evidence:, public_evidence:, ability:, map_locality_id:, url_options:, overlay_generation:)
       @building = building
       @evidence = evidence
       @ability = ability
       @map_locality_id = map_locality_id
+      @overlay_generation = overlay_generation
       @fields = DetailFields.new(building)
       @title = fields.name || fields.street_address
       @description = building.description&.body
@@ -70,7 +72,7 @@ module Buildings
       {
         layers: {
           center: { lat: building.lat&.to_f, lng: building.lon&.to_f },
-          layers: MapOverlay.visible_on_map(@map_locality_id).as_json
+          layers: MapLayers.call(locality_id: @map_locality_id, generation: @overlay_generation)
         },
         buildings: {
           buildings: nearby_buildings.map { |nearby| BuildingListingSerializer.new(nearby) }.as_json,

@@ -30,6 +30,7 @@ module Buildings
           user: current_user,
           ability: current_ability,
           map_locality_id: Current.locality_id,
+          overlay_generation: @detail_cache&.installation_generation,
           url_options: url_options.except(:_recall),
           **detail_filters
         )
