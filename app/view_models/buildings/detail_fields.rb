@@ -15,6 +15,22 @@ module Buildings
     # @return [Array<Address>] Addresses ordered by their effective year.
     def addresses = @building.addresses.sort
 
+    # @param address [Address] One current or historical address of this building.
+    # @return [String] The street and full Locality, inserting Place only when
+    #   it differs from both names used for the Locality. Without a Locality,
+    #   show the recorded address including its Place.
+    def address_with_locality(address)
+      locality = @building.locality
+      return address.address.squish unless locality
+
+      place = address.city&.squish
+      if place.present? && [locality.name, locality.short_name].none? { |name| name.squish.casecmp?(place) }
+        [address.address(place: nil).squish, place, locality.name].compact_blank.join(', ')
+      else
+        address.address(place: locality.name).squish
+      end
+    end
+
     def building_type
       @building.building_types.map { |type| type.name.capitalize }.join('/')
     end
