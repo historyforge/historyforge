@@ -4,6 +4,8 @@ The six Rails jobs try the public test image at `ghcr.io/historyforge/historyfor
 
 The image contains only the test toolchain and dependencies. CI streams the tracked checkout into the image's working directory alongside the baked dependencies. Each Rails job checks the Ruby bundle, prepares a fresh test database on its own PostgreSQL service, and runs its assigned specs through `bin/ci-check`. Only **Other Rails specs** runs `zeitwerk:check`.
 
+**Migration safety** runs separately on the runner. It loads the first parent's `db/structure.sql` into an empty PostgreSQL database and runs `db:migrate` with the proposed code. For a pull request, the first parent is the base branch of GitHub's test merge. This exercises pending migrations even when the proposed schema already includes them. The job only migrates forward. Check reversible migrations locally with `db:rollback` and `db:migrate`. Keep the `strong_migrations` cutoff fixed and use new migration versions above it.
+
 **Build test assets** runs `yarn build` once with test settings and uploads `app/assets/builds` for all six Rails jobs. Each group downloads the same workflow artifact into its checkout. Container jobs mount only that directory read-only alongside the tracked checkout. A full rerun replaces the artifact, and a Rails job retry reuses the artifact from the same workflow run. If the artifact has expired, rerun the full workflow to rebuild it. Local `bin/check` and JavaScript lint and tests use their existing workflows.
 
 ## First publication

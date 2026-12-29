@@ -495,6 +495,8 @@ GEM
       actionpack (>= 6.1)
       activesupport (>= 6.1)
       sprockets (>= 3.0.0)
+    strong_migrations (3.0.0)
+      activerecord (>= 8)
     strscan (3.1.8)
     temple (0.10.7)
     thor (1.5.0)
@@ -617,6 +619,7 @@ DEPENDENCIES
   simplecov
   slim
   sprockets-rails
+  strong_migrations
   turbo-rails
   web-console
 
