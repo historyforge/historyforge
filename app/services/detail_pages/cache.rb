@@ -27,7 +27,7 @@ module DetailPages
     def capture(key:, generation_keys:, read_only: false, &version_context)
       Entry.new(
         store: @store, retention: @retention, logger: @logger, log_label: @log_label,
-        key: [*key, LayoutAssets.version],
+        key:,
         generations: read_generations(generation_keys, read_only:), version_context:
       )
     end
@@ -43,14 +43,23 @@ module DetailPages
 
     # Uses the captured generations for both reads and writes, including late renders.
     class Entry
-      def initialize(store:, retention:, logger:, log_label:, key:, generations:, version_context:)
+      def initialize(store:, retention:, logger:, log_label:, key:, generations:, version_context:, fragment: nil)
         @store = store
         @retention = retention
         @logger = logger
         @log_label = log_label
-        @key = key
+        @document_key = key
+        @key = fragment ? [*key, 'fragment', fragment] : [*key, LayoutAssets.version]
         @generations = generations
         @version_context = version_context
+      end
+
+      # @param name [Symbol] A layout-independent section of this public document.
+      # @return [Entry] Same publication, record and purge checks as the outer
+      #   document, captured before rendering. No second generation query.
+      def fragment(name)
+        Entry.new(store: @store, retention: @retention, logger: @logger, log_label: @log_label,
+                  key: @document_key, generations: @generations, version_context: @version_context, fragment: name)
       end
 
       # @return [Boolean] Whether this request can still use its generation snapshot.

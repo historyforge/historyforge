@@ -13,10 +13,9 @@ module CensusRecords
       access = PublicAccess.new(source.definition)
       publish_metadata = public_document && access.readable?(record)
       suggest_matches = record.person_id.nil? && ability.can?(:review, record)
-      evidence = LoadDetailEvidence.call(record:, readable:, suggest_matches:)
-      page = ShowViewModel.new(
-        record:, source:, evidence:, ability:, publish_metadata:
-      )
+      page = ShowViewModel.new(record:, source:, ability:, publish_metadata:, suggest_matches:) do
+        LoadDetailEvidence.call(record:, readable:, suggest_matches:)
+      end
       Result.new(page:, indexable: publish_metadata && access.indexable?)
     end
   end

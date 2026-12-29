@@ -4,14 +4,15 @@ module CensusRecords
   # Presents the full Census HTML document from a readable record and its authorized evidence.
   class ShowViewModel
     attr_reader :record, :fields, :source, :title, :browser_title, :canonical_url, :reference_date,
-                :place, :fellows, :match_suggestions, :linked_person, :linked_building
+                :place, :linked_person, :linked_building
 
     # @param record [CensusRecord] The record already authorized by the controller.
     # @param source [PublicRecord] The summary, citation, and canonical identity of that record.
-    # @param evidence [LoadDetailEvidence::Result] Readable household and optional matching evidence.
+    # @param suggest_matches [Boolean] Whether the viewer may see matching evidence.
+    # @yieldreturn [LoadDetailEvidence::Result] Authorized evidence, loaded only if rendered.
     # @param ability [Ability] Determines which linked records the visitor may read.
     # @param publish_metadata [Boolean] Whether this response may include discovery metadata.
-    def initialize(record:, source:, evidence:, ability:, publish_metadata:)
+    def initialize(record:, source:, ability:, publish_metadata:, suggest_matches:, &load_evidence)
       @record = record
       @fields = DisplayFields.new(record)
       @source = source
@@ -22,8 +23,8 @@ module CensusRecords
       @canonical_url = source.canonical_url
       @reference_date = source.definition.reference_date
       @place = ["#{record.county} County", record.city, ("Ward #{record.ward}" if record.ward)].compact.join(', ')
-      @fellows = evidence.fellows.map { |fellow| DisplayFields.new(fellow) }
-      @match_suggestions = evidence.match_suggestions
+      @load_evidence = load_evidence
+      @suggest_matches = suggest_matches
 
       person = record.person if record.person_id
       @linked_person = person if person && ability.can?(:read, person)
@@ -33,7 +34,14 @@ module CensusRecords
 
     def publish_metadata? = @publish_metadata
 
-    def suggest_matches? = !match_suggestions.nil?
+    def suggest_matches? = @suggest_matches
+
+    def match_suggestions = evidence.match_suggestions
+
+    # @return [Array<DisplayFields>] Readable peers in Census order.
+    def fellows
+      @fellows ||= evidence.fellows.map { |fellow| DisplayFields.new(fellow) }
+    end
 
     # @return [Boolean] Whether to show the transcription's address alongside or instead of the building link.
     def show_census_address?
@@ -43,6 +51,12 @@ module CensusRecords
     # @return [Hash] Structured data for the HTML template to serialize and escape.
     def json_ld
       CensusRecordJsonLdSerializer.new(source).serializable_hash
+    end
+
+    private
+
+    def evidence
+      @evidence ||= @load_evidence.call
     end
   end
 end

@@ -1,6 +1,26 @@
 # frozen_string_literal: true
 
 module CensusRecordsHelper
+  # Prototype enabled only by the benchmark and focused specs. An eligible
+  # outer miss already passed publication and row authorization. Never share
+  # reviewer, matching, locality-specific or cold HEAD output.
+  # @yield Renders one section into the current view buffer.
+  # @return [void]
+  def census_fragment(page, name, &block)
+    unless Rails.configuration.x.detail_pages[:benchmark_fragments] == true && @detail_cache&.ready? && page.publish_metadata?
+      yield
+      return
+    end
+
+    entry = @detail_cache.fragment(name)
+    html = entry.read
+    unless html
+      html = capture(&block).to_s
+      entry.write(html) if entry.ready?
+    end
+    safe_concat(html)
+  end
+
   # Keep the resolved asset URL on this view, out of the shared hint definitions.
   # @return [ActiveSupport::SafeBuffer] The image reused by fields with an Unknown example.
   def census_unknown_scribble_tag

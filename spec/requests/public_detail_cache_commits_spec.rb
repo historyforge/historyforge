@@ -116,6 +116,59 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     $stdout = previous_stdout
   end
 
+  context 'with the Census fragment prototype' do
+    around do |example|
+      Rails.configuration.x.detail_pages.benchmark_fragments = true
+      example.run
+    ensure
+      Rails.configuration.x.detail_pages.delete(:benchmark_fragments)
+    end
+
+    let(:household) { { locality: track(create(:locality)), enum_dist: '2', family_id: '4', reviewed_at: Time.current } }
+    let(:row) do
+      track(create(:census1910_record, **household, person: track(create(:person)), first_name: 'Alice', line_number: 1))
+    end
+    let(:path) { polymorphic_path(row) }
+
+    it 'reuses both sections across a layout change and keeps reviewer fields private' do
+      track(create(:census1910_record, **household, first_name: 'VisiblePeer', line_number: 2))
+      track(create(:census1910_record, **household, first_name: 'HiddenPeer', line_number: 3, reviewed_at: nil))
+      html = warm(path)
+      expect(html).to include('VisiblePeer')
+      expect(html).not_to include('HiddenPeer', 'census1910_record_person_id')
+
+      sign_in administrator
+      get path
+      expect(response.headers['X-HistoryForge-Detail-Cache']).to eq('BYPASS')
+      expect(response.parsed_body.at_css('.census1910_record_person_id .integer').text).to eq(row.person_id.to_s)
+      expect(response.body).to include('HiddenPeer')
+
+      allow(DetailPages::LayoutAssets).to receive(:version).and_return('next-layout')
+      reads = []
+      listener = ->(event) { reads << event.payload[:hit] if event.payload[:key].to_s.include?('fragment') }
+      ActiveSupport::Notifications.subscribed(listener, 'cache_read.active_support') { guest.get path }
+      expect(guest.response.headers['X-HistoryForge-Detail-Cache']).to eq('MISS')
+      expect(reads).to eq([true, true])
+      expect(guest.response.body).to eq(html)
+      expect_only_marker_queries(path)
+    end
+
+    it 'rejects stale sections after committed edits and review withdrawals' do
+      peer = track(create(:census1910_record, **household, first_name: 'VisiblePeer', line_number: 2))
+      expect(warm(path)).to include('VisiblePeer')
+      peer.update!(reviewed_at: nil)
+      expect(warm(path)).not_to include('VisiblePeer')
+      row.update!(first_name: 'ChangedName')
+      expect(warm(path)).to include('ChangedName')
+      row.update!(reviewed_at: nil)
+      %i[get head].each do |method|
+        guest.public_send(method, path)
+        expect(guest.response).to have_http_status(:found)
+        expect(guest.response.location).to eq("http://www.example.com#{root_path}")
+      end
+    end
+  end
+
   it 'uses one marker query per warm People, Building and Census GET and HEAD' do
     locality = track(create(:locality))
     person = track(create(:person))
