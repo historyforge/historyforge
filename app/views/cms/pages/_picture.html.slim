@@ -4,8 +4,8 @@
   = panel 'File Upload' do
     .row
       .col-8
-        = form.input :file, as: :file, label: 'File to upload', input_html: { direct_upload: true }
-      - if form.object.file.present?
+        = form.input :file, as: :file, label: 'File to upload', hint: 'JPEG or PNG, up to 10 MiB', input_html: { accept: MediaUpload::PICTURE.types.join(',') }
+      - if form.object.url
         .col-4
           = image_tag form.object.url, class: 'img img-thumbnail'
           br

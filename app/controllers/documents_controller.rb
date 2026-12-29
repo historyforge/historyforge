@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class DocumentsController < ApplicationController
+  include MultipartUploads
   include Moveable
   include FastMemoize
 
@@ -39,9 +40,9 @@ class DocumentsController < ApplicationController
   end
 
   def create
-    @document = Document.new resource_params
+    @document = Document.new
     authorize! :create, @document
-    if @document.save
+    if @document.update(resource_params)
       flash[:notice] = 'The document has been saved.'
       redirect_to action: :index, document_category_id: @document.document_category_id
     else
@@ -75,13 +76,9 @@ class DocumentsController < ApplicationController
   private
 
   def resource_params
-    params.require(:document).permit :file,
-                                     :name,
-                                     :description,
-                                     :document_category_id,
-                                     :url,
-                                     :available_to_public,
-                                     locality_ids: []
+    document = params.require(:document)
+    MediaUpload.require_file!(document[:file]) if document.key?(:file)
+    document.permit :file, :name, :description, :document_category_id, :url, :available_to_public, locality_ids: []
   end
 
   def collection

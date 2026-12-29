@@ -1,6 +1,14 @@
 # frozen_string_literal: true
 
 Rails.application.routes.draw do
+  # Keep Active Storage's read routes and Action Text URL helpers. These routes
+  # take precedence over both the CMS catch-all and the engine's write routes.
+  scope ActiveStorage.routes_prefix do
+    deny_upload = ->(_env) { [404, {}, []] }
+    post 'direct_uploads', to: deny_upload
+    put 'disk/:encoded_token', to: deny_upload
+  end
+
   get '/check.txt', to: proc {[200, {}, ['simple_check']]}
 
   if Rails.env.development?

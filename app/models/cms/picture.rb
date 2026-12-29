@@ -18,7 +18,7 @@
 
 class Cms::Picture < Cms::PageWidget
 
-  has_one_attached :file
+  include Cms::MediaWidget
 
   json_attribute :style, as: :string
   json_attribute :width, as: :integer
@@ -30,8 +30,6 @@ class Cms::Picture < Cms::PageWidget
   json_attribute :outlink, as: :string
   json_attribute :new_tab, as: :boolean, default: true
   json_attribute :nofollow, as: :boolean, default: true
-
-  before_save :cache_html
 
   def self.style_options
     [
@@ -56,11 +54,6 @@ class Cms::Picture < Cms::PageWidget
     else
       ImgTagRenderer.new(self).render
     end
-  end
-
-  def url
-    ActiveStorage::Current.url_options = { host: ENV['BASE_URL'] }
-    file.attached? && file.url # Rails.application.routes.url_helpers.rails_blob_path(file, only_path: true)
   end
 
   class BaseRenderer

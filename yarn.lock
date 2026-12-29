@@ -496,15 +496,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@rails/activestorage@npm:~8.1.301":
-  version: 8.1.301
-  resolution: "@rails/activestorage@npm:8.1.301"
-  dependencies:
-    spark-md5: "npm:^3.0.1"
-  checksum: 10c0/4bbbf7918b9a92c51a5b8f5a1d38be260bb4a27b651bb90232a11ba8c867b7d1c1ad6a82ca68c31c9f5c9aeffce5a21f0adf01427e2b172d8b61716b2a3cc006
-  languageName: node
-  linkType: hard
-
 "@stimulus/core@npm:^1.1.1":
   version: 1.1.1
   resolution: "@stimulus/core@npm:1.1.1"
@@ -1859,7 +1850,6 @@ __metadata:
     "@hotwired/turbo-rails": "npm:^8.0.0"
     "@maplibre/maplibre-gl-leaflet": "npm:^0.1.4"
     "@popperjs/core": "npm:2.11.8"
-    "@rails/activestorage": "npm:~8.1.301"
     "@types/bootstrap": "npm:^5"
     axios: "npm:^1.13.2"
     bootstrap: "npm:5.3.8"
@@ -1914,13 +1904,6 @@ __metadata:
   version: 3.0.0
   resolution: "shebang-regex@npm:3.0.0"
   checksum: 10c0/1dbed0726dd0e1152a92696c76c7f06084eb32a90f0528d11acd764043aacf76994b2fb30aa1291a21bd019d6699164d048286309a278855ee7bec06cf6fb690
-  languageName: node
-  linkType: hard
-
-"spark-md5@npm:^3.0.1":
-  version: 3.0.2
-  resolution: "spark-md5@npm:3.0.2"
-  checksum: 10c0/3fd11735eac5e7d60d6006d99ac0a055f148a89e9baf5f0b51ac103022dec30556b44190b37f6737ca50f81e8e50dc13e724f9edf6290c412ff5ab2101ce7780
   languageName: node
   linkType: hard
 
