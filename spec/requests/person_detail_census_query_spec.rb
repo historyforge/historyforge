@@ -35,6 +35,32 @@ RSpec.describe 'Person detail Census queries', type: :request do
     expect(links.map { |link| link['href'] }).to eq(records.map { |record| polymorphic_path(record) })
   end
 
+  it 'reuses one prepared Census statement across people with different links' do
+    set_census_publication(1910, public: true)
+    records = [person, create(:person)].map do |owner|
+      create(:census1910_record, person: owner, reviewed_at: Time.current)
+    end
+    statements = []
+    capture = lambda do |event|
+      statements << event.payload[:statement_name] if event.payload[:name] == 'Person Census appearances'
+    end
+
+    Person.with_connection do
+      ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
+        records.each do |record|
+          get person_path(record.person_id)
+          expect(response).to have_http_status(:ok)
+          links = response.parsed_body.css('.person-census-entry a:contains("View census record")')
+          expect(links.map { |link| link['href'] }).to eq([polymorphic_path(record)])
+        end
+      end
+    end
+
+    expect(statements.size).to eq(2)
+    expect(statements.first).to be_present
+    expect(statements.last).to eq(statements.first)
+  end
+
   it 'orders tied household lines by record ID in both cards and the linked comparison' do
     set_census_publication(1910, public: true)
     sheet = { locality: create(:locality), family_id: '7', enum_dist: '2', reviewed_at: Time.current }

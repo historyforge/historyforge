@@ -17,7 +17,9 @@ module People
       def call(person:)
         bind = ActiveRecord::Relation::QueryAttribute.new('person_id', person.id, Person.type_for_attribute('id'))
         Person.with_connection do |connection|
-          connection.select_rows(sql, 'Person Census appearances', [bind]).map do |year, payload|
+          # Let PostgreSQL reuse the ten-year plan across people on this connection.
+          result = connection.select_all(sql, 'Person Census appearances', [bind], preparable: true)
+          result.rows.map do |year, payload|
             record = CensusYears::YEAR_CLASSES.fetch(year).instantiate(JSON.parse(payload))
             record.association(:person).target = person
             record.readonly!
