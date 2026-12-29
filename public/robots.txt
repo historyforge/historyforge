@@ -36,6 +36,20 @@ Disallow: /census/*/*/return_to_search$
 Disallow: /census/*/*/return_to_search?
 Disallow: /census/*/*/return_to_search/
 
+# Contribution forms require sign-in. Media listings and records remain public.
+Disallow: /photographs/new
+Disallow: /videos/new
+Disallow: /audios/new
+Disallow: /narratives/new
+Disallow: /people/*/photographs/new
+Disallow: /people/*/videos/new
+Disallow: /people/*/audios/new
+Disallow: /people/*/narratives/new
+Disallow: /buildings/*/photographs/new
+Disallow: /buildings/*/videos/new
+Disallow: /buildings/*/audios/new
+Disallow: /buildings/*/narratives/new
+
 # CSV download and template URLs.
 Disallow: /people.csv
 Disallow: /people/download.csv
