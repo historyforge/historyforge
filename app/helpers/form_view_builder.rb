@@ -17,24 +17,11 @@ class FormViewBuilder < SimpleForm::FormBuilder
     true
   end
 
-  def input(attribute_name, options = {}, &block)
-    options = @defaults.deep_dup.deep_merge(options) if @defaults
-    options[:required] = false
-    input = find_input(attribute_name, options, &block)
-    wrapper_for(input).render input
-  end
-
-  def wrapper_for(input)
-    wrapper_name = case input.input_type
-                   when :boolean then :horizontal_boolean
-                   when :check_boxes then :horizontal_collection
-                   when :date then :horizontal_multi_select
-                   when :radio_buttons then :horizontal_collection
-                   else
-                     :horizontal_form
-                   end
-
-    SimpleForm.wrapper wrapper_name
+  # Use Simple Form's input mapping and the Census display formatters without
+  # running the editable Bootstrap wrappers on each field.
+  # @return [ActiveSupport::SafeBuffer] A read-only Census field and its hint.
+  def input(attribute_name, options = {}, &)
+    super(attribute_name, options.merge(required: false, wrapper: CensusRecords::ReadOnlyField), &)
   end
 
   def fields_for(record_name, record_object = nil, fields_options = {}, &block)
