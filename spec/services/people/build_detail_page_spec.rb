@@ -14,7 +14,8 @@ RSpec.describe People::BuildDetailPage do
   let(:readable) { ->(row) { ability.can?(:read, row) } }
 
   def page
-    described_class.call(person:, census_readable: readable, ability:, url_options: { host: 'example.org' })
+    detail_person = described_class.find_person(person.id)
+    described_class.call(person: detail_person, census_readable: readable, ability:, url_options: { host: 'example.org' })
   end
 
   it 'narrows HTML peers while leaving API evidence and the general household lookup complete' do
