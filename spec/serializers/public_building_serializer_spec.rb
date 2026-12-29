@@ -187,7 +187,7 @@ RSpec.describe PublicBuildingSerializer do
     missing_row = census_row(1910, 2, building, person_id: 92)
     evidence = supplied_evidence(
       census_observations: [observation(visible_row), observation(missing_row)],
-      people_by_id: { person.id => person },
+      readable_person_ids: Set[person.id],
     )
 
     visible = serializer(evidence:).serializable_hash.fetch(:census_observations)
@@ -199,7 +199,7 @@ RSpec.describe PublicBuildingSerializer do
     allow(ENV).to receive(:[]).with('BASE_URL').and_return('http://canonical.example:4000')
     person = build_stubbed(:person, id: 91)
     record = census_row(1910, 1, building, person_id: person.id)
-    evidence = supplied_evidence(census_observations: [observation(record)], people_by_id: { person.id => person })
+    evidence = supplied_evidence(census_observations: [observation(record)], readable_person_ids: Set[person.id])
     person_representation = PersonSerializer.new(person, census_records: [], census_households: {}, url_options:)
 
     result = serializer(evidence:).serializable_hash
@@ -252,7 +252,7 @@ RSpec.describe PublicBuildingSerializer do
   def supplied_evidence(**overrides)
     fields = {
       census_observations: [], incoming_history: [], outgoing_history: [],
-      people_by_id: {}, narratives: [], photos: [], audios: [], videos: [],
+      readable_person_ids: Set.new, narratives: [], photos: [], audios: [], videos: [],
     }
     instance_double(Buildings::LoadEvidence, **fields.merge(overrides))
   end

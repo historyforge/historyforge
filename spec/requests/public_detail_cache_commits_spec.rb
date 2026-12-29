@@ -271,6 +271,37 @@ RSpec.describe 'Public detail cache after committed record changes', type: :requ
     [person_url, census_url, neighbor_url, *unaffected_paths].each { |path| expect_only_marker_queries(path) }
   end
 
+  it 'reuses public map layers across misses until a committed overlay change' do
+    locality = track(create(:locality))
+    first, second = Array.new(2) { building_path(track(create(:building, :reviewed, locality:))) }
+    layer = track(MapOverlay.create!(name: 'First atlas', active: true, localities: [locality]))
+    other = track(MapOverlay.create!(name: 'Other atlas', active: true))
+    layers = lambda do |html|
+      state = Nokogiri::HTML(html).at_css('#miniforge')['data-initial-state']
+      JSON.parse(state).fetch('layers').fetch('layers')
+    end
+    initial = layers.call(warm(first))
+    expect(initial.pluck('id')).to include(layer.id, other.id)
+
+    queries = []
+    listener = ->(event) { queries << event.payload.fetch(:sql) }
+    ActiveSupport::Notifications.subscribed(listener, 'sql.active_record') do
+      expect(layers.call(warm(second))).to eq(initial)
+    end
+    expect(queries.grep(/FROM "map_overlays"/)).to be_empty
+
+    get first, params: { locality_slug: locality.slug }
+    expect(response.headers['X-HistoryForge-Detail-Cache']).to eq('BYPASS')
+    expect(layers.call(response.body).pluck('id')).to eq([layer.id])
+
+    layer.update!(name: 'Revised atlas')
+    expect(layers.call(warm(first)).pluck('name')).to include('Revised atlas')
+    other.destroy!
+    expect(layers.call(warm(second)).pluck('id')).not_to include(other.id)
+    added = track(MapOverlay.create!(name: 'New atlas', active: true))
+    expect(layers.call(warm(first)).pluck('id')).to include(added.id)
+  end
+
   it 'refreshes the old and new nearby lists after a move, then reflects address changes and deletion' do
     locality = track(create(:locality))
     address = build(:address, house_number: '41', prefix: nil, name: 'Lantern', suffix: 'St')

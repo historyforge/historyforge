@@ -5,6 +5,26 @@ require 'rails_helper'
 RSpec.describe Buildings::BuildDetailPage do
   include CensusPublicationSettings
 
+  it 'loads only marker fields and distance for the five nearest readable buildings' do
+    building = create(:building, :reviewed, lat: 41, lon: -75)
+    locality = building.locality
+    create(:building, locality:, lat: 41.00001, lon: -75)
+    others = 6.downto(1).map do |n|
+      create(:building, :reviewed, locality:, lat: 41 + n * 0.0001, lon: -75)
+    end
+    expected = others.reverse.first(5)
+    page = described_class.call(building:, user: nil, ability: Ability.new(nil), map_locality_id: nil,
+                                url_options: { host: 'example.test' })
+
+    markers = page.map_state.fetch(:buildings).fetch(:buildings)
+    expect(markers).to eq(expected.map { |record| BuildingListingSerializer.new(record.reload).as_json })
+    expect(page.nearby_buildings.map(&:id)).to eq(expected.map(&:id))
+    expect(page.nearby_buildings.first.attribute_names).to match_array(
+      %w[id name lat lon year_earliest year_latest building_types_mask distance]
+    )
+    expect(page.nearby_buildings).to all(be_readonly)
+  end
+
   it 'loads only display fields for the page and preserves full records for other consumers' do
     set_census_publication(1850, public: true)
     set_census_publication(1910, public: true)
