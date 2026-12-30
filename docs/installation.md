@@ -242,7 +242,7 @@ loading the release's schema first avoids replaying the entire migration history
 occupation codes, and prompts for your first administrator's login and email.
 It prints a generated password; save it securely. Run it from an interactive
 terminal. The `-it` Docker option connects that terminal to the setup process.
-Subsequent deployments run `db:migrate db:seed` through `app.json`.
+Subsequent deployments run `db:migrate db:seed census_detail_cache:mark_deployment` through `app.json`.
 
 Use an image containing `hf:bootstrap`; these new instructions cannot be used
 with an older published image that lacks the command.

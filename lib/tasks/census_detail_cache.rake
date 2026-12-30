@@ -23,9 +23,15 @@ namespace :census_detail_cache do
     abort 'Census detail cache expiration failed. See the application log.' unless expired
   end
 
-  desc 'Remove expired PostgreSQL markers and Rails FileStore entries'
+  desc 'Protect overlapping detail page versions during a rolling deploy'
+  task mark_deployment: :environment do
+    DetailPages::FileStorePriority.mark_deployment(Rails.cache)
+  end
+
+  desc 'Expire markers and FileStore entries, then trim oversized caches with invalidated pages first'
   task cleanup: :environment do
     DetailPages::Generations.cleanup
-    Rails.cache.cleanup if Rails.cache.is_a?(ActiveSupport::Cache::FileStore)
+    store = Rails.cache
+    FileStoreCleanup.new(store).call if store.is_a?(ActiveSupport::Cache::FileStore)
   end
 end

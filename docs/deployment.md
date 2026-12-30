@@ -293,7 +293,9 @@ inspect the app repository/image state and use the appropriate Dokku rebuild or
 recovery procedure. Image deployment still uses Dokku's lifecycle and is not a
 proven fix for issue dokku/dokku#9034.
 
-The existing app.json predeploy hook runs migrations and seeds. Keep migrations
+The app.json predeploy hook runs migrations and seeds, then marks the shared
+FileStore for [15 minutes of deployment grace](census-detail-action-cache.md)
+during nightly eviction. Keep migrations
 compatible with both old and new application versions and seeds repeatable.
 Image rollback does not roll back the database. Back up databases independently.
 
