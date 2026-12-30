@@ -3,13 +3,15 @@
 module GlobalSearch
   # Resolve permanent source keys without treating stored values as class names.
   module DocumentRegistry
-    PROJECTIONS = {
-      'person' => Documents::Person,
-      'person_name' => Documents::PersonName,
-      'building' => Documents::Building,
-      'address' => Documents::Address
+    SOURCES = {
+      Person => ['person', Documents::Person],
+      PersonName => ['person_name', Documents::PersonName],
+      Building => ['building', Documents::Building],
+      Address => ['address', Documents::Address],
+      Photograph => ['photograph', Documents::Photograph]
     }.freeze
-    TYPES = (Documents::Census::WORK_FIELDS.keys + PROJECTIONS.keys).freeze
+    PROJECTIONS = SOURCES.values.to_h.freeze
+    TYPES = (Documents::Census::WORK_FIELDS.keys + SOURCES.values.map(&:first)).freeze
     raise ArgumentError, 'Duplicate search document source' unless TYPES.uniq == TYPES
 
     # @return [Array<String>] Approved source types, including disabled schedules.
@@ -20,16 +22,14 @@ module GlobalSearch
     # @return [String, nil] Permanent key, or nil for a registered census
     #   pack that supports transcription before opting into public search.
     def self.source_for(record)
-      case record
-      when Person then 'person'
-      when PersonName then 'person_name'
-      when Building then 'building'
-      when Address then 'address'
-      when CensusRecord
+      if record.is_a?(CensusRecord)
         type = record.census_definition.id
-        type if Documents::Census::WORK_FIELDS.key?(type)
-      else raise ArgumentError, "Unknown search source model: #{record.class}"
+        return type if Documents::Census::WORK_FIELDS.key?(type)
+
+        return nil
       end
+
+      SOURCES.fetch(record.class) { raise ArgumentError, "Unknown search source model: #{record.class}" }.first
     end
 
     # @param source_type [String] Permanent source key.

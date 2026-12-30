@@ -5,7 +5,7 @@ module GlobalSearch
   module DocumentChange
     # Re-read publication from the database even if the in-memory record was
     # loaded before another editor reviewed it. No-op saves hold no row lock.
-    # @param record [CensusRecord, Person, PersonName, Building, Address] Just saved, before commit.
+    # @param record [CensusRecord, Person, PersonName, Building, Address, Photograph] Just saved, before commit.
     def self.saved(record)
       type = DocumentRegistry.source_for(record)
       return unless type
@@ -15,7 +15,7 @@ module GlobalSearch
       DocumentWriter.refresh(type, ids:)
     end
 
-    # @param record [CensusRecord, Person, PersonName, Building, Address] Destroyed row with possible unsaved ID edits.
+    # @param record [CensusRecord, Person, PersonName, Building, Address, Photograph] Destroyed row with persisted ID.
     def self.destroyed(record)
       type = DocumentRegistry.source_for(record)
       return unless type

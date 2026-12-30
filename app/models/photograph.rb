@@ -41,6 +41,9 @@ class Photograph < ApplicationRecord
 
   default_scope -> { preload(file_attachment: :blob) }
 
+  after_save -> { GlobalSearch::DocumentChange.saved(self) }
+  after_destroy -> { GlobalSearch::DocumentChange.destroyed(self) }
+
   def process
     # nothing to do here, but lets us keep media controller simple.
   end
