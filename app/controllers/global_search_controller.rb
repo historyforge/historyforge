@@ -2,13 +2,19 @@
 
 # Public, installation-wide discovery. Query URLs carry no session search state.
 class GlobalSearchController < ApplicationController
+  include HumanCheck
+
+  # Running a structured interpretation has the same verification requirement
+  # as opening the census grid. Keyword searches remain independent.
+  before_action :require_human_check, if: -> { accepts_html? && params.key?(:interpret) }
+
   # GET /search accepts plain text, a public filter and a one-based page.
   # Invalid input, unavailable evidence and timeouts must never look like zero hits.
   def index
     return reject_unsupported_format unless accepts_html?
 
     response.set_header('X-Robots-Tag', 'noindex')
-    inputs = params.slice(:q, :filter, :page, :partial)
+    inputs = params.slice(:q, :filter, :page, :partial, :interpret)
     return if inputs.empty?
     return head :bad_request unless valid_inputs?(inputs)
 
@@ -24,14 +30,17 @@ class GlobalSearchController < ApplicationController
   def search
     @query = params[:q]
     @filter = params[:filter] unless params[:filter] == ''
-    partial = params[:partial] == 'names'
-    @results = GlobalSearch::Search.call(@query, page: page_number, filter: @filter, partial_names: partial)
+    @results = GlobalSearch::Search.call(@query, **search_options)
   rescue GlobalSearch::Terms::Invalid => e
     search_error(e.message, :bad_request)
   rescue GlobalSearch::Search::TimedOut => e
     service_error(e, 'The search took too long. Try adding a name or choosing a record type.')
   rescue GlobalSearch::Search::UnavailableEvidence => e
     service_error(e, 'A matching record is no longer available. Please search again.')
+  end
+
+  def search_options
+    { page: page_number, filter: @filter, partial_names: params[:partial] == 'names', interpret: params[:interpret] }
   end
 
   def page_number
