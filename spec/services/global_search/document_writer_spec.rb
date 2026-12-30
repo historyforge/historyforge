@@ -27,13 +27,15 @@ RSpec.describe GlobalSearch::DocumentWriter, 'document contents' do
 
   it 'inserts reviewed rows, updates changed terms and leaves identical tuples alone' do
     hidden = create(:census1920_record, reviewed_at: nil)
+    # Simulate callback-free edits so this exercises the writer itself.
+    connection.execute("DELETE FROM search_documents WHERE source_type = '#{source}' AND source_id = #{record.id}")
     described_class.refresh(source, ids: [record.id, hidden.id, record.id])
     expect(documents).to eq([[source, record.id, source, record.id]])
     expect(matches?('teachers')).to be(true)
     tuple = 'SELECT ctid::text FROM search_documents'
     expect { described_class.refresh(source, ids: [record.id]) }.not_to(change { connection.select_value(tuple) })
 
-    record.update!(occupation: 'Blacksmith')
+    record.update_columns(occupation: 'Blacksmith')
     described_class.refresh(source, ids: [record.id])
     expect(matches?('teachers')).to be(false)
     expect(matches?('blacksmith')).to be(true)
@@ -54,8 +56,8 @@ RSpec.describe GlobalSearch::DocumentWriter, 'publication changes' do
     described_class.refresh(source, ids: [record.id, other.id, deleted.id])
     expect(documents.size).to eq(4)
 
-    record.update!(reviewed_at: nil)
-    deleted.destroy!
+    record.update_columns(reviewed_at: nil)
+    deleted.delete
     described_class.refresh(source, ids: [record.id, deleted.id])
     expect(documents).to contain_exactly([old_source, earlier.id, old_source, earlier.id],
                                          [source, other.id, source, other.id])
@@ -77,7 +79,6 @@ RSpec.describe GlobalSearch::DocumentWriter, 'transaction boundaries' do
           CHECK (NOT (search_vector @@ plainto_tsquery('english', 'blacksmith')))
         SQL
         record.update!(occupation: 'Blacksmith')
-        described_class.refresh(source, ids: [record.id])
       end
     end.to raise_error(ActiveRecord::StatementInvalid, /reject_test_term/)
     expect(record.reload.occupation).to eq('Teacher')
@@ -92,7 +93,6 @@ RSpec.describe GlobalSearch::DocumentWriter, 'savepoints' do
     described_class.refresh(source, ids: [record.id])
     ApplicationRecord.transaction(requires_new: true) do
       record.destroy!
-      described_class.refresh(source, ids: [record.id])
       expect(connection.select_value('SELECT count(*) FROM search_documents')).to eq(0)
       raise ActiveRecord::Rollback
     end

@@ -66,6 +66,7 @@ RSpec.describe 'import:census_parallel' do
       expect(report.fetch('errors').map { |row| row.fetch('index') }).to eq([3])
     end.not_to(change { [Census1920Record.count, Person.count, Locality.count, Building.count, Address.count] })
 
+    expect(GlobalSearch::Maintenance.new('us_federal_1920').verify).to be_empty
     expect(existing.reload.first_name).to eq('Original')
     expect(ActiveRecord::Base.logger).to equal(@original_logger)
   end
@@ -113,6 +114,7 @@ RSpec.describe 'import:census_parallel' do
       expect(repeat.fetch('warnings')).to be_empty
     end.not_to(change { [Census1920Record.count, Person.count, Locality.count, Building.count, Address.count] })
     expect(imported.reload).to have_attributes(first_name: 'Revised', person_id:)
+    expect(GlobalSearch::Maintenance.new('us_federal_1920').verify).to be_empty
     expect(imported.versions).to be_empty
     expect(ActiveRecord::Base.logger).to equal(@original_logger)
   end

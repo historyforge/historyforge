@@ -5,6 +5,13 @@ module GlobalSearch
   # CensusRegistry owns schedule uniqueness and the projection requires an
   # explicit field selection even for a registered schedule.
   module DocumentRegistry
+    # Schedules opt into search by declaring their historical fields. A
+    # registered census pack can support transcription before public search.
+    # @return [Array<String>] Approved source types, including disabled schedules.
+    def self.source_types
+      Documents::Census::WORK_FIELDS.keys
+    end
+
     # @param source_type [String] Permanent census identifier, independent of year visibility.
     # @return [Documents::Census] Projection for this source.
     # @raise [KeyError] if the source is unknown or has no approved projection
