@@ -6,9 +6,12 @@ module GlobalSearch
     PAGE_SIZE = 20
     MAX_PAGE = 100
     TIMEOUT_MS = 2000
-    Page = Data.define(:hits, :page, :next_page, :partial_names, :suggestions)
+    # options holds the available schedule interpretations for keyword results.
+    # selected is the applied CensusFilters instance on a structured page only.
+    Page = Data.define(:hits, :page, :next_page, :partial_names, :suggestions, :options, :selected)
     # record is the public destination. source is the actual matching row,
     # which may be a PersonName or Address owned by that destination.
+    # Structured census rows have no relevance score.
     Hit = Data.define(:result_type, :record, :source_type, :source, :score)
     class TimedOut < StandardError; end
     class UnavailableEvidence < StandardError; end
@@ -17,12 +20,13 @@ module GlobalSearch
     # @param page [Integer] One-based page number.
     # @param filter [String, nil] A key from Ranking#filters, or nil for all destinations.
     # @param partial_names [Boolean] Explicitly search name beginnings, including initials.
+    # @param interpret [String, nil] Named reading for a specific public schedule.
     # @return [Page] Ordered hits and a next page number, nil at the end or depth limit.
     # @raise [Terms::Invalid] for invalid text or page
     # @raise [TimedOut] if PostgreSQL cancels a statement due to the time limit
     # @raise [UnavailableEvidence] if a winner disappeared or lost public access
-    def self.call(text, page: 1, filter: nil, partial_names: false)
-      new(page, filter:).call(text, partial_names:)
+    def self.call(text, page: 1, filter: nil, partial_names: false, interpret: nil)
+      new(page, filter:).call(text, partial_names:, interpret:)
     end
 
     def initialize(page, filter: nil)
@@ -33,10 +37,8 @@ module GlobalSearch
       @filter = filter
     end
 
-    def call(text, partial_names: false)
-      with_timeout do
-        search(text, Terms.new(text), partial_names)
-      end
+    def call(text, partial_names: false, interpret: nil)
+      with_timeout { resolve(text, partial_names, interpret) }
     rescue ActiveRecord::QueryCanceled => e
       raise unless e.cause.is_a?(PG::QueryCanceled) && e.cause.message.include?('statement timeout')
 
@@ -44,6 +46,25 @@ module GlobalSearch
     end
 
     private
+
+    def resolve(text, partial, key)
+      terms = Terms.new(text)
+      options = partial ? [] : CensusFilters.options(text, @ranking)
+      return search(text, terms, partial).with(options:) unless key
+
+      choice = options.find { |item| item.reading.key == key && item.definition.id == @filter }
+      raise Terms::Invalid, 'Choose an available census interpretation.' unless choice
+
+      structured(choice)
+    end
+
+    # Filter-only hits have no text relevance score. Stable IDs keep
+    # pagination independent of the visitor's saved grid ordering.
+    def structured(choice)
+      rows = choice.records.order(:id).offset((@page - 1) * PAGE_SIZE).limit(PAGE_SIZE + 1).to_a
+      matches = rows.take(PAGE_SIZE).map { |row| Hit.new(@filter, row, @filter, row, nil) }
+      Page.new(matches, @page, following(rows), false, [], [], choice)
+    end
 
     def search(text, terms, partial)
       names = NamePrefixes.parse(text, filter: @filter)
@@ -70,9 +91,12 @@ module GlobalSearch
       @ranking.winners(query, offset: (@page - 1) * PAGE_SIZE, limit: PAGE_SIZE + 1, names:)
     end
 
+    def following(rows)
+      @page + 1 if rows.size > PAGE_SIZE && @page < MAX_PAGE
+    end
+
     def build_page(rows, partial, suggestions = [])
-      following = @page + 1 if rows.size > PAGE_SIZE && @page < MAX_PAGE
-      Page.new(hits(rows.take(PAGE_SIZE)), @page, following, partial, suggestions)
+      Page.new(hits(rows.take(PAGE_SIZE)), @page, following(rows), partial, suggestions, [], nil)
     end
 
     # A savepoint isolates errors inside a caller transaction. Restore its

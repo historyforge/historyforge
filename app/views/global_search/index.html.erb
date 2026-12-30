@@ -5,12 +5,18 @@
     <div role="alert" class="alert alert-warning"><%= @error %></div>
   <% elsif @results %>
     <h1 class="h3">Results for “<%= @query %>”</h1>
-    <% navigation = { q: @query, filter: @filter, partial: ('names' if @results.partial_names) }.compact %>
+    <% navigation = { q: @query, filter: @filter, partial: ('names' if @results.partial_names),
+                      interpret: @results.selected&.reading&.key }.compact %>
+    <%= render 'interpretations', results: @results %>
     <% if @results.hits.empty? %>
       <% if @results.page > 1 %>
         <p>No more results. <%= link_to 'Return to the first page', global_search_path(navigation) %></p>
       <% else %>
-        <p>No matching public records. Try fewer words or another spelling.</p>
+        <% if @results.options.any? %>
+          <p>No keyword matches. Choose a census year above to try the suggested filters.</p>
+        <% else %>
+          <p>No matching public records. Try fewer words or another spelling.</p>
+        <% end %>
         <% if @results.suggestions.any? %>
           <p class="public-suggestions">
             Did you mean
@@ -22,7 +28,9 @@
         <% end %>
       <% end %>
     <% else %>
-      <% if @results.partial_names %>
+      <% if @results.selected %>
+        <p class="text-secondary">Matching census records in record number order.</p>
+      <% elsif @results.partial_names %>
         <p class="text-secondary">Showing names that start with the letters you entered.</p>
       <% else %>
         <p class="text-secondary">
@@ -33,7 +41,7 @@
         </p>
       <% end %>
       <ol class="list-unstyled">
-        <%= render partial: 'hit', collection: @results.hits, locals: { query: @query } %>
+        <%= render partial: 'hit', collection: @results.hits, locals: { query: @query, choice: @results.selected } %>
       </ol>
       <nav aria-label="Search results pages" class="d-flex align-items-center justify-content-center gap-3">
         <% if @results.page > 1 %>

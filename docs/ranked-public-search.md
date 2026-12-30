@@ -34,6 +34,29 @@ These rules use the existing index. They require no rebuild or extra writes.
 
 [Suggestions](../app/services/global_search/suggestions.rb) probes the vector GIN index for each candidate. It checks up to 24 matching public documents per candidate against the original projected fields and current ownership. A stem alone cannot justify a suggestion. Order by supporting documents capped at 12, then edit priority and stable tie breaks. This bounded sample can miss a spelling. A suggested spelling reflects the records, which may themselves contain transcription errors.
 
+## Suggested census filters
+
+The keyword page offers **Try census filters** alongside the usual results. Select a year to run one reading. A year link means that schedule can express the criteria. It does not promise any matches. Choosing a reading runs the same human check as opening a census grid.
+
+| Visitor text | Suggested reading |
+|---|---|
+| `born in Italy, immigrated before 1900` | Birthplace equals Italy and immigration year is at least 1000 and less than 1900. Available in 1900, 1910, 1920 and 1930 when public. |
+| `Italian` | Separate choices for birthplace, father's birthplace, mother's birthplace, mother tongue and language spoken, where available. |
+| `1920 census women aged over 30` | Only 1920, recorded sex F and age 31 through 130. |
+| `school teachers` | Occupation contains “school teacher”. On schedules with industry, also accept occupation containing “teacher” and industry containing “school” together. |
+| `Drake born in New York` | Birthplace equals New York and the same appearance matches the keyword Drake. |
+| `surname Drake street State` | Surname contains Drake and street name contains State. |
+
+[CensusPhrases](../app/services/global_search/census_phrases.rb) recognizes fixed phrases and binds comparisons to their fields. Use `in`, `before` or `after` with born, immigrated or naturalized, and `age`, `aged`, `over` or `under` with age. Birth year means a recorded birth year. No year is estimated from age. The text cues forename, surname, street, occupation and industry each take one word. Unsupported logic such as OR, negation and repeated fields gets no combined proposal. Other words stay visible as keywords.
+
+[CensusVocabulary](../app/services/global_search/census_vocabulary.rb) checks the installation's birthplace and language terms for the longest matching phrase. For example, try `father born in Italy` or `mother tongue Italian`. The initial adjective list covers English, French, German, Irish, Italian and Polish. These offer choices about recorded fields without inferring ethnicity. Missing vocabulary terms cannot supply an interpretation.
+
+[CensusFilters](../app/services/global_search/census_filters.rb) builds the [grid comparisons](search-fields.md) only for public schedules with every required field. It omits conditional supplemental fields. Historical years run from 1000 through the census year, excluding codes such as 998 and 999. Age comparisons use 0 through 130. The browser sends `q`, a permanent schedule ID in `filter` and a named `interpret` choice. Each request regenerates and validates that choice before applying it to anonymously readable census records. Selected results use stable record ID order and show the relevant answers. No index rebuild is needed.
+
+Only anonymous visitors without an active locality get grid and Forge links, and only when the entire reading fits the grid. A signed-in grid may include additional records. Locality selection may remove records. Residual keywords need the search vector. The Forge maps matching residents with visible mapped buildings.
+
+On local data the Italy and immigration query returned 30, 37, 27 and 23 appearances by year respectively. The 1920 school teacher reading returned 143 appearances. All 80 tested combinations of readings and schedules without residual keywords agreed with the anonymous census grid by complete record ID set.
+
 ## Ranking and cost
 
 PostgreSQL cover density rewards weight, proximity and repeated occurrences. Each destination keeps its highest scoring document. Equal scores sort by destination type and ID, then source type and ID. Extra spellings cannot add votes to the score.

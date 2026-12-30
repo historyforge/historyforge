@@ -18,15 +18,14 @@ module GlobalSearchHelper
   end
 
   # @return [Array<String>] Public details for the winning source and its owner.
-  def search_hit_details(hit)
+  def search_hit_details(hit, choice: nil)
     record = hit.record
     case record
     when Person then search_person_details(record, hit.source)
     when Building then hit.source.is_a?(Address) ? [hit.source.address_with_year] : []
     when Photograph then [record.date_text]
     when CensusRecord
-      fields = CensusRecords::PublicFields.new(record)
-      [record.street_address, fields.value(:occupation), fields.value(:industry), birthplace(fields.value(:pob))]
+      census_details(record, choice)
     end
   end
 
@@ -42,6 +41,18 @@ module GlobalSearchHelper
   end
 
   private
+
+  # Name, address, occupation, industry and birthplace are already displayed.
+  # Include the recorded answers for any additional selected criteria.
+  def census_details(record, choice)
+    fields = CensusRecords::PublicFields.new(record)
+    details = [record.street_address, fields.value(:occupation), fields.value(:industry),
+               birthplace(fields.value(:pob))]
+    return details unless choice
+
+    extra = choice.reading.clauses.map(&:field) - %i[first_name last_name street_name occupation industry pob]
+    details + extra.map { |key| "#{GlobalSearch::CensusFilters::LABELS.fetch(key)} #{fields.value(key)}" }
+  end
 
   def search_person_details(person, source)
     details = []

@@ -73,3 +73,44 @@ RSpec.describe 'Forgiving public search', :js do
     expect(page).to have_link('Daisy Drake', href: person_path(person))
   end
 end
+
+RSpec.describe 'Structured public search', :js, browser_human_check: true do
+  include CensusPublicationSettings
+
+  scenario 'a visitor chooses census filters and opens the same results in the grid' do
+    set_census_publication(1920, public: true)
+    create(:census1920_record, first_name: 'Alice', sex: 'F', age: 31, reviewed_at: Time.current)
+    create(:census1920_record, first_name: 'Ellen', sex: 'F', age: 30, reviewed_at: Time.current)
+    visit root_path
+    fill_in 'Search HistoryForge', with: '1920 census women over 30'
+    click_button 'Search'
+    expect(page).to have_text('Sex = F · Age > 30')
+    click_link '1920'
+    expect(page).to have_css('.public-hit', text: 'Alice')
+    expect(page).to have_no_css('.public-hit', text: 'Ellen')
+    expect(Recaptcha).to have_received(:api_verification_free).once
+    click_link 'Open census grid'
+    expect(page).to have_css('.ag-row', text: 'Alice')
+    expect(page).to have_no_css('.ag-row', text: 'Ellen')
+  end
+end
+
+RSpec.describe 'Mapping a census interpretation', :js, browser_human_check: true do
+  include CensusPublicationSettings
+
+  scenario 'the Forge carries both branches of the occupation filter and its sex restriction' do
+    set_census_publication(1920, public: true)
+    locality = create(:locality)
+    [['School Teacher', nil, 'F'], ['Teacher', 'School', 'F'], ['School Teacher', nil, 'M'],
+     ['Teacher', 'College', 'F']].each do |occupation, industry, sex|
+      building = create(:building, :reviewed, locality:)
+      create(:census1920_record, locality:, building:, occupation:, industry:, sex:, reviewed_at: Time.current)
+    end
+    visit global_search_path(q: 'female school teachers', filter: 'us_federal_1920')
+    click_link '1920'
+    expect(page).to have_css('.public-hit', count: 2)
+    click_link 'Map on the Forge'
+    find('#forge-sidebar-right-toggle').click
+    expect(page).to have_content('Found 2 people in 2 buildings.')
+  end
+end

@@ -24,6 +24,13 @@ module GlobalSearch
       choices.merge(schedules.transform_values { |access| access.definition.name })
     end
 
+    # @return [Array<CensusDefinition>] Enabled census destinations in this search.
+    def census_definitions
+      public_schedules.filter_map do |key, access|
+        access.definition if @filter.nil? || @filter == 'census' || @filter == key
+      end
+    end
+
     # Apply narrowing to destinations so evidence such as historical addresses
     # and name variants stays eligible before ranking and pagination.
     # @return [ActiveRecord::Relation] The allowlist for this installation.

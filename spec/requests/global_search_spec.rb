@@ -97,3 +97,46 @@ RSpec.describe 'Public search errors', type: :request do
     expect(response.parsed_body.at_css('#public-query')['value']).to eq('Smith')
   end
 end
+
+RSpec.describe 'Census filter handoff', type: :request do
+  include CensusPublicationSettings
+  include_context 'Verified visitor'
+
+  before { set_census_publication(1920, public: true) }
+
+  it 'retains the interpretation across pages and shows the actual recorded values' do
+    rows = create_list(:census1920_record, 21, year_immigrated: 1894, reviewed_at: Time.current)
+    get global_search_path, params: { q: 'immigrated before 1900', filter: 'us_federal_1920', interpret: 'filters' }
+    expect(response.parsed_body.css('.public-hit').size).to eq(20)
+    get response.parsed_body.at_css('a[rel="next"]')['href']
+    result = response.parsed_body.css('.public-hit').sole
+    expect(result.text).to include('Immigration year 1894', rows.last.last_name)
+  end
+
+  it 'never exports a mixed keyword search as a looser grid query' do
+    create(:census1920_record, last_name: 'Lake', age: 40, reviewed_at: Time.current)
+    get global_search_path, params: { q: 'Lake over 30', filter: 'us_federal_1920', interpret: 'filters' }
+    expect(response.parsed_body.css('.public-hit').sole.text).to include('Age 40')
+    expect(response.body).not_to include('Open census grid', 'Map on the Forge')
+  end
+end
+
+RSpec.describe 'Public interpretation links', type: :request do
+  include CensusPublicationSettings
+  include Devise::Test::IntegrationHelpers
+
+  it 'rechecks schedule visibility and rejects unsupported criteria even for administrators' do
+    sign_in create(:administrator)
+    set_census_publication(1920, public: true)
+    get global_search_path, params: { q: 'teachers', filter: 'us_federal_1920' }
+    link = response.parsed_body.at_css('a[href*="interpret=filters"]')['href']
+    get link
+    expect(response).to have_http_status(:ok)
+    expect(response.body).not_to include('Open census grid', 'Map on the Forge')
+    get global_search_path, params: { q: 'teachers', filter: 'us_federal_1920', interpret: 'notes_cont' }
+    expect(response).to have_http_status(:bad_request)
+    set_census_publication(1920, public: false, private: true)
+    get link
+    expect(response).to have_http_status(:bad_request)
+  end
+end
