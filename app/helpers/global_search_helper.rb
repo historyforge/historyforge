@@ -21,8 +21,8 @@ module GlobalSearchHelper
   def search_hit_details(hit, choice: nil)
     record = hit.record
     case record
-    when Person then search_person_details(record, hit.source)
-    when Building then hit.source.is_a?(Address) ? [hit.source.address_with_year] : []
+    when Person then search_person_details(record, hit.source, choice)
+    when Building then building_details(record, hit.source, choice)
     when Photograph then [record.date_text]
     when CensusRecord
       census_details(record, choice)
@@ -54,11 +54,32 @@ module GlobalSearchHelper
     details + extra.map { |key| "#{GlobalSearch::CensusFilters::LABELS.fetch(key)} #{fields.value(key)}" }
   end
 
-  def search_person_details(person, source)
+  def building_details(building, source, choice)
+    details = source.is_a?(Address) ? [source.address_with_year] : []
+    return details unless choice
+
+    fields = Buildings::DetailFields.new(building)
+    details << "Built #{fields.year_earliest}" if building.year_earliest
+    details << "Demolished #{fields.year_latest}" if building.year_latest
+    details << fields.building_type
+    details << pluralize(fields.stories, 'story') if fields.stories
+    details
+  end
+
+  def search_person_details(person, source, choice)
     details = []
     details << name_evidence(source, person) if source.is_a?(PersonName)
     year = "#{'about ' if person.is_birth_year_estimated?}#{person.birth_year}" if person.birth_year
     details << birthplace(person.pob, year:, estimated: person.is_pob_estimated?)
+    return details unless choice
+
+    details + person_facts(person)
+  end
+
+  def person_facts(person)
+    details = []
+    details << "Died #{'about ' if person.is_death_year_estimated?}#{person.death_year}" if person.death_year
+    details << Translator.option(:sex, person.sex) if person.sex.present?
     details
   end
 

@@ -6,12 +6,12 @@ module GlobalSearch
     PAGE_SIZE = 20
     MAX_PAGE = 100
     TIMEOUT_MS = 2000
-    # options holds the available schedule interpretations for keyword results.
-    # selected is the applied CensusFilters instance on a structured page only.
+    # options holds the available interpretations for keyword results.
+    # selected is the applied interpretation on a structured page only.
     Page = Data.define(:hits, :page, :next_page, :partial_names, :suggestions, :options, :selected)
     # record is the public destination. source is the actual matching row,
     # which may be a PersonName or Address owned by that destination.
-    # Structured census rows have no relevance score.
+    # Structured rows have no relevance score.
     Hit = Data.define(:result_type, :record, :source_type, :source, :score)
     class TimedOut < StandardError; end
     class UnavailableEvidence < StandardError; end
@@ -20,7 +20,7 @@ module GlobalSearch
     # @param page [Integer] One-based page number.
     # @param filter [String, nil] A key from Ranking#filters, or nil for all destinations.
     # @param partial_names [Boolean] Explicitly search name beginnings, including initials.
-    # @param interpret [String, nil] Named reading for a specific public schedule.
+    # @param interpret [String, nil] Named reading for a specific public destination.
     # @return [Page] Ordered hits and a next page number, nil at the end or depth limit.
     # @raise [Terms::Invalid] for invalid text or page
     # @raise [TimedOut] if PostgreSQL cancels a statement due to the time limit
@@ -49,11 +49,11 @@ module GlobalSearch
 
     def resolve(text, partial, key)
       terms = Terms.new(text)
-      options = partial ? [] : CensusFilters.options(text, @ranking)
+      options = partial ? [] : Interpretations.new(text, @filter, @ranking).options
       return search(text, terms, partial).with(options:) unless key
 
-      choice = options.find { |item| item.reading.key == key && item.definition.id == @filter }
-      raise Terms::Invalid, 'Choose an available census interpretation.' unless choice
+      choice = options.find { |item| item.reading.key == key && item.type == @filter }
+      raise Terms::Invalid, 'Choose an available interpretation.' unless choice
 
       structured(choice)
     end
@@ -61,7 +61,18 @@ module GlobalSearch
     # Filter-only hits have no text relevance score. Stable IDs keep
     # pagination independent of the visitor's saved grid ordering.
     def structured(choice)
-      rows = choice.records.order(:id).offset((@page - 1) * PAGE_SIZE).limit(PAGE_SIZE + 1).to_a
+      return census_page(choice) if choice.is_a?(CensusFilters)
+
+      rows = window(choice.documents(@ranking))
+      build_page(rows, false).with(selected: choice)
+    end
+
+    def window(relation)
+      relation.offset((@page - 1) * PAGE_SIZE).limit(PAGE_SIZE + 1).to_a
+    end
+
+    def census_page(choice)
+      rows = window(choice.records.order(:id))
       matches = rows.take(PAGE_SIZE).map { |row| Hit.new(@filter, row, @filter, row, nil) }
       Page.new(matches, @page, following(rows), false, [], [], choice)
     end

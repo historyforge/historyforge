@@ -4,8 +4,8 @@
 class GlobalSearchController < ApplicationController
   include HumanCheck
 
-  # Running a census interpretation has the same verification requirement
-  # as opening the grid. Listing possible filters reads no census rows.
+  # Running a structured interpretation has the same verification requirement
+  # as opening the census grid. Keyword searches remain independent.
   before_action :require_human_check, if: -> { accepts_html? && params.key?(:interpret) }
 
   # GET /search accepts plain text, a public filter and a one-based page.

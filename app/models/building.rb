@@ -124,8 +124,13 @@ class Building < ApplicationRecord
     where("(year_earliest is null and year_latest is null) or (year_earliest<=:year and (year_latest is null or year_latest>=:year)) or (year_earliest is null and year_latest>=:year)", year:)
   }
 
+  # Grid searches require at least one dated endpoint. A missing endpoint
+  # leaves the interval open, but out-of-range legacy values are not dates.
   scope :as_of_year_eq, lambda { |year|
-    where("(year_earliest<=:year and (year_latest is null or year_latest>=:year)) or (year_earliest is null and year_latest>=:year)", year:)
+    allowed = [nil, BuildingHistory::YEAR_RANGE]
+    where(year_earliest: allowed, year_latest: allowed)
+      .where.not(year_earliest: nil, year_latest: nil)
+      .where('(year_earliest IS NULL OR year_earliest <= ?) AND (year_latest IS NULL OR year_latest >= ?)', year, year)
   }
 
   scope :without_residents, lambda {

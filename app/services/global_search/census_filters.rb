@@ -14,11 +14,11 @@ module GlobalSearch
     attr_reader :definition, :filters, :reading
 
     # @return [Array<CensusFilters>] Only public schedules within the visitor's filter.
-    def self.options(text, ranking)
+    def self.options(readings, ranking)
       schedules = ranking.census_definitions
       return [] if schedules.empty?
 
-      CensusPhrases.new(text).call.flat_map do |reading|
+      readings.flat_map do |reading|
         schedules.filter_map do |definition|
           next if reading.year && reading.year != definition.year
 
@@ -26,6 +26,10 @@ module GlobalSearch
         end
       end
     end
+
+    def type = definition.id
+    def title = definition.name
+    def link_label = definition.year
 
     def initialize(definition, reading)
       @definition = definition
@@ -63,6 +67,8 @@ module GlobalSearch
     end
 
     def available?(field)
+      return false unless LABELS.key?(field)
+
       options = definition.form_fields.inputs[field]
       # The grid exposes street_name in its header, and street_address
       # renders it publicly even though the form section is edit-only.

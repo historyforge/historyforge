@@ -3,13 +3,14 @@
 module GlobalSearch
   # Recognize a small grammar in visitor text. Values are never field names.
   # An ambiguous adjective produces alternatives, never an inferred nationality.
-  class CensusPhrases
+  class Phrases
     Clause = Data.define(:field, :operator, :value)
     Reading = Data.define(:key, :clauses, :keywords, :year)
-    YEARS = { 'immigrated' => :year_immigrated, 'naturalized' => :year_naturalized, 'born' => :birth_year }.freeze
+    YEARS = { 'died' => :death_year, 'built' => :year_earliest, 'demolished' => :year_latest,
+              'immigrated' => :year_immigrated, 'naturalized' => :year_naturalized, 'born' => :birth_year }.freeze
     COMPARISONS = { 'before' => :lt, 'under' => :lt, 'after' => :gt, 'over' => :gt, 'in' => :eq }.freeze
     TEXT = { 'occupation' => :occupation, 'industry' => :industry, 'surname' => :last_name,
-             'street' => :street_name, 'forename' => :first_name }.freeze
+             'street' => :street_name, 'forename' => :first_name, 'named' => :name }.freeze
 
     def initialize(text)
       @words = text.squish.split(/[ ,]+/).compact_blank
@@ -54,7 +55,7 @@ module GlobalSearch
     def parse_clause(words)
       connector = @words.shift if conjunction?(words)
       words = words.drop(1) if connector
-      clause = numeric(words) || descriptive(words) || controlled(words)
+      clause = numeric(words) || descriptive(words) || vocabulary(words)
       return @clauses << clause if clause
 
       @keywords << (connector || @words.shift)
@@ -77,8 +78,8 @@ module GlobalSearch
       end
     end
 
-    def controlled(words)
-      match = CensusVocabulary.match(words)
+    def vocabulary(words)
+      match = BuildingPhrases.match(words) || CensusVocabulary.match(words)
       take(*match) if match
     end
 

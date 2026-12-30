@@ -114,7 +114,7 @@ RSpec.describe GlobalSearch::CensusFilters, 'public grid contracts' do
   include_context 'controlled census terms'
 
   def proposals(text)
-    described_class.options(text, GlobalSearch::Ranking.new)
+    described_class.options(GlobalSearch::Phrases.new(text).call, GlobalSearch::Ranking.new)
   end
 
   def predicate_keys(filters)
