@@ -23,7 +23,7 @@ namespace :census_detail_cache do
     abort 'Census detail cache expiration failed. See the application log.' unless expired
   end
 
-  desc 'Expire markers and FileStore entries, then trim oversized caches oldest first'
+  desc 'Expire markers and FileStore entries, then trim oversized caches with invalidated pages first'
   task cleanup: :environment do
     DetailPages::Generations.cleanup
     store = Rails.cache

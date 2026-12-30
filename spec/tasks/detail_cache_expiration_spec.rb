@@ -111,12 +111,100 @@ RSpec.describe 'Detail cache expiration tasks' do
       stub_const('FileStoreCleanup::TARGET', target)
     end
 
+    # Use real document keys, captured generations and Rails serialization.
+    def write_detail(cache, id, age, **options)
+      before = Dir.glob(File.join(@store.cache_path, '**', '*')).select { |path| File.file?(path) }
+      entry = cache.capture(id:, context: ['https://expiry.example', '', :en], **options)
+      expect(entry.write('public document' * 300)).to be(true)
+      files = Dir.glob(File.join(@store.cache_path, '**', '*')).select { |path| File.file?(path) }
+      File.utime(Time.now, age.ago.to_time, (files - before).sole)
+      entry
+    end
+
+    it 'evicts the oldest retired generation first across families, stopping at the target' do
+      Setting.load
+      live = write_detail(People::DetailPageCache, 1, 5.days)
+      newer = write_detail(Buildings::DetailPageCache, 2, 1.day)
+      target = usage
+      definition = CensusRegistry.find('us_federal_1920')
+      older = write_detail(CensusRecords::DetailPageCache, 3, 3.days, definition:)
+      CensusRecords::DetailPageCache.expire_schedule(definition:)
+      Buildings::DetailPageCache.expire_records([2])
+      thresholds(usage - 1, target)
+
+      invoke_task('census', 'cleanup')
+
+      expect(older.read).to be_nil
+      expect(newer.read).to be_present
+      expect(live.read).to be_present
+      expect(usage).to eq(target)
+    ensure
+      Setting.unload
+    end
+
+    it 'batches live markers and falls back to oldest live files only after retired versions' do
+      Setting.load
+      stub_const('DetailPages::GenerationSnapshot::BATCH_SIZE', 2)
+      keep = write_detail(People::DetailPageCache, 1, 2.days)
+      target = usage
+      oldest = write_detail(People::DetailPageCache, 2, 4.days)
+      retired = write_detail(People::DetailPageCache, 3, 1.day)
+      People::DetailPageCache.expire_records([3])
+      People::DetailPageCache.capture(id: 3, context: [])
+      thresholds(usage - 1, target)
+      queries = []
+      listener = ->(event) { queries << event.payload[:sql] }
+      ActiveSupport::Notifications.subscribed(listener, 'sql.active_record') { invoke_task('census', 'cleanup') }
+
+      expect(queries.grep(/FETCH FORWARD 2 FROM cleanup_generations/).size).to be >= 2
+      expect(queries.grep(/FROM detail_page_generations WHERE key IN/)).to be_empty
+      expect(retired.read).to be_nil
+      expect(oldest.read).to be_nil
+      expect(keep.read).to be_present
+    ensure
+      Setting.unload
+    end
+
+    it 'protects a new document whose tokens were created after the generation snapshot' do
+      Setting.load
+      write_entry('old', 3.days)
+      thresholds(usage - 1, 0)
+      fresh = nil
+      allow(DetailPages::GenerationSnapshot).to receive(:load).and_wrap_original do |method|
+        method.call.tap do
+          fresh = People::DetailPageCache.capture(id: 42, context: [])
+          expect(fresh.write('just published')).to be(true)
+        end
+      end
+
+      invoke_task('census', 'cleanup')
+
+      expect(fresh.read).to eq('just published')
+      expect(@store.read('old')).to be_nil
+    ensure
+      Setting.unload
+    end
+
+    it 'restores an atomic replacement between the final stat and eviction' do
+      write_entry('racing', 1.day)
+      thresholds(usage - 1, 0)
+      cleanup = FileStoreCleanup.new(@store)
+      allow(cleanup).to receive(:evict).and_wrap_original do |method, *args|
+        @store.write('racing', 'fresh')
+        method.call(*args)
+      end
+
+      expect(cleanup.call).to eq(0)
+      expect(@store.read('racing')).to eq('fresh')
+    end
+
     it 'measures after expiration and leaves the cache alone at exactly the limit' do
       write_entry('live', 2.days)
       limit = usage
       write_entry('stale', 1.day, expires_in: 0.seconds)
       expect(usage).to be > limit
       thresholds(limit, 0)
+      expect(DetailPages::GenerationSnapshot).not_to receive(:load)
 
       invoke_task('census', 'cleanup')
 

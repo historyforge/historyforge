@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
 require 'tempfile'
+require 'tmpdir'
 
 # Nightly maintenance for the shared Rails FileStore. Only Rails can decide
 # expiry from the serialized entry. A generation change does not touch the file.
 class FileStoreCleanup
   LIMIT = 3.gigabytes
   TARGET = 5.gigabytes / 2
+  DETAIL_PATH = %r{/(?:census|people|buildings)-public-detail%2F}
 
   # @param store [ActiveSupport::Cache::FileStore] The installation's Rails cache.
   def initialize(store)
@@ -23,7 +25,9 @@ class FileStoreCleanup
       bytes = index_entries(index)
       return 0 if bytes <= LIMIT
 
-      trim(index, bytes)
+      Dir.mktmpdir('.eviction-', @root) do |directory|
+        trim(index, bytes, File.join(directory, 'candidate'))
+      end
     end
   end
 
@@ -74,13 +78,17 @@ class FileStoreCleanup
   # Only overflow runs need a sorted snapshot. Allow sort to spill to disk
   # instead of retaining hundreds of thousands of path strings in Rails.
   def index_entries(index)
+    cutoff = Time.now
+    generations = DetailPages::GenerationSnapshot.load
     bytes = 0
-    IO.popen({ 'LC_ALL' => 'C' }, %w[sort -S 16M -n], 'w', out: index) do |sort|
+    IO.popen({ 'LC_ALL' => 'C' }, %w[sort -S 16M -k1,1n -k2,2n], 'w', out: index) do |sort|
       walk(@root) do |path, stat|
         bytes += allocated(stat)
-        next unless stat.file?
+        # New writes can have perfectly valid tokens absent from the snapshot.
+        next unless stat.file? && stat.mtime < cutoff
 
-        sort.puts "#{timestamp(stat)} #{stat.ino} #{allocated(stat)} #{path.dump}"
+        priority = invalidated?(path, generations) ? 0 : 1
+        sort.puts "#{priority} #{timestamp(stat)} #{stat.ino} #{allocated(stat)} #{path.dump}"
       end
     end
     raise "FileStore sort failed: #{$?}" unless $?.success?
@@ -89,26 +97,61 @@ class FileStoreCleanup
     bytes
   end
 
-  def trim(index, bytes)
+  # Use the configured Rails decoder, leaving compressed HTML unexpanded.
+  # FileStore's public read returns only the value, discarding its version.
+  def invalidated?(path, generations)
+    return false unless DETAIL_PATH.match?(path)
+
+    entry = @store.send(:deserialize_entry, File.binread(path))
+    entry.is_a?(ActiveSupport::Cache::Entry) && generations.invalidated?(entry.version)
+  end
+
+  def trim(index, bytes, candidate)
     remaining = bytes
-    evicted = 0
+    evicted = invalidated = 0
     index.each_line do |line|
       break if remaining <= TARGET
 
-      time, inode, size, encoded = line.chomp.split(' ', 4)
+      priority, time, inode, size, encoded = line.chomp.split(' ', 5)
       path = encoded.undump
       stat = File.lstat(path)
       remaining += allocated(stat) - Integer(size)
       next unless stat.file? && stat.ino == Integer(inode) && timestamp(stat) == time
 
-      File.unlink(path)
+      next unless evict(path, candidate, stat)
+
+      invalidated += 1 if priority == '0'
       evicted += 1
       remaining -= allocated(stat) + prune(File.dirname(path))
     rescue Errno::ENOENT
       remaining -= Integer(size)
     end
-    Rails.logger.info("FileStore cleanup after_expiry_bytes=#{bytes} evicted=#{evicted} estimated_bytes=#{remaining}")
+    Rails.logger.info("FileStore cleanup after_expiry_bytes=#{bytes} evicted=#{evicted} " \
+                      "invalidated=#{invalidated} estimated_bytes=#{remaining}")
     evicted
+  end
+
+  # Rails replaces files by atomic rename. Claim the actual inode before
+  # deleting it, closing the race between the final stat and unlink. If a
+  # writer won, put its file back unless a newer write is already in place.
+  def evict(path, candidate, expected)
+    File.rename(path, candidate)
+    actual = File.lstat(candidate)
+    if actual.ino != expected.ino || actual.mtime != expected.mtime
+      restore(candidate, path)
+      return false
+    end
+
+    File.unlink(candidate)
+    true
+  end
+
+  def restore(candidate, path)
+    File.link(candidate, path)
+  rescue Errno::EEXIST
+    # A second concurrent write already owns this key.
+  ensure
+    File.unlink(candidate)
   end
 
   def prune(directory)
