@@ -40,9 +40,15 @@ module GlobalSearch
     # @param query [String] Compiled by Terms.
     # @return [Array<SearchDocument>] Winning identities and scores including lookahead.
     def winners(query, offset:, limit:, names: nil)
+      SearchDocument.find_by_sql(winner_sql(query, offset:, limit:, names:))
+    end
+
+    # @param names [NamePrefixes, nil] Restrict partial matches before ranking and pagination.
+    # @return [String] Quoted statement shared by live search and the benchmark's EXPLAIN.
+    def winner_sql(query, offset:, limit:, names: nil)
       documents = public_documents
       documents = names.restrict(documents, public_schedules) if names
-      SearchDocument.find_by_sql([sql(documents), { query:, depth: offset + limit, offset:, limit: }])
+      SearchDocument.sanitize_sql_array([sql(documents), { query:, depth: offset + limit, offset:, limit: }])
     end
 
     # @return [ActiveRecord::Relation] Live public lookup for a winning destination.

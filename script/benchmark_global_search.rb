@@ -44,23 +44,19 @@ class GlobalSearchBenchmark
   end
 
   def timings(text)
-    event, elapsed = sample(text)
-    [event.duration.round(2), (elapsed * 1000).round(2)]
-  end
-
-  def explain(text)
-    event, = sample(text)
-    puts text
-    puts ApplicationRecord.connection.select_values("EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) #{event.payload[:sql]}")
-  end
-
-  def sample(text)
-    events = []
-    capture = ->(event) { events << event if event.payload[:sql].start_with?('WITH matches AS') }
+    durations = []
+    capture = ->(event) { durations << event.duration if event.payload[:sql].start_with?('WITH matches AS') }
     elapsed = ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
       Benchmark.realtime { GlobalSearch::Search.call(text) }
     end
-    [events.sole, elapsed]
+    [durations.sole.round(2), (elapsed * 1000).round(2)]
+  end
+
+  def explain(text)
+    query = GlobalSearch::Terms.compile(text)
+    statement = GlobalSearch::Ranking.new.winner_sql(query, offset: 0, limit: PAGE_SIZE + 1)
+    puts text
+    puts ApplicationRecord.connection.explain(statement, [], [:analyze, :buffers, 'TIMING OFF'])
   end
 
   def check(text)

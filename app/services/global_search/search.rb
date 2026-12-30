@@ -83,11 +83,16 @@ module GlobalSearch
         sql = "SELECT setting::int FROM pg_settings WHERE name = 'statement_timeout'"
         previous = connection.exec_query(sql).rows.sole.sole
         change = previous.zero? || previous > TIMEOUT_MS
-        connection.execute("SET LOCAL statement_timeout = #{TIMEOUT_MS}") if change
+        set_local_timeout(connection, TIMEOUT_MS) if change
         result = yield
-        connection.execute("SET LOCAL statement_timeout = #{previous}") if change
+        set_local_timeout(connection, previous) if change
         result
       end
+    end
+
+    # pg_settings reports statement_timeout in milliseconds, including zero for no limit.
+    def set_local_timeout(connection, milliseconds)
+      connection.exec_query("SELECT set_config('statement_timeout', $1, true)", 'Search timeout', [milliseconds.to_s])
     end
 
     def hits(rows)
