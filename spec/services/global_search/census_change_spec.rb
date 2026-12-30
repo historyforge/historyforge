@@ -16,7 +16,7 @@ RSpec.shared_context 'Census document edits' do
   end
 end
 
-RSpec.describe GlobalSearch::CensusChange, 'publication' do
+RSpec.describe GlobalSearch::DocumentChange, 'publication' do
   include_context 'Census document edits'
 
   it 'follows review, bulk correction, unpublication, republication and destruction' do
@@ -38,7 +38,7 @@ RSpec.describe GlobalSearch::CensusChange, 'publication' do
   end
 end
 
-RSpec.describe GlobalSearch::CensusChange, 'dirty tracking' do
+RSpec.describe GlobalSearch::DocumentChange, 'dirty tracking' do
   include_context 'Census document edits'
 
   it 'observes the persisted review even when an editor loaded a stale copy' do
@@ -60,7 +60,7 @@ RSpec.describe GlobalSearch::CensusChange, 'dirty tracking' do
   end
 end
 
-RSpec.describe GlobalSearch::CensusChange, 'schedule registration' do
+RSpec.describe GlobalSearch::DocumentChange, 'schedule registration' do
   include CensusRegistryFixture
 
   it 'keeps a registered schedule without search fields out of the index even in a shared year' do
@@ -68,7 +68,9 @@ RSpec.describe GlobalSearch::CensusChange, 'schedule registration' do
     federal = create(:census1920_record, reviewed_at: Time.current)
     state = create(:census1940_record, reviewed_at: Time.current, id: federal.id)
     state.destroy!
-    rows = ApplicationRecord.connection.select_rows('SELECT source_type, source_id FROM search_documents')
+    rows = ApplicationRecord.connection.select_rows(<<~SQL)
+      SELECT source_type, source_id FROM search_documents WHERE result_type <> 'person'
+    SQL
     expect(rows).to eq([['us_federal_1920', federal.id]])
   end
 end

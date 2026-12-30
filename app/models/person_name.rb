@@ -33,6 +33,8 @@ class PersonName < ApplicationRecord
 
   validates :first_name, :last_name, presence: true
 
+  after_save -> { GlobalSearch::DocumentChange.saved(self) }
+  after_destroy -> { GlobalSearch::DocumentChange.destroyed(self) }
   after_save -> { People::DetailPageDependencies.expire_people(person_id_before_last_save, person_id) }
   after_destroy -> { People::DetailPageDependencies.expire_people(person_id_in_database) }
 
