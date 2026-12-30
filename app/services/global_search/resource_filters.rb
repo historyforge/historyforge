@@ -7,7 +7,7 @@ module GlobalSearch
     FIELDS = {
       'person' => %i[name first_name last_name sex pob birth_year death_year],
       'building' => %i[address name street_name year_earliest year_latest as_of_year stories building_types_id],
-      'photograph' => %i[caption description date_text]
+      'photograph' => %i[caption description photograph_year]
     }.freeze
     LABELS = CensusFilters::LABELS.merge(
       death_year: 'Death year', name: 'Building name', year_earliest: 'Built', year_latest: 'Demolished',
@@ -66,7 +66,7 @@ module GlobalSearch
 
     def add(clause)
       field, operator, value = clause.deconstruct
-      return true if %i[date_text address].include?(field)
+      return true if %i[photograph_year address].include?(field)
       return false unless valid_sex?(field, value)
       return false if value.is_a?(Integer) && !year_allowed?(field, operator, value)
 
@@ -93,8 +93,8 @@ module GlobalSearch
       return "First or last name contains #{value}" if personal_name?(field)
 
       predicate = CensusFilters::OPERATORS.fetch(operator)
-      return "Date mentions #{value}" if field == :date_text && operator == :eq
-      return "Single-year date #{predicate} #{value}" if field == :date_text
+      return "Dated in #{value} (including estimates)" if field == :photograph_year && operator == :eq
+      return "Date #{predicate} #{value} (including estimates)" if field == :photograph_year
 
       value = BuildingType.find(value).name if field == :building_types_id
       "#{LABELS.fetch(field)} #{predicate} #{value}"

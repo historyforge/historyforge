@@ -55,9 +55,11 @@ The keyword page offers **Try structured filters** alongside the usual results. 
 
 [ResourceMatches](../app/services/global_search/resource_matches.rb) combines current public fields with the existing document index. It keeps one source per destination before pagination, then checks ownership again when loading the page. The People grid now exposes birth and death year comparisons. People name searches also check preferred names missing from associated spellings, so they stay on the public results page. Building address keyword rules likewise have no equivalent grid predicate. Compatible building filters can open the Buildings grid or the Forge.
 
-Photographs use only public caption, description and date text. The media list's broader text search includes reviewer notes and linked names. The public result page therefore handles these searches directly. No year is inferred from a date range or an undated photograph. `in 1954` matches a literal year in the label, while `before` and `after` require an unqualified four-digit year.
+Photographs use public caption, description and structured dates. The media list's broader text search includes reviewer notes and linked names. The public result page therefore handles these searches directly. Run the photograph date recovery task from #910 for legacy records. A date label alone is display text and cannot establish a searchable interval. The original label, including any uncertainty, remains visible.
 
-On local data, all eleven tested People and Buildings grid handoffs agreed by complete destination ID set. The State Street example returned 61 buildings. Of 5,016 photographs mentioning 1954, 5,014 had that exact date label, one had “Dec 1954” and one had “1954?”.
+A search for `in 1939` includes a photograph dated `ca. 1938-1940` once its boundaries are stored. The entire period must fall before or after a comparison year. Incomplete ranges are excluded. No search document rebuild is needed.
+
+On local data, all eleven tested People and Buildings grid handoffs agreed by complete destination ID set. The State Street example returned 61 buildings.
 
 ### Census schedules
 

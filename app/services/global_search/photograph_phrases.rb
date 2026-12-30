@@ -1,8 +1,7 @@
 # frozen_string_literal: true
 
 module GlobalSearch
-  # The public date is a transcription, often approximate or a range.
-  # “In” looks for a year as written. Inequalities require a plain year.
+  # A calendar year can overlap a single date or a range, including estimates.
   class PhotographPhrases
     def initialize(text)
       @text = text
@@ -27,7 +26,7 @@ module GlobalSearch
 
       @text = match.pre_match.strip
       operator = { 'before ' => :lt, 'after ' => :gt }.fetch(match[2].to_s.downcase, :eq)
-      Phrases::Clause.new(:date_text, operator, match[3])
+      Phrases::Clause.new(:photograph_year, operator, match[3].to_i)
     end
 
     def text_field

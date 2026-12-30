@@ -77,21 +77,25 @@ module GlobalSearch
 
     def photographs
       photos = @records.ransack!(@filters).result
-      date = @choice.reading.clauses.find { |clause| clause.field == :date_text }
+      date = @choice.reading.clauses.find { |clause| clause.field == :photograph_year }
       photos = dated(photos, date) if date
       destinations(photos)
     end
 
-    # Only a literal four-digit year supports ordering. An uncertain or
-    # compound label is searchable without inferring a precise date.
+    # A single date has no end. A range needs both boundaries. “In” accepts
+    # overlap, while “before” and “after” must hold for the whole period.
     def dated(photos, date)
-      return photos.where('date_text ~ ?', "(^|[^0-9])#{date.value}([^0-9]|$)") if date.operator == :eq
-
-      dated = photos.where("btrim(date_text) ~ '^[0-9]{4}$'")
-      if date.operator == :lt
-        dated.where('btrim(date_text) < ?', date.value)
-      else
-        dated.where('btrim(date_text) > ?', date.value)
+      first = Date.new(date.value)
+      last = first.end_of_year
+      singles = photos.where(date_type: %i[year month day], date_end: nil)
+      ranges = photos.where(date_type: %i[years months days]).where('date_end >= date_start')
+      case date.operator
+      when :eq
+        singles.where(date_start: first..last).or(ranges.where('date_start <= ? AND date_end >= ?', last, first))
+      when :lt
+        singles.where('date_start < ?', first).or(ranges.where('date_end < ?', first))
+      when :gt
+        singles.or(ranges).where('date_start > ?', last)
       end
     end
   end

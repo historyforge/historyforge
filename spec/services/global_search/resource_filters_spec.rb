@@ -83,16 +83,34 @@ end
 RSpec.describe GlobalSearch::Search, 'structured Photographs' do
   include_context 'structured photograph filters'
 
-  it 'preserves uncertain labels and compares only explicit single years' do
-    certain = photo('1954', caption: 'State Street')
-    uncertain = photo('1954?', description: 'State Street')
+  it 'includes estimates in comparisons and respects public access' do
+    certain = photo('1954', date_year: '1954', caption: 'State Street')
+    uncertain = photo('1954?', date_year: '1954', description: 'State Street')
     photo('11954', caption: 'State Street')
-    photo('1954', caption: 'State Street', reviewed_at: nil)
+    photo('1954', date_year: '1954', caption: 'State Street', reviewed_at: nil)
     expect(matches('photos of State in 1954')).to contain_exactly(certain, uncertain)
-    expect(matches('photographs before 1955')).to eq([certain])
+    expect(matches('photographs before 1955')).to contain_exactly(certain, uncertain)
     expect(matches('photos after 1954')).to be_empty
     expect(matches('caption State Street in 1954')).to eq([certain])
     expect(matches('description State Street in 1954')).to eq([uncertain])
+  end
+
+  it 'matches every year in an estimated range and compares the entire period' do
+    range = photo('ca. 1938-1940', date_type: :years, date_year: '1938', date_year_end: '1940')
+    photo('1938-', date_type: :years, date_year: '1938')
+    expect(matches('photos in 1938')).to eq([range])
+    expect(matches('photos in 1939')).to eq([range])
+    expect(matches('photos in 1940')).to eq([range])
+    expect(matches('photos before 1940')).to be_empty
+    expect(matches('photos after 1938')).to be_empty
+    expect(matches('photos before 1941')).to eq([range])
+    expect(matches('photos after 1937')).to eq([range])
+  end
+
+  it 'uses the recovered year even when the preserved label is a typo' do
+    corrected = photo('9154', date_year: '1954')
+    expect(matches('photos in 1954')).to eq([corrected])
+    expect(matches('photos in 9154')).to be_empty
   end
 
   it 'never searches reviewer notes or terms copied from linked records' do

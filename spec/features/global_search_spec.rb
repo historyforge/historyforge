@@ -149,7 +149,7 @@ end
 RSpec.describe 'Photograph filters', :js, browser_human_check: true do
   scenario 'a visitor chooses a photograph date and follows the matching public record' do
     photo = Rails.root.join('public/favicon-32x32.png').open('rb') do |file|
-      Photograph.create!(caption: 'Market day', date_text: '1954?', reviewed_at: Time.current,
+      Photograph.create!(caption: 'Market day', date_text: '1954?', date_year: '1954', reviewed_at: Time.current,
                          created_by: create(:user),
                          file: { io: file, filename: 'favicon.png', content_type: 'image/png' })
     end
