@@ -6,7 +6,7 @@ module GlobalSearch
     PAGE_SIZE = 20
     MAX_PAGE = 100
     TIMEOUT_MS = 2000
-    Page = Data.define(:hits, :page, :next_page)
+    Page = Data.define(:hits, :page, :next_page, :partial_names, :suggestions)
     # record is the public destination. source is the actual matching row,
     # which may be a PersonName or Address owned by that destination.
     Hit = Data.define(:result_type, :record, :source_type, :source, :score)
@@ -16,12 +16,13 @@ module GlobalSearch
     # @param text [String] Free text, without operators.
     # @param page [Integer] One-based page number.
     # @param filter [String, nil] A key from Ranking#filters, or nil for all destinations.
+    # @param partial_names [Boolean] Explicitly search name beginnings, including initials.
     # @return [Page] Ordered hits and a next page number, nil at the end or depth limit.
     # @raise [Terms::Invalid] for invalid text or page
     # @raise [TimedOut] if PostgreSQL cancels a statement due to the time limit
     # @raise [UnavailableEvidence] if a winner disappeared or lost public access
-    def self.call(text, page: 1, filter: nil)
-      new(page, filter:).call(text)
+    def self.call(text, page: 1, filter: nil, partial_names: false)
+      new(page, filter:).call(text, partial_names:)
     end
 
     def initialize(page, filter: nil)
@@ -29,13 +30,12 @@ module GlobalSearch
 
       @page = page
       @ranking = Ranking.new(filter:)
+      @filter = filter
     end
 
-    def call(text)
+    def call(text, partial_names: false)
       with_timeout do
-        query = Terms.compile(text)
-        rows = @ranking.winners(query, offset: (@page - 1) * PAGE_SIZE, limit: PAGE_SIZE + 1)
-        build_page(rows)
+        search(text, Terms.new(text), partial_names)
       end
     rescue ActiveRecord::QueryCanceled => e
       raise unless e.cause.is_a?(PG::QueryCanceled) && e.cause.message.include?('statement timeout')
@@ -45,9 +45,34 @@ module GlobalSearch
 
     private
 
-    def build_page(rows)
+    def search(text, terms, partial)
+      names = NamePrefixes.parse(text, filter: @filter)
+      raise Terms::Invalid, 'Enter a name with at least one part of three letters.' if partial && !names
+
+      rows = partial ? winners(names.query, names) : winners(terms.query)
+      return build_page(rows, partial) unless rows.empty? && @page == 1
+
+      broaden(text, terms, partial ? nil : names)
+    end
+
+    # Only broaden a genuine first-page miss. A failed query or an exhausted
+    # page is never a reason to change the meaning of the search.
+    def broaden(text, terms, names)
+      if names
+        rows = winners(names.query, names)
+        return build_page(rows, true) if rows.any?
+      end
+
+      build_page([], false, Suggestions.new(@ranking).call(text, terms))
+    end
+
+    def winners(query, names = nil)
+      @ranking.winners(query, offset: (@page - 1) * PAGE_SIZE, limit: PAGE_SIZE + 1, names:)
+    end
+
+    def build_page(rows, partial, suggestions = [])
       following = @page + 1 if rows.size > PAGE_SIZE && @page < MAX_PAGE
-      Page.new(hits(rows.take(PAGE_SIZE)), @page, following)
+      Page.new(hits(rows.take(PAGE_SIZE)), @page, following, partial, suggestions)
     end
 
     # A savepoint isolates errors inside a caller transaction. Restore its

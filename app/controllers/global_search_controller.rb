@@ -8,19 +8,24 @@ class GlobalSearchController < ApplicationController
     return reject_unsupported_format unless accepts_html?
 
     response.set_header('X-Robots-Tag', 'noindex')
-    inputs = params.slice(:q, :filter, :page)
+    inputs = params.slice(:q, :filter, :page, :partial)
     return if inputs.empty?
-    return head :bad_request unless inputs.values.all?(String)
+    return head :bad_request unless valid_inputs?(inputs)
 
     search
   end
 
   private
 
+  def valid_inputs?(inputs)
+    inputs.values.all?(String) && (!inputs.key?(:partial) || inputs[:partial] == 'names')
+  end
+
   def search
     @query = params[:q]
     @filter = params[:filter] unless params[:filter] == ''
-    @results = GlobalSearch::Search.call(@query, page: page_number, filter: @filter)
+    partial = params[:partial] == 'names'
+    @results = GlobalSearch::Search.call(@query, page: page_number, filter: @filter, partial_names: partial)
   rescue GlobalSearch::Terms::Invalid => e
     search_error(e.message, :bad_request)
   rescue GlobalSearch::Search::TimedOut => e

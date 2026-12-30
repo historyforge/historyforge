@@ -5,27 +5,43 @@
     <div role="alert" class="alert alert-warning"><%= @error %></div>
   <% elsif @results %>
     <h1 class="h3">Results for “<%= @query %>”</h1>
+    <% navigation = { q: @query, filter: @filter, partial: ('names' if @results.partial_names) }.compact %>
     <% if @results.hits.empty? %>
       <% if @results.page > 1 %>
-        <p>No more results. <%= link_to 'Return to the first page', global_search_path(q: @query, filter: @filter) %></p>
+        <p>No more results. <%= link_to 'Return to the first page', global_search_path(navigation) %></p>
       <% else %>
         <p>No matching public records. Try fewer words or another spelling.</p>
+        <% if @results.suggestions.any? %>
+          <p class="public-suggestions">
+            Did you mean
+            <%= safe_join(@results.suggestions.map { |text| link_to text, global_search_path(q: text, filter: @filter) }, ' or ') %>?
+          </p>
+        <% end %>
         <% if @filter %>
           <%= link_to 'Search all records', global_search_path(q: @query) %>
         <% end %>
       <% end %>
     <% else %>
-      <p class="text-secondary">Ranked by relevance. Words can match different fields in the same record.</p>
+      <% if @results.partial_names %>
+        <p class="text-secondary">Showing names that start with the letters you entered.</p>
+      <% else %>
+        <p class="text-secondary">
+          Ranked by relevance. Words can match different fields in the same record.
+          <% if GlobalSearch::NamePrefixes.parse(@query, filter: @filter) %>
+            <%= link_to 'Search partial names', global_search_path(q: @query, filter: @filter, partial: 'names') %>
+          <% end %>
+        </p>
+      <% end %>
       <ol class="list-unstyled">
         <%= render partial: 'hit', collection: @results.hits, locals: { query: @query } %>
       </ol>
       <nav aria-label="Search results pages" class="d-flex align-items-center justify-content-center gap-3">
         <% if @results.page > 1 %>
-          <%= link_to 'Previous', global_search_path(q: @query, filter: @filter, page: @results.page - 1), rel: 'prev' %>
+          <%= link_to 'Previous', global_search_path(**navigation, page: @results.page - 1), rel: 'prev' %>
         <% end %>
         <span aria-current="page">Page <%= @results.page %></span>
         <% if @results.next_page %>
-          <%= link_to 'Next', global_search_path(q: @query, filter: @filter, page: @results.next_page), rel: 'next' %>
+          <%= link_to 'Next', global_search_path(**navigation, page: @results.next_page), rel: 'next' %>
         <% end %>
       </nav>
       <% if @results.page == GlobalSearch::Search::MAX_PAGE %>

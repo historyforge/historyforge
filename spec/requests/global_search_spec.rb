@@ -54,6 +54,15 @@ RSpec.describe 'Public address and photograph results', type: :request do
 end
 
 RSpec.describe 'Public search navigation', type: :request do
+  it 'keeps the partial name search and filter when following the next link' do
+    people = create_list(:person, 21, last_name: 'Hawthorn')
+    get global_search_path, params: { q: 'Hawth', filter: 'person' }
+    link = response.parsed_body.at_css('a[rel="next"]')['href']
+    expect(Rack::Utils.parse_query(URI(link).query)).to include('partial' => 'names', 'filter' => 'person')
+    get link
+    expect(response.parsed_body.css('.public-hit a').sole['href']).to eq(person_path(people.last))
+  end
+
   it 'narrows before pagination, keeps search state in links and returns to the first page' do
     create_list(:building, 21, :reviewed, name: 'Marble Hall')
     people = create_list(:person, 21, last_name: 'Marble')
@@ -71,7 +80,7 @@ end
 RSpec.describe 'Public search errors', type: :request do
   it 'rejects malformed inputs, unsupported formats and out-of-range pages' do
     [{ q: ['x'] }, { q: 'x', page: '1z' }, { q: 'x', filter: 'address' }, { q: 'x', page: '101' },
-     { q: '!!!' }].each do |query|
+     { q: '!!!' }, { q: 'Smith', partial: 'all' }].each do |query|
       get global_search_path, params: query
       expect(response).to have_http_status(:bad_request)
       expect(response.body).not_to include('No matching public records')

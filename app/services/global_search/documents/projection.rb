@@ -22,6 +22,17 @@ module GlobalSearch
         ([:id, @result_key] + @gates + @groups.flat_map(&:last)).map(&:to_s).uniq
       end
 
+      # Check the original spelling for a proposed correction. English
+      # lexemes alone may be stems that nobody wrote (e.g. "bridg").
+      # @return [ActiveRecord::Relation] Correlated witness for a public document.
+      def spelling_witness
+        text = joined_text(@groups.flat_map(&:last))
+        eligible.where(@table[:id].eq(Arel.sql('visible.source_id')))
+                .where(@table[@result_key].eq(Arel.sql('visible.result_id')))
+                .where("to_tsvector('simple', #{text.to_sql}) @@ plainto_tsquery('simple', edits.word)")
+                .select('1')
+      end
+
       # @return [ActiveRecord::Relation] Projection for INSERT ... SELECT.
       #   Restrict by source IDs with where(id: ids) or use all rows for rebuild.
       def documents
@@ -44,9 +55,13 @@ module GlobalSearch
       end
 
       # concat_ws omits absent parts and yields empty text for an unanswered group.
-      def weighted(dictionary, weight, fields)
+      def joined_text(fields)
         columns = fields.map { |field| @table[field] }
-        text = Arel::Nodes::NamedFunction.new('concat_ws', [Arel::Nodes.build_quoted(' '), *columns])
+        Arel::Nodes::NamedFunction.new('concat_ws', [Arel::Nodes.build_quoted(' '), *columns])
+      end
+
+      def weighted(dictionary, weight, fields)
+        text = joined_text(fields)
         vector = Arel::Nodes::NamedFunction.new('to_tsvector', [Arel::Nodes.build_quoted(dictionary), text])
         Arel::Nodes::NamedFunction.new('setweight', [vector, Arel::Nodes.build_quoted(weight)])
       end

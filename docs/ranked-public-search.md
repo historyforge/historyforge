@@ -24,6 +24,16 @@ A page holds up to 20 hits. One extra identity determines whether another page e
 * `GlobalSearch::Search::TimedOut` indicates a PostgreSQL statement timeout. The ceiling is two seconds per statement and respects tighter caller limits. The exception includes page and input length. The underlying database exception remains available as the cause.
 * `GlobalSearch::Search::UnavailableEvidence` means a winning record or link failed the final lookup. The page fails closed. A concurrent edit can cause this. Investigate persistent discrepancies with `bin/rails search:verify`. Other database failures propagate.
 
+## Forgiving searches
+
+These rules use the existing index. They require no rebuild or extra writes.
+
+* Street suffixes and cardinal directions accept short and long forms, including periods. With a number or suffix, an explicit direction binds the street components in order. Omitting the direction lets either side match. This is a text search, so a match alone does not establish an exact street address.
+* On a first-page miss, try name beginnings in People, their recorded spellings and public census appearances. Check first and last in either order, with an optional middle part between them. Each part must start a separate field on one spelling. At least one part needs three letters. The page labels these results and carries `partial=names` through pagination. Choose **Search partial names** to request this mode even when ordinary matches exist.
+* If neither search finds a result, offer up to three **Did you mean** links. Only the visitor can choose a correction. For queries of up to four simple words or numbers, try one insertion, deletion, substitution or adjacent transposition in one word of 4–14 ASCII letters. Keep the other terms and the destination filter. Later pages never initiate another search mode.
+
+[Suggestions](../app/services/global_search/suggestions.rb) probes the vector GIN index for each candidate. It checks up to 24 matching public documents per candidate against the original projected fields and current ownership. A stem alone cannot justify a suggestion. Order by supporting documents capped at 12, then edit priority and stable tie breaks. This bounded sample can miss a spelling. A suggested spelling reflects the records, which may themselves contain transcription errors.
+
 ## Ranking and cost
 
 PostgreSQL cover density rewards weight, proximity and repeated occurrences. Each destination keeps its highest scoring document. Equal scores sort by destination type and ID, then source type and ID. Extra spellings cannot add votes to the score.
@@ -36,15 +46,15 @@ On PostgreSQL 19 with 349,824 documents, ten public schedules and one client, th
 
 | Text | Destinations | Ranking SQL | Rails service |
 |---|---:|---:|---:|
-| Daisy Drake | 2 | 0.55 | 3.39 |
-| Drake teachers | 3 | 0.57 | 3.58 |
-| 319 E State St | 1 | 1.58 | 4.30 |
-| School teachers | 1,002 | 3.75 | 9.95 |
-| Smith | 2,907 | 9.47 | 15.05 |
-| John | 7,560 | 17.23 | 23.66 |
-| Ithaca | 15,156 | 32.60 | 38.13 |
-| St | 98,380 | 68.41 | 73.73 |
-| New York | 168,333 | 174.34 | 184.48 |
+| Daisy Drake | 2 | 0.49 | 3.27 |
+| Drake teachers | 3 | 0.53 | 3.18 |
+| 319 E State St | 0 | 1.85 | 16.82 |
+| School teachers | 1,002 | 3.70 | 9.40 |
+| Smith | 2,907 | 9.17 | 13.31 |
+| John | 7,560 | 17.53 | 21.24 |
+| Ithaca | 15,156 | 32.93 | 37.80 |
+| St | 98,380 | 66.30 | 71.68 |
+| New York | 168,333 | 178.07 | 188.49 |
 
 Run on a quiet local installation with a verified index.
 
@@ -58,4 +68,6 @@ The [benchmark](../script/benchmark_global_search.rb) computes counts outside th
 
 Daisy Drake returned one Person and one 1910 appearance. Drake teachers returned three appearances with the surname Drake and occupations Teacher, Music Teacher and School Teacher.
 
-**A free-text address match can be misleading.** The sole match for 319 E State St was 1930 row 4805 at 319 W State St. The resident's middle initial E satisfied the direction. The terms occur in the same document but in different fields. Treat this as a regression case for structured address interpretation. Require an explicit direction to match the street prefix before describing a result as an exact address match.
+The resident at 319 W State St in 1930 row 4805 has the middle initial E. Previously that initial matched the direction in `319 E State St`. The ordered query returns zero destinations for east and the same 16 destinations for `319 W. State Street` and `319 West State St`.
+
+`Dai Dra` found four destinations including Daisy Drake. `Daisy Drkae` offered `Daisy Drake`, and `New Yrok` offered `New York`. On the same installation, seven warm runs per query gave median Rails service times of approximately 20, 21 and 35 ms respectively.

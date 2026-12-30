@@ -39,8 +39,10 @@ module GlobalSearch
 
     # @param query [String] Compiled by Terms.
     # @return [Array<SearchDocument>] Winning identities and scores including lookahead.
-    def winners(query, offset:, limit:)
-      SearchDocument.find_by_sql([sql, { query:, depth: offset + limit, offset:, limit: }])
+    def winners(query, offset:, limit:, names: nil)
+      documents = public_documents
+      documents = names.restrict(documents, public_schedules) if names
+      SearchDocument.find_by_sql([sql(documents), { query:, depth: offset + limit, offset:, limit: }])
     end
 
     # @return [ActiveRecord::Relation] Live public lookup for a winning destination.
@@ -63,12 +65,12 @@ module GlobalSearch
     # destination already trails K different results in its own branch. Merge
     # duplicates again before OFFSET. Inlining lets PostgreSQL filter before
     # scoring and use a bounded sort for broad matches on direct documents.
-    def sql
+    def sql(documents)
       <<~SQL
         WITH matches AS NOT MATERIALIZED (
           SELECT result_type, result_id, source_type, source_id,
                  ts_rank_cd(search_vector, :query::tsquery) AS score
-          FROM (#{public_documents.to_sql}) AS visible
+          FROM (#{documents.to_sql}) AS visible
           WHERE search_vector @@ :query::tsquery
         ), children AS (
           SELECT DISTINCT ON (result_type, result_id) *

@@ -54,3 +54,22 @@ RSpec.describe 'Search recovery', :js do
     expect(page).to have_link('Grace Parker')
   end
 end
+
+RSpec.describe 'Forgiving public search', :js do
+  scenario 'a visitor follows a spelling suggestion and sees partial names clearly labeled' do
+    person = create(:person, first_name: 'Daisy', last_name: 'Drake')
+    visit root_path
+    select 'People', from: 'Record type'
+    fill_in 'Search HistoryForge', with: 'Daisy Drkae'
+    click_button 'Search'
+    expect(page).to have_text('Did you mean')
+    expect(page).to have_no_css('.public-hit')
+    click_link 'Daisy Drake'
+    expect(page).to have_select('Record type', selected: 'People')
+    expect(page).to have_link('Daisy Drake', href: person_path(person))
+    fill_in 'Search HistoryForge', with: 'Dai Drak'
+    click_button 'Search'
+    expect(page).to have_text('Showing names that start')
+    expect(page).to have_link('Daisy Drake', href: person_path(person))
+  end
+end
