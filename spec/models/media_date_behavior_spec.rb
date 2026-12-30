@@ -37,3 +37,31 @@ RSpec.describe MediaDateBehavior do
     end
   end
 end
+
+RSpec.describe MediaDateBehavior, 'editing persisted dates' do
+  let(:audio) do
+    Audio.create!(created_by: create(:active_user), date_type: :months, date_year: '1903', date_month: '1',
+                  date_year_end: '1904', date_month_end: '2')
+  end
+
+  it 'keeps both dates on unrelated saves even after reading a date component' do
+    record = Audio.find(audio.id)
+    expect(record.date_year).to eq(1903)
+    record.update!(caption: 'Main Street')
+    expect(record.reload).to have_attributes(date_start: Date.new(1903, 1, 1), date_end: Date.new(1904, 2, 29))
+  end
+
+  it 'preserves omitted components and discards pending inputs on reload' do
+    audio.date_year = '1899'
+    audio.reload.update!(date_month: '08')
+    expect(audio.reload).to have_attributes(date_start: Date.new(1903, 8, 1), date_end: Date.new(1904, 2, 29))
+  end
+
+  it 'still replaces a range with a single year and accepts an explicit blank' do
+    record = Audio.find(audio.id)
+    record.update!(date_type: :year, date_year: '1910')
+    expect(record.reload.attributes.values_at('date_start', 'date_end')).to eq([Date.new(1910, 1, 1), nil])
+    record.update!(date_year: '')
+    expect(record.reload.attributes.values_at('date_start', 'date_end')).to eq([nil, nil])
+  end
+end
