@@ -122,6 +122,6 @@ RSpec.describe 'Person document maintenance' do
       ApplicationRecord.transaction(requires_new: true) do
         connection.execute("INSERT INTO search_documents VALUES ('person_name', 1, 'person_name', 1, ''::tsvector)")
       end
-    end.to raise_error(ActiveRecord::StatementInvalid, /search_documents_destination_v2/)
+    end.to raise_error(ActiveRecord::StatementInvalid, /search_documents_destination_v3/)
   end
 end

@@ -27,6 +27,9 @@ class Address < ApplicationRecord
 
   belongs_to :building
 
+  after_save -> { GlobalSearch::DocumentChange.saved(self) }
+  after_destroy -> { GlobalSearch::DocumentChange.destroyed(self) }
+
   after_save -> { DetailPages::SharedDependencies.address_changed(self) }
   after_destroy -> { DetailPages::SharedDependencies.address_changed(self) }
   after_create -> { CensusRecords::DetailPageDependencies.expire_linked(:building_id, [building_id]) }

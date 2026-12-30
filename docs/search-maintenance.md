@@ -1,29 +1,35 @@
 # Maintaining global search documents
 
-Census, Person and PersonName saves and deletes synchronize the dedicated PostgreSQL index in the same transaction. A database error rolls back that transaction. For Census records, recorded names, street address components, work, birthplace, identity and review status drive maintenance. Edits to unrelated fields such as notes skip the writer. A schedule participates when it has an approved [projection](../app/services/global_search/documents/census.rb).
+Census, Person, PersonName, Building and Address saves and deletes synchronize the dedicated PostgreSQL index in the same transaction. A database error rolls back that transaction. For Census records, recorded names, street address components, work, birthplace, identity and review status drive maintenance. Edits to unrelated fields such as notes skip the writer. A schedule participates when it has an approved [projection](../app/services/global_search/documents/census.rb).
 
 Each public Person contributes the editorial name, birthplace and biography. Private notes are excluded. Each PersonName contributes its own spelling and points to the owning Person. Keep both sources even when the names coincide. The editorial name can be more complete than every saved variant, and legacy rows may have no primary flag. Separate documents prevent a query from combining parts of different spellings. A merge redirects retained names to the survivor. Linked Census appearances keep their own destinations.
 
-Reviewed rows remain indexed while their schedule is disabled. Search queries must check public schedule access before using the index, including for counts and suggestions. These tasks operate on the internal table. They do not publish records or change review status.
+A reviewed Building contributes its name. Each Address contributes its house number, prefix, street name, suffix and recorded city as one document pointing to its Building. Match all terms within a single document to avoid combining different addresses. Effective years, postal codes, notes and rich-text descriptions are outside this projection.
+
+The internal table includes addresses on unreviewed buildings. Use [SearchDocument.public_buildings](../app/models/search_document.rb) for building matches, counts and suggestions. It applies anonymous access to the destination in the same query, so review changes affect every address immediately without rewriting the address history. Moving an address changes its destination in the same transaction.
+
+Reviewed Census rows remain indexed while their schedule is disabled. Search queries must check public schedule access before using the index, including for counts and suggestions. These tasks operate on the internal table. They do not publish records or change review status.
 
 ## Backfill and check
 
-Apply both destination migrations before starting Person writers. Finish deploying the callbacks and drain earlier web processes and imports before backfilling. Stop old maintenance jobs too. A full rebuild from a Census-only release would delete Person and PersonName documents. Before rolling back the migrations, drain the new writers. Rollback removes the two derived sources and retains Census documents. Use the target installation's Rails environment.
+Apply the destination migrations before starting the new writers. Finish deploying the callbacks and drain earlier web processes and imports before backfilling. Stop old maintenance jobs too. A full rebuild deletes sources unknown to that release. Before rollback, drain the new writers. Rolling back the Building destination migrations removes Building and Address documents while retaining Census and Person evidence.
+
+Use the target installation's Rails environment.
 
 ```sh
 bin/rails search:rebuild
 bin/rails search:verify
 ```
 
-To backfill only the two new sources and check the whole index, run
+To add Building and Address to an existing Census and Person index, run
 
 ```sh
-bin/rails 'search:rebuild[person]'
-bin/rails 'search:rebuild[person_name]'
+bin/rails 'search:rebuild[building]'
+bin/rails 'search:rebuild[address]'
 bin/rails search:verify
 ```
 
-To limit both operations to one schedule, use its permanent [CensusRegistry](../app/services/census_registry.rb) ID. Quote the brackets in the shell.
+Both tasks also accept `person` and `person_name` separately. To limit either operation to one schedule, use its permanent [CensusRegistry](../app/services/census_registry.rb) ID. Quote the brackets in the shell.
 
 ```sh
 bin/rails 'search:verify[us_federal_1920]'
