@@ -33,8 +33,8 @@ class CensusRecord < ApplicationRecord
 
   after_initialize :set_defaults
   before_save :ensure_housing
-  after_save -> { GlobalSearch::CensusChange.saved(self) }
-  after_destroy -> { GlobalSearch::CensusChange.destroyed(self) }
+  after_save -> { GlobalSearch::DocumentChange.saved(self) }
+  after_destroy -> { GlobalSearch::DocumentChange.destroyed(self) }
   after_save -> { DetailPages::SharedDependencies.census_changed(self) }
   after_destroy -> { DetailPages::SharedDependencies.census_changed(self) }
   after_touch -> { DetailPages::SharedDependencies.census_changed(self) }

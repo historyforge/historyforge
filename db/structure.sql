@@ -2653,7 +2653,11 @@ CREATE TABLE public.search_documents (
     result_type text NOT NULL,
     result_id bigint NOT NULL,
     search_vector tsvector NOT NULL,
-    CONSTRAINT search_documents_destination CHECK (((source_type = result_type) AND (source_id = result_id))),
+    CONSTRAINT search_documents_destination_v2 CHECK (
+CASE
+    WHEN (source_type = 'person_name'::text) THEN (result_type = 'person'::text)
+    ELSE ((source_type = result_type) AND (source_id = result_id))
+END),
     CONSTRAINT search_documents_source_type_present CHECK ((btrim(source_type) <> ''::text))
 );
 
@@ -6215,6 +6219,8 @@ ALTER TABLE ONLY public.buildings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261229000005'),
+('20261229000004'),
 ('20261229000003'),
 ('20261229000002'),
 ('20261229000001'),

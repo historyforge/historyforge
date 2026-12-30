@@ -18,10 +18,9 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
       record.destroy! unless record.destroyed?
     end
     [@person, @other_person].compact.each do |person|
+      # Destroy through the associations so committed search documents are removed too.
+      person.reload.destroy!
       AuditLog.where(loggable: person).delete_all
-      person.names.delete_all
-      person.localities.clear
-      person.delete
     end
     @record.locality.destroy!
     @other_locality&.destroy!

@@ -66,6 +66,8 @@ class Person < ApplicationRecord
   has_many :census1930_records, dependent: :nullify, class_name: 'Census1930Record', inverse_of: :person
   has_many :census1940_records, dependent: :nullify, class_name: 'Census1940Record', inverse_of: :person
   has_many :census1950_records, dependent: :nullify, class_name: 'Census1950Record', inverse_of: :person
+  after_save -> { GlobalSearch::DocumentChange.saved(self) }
+  after_destroy -> { GlobalSearch::DocumentChange.destroyed(self) }
   after_save -> { People::DetailPageDependencies.person_changed(self) }
   after_update -> { Buildings::DetailPageDependencies.person_changed(self) }
 

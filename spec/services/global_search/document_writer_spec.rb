@@ -10,14 +10,14 @@ RSpec.shared_context 'census search document writes' do
   def documents
     connection.select_rows(<<~SQL)
       SELECT source_type, source_id, result_type, result_id
-      FROM search_documents ORDER BY source_type, source_id
+      FROM search_documents WHERE result_type <> 'person' ORDER BY source_type, source_id
     SQL
   end
 
   def matches?(term)
     connection.select_value(<<~SQL)
       SELECT search_vector @@ plainto_tsquery('english', #{connection.quote(term)})
-      FROM search_documents
+      FROM search_documents WHERE source_type = '#{source}'
     SQL
   end
 end
@@ -32,7 +32,7 @@ RSpec.describe GlobalSearch::DocumentWriter, 'document contents' do
     described_class.refresh(source, ids: [record.id, hidden.id, record.id])
     expect(documents).to eq([[source, record.id, source, record.id]])
     expect(matches?('teachers')).to be(true)
-    tuple = 'SELECT ctid::text FROM search_documents'
+    tuple = "SELECT ctid::text FROM search_documents WHERE source_type = '#{source}'"
     expect { described_class.refresh(source, ids: [record.id]) }.not_to(change { connection.select_value(tuple) })
 
     record.update_columns(occupation: 'Blacksmith')
@@ -91,13 +91,14 @@ RSpec.describe GlobalSearch::DocumentWriter, 'savepoints' do
 
   it 'discards a successful document refresh with its source savepoint' do
     described_class.refresh(source, ids: [record.id])
+    count = "SELECT count(*) FROM search_documents WHERE source_type = '#{source}'"
     ApplicationRecord.transaction(requires_new: true) do
       record.destroy!
-      expect(connection.select_value('SELECT count(*) FROM search_documents')).to eq(0)
+      expect(connection.select_value(count)).to eq(0)
       raise ActiveRecord::Rollback
     end
     expect(record.reload.occupation).to eq('Teacher')
-    expect(connection.select_value('SELECT count(*) FROM search_documents')).to eq(1)
+    expect(connection.select_value(count)).to eq(1)
   end
 end
 
