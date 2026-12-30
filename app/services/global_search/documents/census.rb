@@ -25,10 +25,20 @@ module GlobalSearch
       # @param definition [CensusDefinition] Registered schedule with an explicit field selection.
       # @raise [KeyError] if the schedule has no approved projection
       def initialize(definition)
-        @work_fields = WORK_FIELDS.fetch(definition.id)
+        @groups = [
+          ['simple', 'A', NAME],
+          ['simple', 'A', ADDRESS],
+          ['english', 'B', WORK_FIELDS.fetch(definition.id)],
+          ['simple', 'C', [:pob]]
+        ]
         @type = definition.id
         @model = definition.model
         @table = @model.arel_table
+      end
+
+      # @return [Array<String>] Persisted inputs to the vector, identity and review gate.
+      def dependencies
+        %w[id reviewed_at] + @groups.flat_map(&:last).map(&:to_s)
       end
 
       # Schedule visibility is enforced when searching. Keep reviewed documents
@@ -48,12 +58,8 @@ module GlobalSearch
       private
 
       def search_vector
-        [
-          weighted('simple', 'A', NAME),
-          weighted('simple', 'A', ADDRESS),
-          weighted('english', 'B', @work_fields),
-          weighted('simple', 'C', [:pob])
-        ].reduce { |left, right| Arel::Nodes::InfixOperation.new('||', left, right) }
+        vectors = @groups.map { |dictionary, weight, fields| weighted(dictionary, weight, fields) }
+        vectors.reduce { |left, right| Arel::Nodes::InfixOperation.new('||', left, right) }
       end
 
       # concat_ws omits absent parts and yields empty text for an unanswered group.
