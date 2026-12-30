@@ -94,15 +94,16 @@ On PostgreSQL 19 with 349,824 documents, ten public schedules and one client, th
 
 | Text | Destinations | Ranking SQL | Rails service |
 |---|---:|---:|---:|
-| Daisy Drake | 2 | 0.49 | 3.27 |
-| Drake teachers | 3 | 0.53 | 3.18 |
-| 319 E State St | 0 | 1.85 | 16.82 |
-| School teachers | 1,002 | 3.70 | 9.40 |
-| Smith | 2,907 | 9.17 | 13.31 |
-| John | 7,560 | 17.53 | 21.24 |
-| Ithaca | 15,156 | 32.93 | 37.80 |
-| St | 98,380 | 66.30 | 71.68 |
-| New York | 168,333 | 178.07 | 188.49 |
+| Dai Dra | 4 | 9.11 | 20.78 |
+| Daisy Drake | 2 | 0.55 | 4.96 |
+| Drake teachers | 3 | 0.59 | 6.43 |
+| 319 E State St | 0 | 1.88 | 17.31 |
+| School teachers | 1,002 | 3.31 | 14.30 |
+| Smith | 2,907 | 7.89 | 13.73 |
+| John | 7,560 | 15.42 | 24.87 |
+| Ithaca | 15,156 | 29.29 | 37.06 |
+| St | 98,380 | 60.33 | 72.40 |
+| New York | 168,333 | 163.79 | 179.06 |
 
 Run on a quiet local installation with a verified index.
 
@@ -110,7 +111,7 @@ Run on a quiet local installation with a verified index.
 EXPLAIN=1 bin/rails runner script/benchmark_global_search.rb
 ```
 
-The [benchmark](../script/benchmark_global_search.rb) computes counts outside the timed calls. It compares identities, evidence, scores, ordering and lookahead on pages 1, 2 and 100 with an exhaustive window query using the same terms and visibility rules. All 27 comparisons agreed. The first-page plans used the vector GIN index with no disk sorts. New York used two parallel workers. These measurements do not establish concurrent throughput.
+The [benchmark](../script/benchmark_global_search.rb) computes counts outside the timed calls. It compares identities, evidence, scores, ordering and lookahead on pages 1, 2 and 100 with an exhaustive window query using the same terms and visibility rules. After an exact miss, the benchmark checks eligible name prefixes against an exhaustive ranking of that spelling scope. It follows the selected mode through pagination and sums both ranking queries for the first page. All 30 comparisons agreed. The first-page plans used the vector GIN index with no disk sorts. New York used two parallel workers. These measurements do not establish concurrent throughput.
 
 ### Relevance checks
 

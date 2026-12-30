@@ -144,12 +144,35 @@ RSpec.describe GlobalSearch::Search, 'statement timeout' do
       worker.kill.join if worker&.alive?
     end
   end
+end
 
-  it 'restores the outer transaction setting on success' do
-    ApplicationRecord.transaction do
-      ApplicationRecord.connection.execute("SET LOCAL statement_timeout = '8s'")
+RSpec.describe GlobalSearch::Search, 'active statement timeout' do
+  # Observe the live setting before ranking. A rolled-back savepoint
+  # restores the caller's timeout even if the query used the wrong value.
+  def timeout_during_search
+    observed = []
+    capture = lambda do |event|
+      next unless event.payload[:name] == 'Tokenize public search'
+
+      observed << event.payload.fetch(:connection).select_value('SHOW statement_timeout')
+    end
+    ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
       expect(described_class.call('Quarry').hits).to be_empty
-      expect(ApplicationRecord.connection.select_value('SHOW statement_timeout')).to eq('8s')
+    end
+    observed.sole
+  end
+
+  it 'caps long and unlimited timeouts and respects tighter limits during the search' do
+    ApplicationRecord.transaction do
+      connection = ApplicationRecord.connection
+      connection.execute("SET LOCAL statement_timeout = '8s'")
+      expect(timeout_during_search).to eq('2s')
+      expect(connection.select_value('SHOW statement_timeout')).to eq('8s')
+      connection.execute("SET LOCAL statement_timeout = '200ms'")
+      expect(timeout_during_search).to eq('200ms')
+      connection.execute('SET LOCAL statement_timeout = 0')
+      expect(timeout_during_search).to eq('2s')
+      expect(connection.select_value('SHOW statement_timeout')).to eq('0')
     end
   end
 end

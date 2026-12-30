@@ -51,7 +51,10 @@ module GlobalSearch
 
     def street_direction
       return unless @suffix || @number
-      return if (@suffix || @words.size) <= @start + 1
+      return unless @words[@start + 1]
+      # Without a number, West Avenue can be a street name. With a
+      # number, keep 319 E Court together even when St is omitted.
+      return if !@number && @suffix == @start + 1
 
       aliases(DIRECTIONS, @words[@start])
     end

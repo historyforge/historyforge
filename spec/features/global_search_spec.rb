@@ -95,21 +95,43 @@ RSpec.describe 'Structured public search', :js, browser_human_check: true do
   end
 end
 
-RSpec.describe 'Mapping a census interpretation', :js, browser_human_check: true do
+RSpec.shared_context 'school teacher filters' do
   include CensusPublicationSettings
 
-  scenario 'the Forge carries both branches of the occupation filter and its sex restriction' do
+  def expect_school_filters(link)
+    filters = Rack::Utils.parse_nested_query(URI(link[:href]).query).fetch('s')
+    expect(filters.fetch('sex_in')).to eq(['F'])
+    expect(filters.dig('g', '0')).to eq(
+      'm' => 'or', 'occupation_cont' => 'school teacher',
+      'g' => { '0' => { 'occupation_cont' => 'teacher', 'industry_cont' => 'school' } }
+    )
+  end
+
+  before do
     set_census_publication(1920, public: true)
     locality = create(:locality)
-    [['School Teacher', nil, 'F'], ['Teacher', 'School', 'F'], ['School Teacher', nil, 'M'],
-     ['Teacher', 'College', 'F']].each do |occupation, industry, sex|
+    [['Alice', 'School Teacher', nil, 'F'], ['Betty', 'Teacher', 'School', 'F'],
+     ['Charles', 'School Teacher', nil, 'M'], ['Donald', 'School Teacher', nil, 'M'],
+     ['Ellen', 'Teacher', 'College', 'F']].each do |first_name, occupation, industry, sex|
       building = create(:building, :reviewed, locality:)
-      create(:census1920_record, locality:, building:, occupation:, industry:, sex:, reviewed_at: Time.current)
+      create(:census1920_record, locality:, building:, first_name:, occupation:, industry:, sex:,
+                                 reviewed_at: Time.current)
     end
+  end
+end
+
+RSpec.describe 'Mapping a census interpretation', :js, browser_human_check: true do
+  include_context 'school teacher filters'
+
+  scenario 'the Forge carries both branches of the occupation filter and its sex restriction' do
     visit global_search_path(q: 'female school teachers', filter: 'us_federal_1920')
     click_link '1920'
     expect(page).to have_css('.public-hit', count: 2)
-    click_link 'Map on the Forge'
+    expect(page).to have_css('.public-hit', text: 'Alice')
+    expect(page).to have_css('.public-hit', text: 'Betty')
+    link = find_link('Map on the Forge')
+    expect_school_filters(link)
+    link.click
     find('#forge-sidebar-right-toggle').click
     expect(page).to have_content('Found 2 people in 2 buildings.')
   end
@@ -132,12 +154,15 @@ end
 
 RSpec.describe 'Building filter links', :js, browser_human_check: true do
   scenario 'a visitor can map buildings matching the date and type filters' do
-    create(:building, :reviewed, name: 'Library', year_earliest: 1890)
-    create(:building, :reviewed, name: 'Campus', year_earliest: 1901)
-    create(:building, :reviewed, name: 'Store', year_earliest: 1890, building_type_ids: [5])
+    public_type = BuildingType.find_by(name: 'Public').id
+    commercial = BuildingType.find_by(name: 'Commercial').id
+    create(:building, :reviewed, name: 'Library', year_earliest: 1890, building_type_ids: [public_type])
+    create(:building, :reviewed, name: 'Campus', year_earliest: 1901, building_type_ids: [public_type])
+    create(:building, :reviewed, name: 'Store', year_earliest: 1890, building_type_ids: [commercial])
     visit global_search_path(q: 'public buildings built before 1900')
     within('[aria-label="Suggested filters"]') { click_link 'Buildings' }
-    expect(page).to have_css('.public-hit', count: 1, text: 'Library')
+    expect(page).to have_css('.public-hit', count: 1)
+    expect(page).to have_css('.public-hit', text: 'Library')
     expect(page).to have_text('Built 1890')
     expect(page).to have_link('Open Buildings grid')
     click_link 'Map on the Forge'

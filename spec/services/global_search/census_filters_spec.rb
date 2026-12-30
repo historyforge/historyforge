@@ -125,7 +125,7 @@ RSpec.describe GlobalSearch::Search, 'unsupported criteria' do
   end
 end
 
-RSpec.describe GlobalSearch::CensusFilters, 'public grid contracts' do
+RSpec.shared_context 'public schedule proposals' do
   include CensusPublicationSettings
   include_context 'controlled census terms'
 
@@ -137,17 +137,41 @@ RSpec.describe GlobalSearch::CensusFilters, 'public grid contracts' do
     filters.except('g', 'm').keys + filters.fetch('g', {}).values.flat_map { |group| predicate_keys(group) }
   end
 
+  # Independent expectations from the schedule forms. Supplemental
+  # questions in 1940 and 1950 are conditional and cannot be offered.
+  def eligible_years
+    all = [1850, 1860, 1870, 1880, 1900, 1910, 1920, 1930, 1940, 1950]
+    { 'women aged over 30' => all, 'school teachers' => all, 'surname Drake' => all,
+      'forename Daisy' => all, 'street State' => all, 'immigrated before 1900' => [1900, 1910, 1920, 1930],
+      'naturalized in 1900' => [1920], 'born in 1850' => [1900],
+      'occupation teacher industry school' => [1900, 1910, 1920, 1930, 1940, 1950] }
+  end
+
+  before { CensusRegistry.all.each { |definition| set_census_publication(definition.year, public: true) } }
+end
+
+RSpec.describe GlobalSearch::CensusFilters, 'public grid contracts' do
+  include_context 'public schedule proposals'
+
+  it 'offers each interpretation on precisely the applicable schedules' do
+    eligible_years.each do |text, years|
+      expect(proposals(text).map { |option| option.definition.year }).to match_array(years), text
+    end
+    by_reading = proposals('Italian').group_by { |option| option.reading.key }
+    parents = [1880, 1900, 1910, 1920, 1930]
+    expect(by_reading.transform_values { |items| items.map { |item| item.definition.year }.sort }).to eq(
+      'pob' => [1850, 1860, 1870, 1880, 1900, 1910, 1920, 1930, 1940, 1950],
+      'pob_father' => parents, 'pob_mother' => parents, 'mother_tongue' => [1910, 1920, 1930],
+      'language_spoken' => [1910]
+    )
+  end
+
   it 'emits comparisons supported by the actual grid on each eligible schedule' do
-    CensusRegistry.all.each { |definition| set_census_publication(definition.year, public: true) }
-    texts = ['Italian', 'immigrated before 1900', 'naturalized in 1900', 'born in 1850', 'women aged over 30',
-             'school teachers', 'surname Drake', 'forename Daisy', 'street State', 'occupation teacher industry school']
-    choices = texts.flat_map { |text| proposals(text) }
+    choices = (eligible_years.keys + ['Italian']).flat_map { |text| proposals(text) }
     choices.group_by(&:definition).each do |definition, options|
       fields = CensusFiltersGenerator.generate(Jbuilder.new, definition.form_fields).attributes!
       supported = fields.values.flat_map { |field| field.fetch('scopes', {}).keys }
       expect(options.flat_map { |option| predicate_keys(option.filters) } - supported).to be_empty
     end
-    expect(proposals('Italian').select { |item| item.reading.key == 'pob_father' }.map { |item| item.definition.year })
-      .to eq([1880, 1900, 1910, 1920, 1930])
   end
 end

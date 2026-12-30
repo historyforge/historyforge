@@ -8,7 +8,7 @@ require 'benchmark'
 # Compare the first page and a deep page with an exhaustive ranking. Count
 # and check results outside the timed runs. Disable the Rails query cache.
 class GlobalSearchBenchmark
-  QUERIES = ['Daisy Drake', 'Drake teachers', '319 E State St', 'School teachers',
+  QUERIES = ['Dai Dra', 'Daisy Drake', 'Drake teachers', '319 E State St', 'School teachers',
              'Smith', 'John', 'Ithaca', 'St', 'New York'].freeze
   RUNS = 7
   PAGE_SIZE = GlobalSearch::Search::PAGE_SIZE
@@ -49,29 +49,41 @@ class GlobalSearchBenchmark
     elapsed = ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
       Benchmark.realtime { GlobalSearch::Search.call(text) }
     end
-    [durations.sole.round(2), (elapsed * 1000).round(2)]
+    # An exact miss can trigger a second ranking query for partial names.
+    raise "No ranking SQL observed for #{text}" if durations.empty?
+
+    [durations.sum.round(2), (elapsed * 1000).round(2)]
   end
 
-  def explain(text)
-    query = GlobalSearch::Terms.compile(text)
-    statement = GlobalSearch::Ranking.new.winner_sql(query, offset: 0, limit: PAGE_SIZE + 1)
-    puts text
+  def explain(text, query, names)
+    statement = GlobalSearch::Ranking.new.winner_sql(query, offset: 0, limit: PAGE_SIZE + 1, names:)
+    puts names ? "#{text} (partial names)" : text
     puts ApplicationRecord.connection.explain(statement, [], [:analyze, :buffers, 'TIMING OFF'])
   end
 
   def check(text)
-    explain(text) if ENV['EXPLAIN'] == '1'
     rows = reference(text)
-    [1, 2, LAST_PAGE].each { |page| check_page(text, rows, page) }
+    names = GlobalSearch::NamePrefixes.parse(text) if rows.empty?
+    rows = reference(text, names) if names
+    partial = !names.nil? && rows.any?
+    [1, 2, LAST_PAGE].each { |page| check_page(text, rows, page, partial) }
     puts "#{text}: ranking verified"
     rows.empty? ? 0 : rows.first.last
   end
 
-  def check_page(text, rows, page)
-    result = GlobalSearch::Search.call(text, page:)
+  # Only the first page chooses a mode automatically. Follow the same
+  # partial-name pagination links that the results page offers.
+  def search_page(text, page, partial)
+    result = GlobalSearch::Search.call(text, page:, partial_names: partial && page != 1)
+    raise "Wrong search mode for #{text} on page #{page}" unless result.partial_names == partial
+
+    result
+  end
+
+  def check_page(text, rows, page, partial)
+    result = search_page(text, page, partial)
     actual = result.hits.map { |hit| identity_and_score(hit) }
-    expected = reference_page(rows, page)
-    raise "Ranking differs for #{text} on page #{page}" unless actual == expected
+    raise "Ranking differs for #{text} on page #{page}" unless actual == reference_page(rows, page)
 
     following = page + 1 if rows.size > page * PAGE_SIZE
     raise "Lookahead differs for #{text} on page #{page}" unless result.next_page == following
@@ -85,18 +97,23 @@ class GlobalSearchBenchmark
     [hit.result_type, hit.record.id, hit.source_type, hit.source.id, hit.score]
   end
 
-  def matches(text)
-    query = GlobalSearch::Terms.compile(text)
-    GlobalSearch::Ranking.new.public_documents.where('search_vector @@ ?::tsquery', query)
+  def matches(query, names)
+    GlobalSearch::Ranking.new.candidates(names).where('search_vector @@ ?::tsquery', query)
                          .select('result_type, result_id, source_type, source_id',
                                  Arel.sql('ts_rank_cd(search_vector, ?::tsquery) AS score', query))
   end
 
   # Score and group the entire visible set in one window, independent of
   # the branch limits used in the service. Only transfer the first 100 pages.
-  def reference(text)
+  def reference(text, names = nil)
+    query = names ? names.query : GlobalSearch::Terms.compile(text)
+    explain(text, query, names) if ENV['EXPLAIN'] == '1'
+    exhaustive(matches(query, names))
+  end
+
+  def exhaustive(scope)
     ApplicationRecord.connection.select_rows(<<~SQL)
-      WITH scores AS (#{matches(text).to_sql}), ranked AS (
+      WITH scores AS (#{scope.to_sql}), ranked AS (
         SELECT *, row_number() OVER (
           PARTITION BY result_type, result_id ORDER BY score DESC, source_type, source_id
         ) AS position FROM scores

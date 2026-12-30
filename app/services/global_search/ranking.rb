@@ -53,9 +53,14 @@ module GlobalSearch
     # @param names [NamePrefixes, nil] Restrict partial matches before ranking and pagination.
     # @return [String] Quoted statement shared by live search and the benchmark's EXPLAIN.
     def winner_sql(query, offset:, limit:, names: nil)
-      documents = public_documents
-      documents = names.restrict(documents, public_schedules) if names
-      SearchDocument.sanitize_sql_array([sql(documents), { query:, depth: offset + limit, offset:, limit: }])
+      statement = sql(candidates(names))
+      SearchDocument.sanitize_sql_array([statement, { query:, depth: offset + limit, offset:, limit: }])
+    end
+
+    # @return [ActiveRecord::Relation] Public scope before scoring. A prefix
+    #   query additionally requires evidence from one recorded spelling.
+    def candidates(names)
+      names ? names.restrict(public_documents, public_schedules) : public_documents
     end
 
     # @return [ActiveRecord::Relation] Live public lookup for a winning destination.

@@ -36,6 +36,7 @@ RSpec.describe GlobalSearch::Search, 'ambiguous street suffixes' do
                                street_name: 'Court', street_suffix: 'St', reviewed_at: Time.current)
     building = create(:building, :reviewed, year_earliest: 1890)
     address = building.addresses.create!(house_number: '319', prefix: 'E', name: 'Court', suffix: 'St')
+    expect(described_class.call('319 E Court').hits.map(&:source)).to eq([address])
     expect(described_class.call('319 E Court St').hits.map(&:source)).to eq([address])
     expect(described_class.call('319 East Court Street').hits.sole.source).to eq(address)
     page = described_class.call('buildings on 319 East Court Street built before 1900',
