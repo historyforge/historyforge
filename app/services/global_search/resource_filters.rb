@@ -53,11 +53,6 @@ module GlobalSearch
       reading.clauses.find { |clause| clause.field == :address }&.value
     end
 
-    # @return [ActiveRecord::Relation] One matching source per public destination.
-    def documents(ranking)
-      ResourceMatches.new(self, ranking).documents
-    end
-
     private
 
     def personal_name?(field)

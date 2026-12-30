@@ -61,18 +61,19 @@ module GlobalSearch
     # Filter-only hits have no text relevance score. Stable IDs keep
     # pagination independent of the visitor's saved grid ordering.
     def structured(choice)
-      return census_page(choice) if choice.is_a?(CensusFilters)
+      return record_page(choice, choice.records) if choice.is_a?(CensusFilters)
 
-      rows = window(choice.documents(@ranking))
+      matches = ResourceMatches.new(choice, @ranking)
+      return record_page(choice, matches.photographs) if choice.type == 'photograph'
+
+      rows = window(matches.documents)
       build_page(rows, false).with(selected: choice)
     end
 
-    def window(relation)
-      relation.offset((@page - 1) * PAGE_SIZE).limit(PAGE_SIZE + 1).to_a
-    end
+    def window(relation) = relation.offset((@page - 1) * PAGE_SIZE).limit(PAGE_SIZE + 1).to_a
 
-    def census_page(choice)
-      rows = window(choice.records.order(:id))
+    def record_page(choice, records)
+      rows = window(records.order(:id))
       matches = rows.take(PAGE_SIZE).map { |row| Hit.new(@filter, row, @filter, row, nil) }
       Page.new(matches, @page, following(rows), false, [], [], choice)
     end
@@ -102,9 +103,7 @@ module GlobalSearch
       @ranking.winners(query, offset: (@page - 1) * PAGE_SIZE, limit: PAGE_SIZE + 1, names:)
     end
 
-    def following(rows)
-      @page + 1 if rows.size > PAGE_SIZE && @page < MAX_PAGE
-    end
+    def following(rows) = (@page + 1 if rows.size > PAGE_SIZE && @page < MAX_PAGE)
 
     def build_page(rows, partial, suggestions = [])
       Page.new(hits(rows.take(PAGE_SIZE)), @page, following(rows), partial, suggestions, [], nil)

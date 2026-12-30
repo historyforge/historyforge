@@ -50,8 +50,8 @@ The keyword page offers **Try structured filters** alongside the usual results. 
 | `buildings as of 1900` | At least one known endpoint, construction no later than 1900 and demolition no earlier. Missing endpoints leave the interval open. The shared grid filter excludes dates outside 1500–2100. |
 | `buildings on State Street built before 1900` | Address keywords, including street abbreviations, on one current or historical address. The year applies to the building. |
 | `buildings street State 2 stories` | Street name contains State and story count equals two. Use `named` for building name and `type` for a type from BuildingType. |
-| `photos of State in 1954` | Caption or description matches State and the public date mentions 1954. A question mark or month stays visible. |
-| `caption State Street before 1960` | The caption contains State Street and the entire date label is a single earlier year. Use `description` to restrict text to that field. |
+| `photos of State in 1954` | Caption or description matches State and the stored date or range overlaps 1954. The original date label stays visible. |
+| `caption State Street before 1960` | The caption contains State Street and the stored date or range ends before 1960. Use `description` to restrict text to that field. |
 
 [ResourceMatches](../app/services/global_search/resource_matches.rb) combines current public fields with the existing document index. It keeps one source per destination before pagination, then checks ownership again when loading the page. The People grid now exposes birth and death year comparisons. People name searches also check preferred names missing from associated spellings, so they stay on the public results page. Building address keyword rules likewise have no equivalent grid predicate. Compatible building filters can open the Buildings grid or the Forge.
 

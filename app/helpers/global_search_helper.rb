@@ -23,7 +23,7 @@ module GlobalSearchHelper
     case record
     when Person then search_person_details(record, hit.source, choice)
     when Building then building_details(record, hit.source, choice)
-    when Photograph then [record.date_text]
+    when Photograph then photograph_details(record, choice)
     when CensusRecord
       census_details(record, choice)
     end
@@ -41,6 +41,24 @@ module GlobalSearchHelper
   end
 
   private
+
+  # A preserved label can be missing or contain a transcription error.
+  # Show the matched years without replacing the original evidence.
+  def photograph_details(photo, choice)
+    label = photo.date_text
+    return [label] unless choice && choice.reading.clauses.any? { |clause| clause.field == :photograph_year }
+
+    matched_years(photo, label)
+  end
+
+  def matched_years(photo, label)
+    years = [photo.date_start.year, photo.date_end&.year].compact.uniq
+    return [label] if (years - label.to_s.scan(/\b\d{4}\b/).map(&:to_i)).empty?
+
+    details = ["Indexed under #{years.join('–')}"]
+    details << "Original label “#{label}”" if label.present?
+    details
+  end
 
   # Name, address, occupation, industry and birthplace are already displayed.
   # Include the recorded answers for any additional selected criteria.

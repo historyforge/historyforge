@@ -26,18 +26,25 @@ module GlobalSearch
       @parts.flat_map { |part| part.scan(/[[:alpha:]]+/) }.map { |token| "'#{token}':*A" }.join(' & ')
     end
 
+    # Match the source ID only within its own table. People, spellings and
+    # census appearances have independent ID sequences.
     # @return [ActiveRecord::Relation] Restricts an already public document scope.
     def restrict(documents, schedules)
       models = { 'person' => Person, 'person_name' => PersonName }
       schedules.each { |key, access| models[key] = access.definition.model }
-      cases = models.map do |key, model|
-        name = model.where('id = search_documents.source_id').where(predicate).select('1')
-        "WHEN #{ApplicationRecord.connection.quote(key)} THEN EXISTS (#{name.to_sql})"
+      source = SearchDocument.arel_table
+      match = Arel::Nodes::Case.new(source[:source_type])
+      models.each do |key, model|
+        match.when(key).then(matching_name(model, source[:source_id]))
       end
-      documents.where("CASE source_type #{cases.join(' ')} ELSE false END")
+      documents.where(match.else(false))
     end
 
     private
+
+    def matching_name(model, source_id)
+      model.where(model.arel_table[:id].eq(source_id)).where(predicate).select(:id).arel.exists
+    end
 
     def predicate
       first, middle, last = @parts

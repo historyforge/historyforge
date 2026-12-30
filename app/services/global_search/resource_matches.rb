@@ -17,13 +17,31 @@ module GlobalSearch
 
     # @return [ActiveRecord::Relation<SearchDocument>] Stable destination order.
     def documents
-      matches = public_evidence
-      matches = matches.where('search_vector @@ ?::tsquery', Terms.compile(keywords)) if keywords.present?
+      matches = matching_keywords(public_evidence)
       matches.select('DISTINCT ON (result_id) result_type, result_id, source_type, source_id, NULL::float AS score')
              .order(:result_id, :source_type, :source_id)
     end
 
+    # A photograph is its own evidence. Fetch the record and evaluate its
+    # interval in the same statement so a later edit cannot change the date
+    # between selecting the match and rendering the evidence.
+    # @return [ActiveRecord::Relation<Photograph>] Public photographs matching the reading.
+    def photographs
+      photos = @records.ransack!(@filters).result
+      date = @choice.reading.clauses.find { |clause| clause.field == :photograph_year }
+      photos = dated(photos, date) if date
+      return photos if keywords.empty?
+
+      photos.where(id: matching_keywords(@documents).select(:result_id))
+    end
+
     private
+
+    def matching_keywords(documents)
+      return documents if keywords.empty?
+
+      documents.where('search_vector @@ ?::tsquery', Terms.compile(keywords))
+    end
 
     def keywords = @choice.reading.keywords
 
@@ -31,7 +49,6 @@ module GlobalSearch
       case @type
       when 'person' then people
       when 'building' then buildings
-      when 'photograph' then photographs
       end
     end
 
@@ -75,13 +92,6 @@ module GlobalSearch
       keywords.empty? ? scope.where(source_type: @type) : scope
     end
 
-    def photographs
-      photos = @records.ransack!(@filters).result
-      date = @choice.reading.clauses.find { |clause| clause.field == :photograph_year }
-      photos = dated(photos, date) if date
-      destinations(photos)
-    end
-
     # A single date has no end. A range needs both boundaries. “In” accepts
     # overlap, while “before” and “after” must hold for the whole period.
     def dated(photos, date)
@@ -92,10 +102,8 @@ module GlobalSearch
       case date.operator
       when :eq
         singles.where(date_start: first..last).or(ranges.where('date_start <= ? AND date_end >= ?', last, first))
-      when :lt
-        singles.where('date_start < ?', first).or(ranges.where('date_end < ?', first))
-      when :gt
-        singles.or(ranges).where('date_start > ?', last)
+      when :lt then singles.where('date_start < ?', first).or(ranges.where('date_end < ?', first))
+      when :gt then singles.or(ranges).where('date_start > ?', last)
       end
     end
   end

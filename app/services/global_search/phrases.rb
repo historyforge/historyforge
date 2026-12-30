@@ -24,7 +24,8 @@ module GlobalSearch
       return [] unless supported?
 
       until @words.empty?
-        return [] unless consume(@words.map(&:downcase))
+        connector = conjunction? ? @words.shift : nil
+        return [] unless consume(@words.map(&:downcase), connector)
       end
       readings
     end
@@ -37,7 +38,7 @@ module GlobalSearch
       @words.all? { |word| word.match?(/\A[[:alnum:]][[:alnum:]'’.-]*\z/) }
     end
 
-    def consume(words)
+    def consume(words, connector)
       case words
       in [/\A\d{4}\z/, 'census', *]
         return false if @year
@@ -48,21 +49,19 @@ module GlobalSearch
 
         @adjective = @words.shift.downcase
       else
-        parse_clause(words)
+        parse_clause(words, connector)
       end
     end
 
-    def parse_clause(words)
-      connector = @words.shift if conjunction?(words)
-      words = words.drop(1) if connector
+    def parse_clause(words, connector)
       clause = numeric(words) || descriptive(words) || vocabulary(words)
       return @clauses << clause if clause
 
       @keywords << (connector || @words.shift)
     end
 
-    def conjunction?(words)
-      @clauses.any? && words.first == 'and'
+    def conjunction?
+      (@adjective || @clauses.any?) && @words.first.casecmp?('and')
     end
 
     def numeric(words)

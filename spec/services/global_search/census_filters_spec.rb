@@ -44,6 +44,22 @@ RSpec.describe GlobalSearch::Search, 'origins' do
     expect_grid(search('born in italy, immigrated before 1900'), early)
     expect_grid(search('born in Italy and immigrated before 1900'), early)
   end
+end
+
+RSpec.describe GlobalSearch::Search, 'adjective interpretations' do
+  include_context 'public census interpretations'
+  include_context 'controlled census terms'
+
+  it 'joins adjective readings and explicit clauses without requiring a literal conjunction' do
+    native = appearance(pob: 'Italy', sex: 'F')
+    appearance(pob: 'Italy', sex: 'M')
+    ['Italian and women', 'women and Italian'].each do |text|
+      page = search(text, 'pob')
+      expect(page.selected.reading.keywords).to be_empty
+      expect_grid(page, native)
+    end
+    expect(search('Italian and Drake', 'pob').selected.reading.keywords).to eq('and Drake')
+  end
 
   it 'keeps the four meanings of Italian distinct in 1920' do
     native = appearance(pob: 'Italy')

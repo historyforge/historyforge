@@ -19,9 +19,9 @@ module GlobalSearch
 
     # Stop at the street suffix so dates and other clauses stay independent.
     def self.address(words)
-      suffix = words.each_index.find do |index|
-        index >= 2 && AddressTerms::SUFFIXES.any? { |group| group.include?(words[index].delete_suffix('.')) }
-      end
+      tokens = words.map { |word| word.delete_suffix('.') }
+      start = AddressTerms::HOUSE_NUMBER.match?(tokens[1]) ? 2 : 1
+      suffix = AddressTerms.suffix_index(tokens, start:)
       [suffix + 1, :address, :match, words[1..suffix].join(' ')] if suffix
     end
 

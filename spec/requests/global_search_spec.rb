@@ -140,3 +140,24 @@ RSpec.describe 'Public interpretation links', type: :request do
     expect(response).to have_http_status(:bad_request)
   end
 end
+
+RSpec.describe 'Photograph date evidence', type: :request do
+  include_context 'Verified visitor'
+
+  def dated_photo(**attributes)
+    Rails.root.join('public/favicon-32x32.png').open('rb') do |file|
+      Photograph.create!(**attributes, reviewed_at: Time.current, created_by: create(:user),
+                                       file: { io: file, filename: 'favicon.png', content_type: 'image/png' })
+    end
+  end
+
+  it 'shows the matching years when the original transcription is absent or differs' do
+    dated_photo(caption: 'Assessment', date_text: '9154', date_year: '1954')
+    dated_photo(caption: 'Market', date_type: 'years', date_year: '1951', date_year_end: '1956')
+    dated_photo(caption: 'Parade', date_text: '1954?', date_year: '1954')
+
+    get global_search_path, params: { q: 'photos in 1954', filter: 'photograph', interpret: 'filters' }
+    details = response.parsed_body.css('.public-hit').map { |hit| hit.css('p').text.strip }
+    expect(details).to contain_exactly('Indexed under 1954 · Original label “9154”', 'Indexed under 1951–1956', '1954?')
+  end
+end

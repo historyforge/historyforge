@@ -27,6 +27,33 @@ RSpec.describe GlobalSearch::Search, 'street terms' do
   end
 end
 
+RSpec.describe GlobalSearch::Search, 'ambiguous street suffixes' do
+  include CensusPublicationSettings
+
+  it 'keeps a suffix-like street name between the direction and the actual suffix' do
+    set_census_publication(1920, public: true)
+    create(:census1920_record, middle_name: 'E', street_house_number: '319', street_prefix: 'W',
+                               street_name: 'Court', street_suffix: 'St', reviewed_at: Time.current)
+    building = create(:building, :reviewed, year_earliest: 1890)
+    address = building.addresses.create!(house_number: '319', prefix: 'E', name: 'Court', suffix: 'St')
+    expect(described_class.call('319 E Court St').hits.map(&:source)).to eq([address])
+    expect(described_class.call('319 East Court Street').hits.sole.source).to eq(address)
+    page = described_class.call('buildings on 319 East Court Street built before 1900',
+                                filter: 'building', interpret: 'filters')
+    expect(page.selected.reading.keywords).to be_empty
+    expect(page.hits.sole.source).to eq(address)
+  end
+
+  it 'stops at West Avenue before a separate building name clause' do
+    building = create(:building, :reviewed, name: 'Park')
+    address = building.addresses.create!(house_number: '7', name: 'West', suffix: 'Ave')
+    page = described_class.call('buildings on West Avenue named Park', filter: 'building', interpret: 'filters')
+    expect(page.selected.address).to eq('west avenue')
+    expect(page.selected.filters).to include('name_cont' => 'Park')
+    expect(page.hits.sole.source).to eq(address)
+  end
+end
+
 RSpec.describe GlobalSearch::Search, 'street corrections' do
   include CensusPublicationSettings
 

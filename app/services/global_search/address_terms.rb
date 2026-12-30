@@ -12,14 +12,27 @@ module GlobalSearch
     ].freeze
     COMPONENTS = (DIRECTIONS + SUFFIXES).flatten.freeze
 
+    HOUSE_NUMBER = /\A\d+[a-z]?\z/
+
+    # @param start [Integer] First word after the optional house number.
+    # @return [Integer, nil] Position of the suffix. In “East Court Street”
+    #   Court is the name. In “West Avenue” West itself is the name.
+    def self.suffix_index(words, start:)
+      suffixes = (start + 1...words.size).select { |i| SUFFIXES.any? { |group| group.include?(words[i]) } }
+      directional = DIRECTIONS.any? { |group| group.include?(words[start]) }
+      return suffixes.second if directional && suffixes.take(2) == [start + 1, start + 2]
+
+      suffixes.first
+    end
+
     # @param words [Array<String>] Lowercase parser tokens in input order.
     # @param terms [Array<String>] Compiled queries for individual tokens.
     def initialize(words, terms)
       @words = words
       @terms = terms.dup
-      @number = words.index { |word| word.match?(/\A\d+[a-z]?\z/) }
+      @number = words.index { |word| HOUSE_NUMBER.match?(word) }
       @start = @number ? @number + 1 : 0
-      @suffix = (@start + 1...words.size).find { |i| aliases(SUFFIXES, words[i]) }
+      @suffix = self.class.suffix_index(words, start: @start)
     end
 
     # Without an explicit direction, "319 State St" can match either side.
