@@ -2,8 +2,8 @@
 
 module GlobalSearch
   module Documents
-    # One eligible source row contributes one weighted document. Only the
-    # result identity is shared across spelling variants of the same Person.
+    # One eligible source row contributes one weighted document. Names and
+    # addresses share a destination with their parent, never a text vector.
     class Projection
       # @param groups [Array<Array>] Dictionary, weight and source columns per group.
       # @param gates [Array<Symbol>] Additional columns affecting eligibility.

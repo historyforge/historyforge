@@ -77,6 +77,9 @@ class Building < ApplicationRecord
   has_many :annotations, dependent: :destroy
   accepts_nested_attributes_for :annotations, allow_destroy: true, reject_if: proc { |p| p["annotation_text"].blank? }
 
+  after_save -> { GlobalSearch::DocumentChange.saved(self) }
+  after_destroy -> { GlobalSearch::DocumentChange.destroyed(self) }
+
   # The dependent associations clear Census links with bulk SQL.
   after_save -> { Buildings::DetailPageDependencies.building_changed(self) }
   after_touch -> { Buildings::DetailPageDependencies.building_touched(self) }
