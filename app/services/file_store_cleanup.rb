@@ -8,7 +8,6 @@ require 'tmpdir'
 class FileStoreCleanup
   LIMIT = 3.gigabytes
   TARGET = 5.gigabytes / 2
-  DETAIL_PATH = %r{/(?:census|people|buildings)-public-detail%2F}
 
   # @param store [ActiveSupport::Cache::FileStore] The installation's Rails cache.
   def initialize(store)
@@ -79,7 +78,7 @@ class FileStoreCleanup
   # instead of retaining hundreds of thousands of path strings in Rails.
   def index_entries(index)
     cutoff = Time.now
-    generations = DetailPages::GenerationSnapshot.load
+    priorities = DetailPages::FileStorePriority.new(@store, cutoff:)
     bytes = 0
     IO.popen({ 'LC_ALL' => 'C' }, %w[sort -S 16M -k1,1n -k2,2n], 'w', out: index) do |sort|
       walk(@root) do |path, stat|
@@ -87,7 +86,10 @@ class FileStoreCleanup
         # New writes can have perfectly valid tokens absent from the snapshot.
         next unless stat.file? && stat.mtime < cutoff
 
-        priority = invalidated?(path, generations) ? 0 : 1
+        classification = priorities.classify(path, stat.mtime)
+        next if classification == :protected
+
+        priority = classification == :invalidated ? 0 : 1
         sort.puts "#{priority} #{timestamp(stat)} #{stat.ino} #{allocated(stat)} #{path.dump}"
       end
     end
@@ -95,15 +97,6 @@ class FileStoreCleanup
 
     index.rewind
     bytes
-  end
-
-  # Use the configured Rails decoder, leaving compressed HTML unexpanded.
-  # FileStore's public read returns only the value, discarding its version.
-  def invalidated?(path, generations)
-    return false unless DETAIL_PATH.match?(path)
-
-    entry = @store.send(:deserialize_entry, File.binread(path))
-    entry.is_a?(ActiveSupport::Cache::Entry) && generations.invalidated?(entry.version)
   end
 
   def trim(index, bytes, candidate)

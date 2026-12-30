@@ -112,13 +112,87 @@ RSpec.describe 'Detail cache expiration tasks' do
     end
 
     # Use real document keys, captured generations and Rails serialization.
-    def write_detail(cache, id, age, **options)
+    def write_detail(cache, id, age, context: ['https://expiry.example', '', :en], **options)
       before = Dir.glob(File.join(@store.cache_path, '**', '*')).select { |path| File.file?(path) }
-      entry = cache.capture(id:, context: ['https://expiry.example', '', :en], **options)
+      entry = cache.capture(id:, context:, **options)
       expect(entry.write('public document' * 300)).to be(true)
       files = Dir.glob(File.join(@store.cache_path, '**', '*')).select { |path| File.file?(path) }
       File.utime(Time.now, age.ago.to_time, (files - before).sole)
       entry
+    end
+
+    context 'when releases change' do
+      include ActiveSupport::Testing::TimeHelpers
+
+      before { Setting.load }
+      after { Setting.unload }
+
+      it 'reassembles split layout digests and prefers obsolete HTML to an older current document' do
+        active = write_detail(People::DetailPageCache, 1, 5.days)
+        target = usage
+        allow(DetailPages::LayoutAssets).to receive(:version).and_return('b' * 64)
+        obsolete = write_detail(People::DetailPageCache, 20, 1.day,
+                                context: ['https://expiry.example', '', :en, 'x' * 75])
+        expect(Dir.glob(File.join(@store.cache_path, '**', '*'))).to include(
+          a_string_matching(%r{b+/b+\z})
+        )
+        allow(DetailPages::LayoutAssets).to receive(:version).and_call_original
+        thresholds(usage - 1, target)
+
+        invoke_task('census', 'cleanup')
+
+        expect(obsolete.read).to be_nil
+        expect(active.read).to be_present
+      end
+
+      [People::DetailPageCache, Buildings::DetailPageCache, CensusRecords::DetailPageCache].each do |cache|
+        it "compares the HTML version with the current #{cache} version" do
+          options = cache == CensusRecords::DetailPageCache ? { definition: CensusRegistry.find('us_federal_1920') } : {}
+          other = cache == People::DetailPageCache ? Buildings::DetailPageCache : People::DetailPageCache
+          active = write_detail(other, 1, 4.days)
+          target = usage
+          obsolete = write_detail(cache, 2, 2.days, **options)
+          stub_const("#{cache}::HTML_CACHE_VERSION", cache::HTML_CACHE_VERSION + 1)
+          thresholds(usage - 1, target)
+
+          invoke_task('census', 'cleanup')
+
+          expect(obsolete.read).to be_nil
+          expect(active.read).to be_present
+        end
+      end
+
+      it 'protects old writes during deployment grace unless a generation has also retired' do
+        outgoing = write_detail(Buildings::DetailPageCache, 1, 5.days)
+        retired = write_detail(Buildings::DetailPageCache, 2, 2.days)
+        Buildings::DetailPageCache.expire_records([2])
+        allow(DetailPages::LayoutAssets).to receive(:version).and_return('a' * 64)
+        invoke_task('census', 'mark_deployment')
+        thresholds(1, 0)
+
+        travel 14.minutes do
+          invoke_task('census', 'cleanup')
+          expect(outgoing.read).to be_present
+          expect(retired.read).to be_nil
+        end
+        travel 16.minutes do
+          invoke_task('census', 'cleanup')
+          expect(outgoing.read).to be_nil
+        end
+      end
+
+      it 'protects recent mismatches even when the deployment marker has expired' do
+        recent = write_detail(People::DetailPageCache, 1, 10.minutes)
+        stub_const('People::DetailPageCache::HTML_CACHE_VERSION', People::DetailPageCache::HTML_CACHE_VERSION + 1)
+        thresholds(1, 0)
+
+        invoke_task('census', 'cleanup')
+        expect(recent.read).to be_present
+        travel 6.minutes do
+          invoke_task('census', 'cleanup')
+          expect(recent.read).to be_nil
+        end
+      end
     end
 
     it 'evicts the oldest retired generation first across families, stopping at the target' do
