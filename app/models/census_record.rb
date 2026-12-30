@@ -49,7 +49,7 @@ class CensusRecord < ApplicationRecord
     People::RefreshCensusEstimates.new(record: self).refresh_after_deletion
   end
   # Generation locks and reloads this row, so callbacks that read saved changes run first.
-  after_commit :auto_generate_person_record, if: :saved_change_to_reviewed_at?
+  after_commit :auto_generate_person_record, on: %i[create update], if: :saved_change_to_reviewed_at?
 
   define_enumeration :page_side, %w[A B].freeze, strict: true, if: :page_side?
   define_enumeration :street_prefix, STREET_PREFIXES

@@ -65,6 +65,14 @@ RSpec.describe 'Census person links at transaction boundaries', type: :model do
     expect(@person.reload.birth_year).to be_nil
   end
 
+  it 'does not generate a Person for a deleted row when only one populated schedule remains' do
+    @other_record = create(:census1920_record, locality: @record.locality, reviewed_at: Time.current)
+    expect(@other_record.person_id).to be_nil
+
+    expect { @other_record.destroy! }.not_to change(Person, :count)
+    expect(Census1920Record.exists?(@other_record.id)).to be(false)
+  end
+
   it 'records the connection after generating a person from the census row' do
     result = PaperTrail.request(whodunnit: @user.id.to_s) do
       People::GenerateFromCensusRecord.call(record: @record)
