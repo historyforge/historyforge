@@ -7,17 +7,34 @@ module GlobalSearch
     ORDER = 'score DESC, result_type, result_id, source_type, source_id'
     BEST = 'result_type, result_id, score DESC, source_type, source_id'
 
-    def initialize
+    # @param filter [String, nil] Public destination key, "census" for every
+    #   public schedule, or nil to search across all record types.
+    def initialize(filter: nil)
+      @filter = filter
       @schedules = Documents::Census::WORK_FIELDS.keys.to_h do |type|
         [type, CensusRecords::PublicAccess.new(CensusRegistry.find(type))]
       end
     end
 
+    # @return [Hash{String => String}] Selectable destinations and public labels.
+    def filters
+      choices = { 'person' => 'People', 'building' => 'Buildings', 'photograph' => 'Photographs' }
+      schedules = public_schedules
+      choices['census'] = 'All census years' if schedules.any?
+      choices.merge(schedules.transform_values { |access| access.definition.name })
+    end
+
+    # Apply narrowing to destinations so evidence such as historical addresses
+    # and name variants stays eligible before ranking and pagination.
     # @return [ActiveRecord::Relation] The allowlist for this installation.
     def public_documents
-      enabled = @schedules.select { |_, access| access.public? }.keys
-      SearchDocument.where(source_type: %w[person person_name photograph] + enabled)
-                    .or(SearchDocument.public_buildings)
+      enabled = public_schedules.keys
+      visible = SearchDocument.where(source_type: %w[person person_name photograph] + enabled)
+                              .or(SearchDocument.public_buildings)
+      return visible if @filter.nil?
+      raise Terms::Invalid, 'Choose an available record type.' unless filters.key?(@filter)
+
+      visible.where(result_type: @filter == 'census' ? enabled : @filter)
     end
 
     # @param query [String] Compiled by Terms.
@@ -37,6 +54,10 @@ module GlobalSearch
     end
 
     private
+
+    def public_schedules
+      @schedules.select { |_, access| access.public? }
+    end
 
     # Each branch contributes its best K distinct destinations. Any discarded
     # destination already trails K different results in its own branch. Merge

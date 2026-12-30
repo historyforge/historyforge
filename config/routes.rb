@@ -41,6 +41,7 @@ Rails.application.routes.draw do
   end
 
   root 'home#index'
+  get 'search', to: 'global_search#index', as: :global_search
   get 'human-check', to: 'human_checks#show', as: :human_check, format: false, defaults: { format: 'html' }
   post 'human-check', to: 'human_checks#create', format: false, defaults: { format: 'html' }
   get 'sitemap.xml', to: 'sitemaps#index', as: :sitemap, format: false

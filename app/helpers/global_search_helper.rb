@@ -1,0 +1,72 @@
+# frozen_string_literal: true
+
+# Public evidence from the winning document. Do not follow unscoped
+# associations to infer where a name spelling or birthplace came from.
+module GlobalSearchHelper
+  # @return [String] Public heading for a search result.
+  def search_hit_title(record)
+    return record.name unless record.is_a?(Photograph)
+
+    record.caption.presence || "Photograph ##{record.id}"
+  end
+
+  # @return [String] A detail URL independent of the visitor's grid state.
+  def search_hit_path(record)
+    return polymorphic_path(record) unless record.is_a?(CensusRecord)
+
+    census_record_path(**record.census_definition.route_options, id: record.id)
+  end
+
+  # @return [Array<String>] Public details for the winning source and its owner.
+  def search_hit_details(hit)
+    record = hit.record
+    case record
+    when Person then search_person_details(record, hit.source)
+    when Building then hit.source.is_a?(Address) ? [hit.source.address_with_year] : []
+    when Photograph then [record.date_text]
+    when CensusRecord
+      fields = CensusRecords::PublicFields.new(record)
+      [record.street_address, fields.value(:occupation), fields.value(:industry), birthplace(fields.value(:pob))]
+    end
+  end
+
+  # @return [String, nil] Short plain-text passage, centered on a literal
+  #   query word when possible. A stemmed match can lack a literal occurrence.
+  def search_passage(source, query)
+    return unless source.is_a?(Person) || source.is_a?(Photograph)
+    return if source.description.blank?
+
+    text = strip_tags(source.description).squish
+    term = matching_word(text, query)
+    term ? excerpt(text, term, radius: 90) : truncate(text, length: 180)
+  end
+
+  private
+
+  def search_person_details(person, source)
+    details = []
+    details << name_evidence(source, person) if source.is_a?(PersonName)
+    year = "#{'about ' if person.is_birth_year_estimated?}#{person.birth_year}" if person.birth_year
+    details << birthplace(person.pob, year:, estimated: person.is_pob_estimated?)
+    details
+  end
+
+  def matching_word(text, query)
+    words = query.scan(/[[:alnum:]]+/).sort_by { |word| -word.length }
+    folded = text.downcase
+    words.find { |word| folded.include?(word.downcase) }
+  end
+
+  def name_evidence(source, person)
+    return 'Matched a recorded spelling' if source.same_name_as?(person)
+
+    "Also recorded as #{source.short_name}"
+  end
+
+  def birthplace(place, year: nil, estimated: false)
+    return unless year || place.present?
+
+    location = "in #{place}#{' (estimated birthplace)' if estimated}" if place.present?
+    ['Born', year, location].compact.join(' ')
+  end
+end

@@ -15,19 +15,20 @@ module GlobalSearch
 
     # @param text [String] Free text, without operators.
     # @param page [Integer] One-based page number.
+    # @param filter [String, nil] A key from Ranking#filters, or nil for all destinations.
     # @return [Page] Ordered hits and a next page number, nil at the end or depth limit.
     # @raise [Terms::Invalid] for invalid text or page
     # @raise [TimedOut] if PostgreSQL cancels a statement due to the time limit
     # @raise [UnavailableEvidence] if a winner disappeared or lost public access
-    def self.call(text, page: 1)
-      new(page).call(text)
+    def self.call(text, page: 1, filter: nil)
+      new(page, filter:).call(text)
     end
 
-    def initialize(page)
+    def initialize(page, filter: nil)
       raise Terms::Invalid, "Expected page 1 to #{MAX_PAGE}" unless page.is_a?(Integer) && page.between?(1, MAX_PAGE)
 
       @page = page
-      @ranking = Ranking.new
+      @ranking = Ranking.new(filter:)
     end
 
     def call(text)

@@ -1,0 +1,16 @@
+<% record = hit.record %>
+<li class="public-hit">
+  <div class="public-hit-type">
+    <%= record.is_a?(CensusRecord) ? record.census_definition.name : record.model_name.human %>
+  </div>
+  <div>
+    <h2 class="h5 mb-1"><%= link_to search_hit_title(record), search_hit_path(record) %></h2>
+    <% details = search_hit_details(hit).compact_blank %>
+    <% if details.any? %>
+      <p class="mb-1"><%= details.join(' · ') %></p>
+    <% end %>
+    <% if (passage = search_passage(hit.source, query)) %>
+      <p class="mb-0 text-secondary"><%= passage %></p>
+    <% end %>
+  </div>
+</li>

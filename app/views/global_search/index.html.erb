@@ -1,0 +1,36 @@
+<% set_browser_title(@query.present? ? "Search results for #{@query}" : 'Search') %>
+<main class="public-results">
+  <%= render 'form', query: @query, filter: @filter %>
+  <% if @error %>
+    <div role="alert" class="alert alert-warning"><%= @error %></div>
+  <% elsif @results %>
+    <h1 class="h3">Results for “<%= @query %>”</h1>
+    <% if @results.hits.empty? %>
+      <% if @results.page > 1 %>
+        <p>No more results. <%= link_to 'Return to the first page', global_search_path(q: @query, filter: @filter) %></p>
+      <% else %>
+        <p>No matching public records. Try fewer words or another spelling.</p>
+        <% if @filter %>
+          <%= link_to 'Search all records', global_search_path(q: @query) %>
+        <% end %>
+      <% end %>
+    <% else %>
+      <p class="text-secondary">Ranked by relevance. Words can match different fields in the same record.</p>
+      <ol class="list-unstyled">
+        <%= render partial: 'hit', collection: @results.hits, locals: { query: @query } %>
+      </ol>
+      <nav aria-label="Search results pages" class="d-flex align-items-center justify-content-center gap-3">
+        <% if @results.page > 1 %>
+          <%= link_to 'Previous', global_search_path(q: @query, filter: @filter, page: @results.page - 1), rel: 'prev' %>
+        <% end %>
+        <span aria-current="page">Page <%= @results.page %></span>
+        <% if @results.next_page %>
+          <%= link_to 'Next', global_search_path(q: @query, filter: @filter, page: @results.next_page), rel: 'next' %>
+        <% end %>
+      </nav>
+      <% if @results.page == GlobalSearch::Search::MAX_PAGE %>
+        <p class="text-center mt-2">You’ve reached the page limit. Narrow your search to explore more records.</p>
+      <% end %>
+    <% end %>
+  <% end %>
+</main>

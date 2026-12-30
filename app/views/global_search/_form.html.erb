@@ -1,0 +1,15 @@
+<%= form_with url: global_search_path, method: :get, role: 'search', class: 'public-search', local: true do |form| %>
+  <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-1 mb-2">
+    <%= form.label :q, 'Search HistoryForge', for: 'public-query', class: 'h4 mb-0' %>
+    <span class="small" id="public-scope">Public records across all localities</span>
+  </div>
+  <div class="public-search-fields">
+    <%= form.search_field :q, id: 'public-query', value: query, required: true,
+                          maxlength: GlobalSearch::Terms::MAX_LENGTH, class: 'form-control',
+                          aria: { describedby: 'public-scope' }, placeholder: 'Name, address, occupation or keyword' %>
+    <%= form.label :filter, 'Record type', class: 'visually-hidden', for: 'public-filter' %>
+    <%= form.select :filter, options_for_select(GlobalSearch::Ranking.new.filters.invert, filter),
+                    { include_blank: 'All records' }, id: 'public-filter', class: 'form-select' %>
+    <%= form.button 'Search', type: 'submit', name: nil, class: 'btn btn-primary' %>
+  </div>
+<% end %>

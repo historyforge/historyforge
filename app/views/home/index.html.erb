@@ -48,8 +48,11 @@
   </div>
 <% end %>
 
-<% unless @page %>
-  <% content_for :content do %>
+<%# The CMS layout appends its rendered page to :content. This keeps the
+    search available even in templates that omit the Liquid content tag. %>
+<% content_for :content do %>
+  <%= render 'global_search/form', query: nil, filter: nil %>
+  <% unless @page %>
     <h2>Welcome to HistoryForge. You are up and running.</h2>
   <% end %>
 <% end %>
