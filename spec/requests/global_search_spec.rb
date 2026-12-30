@@ -1,0 +1,90 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe 'Public search evidence', type: :request do
+  include CensusPublicationSettings
+  include Devise::Test::IntegrationHelpers
+
+  it 'shows the matching public census fields and canonical link, even for an administrator' do
+    sign_in create(:administrator)
+    set_census_publication(1920, public: true)
+    set_census_publication(1910, public: false, private: true)
+    row = create(:census1920_record, first_name: 'Alice', last_name: 'Drake', occupation: 'Teacher',
+                                     industry: 'College', street_name: 'Mill', street_house_number: '52',
+                                     notes: 'EditorialOnly', reviewed_at: Time.current)
+    create(:census1910_record, last_name: 'Drake', occupation: 'Teacher', reviewed_at: Time.current)
+    get global_search_path, params: { q: 'Drake teachers', filter: 'census' }
+    expect(response).to have_http_status(:ok)
+    html = response.parsed_body
+    expect(html.css('#public-filter option').map { |o| o['value'] }).not_to include('us_federal_1910')
+    result = html.css('.public-hit').sole
+    expect(result.text).to include('1920 US Federal Census', 'Drake', '52', 'Mill', 'Teacher', 'College')
+    expect(result.text).not_to include('EditorialOnly')
+    expect(result.at_css('a')['href']).to eq(census_record_path(**row.census_definition.route_options, id: row.id))
+    get global_search_path, params: { q: 'Drake teachers', filter: 'us_federal_1910' }
+    expect(response).to have_http_status(:bad_request)
+  end
+end
+
+RSpec.describe 'Public address and photograph results', type: :request do
+  it 'links historical addresses to the public building without mixing in other addresses' do
+    building = create(:building, :reviewed, name: 'Opera House')
+    building.addresses.create!(house_number: '35', name: 'Lake', year: 1885)
+    create(:building, name: 'Lake Castle')
+    get global_search_path, params: { q: 'Lake', filter: 'building' }
+    result = response.parsed_body.css('.public-hit').sole
+    expect(result.text).to include('35 Lake (as of 1885)', 'Opera House')
+    expect(result.at_css('a')['href']).to eq(building_path(building))
+  end
+
+  it 'shows a public photograph excerpt and escapes the caption' do
+    photo = Rails.root.join('public/favicon-32x32.png').open('rb') do |file|
+      Photograph.create!(caption: '<b>Winter</b>', description: "#{'Snow ' * 70}Skating at the lake.",
+                         notes: 'Secret', reviewed_at: Time.current, created_by: create(:user),
+                         file: { io: file, filename: 'favicon.png', content_type: 'image/png' })
+    end
+    get global_search_path, params: { q: 'skating', filter: 'photograph' }
+    result = response.parsed_body.css('.public-hit').sole
+    expect(result.text).to include('Skating at the lake', '<b>Winter</b>')
+    expect(result.text).not_to include('Secret')
+    expect(result.css('b')).to be_empty
+    expect(result.at_css('a')['href']).to eq(photograph_path(photo))
+  end
+end
+
+RSpec.describe 'Public search navigation', type: :request do
+  it 'narrows before pagination, keeps search state in links and returns to the first page' do
+    create_list(:building, 21, :reviewed, name: 'Marble Hall')
+    people = create_list(:person, 21, last_name: 'Marble')
+    get global_search_path, params: { q: 'Marble', filter: 'person' }
+    links = response.parsed_body.css('.public-hit a').map { |a| a['href'] }
+    expect(links).to eq(people.take(20).map { |person| person_path(person) })
+    get response.parsed_body.at_css('a[rel="next"]')['href']
+    expect(response.parsed_body.css('.public-hit a').sole['href']).to eq(person_path(people.last))
+    expect(response.parsed_body.at_css('a[rel="next"]')).to be_nil
+    get response.parsed_body.at_css('a[rel="prev"]')['href']
+    expect(response.parsed_body.css('.public-hit').size).to eq(20)
+  end
+end
+
+RSpec.describe 'Public search errors', type: :request do
+  it 'rejects malformed inputs, unsupported formats and out-of-range pages' do
+    [{ q: ['x'] }, { q: 'x', page: '1z' }, { q: 'x', filter: 'address' }, { q: 'x', page: '101' },
+     { q: '!!!' }].each do |query|
+      get global_search_path, params: query
+      expect(response).to have_http_status(:bad_request)
+      expect(response.body).not_to include('No matching public records')
+    end
+    get global_search_path(format: :json), params: { q: 'Smith' }
+    expect(response).to have_http_status(:not_acceptable)
+  end
+
+  it 'distinguishes a timeout from zero hits and retains the query for refinement' do
+    allow(GlobalSearch::Search).to receive(:call).and_raise(GlobalSearch::Search::TimedOut)
+    get global_search_path, params: { q: 'Smith' }
+    expect(response).to have_http_status(:service_unavailable)
+    expect(response.parsed_body.at_css('[role="alert"]').text).to include('too long')
+    expect(response.parsed_body.at_css('#public-query')['value']).to eq('Smith')
+  end
+end

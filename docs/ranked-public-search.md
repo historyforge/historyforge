@@ -1,6 +1,8 @@
 # Ranked public search
 
-[GlobalSearch::Search](../app/services/global_search/search.rb) searches the whole installation under anonymous permissions. It accepts free text and a one-based integer page. The controller and results page are separate work.
+[GlobalSearch::Search](../app/services/global_search/search.rb) searches the whole installation under anonymous permissions. The home page renders the form before any CMS content, including stored templates without a `{{content}}` slot. No CMS changes are required. Run the [backfill and verification](search-maintenance.md) before deploying the public route.
+
+The HTML endpoint `GET /search` accepts `q` for free text, an optional `filter` and a one-based `page`. Search links preserve these values independently of the visitor’s grid and locality settings. A new form submission starts at page one. Use `person`, `building`, `photograph`, `census` or a permanent public schedule ID such as `us_federal_1920` to narrow results. Filters apply to destinations before ranking so people and buildings still match their spellings and addresses. A private or unknown filter is invalid.
 
 ```ruby
 page = GlobalSearch::Search.call('Drake teachers', page: 1)
