@@ -23,7 +23,12 @@ module GlobalSearch
     # @param query [String] Compiled by Terms.
     # @return [Array<SearchDocument>] Winning identities and scores including lookahead.
     def winners(query, offset:, limit:)
-      SearchDocument.find_by_sql([sql, { query:, depth: offset + limit, offset:, limit: }])
+      SearchDocument.find_by_sql(winner_sql(query, offset:, limit:))
+    end
+
+    # @return [String] Quoted statement shared by live search and the benchmark's EXPLAIN.
+    def winner_sql(query, offset:, limit:)
+      SearchDocument.sanitize_sql_array([sql, { query:, depth: offset + limit, offset:, limit: }])
     end
 
     # @return [ActiveRecord::Relation] Live public lookup for a winning destination.
