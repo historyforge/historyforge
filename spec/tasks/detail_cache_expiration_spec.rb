@@ -92,6 +92,89 @@ RSpec.describe 'Detail cache expiration tasks' do
     expect(Dir.glob(File.join(@store.cache_path, '**', 'stale'))).to be_empty
   end
 
+  describe 'nightly FileStore size management' do
+    def write_entry(key, age, expires_in: 1.week)
+      @store.write(key, 'document', expires_in:)
+      path = Dir.glob(File.join(@store.cache_path, '**', key)).fetch(0)
+      File.utime(Time.now, age.ago.to_time, path)
+      path
+    end
+
+    # Use actual allocated blocks so this exercises the same boundaries on
+    # filesystems with different block sizes and directory allocation.
+    def usage
+      Dir.glob(File.join(@store.cache_path, '**', '*')).sum { |path| File.stat(path).blocks * 512 }
+    end
+
+    def thresholds(limit, target)
+      stub_const('FileStoreCleanup::LIMIT', limit)
+      stub_const('FileStoreCleanup::TARGET', target)
+    end
+
+    it 'measures after expiration and leaves the cache alone at exactly the limit' do
+      write_entry('live', 2.days)
+      limit = usage
+      write_entry('stale', 1.day, expires_in: 0.seconds)
+      expect(usage).to be > limit
+      thresholds(limit, 0)
+
+      invoke_task('census', 'cleanup')
+
+      expect(usage).to eq(limit)
+      expect(@store.read('live')).to eq('document')
+    end
+
+    it 'evicts the oldest writes down to the lower target, even if recently read' do
+      write_entry('newest', 1.hour)
+      write_entry('second', 2.hours)
+      target = usage
+      write_entry('oldest', 4.hours)
+      write_entry('third', 3.hours)
+      thresholds(usage - 1, target)
+      File.write(File.join(@store.cache_path, '.keep'), 'keep')
+      expect(@store.read('oldest')).to eq('document')
+
+      invoke_task('census', 'cleanup')
+
+      expect(@store.read_multi('oldest', 'third', 'second', 'newest')).to eq(
+        'second' => 'document', 'newest' => 'document'
+      )
+      expect(usage).to eq(target)
+      expect(File.read(File.join(@store.cache_path, '.keep'))).to eq('keep')
+    end
+
+    it 'preserves replacements and accounts for entries removed while sorting' do
+      write_entry('replaced', 4.hours)
+      target = usage
+      write_entry('removed', 3.hours)
+      write_entry('candidate', 2.hours)
+      thresholds(usage - 1, target)
+      cleanup = FileStoreCleanup.new(@store)
+      allow(cleanup).to receive(:index_entries).and_wrap_original do |method, index|
+        method.call(index).tap do
+          @store.write('replaced', 'fresh')
+          @store.delete('removed')
+        end
+      end
+
+      expect(cleanup.call).to eq(1)
+      expect(@store.read('replaced')).to eq('fresh')
+      expect(@store.read('candidate')).to be_nil
+    end
+
+    it 'leaves non-FileStore caches intact while cleaning expired markers' do
+      other = ActiveSupport::Cache::MemoryStore.new
+      allow(Rails).to receive(:cache).and_return(other)
+      other.write('live', 'document')
+      expired = DetailPageGeneration.create!(key: 'expired', token: SecureRandom.uuid, expires_at: 1.day.ago)
+
+      invoke_task('census', 'cleanup')
+
+      expect(other.read('live')).to eq('document')
+      expect(DetailPageGeneration.exists?(expired.id)).to be(false)
+    end
+  end
+
   def invoke_expire(family)
     invoke_task(family, 'expire')
   end
