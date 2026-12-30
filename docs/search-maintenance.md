@@ -1,6 +1,6 @@
 # Maintaining global search documents
 
-Census, Person, PersonName, Building and Address saves and deletes synchronize the dedicated PostgreSQL index in the same transaction. A database error rolls back that transaction. For Census records, recorded names, street address components, work, birthplace, identity and review status drive maintenance. Edits to unrelated fields such as notes skip the writer. A schedule participates when it has an approved [projection](../app/services/global_search/documents/census.rb).
+Census, Person, PersonName, Building, Address and Photograph saves and deletes synchronize the dedicated PostgreSQL index in the same transaction. A database error rolls back that transaction. For Census records, recorded names, street address components, work, birthplace, identity and review status drive maintenance. Edits to unrelated fields such as notes skip the writer. A schedule participates when it has an approved [projection](../app/services/global_search/documents/census.rb).
 
 Each public Person contributes the editorial name, birthplace and biography. Private notes are excluded. Each PersonName contributes its own spelling and points to the owning Person. Keep both sources even when the names coincide. The editorial name can be more complete than every saved variant, and legacy rows may have no primary flag. Separate documents prevent a query from combining parts of different spellings. A merge redirects retained names to the survivor. Linked Census appearances keep their own destinations.
 
@@ -8,18 +8,37 @@ A reviewed Building contributes its name. Each Address contributes its house num
 
 The internal table includes addresses on unreviewed buildings. Use [SearchDocument.public_buildings](../app/models/search_document.rb) for building matches, counts and suggestions. It applies anonymous access to the destination in the same query, so review changes affect every address immediately without rewriting the address history. Moving an address changes its destination in the same transaction.
 
+A reviewed [Photograph](../app/services/global_search/documents/photograph.rb) contributes its caption and public description. The caption preserves exact words and the description uses English stemming. A reviewed photograph without either field has an empty vector. The projection excludes dates, creator, reviewer metadata, linked records and the media search field `searchable_text`, which can include private notes. Link changes alone require no index maintenance.
+
 Reviewed Census rows remain indexed while their schedule is disabled. Search queries must check public schedule access before using the index, including for counts and suggestions. These tasks operate on the internal table. They do not publish records or change review status.
 
-## Backfill and check
+## Deploy, restore and roll back
+
+Keep public search closed until verification passes. Use the target installation’s Rails environment for every command. Verify that the release running the tasks matches the release handling writes.
 
 Apply the destination migrations before starting the new writers. Finish deploying the callbacks and drain earlier web processes and imports before backfilling. Stop old maintenance jobs too. A full rebuild deletes sources unknown to that release. Before rollback, drain the new writers. Rolling back the Building destination migrations removes Building and Address documents while retaining Census and Person evidence.
 
-Use the target installation's Rails environment.
+For a first deployment or after restoring source data, run a full rebuild and verification. If the backup includes an index, verify it first and investigate unexpected differences before rebuilding.
 
 ```sh
 bin/rails search:rebuild
 bin/rails search:verify
 ```
+
+### Adding photographs
+
+This release needs no new migration on top of Building and Address. Once all writers have switched, inspect `bin/rails search:verify`. Missing `photograph` rows are expected on first deployment. Concurrent saves may already have indexed some records. Investigate other differences before proceeding.
+
+```sh
+bin/rails 'search:rebuild[photograph]'
+bin/rails search:verify
+```
+
+To roll back to the preceding release, close public search and stop new writers and maintenance jobs. Deploy the previous code everywhere. Run `bin/rails search:verify` with that code. Expect exit status 1 for extra `photograph` rows if any were indexed. Confirm those are the only differences. Run `bin/rails search:rebuild` followed by `bin/rails search:verify` on the previous release. Its full rebuild removes those derived rows and leaves the original photographs intact. That release cannot run a scoped photograph rebuild. Repeat the photograph backfill when deploying forward again.
+
+On local PostgreSQL 19 the scoped backfill added 6,140 rows to 343,684 existing documents in about 0.4 seconds. The table and its indexes grew by about 2.9 MiB and cluster-wide WAL advanced by about 13.4 MiB during that run. Full verification took about 1.0 second. A full rebuild took about 1.3 seconds and changed zero rows. The preceding release removed exactly 6,140 rows on rollback and verified cleanly.
+
+### Other scoped operations
 
 To add Building and Address to an existing Census and Person index, run
 
