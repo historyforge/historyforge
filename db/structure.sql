@@ -2644,6 +2644,21 @@ CREATE TABLE public.schema_migrations (
 
 
 --
+-- Name: search_documents; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.search_documents (
+    source_type text NOT NULL,
+    source_id bigint NOT NULL,
+    result_type text NOT NULL,
+    result_id bigint NOT NULL,
+    search_vector tsvector NOT NULL,
+    CONSTRAINT search_documents_destination CHECK (((source_type = result_type) AND (source_id = result_id))),
+    CONSTRAINT search_documents_source_type_present CHECK ((btrim(source_type) <> ''::text))
+);
+
+
+--
 -- Name: search_params; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3919,6 +3934,14 @@ ALTER TABLE ONLY public.roles
 
 
 --
+-- Name: search_documents search_documents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.search_documents
+    ADD CONSTRAINT search_documents_pkey PRIMARY KEY (source_type, source_id);
+
+
+--
 -- Name: search_params search_params_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -5183,6 +5206,20 @@ CREATE INDEX index_professions_on_profession_subgroup_id ON public.professions U
 
 
 --
+-- Name: index_search_documents_on_result_type_and_result_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_search_documents_on_result_type_and_result_id ON public.search_documents USING btree (result_type, result_id);
+
+
+--
+-- Name: index_search_documents_on_search_vector; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_search_documents_on_search_vector ON public.search_documents USING gin (search_vector);
+
+
+--
 -- Name: index_search_params_on_user_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -6178,6 +6215,7 @@ ALTER TABLE ONLY public.buildings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261229000003'),
 ('20261229000002'),
 ('20261229000001'),
 ('20261229000000'),
