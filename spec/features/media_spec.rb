@@ -67,3 +67,29 @@ RSpec.describe 'Media editing', type: :feature do
     expect(narrative.reload.story.to_plain_text).to include('A railway station')
   end
 end
+
+RSpec.describe 'Photograph date review', :js, type: :feature do
+  scenario 'review preserves the date range entered by the editor' do
+    sign_in create(:administrator)
+    photo = Rails.root.join('public/favicon-32x32.png').open('rb') do |file|
+      Photograph.create!(caption: 'Warehouse', created_by: create(:active_user),
+                         file: { io: file, filename: 'warehouse.png', content_type: 'image/png' })
+    end
+    visit edit_photograph_path(photo)
+    click_button 'A range of years'
+    select '1938', from: 'Enter the year:'
+    select '1942', from: 'Enter the ending year:'
+    fill_in 'Date of original', with: 'Circa 1940'
+    click_button 'Submit'
+    expect(page).to have_content('The Photograph has been updated.')
+    dates = [Date.new(1938, 1, 1), Date.new(1942, 12, 31)]
+    expect(photo.reload.attributes.values_at('date_start', 'date_end')).to eq(dates)
+
+    visit photograph_path(photo)
+    accept_confirm { click_link 'Review', exact: true }
+    expect(page).to have_content('marked as reviewed')
+    expect(photo.reload).to be_reviewed
+    expect(photo.attributes.values_at('date_start', 'date_end')).to eq(dates)
+    expect(photo.date_text).to eq('Circa 1940')
+  end
+end
