@@ -14,10 +14,21 @@ RSpec.describe 'Global search access', type: :request do
     end
   end
 
-  it 'shows the instructions but verifies before a keyword, partial, paged or structured search' do
+  it 'resumes a direct deep link after verification and reuses the pass for instructions' do
+    path = global_search_path(q: 'Hawthorn', filter: 'person', page: 8417)
+    get path
+    expect_human_handoff(path)
+    post human_check_path, params: { return_to: path, human_check_token: human_token }
+    expect(response).to redirect_to(path)
+    follow_redirect!
+    expect(response).to have_http_status(:ok)
+    expect(response.body).to include('No more results')
     get global_search_path
     expect(response.parsed_body.at_css('.public-results h1').text).to eq('How to search')
-    [{ q: 'Smith' }, { q: 'Smi', partial: 'names' }, { q: 'Smith', page: 2 },
+  end
+
+  it 'verifies the instructions and each search mode' do
+    [{}, { q: 'Smith' }, { q: 'Smi', partial: 'names' }, { q: 'Smith', page: 2 },
      { q: 'people born before 1890', filter: 'person', interpret: 'filters' }].each do |query|
       path = global_search_path(**query)
       get path

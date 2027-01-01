@@ -78,15 +78,17 @@ end
 RSpec.describe 'Public search navigation', type: :request do
   include_context 'Verified visitor'
 
-  it 'formats the full count even when pagination stops at the page limit' do
+  it 'continues past page 100 to the actual last result' do
     Person.insert_all!(Array.new(2_001) { |i| { first_name: "Resident#{i}", last_name: 'Hawthorn' } })
     GlobalSearch::Maintenance.new('person').rebuild
 
     get global_search_path(q: 'Hawthorn', page: 100)
     expect(response.parsed_body.at_css('.public-results h1').text).to eq('2,001 results for “Hawthorn”')
-    expect(response.parsed_body.at_css('.public-results [aria-current="page"]').text).to eq('Page 100 of 100')
-    expect(response.body).to include('You’ve reached the page limit')
+    expect(response.parsed_body.at_css('.public-results [aria-current="page"]').text).to eq('Page 100 of 101')
     expect(response.parsed_body.css('.public-hit').size).to eq(20)
+    get response.parsed_body.at_css('a[rel="next"]')['href']
+    expect(response.parsed_body.at_css('.public-results [aria-current="page"]').text).to eq('Page 101 of 101')
+    expect(response.parsed_body.css('.public-hit').sole.text).to include('Resident2000')
     expect(response.parsed_body.at_css('a[rel="next"]')).to be_nil
   end
 
@@ -140,7 +142,8 @@ RSpec.describe 'Public search errors', type: :request do
   include_context 'Verified visitor'
 
   it 'rejects malformed inputs, unsupported formats and out-of-range pages' do
-    [{ q: ['x'] }, { q: 'x', page: '1z' }, { q: 'x', filter: 'address' }, { q: 'x', page: '101' },
+    [{ q: ['x'] }, { q: 'x', page: '1z' }, { q: 'x', filter: 'address' }, { q: 'x', page: '0' },
+     { q: 'x', page: '999999999999999999' },
      { q: '!!!' }, { q: 'Smith', partial: 'all' }].each do |query|
       get global_search_path, params: query
       expect(response).to have_http_status(:bad_request)

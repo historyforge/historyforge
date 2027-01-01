@@ -2,7 +2,7 @@
 
 module GlobalSearch
   # Page an ordered relation containing one row per readable destination.
-  # Count before LIMIT so totals include matches beyond the browsing cap.
+  # Count before LIMIT so every page reports the same total for unchanged data.
   class ResultWindow
     # @param matches [ActiveRecord::Relation] Unique destinations in display order.
     # @param page [Integer] One-based page validated by Search.

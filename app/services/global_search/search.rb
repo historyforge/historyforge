@@ -4,15 +4,14 @@ module GlobalSearch
   # Search within the selected locality and the visitor’s read permissions.
   class Search
     PAGE_SIZE = 20
-    MAX_PAGE = 100
+    # PostgreSQL OFFSET accepts a signed 64-bit integer.
+    MAX_OFFSET = (2**63) - 1
     TIMEOUT_MS = 2000
     # options holds the available interpretations for keyword results.
     # selected is the applied interpretation on a structured page only.
     Page = Data.define(:hits, :total, :page, :next_page, :partial_names, :suggestions, :options, :selected, :photos) do
-      # @return [Integer] Number of pages the visitor can open, subject to the browsing limit.
-      def total_pages = [total.ceildiv(PAGE_SIZE), MAX_PAGE].min
-
-      def page_limit_reached? = page == MAX_PAGE && total > MAX_PAGE * PAGE_SIZE
+      # @return [Integer] Number of pages with at least one matching destination.
+      def total_pages = total.ceildiv(PAGE_SIZE)
     end
 
     # record is the authorized destination. source is the actual matching row,
@@ -28,7 +27,7 @@ module GlobalSearch
     # @param filter [String, nil] A key from Ranking#filters, or nil for all destinations.
     # @param partial_names [Boolean] Explicitly search name beginnings, including initials.
     # @param interpret [String, nil] Named reading for a specific authorized destination.
-    # @return [Page] Ordered hits, exact destination count and a next page number, nil at the end or depth limit.
+    # @return [Page] Ordered hits, exact destination count and a next page number, nil at the end.
     # @raise [Terms::Invalid] for invalid text or page
     # @raise [TimedOut] if PostgreSQL cancels a statement due to the time limit
     # @raise [UnavailableEvidence] if a winner disappeared or became inaccessible
@@ -37,7 +36,9 @@ module GlobalSearch
     end
 
     def initialize(page, user:, filter: nil)
-      raise Terms::Invalid, "Expected page 1 to #{MAX_PAGE}" unless page.is_a?(Integer) && page.between?(1, MAX_PAGE)
+      unless page.is_a?(Integer) && page.positive? && (page - 1) * PAGE_SIZE <= MAX_OFFSET
+        raise Terms::Invalid, 'Choose a valid page.'
+      end
 
       @page = page
       @ranking = Ranking.new(user:, filter:, locality_id: Current.locality_id)
@@ -118,7 +119,7 @@ module GlobalSearch
     end
 
     def page(matches, total, partial)
-      following = @page + 1 if total > @page * PAGE_SIZE && @page < MAX_PAGE
+      following = @page + 1 if total > @page * PAGE_SIZE
       photos = ResultPhotos.call(matches, @ranking.ability)
       Page.new(matches, total, @page, following, partial, [], [], nil, photos)
     end

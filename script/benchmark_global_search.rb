@@ -6,21 +6,20 @@
 # edits so the reference and the measured service see the same evidence.
 require 'benchmark'
 
-# Compare the first page and a deep page with an exhaustive ranking. Count
+# Compare first, middle and last pages with an exhaustive ranking. Count
 # and check results outside the timed runs. Disable the Rails query cache.
 class GlobalSearchBenchmark
   QUERIES = ['Dai Dra', 'Daisy Drake', 'Drake teachers', '319 E State St', 'School teachers', 'blacksmith',
              'Smith', 'John', 'Ithaca', 'St', 'New York'].freeze
   RUNS = 7
   PAGE_SIZE = GlobalSearch::Search::PAGE_SIZE
-  LAST_PAGE = GlobalSearch::Search::MAX_PAGE
 
   def run
     @user = User.find(Integer(ENV.fetch('SEARCH_USER_ID'), 10)) if ENV.key?('SEARCH_USER_ID')
     Setting.load
     ApplicationRecord.uncached do
-      counts = QUERIES.to_h { |text| [text, check(text)] }
-      report(counts, measure)
+      cases = QUERIES.flat_map { |text| check(text) }
+      report(measure(cases))
     end
   ensure
     Setting.unload
@@ -28,31 +27,33 @@ class GlobalSearchBenchmark
 
   private
 
-  def report(counts, samples)
-    puts 'Query | Destinations | Ranking SQL median ms | Rails median ms | Rails max ms'
-    counts.each do |text, count|
-      sql, total = samples.fetch(text).transpose.map(&:sort)
-      puts [text, count, sql[RUNS / 2], total[RUNS / 2], total.last].join(' | ')
+  Sample = Data.define(:text, :page, :total, :partial)
+
+  def report(samples)
+    puts 'Query | Destinations | Page | Ranking SQL median ms | Rails median ms | Rails max ms'
+    samples.each do |sample, runs|
+      sql, total = runs.transpose.map(&:sort)
+      puts [sample.text, sample.total, sample.page, sql[RUNS / 2], total[RUNS / 2], total.last].join(' | ')
     end
   end
 
-  def measure
+  def measure(cases)
     random = Random.new(726)
-    samples = QUERIES.to_h { |text| [text, []] }
+    samples = cases.to_h { |sample| [sample, []] }
     RUNS.times do
-      QUERIES.shuffle(random:).each { |text| samples.fetch(text) << timings(text) }
+      cases.shuffle(random:).each { |sample| samples.fetch(sample) << timings(sample) }
     end
     samples
   end
 
-  def timings(text)
+  def timings(sample)
     durations = []
     capture = ->(event) { durations << event.duration if event.payload[:sql].include?('WITH matches AS NOT MATERIALIZED') }
     elapsed = ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
-      Benchmark.realtime { GlobalSearch::Search.call(text, user: @user) }
+      Benchmark.realtime { search_page(sample) }
     end
     # An exact miss can trigger a second ranking query for partial names.
-    raise "No ranking SQL observed for #{text}" if durations.empty?
+    raise "No ranking SQL observed for #{sample.text}" if durations.empty?
 
     [durations.sum.round(2), (elapsed * 1000).round(2)]
   end
@@ -69,34 +70,31 @@ class GlobalSearchBenchmark
     names = GlobalSearch::NamePrefixes.parse(text) if rows.empty?
     rows = reference(text, names) if names
     partial = !names.nil? && rows.any?
-    [1, 2, LAST_PAGE].each { |page| check_page(text, rows, page, partial) }
+    total = rows.empty? ? 0 : rows.first.last
+    last = [total.ceildiv(PAGE_SIZE), 1].max
+    pages = [1, last.ceildiv(2), last].uniq
+    (pages | [2]).each { |page| check_page(Sample.new(text, page, total, partial), rows) }
     puts "#{text}: ranking verified"
-    rows.empty? ? 0 : rows.first.last
+    pages.map { |page| Sample.new(text, page, total, partial) }
   end
 
   # Only the first page chooses a mode automatically. Follow the same
   # partial-name pagination links that the results page offers.
-  def search_page(text, page, partial)
-    result = GlobalSearch::Search.call(text, user: @user, page:, partial_names: partial && page != 1)
-    raise "Wrong search mode for #{text} on page #{page}" unless result.partial_names == partial
-
-    result
+  def search_page(sample)
+    GlobalSearch::Search.call(sample.text, user: @user, page: sample.page,
+                              partial_names: sample.partial && sample.page != 1)
   end
 
-  def check_page(text, rows, page, partial)
-    result = search_page(text, page, partial)
+  def check_page(sample, rows)
+    result = search_page(sample)
+    expected = rows.select { |row| row[5] == sample.page }.map { |row| row.take(5) }
     actual = result.hits.map { |hit| identity_and_score(hit) }
-    raise "Ranking differs for #{text} on page #{page}" unless actual == reference_page(rows, page)
+    raise "Wrong search mode for #{sample}" unless result.partial_names == sample.partial
+    raise "Ranking differs for #{sample}" unless actual == expected
+    raise "Total differs for #{sample}" unless result.total == sample.total
 
-    total = rows.empty? ? 0 : rows.first.last
-    raise "Total differs for #{text} on page #{page}" unless result.total == total
-
-    following = page + 1 if total > page * PAGE_SIZE && page < LAST_PAGE
-    raise "Next page differs for #{text} on page #{page}" unless result.next_page == following
-  end
-
-  def reference_page(rows, page)
-    rows.drop((page - 1) * PAGE_SIZE).take(PAGE_SIZE).map { |row| row.take(5) }
+    following = sample.page + 1 if sample.total > sample.page * PAGE_SIZE
+    raise "Next page differs for #{sample}" unless result.next_page == following
   end
 
   def identity_and_score(hit)
@@ -110,7 +108,7 @@ class GlobalSearchBenchmark
   end
 
   # Score and group the entire visible set in one window, independent of
-  # the service’s DISTINCT ON query. Only transfer the first 100 pages.
+  # the service’s DISTINCT ON query. Only transfer the pages being checked.
   def reference(text, names = nil)
     query = names ? names.query : GlobalSearch::Terms.compile(text)
     explain(text, query, names) if ENV['EXPLAIN'] == '1'
@@ -123,9 +121,17 @@ class GlobalSearchBenchmark
         SELECT *, row_number() OVER (
           PARTITION BY result_type, result_id ORDER BY score DESC, source_type, source_id
         ) AS position FROM scores
+      ), numbered AS (
+        SELECT result_type, result_id, source_type, source_id, score,
+               row_number() OVER (ORDER BY score DESC, result_type, result_id) AS ordinal,
+               count(*) OVER () AS total
+        FROM ranked WHERE position = 1
+      ), pages AS (
+        SELECT *, (ordinal - 1) / #{PAGE_SIZE} + 1 AS page, (total - 1) / #{PAGE_SIZE} + 1 AS last_page
+        FROM numbered
       )
-      SELECT result_type, result_id, source_type, source_id, score, count(*) OVER ()
-      FROM ranked WHERE position = 1 ORDER BY score DESC, result_type, result_id LIMIT #{PAGE_SIZE * LAST_PAGE}
+      SELECT result_type, result_id, source_type, source_id, score, page, total
+      FROM pages WHERE page IN (1, 2, (last_page + 1) / 2, last_page) ORDER BY ordinal
     SQL
   end
 end

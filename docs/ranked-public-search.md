@@ -15,9 +15,9 @@ With a locality selected, people must belong to that locality. Buildings and cen
 
 Each hit contains the destination record and the winning source row. A PersonName leads to a Person and an Address leads to a Building. Census appearances remain independent. Use the source to explain a match. Render only public fields, follow the [name display rules](person-name-variants.md), and never serialize whole models to the client.
 
-A page holds up to 20 hits. The heading shows the exact number of distinct readable destinations, including matches beyond the page limit. The same total determines whether another page exists. The service accepts up to 200 characters, 12 PostgreSQL tokens and 100 pages. Hyphenated words can produce multiple tokens. A nil next page means the end of matches or the depth limit. Stable tie breaks keep pages deterministic for unchanged data. Edits between requests can shift page boundaries.
+A page holds up to 20 hits. The heading shows the exact number of distinct readable destinations. The same total determines whether another page exists. The service accepts up to 200 characters and 12 PostgreSQL tokens. Every page through the last match is available. Hyphenated words can produce multiple tokens. A nil next page means there are no more matches. Stable tie breaks keep pages deterministic for unchanged data. Edits between requests can shift page boundaries.
 
-The site excludes `/search` from robots.txt crawling and sends `noindex, nofollow` and `no-store` on search responses. Recognized bots receive a 404. Visitors can read the instructions immediately. When reCAPTCHA is configured, anonymous visitors need the shared human check before running any search. A successful check lasts 24 hours. Signed-in visitors skip it.
+The site excludes `/search` from robots.txt crawling and sends `noindex, nofollow` and `no-store` on search responses. Recognized bots receive a 404. When reCAPTCHA is configured, anonymous visitors need the shared human check before opening the instructions or any results page. Verification returns them to the requested query and page. A successful check lasts 24 hours. Signed-in visitors skip it.
 
 ## Matching and permissions
 
@@ -95,6 +95,21 @@ The ranking query keeps direct and child matches in separate branches so Postgre
 
 On local PostgreSQL 19 with 351,184 documents, seven warm runs with exact totals gave median guest ranking times of 3 ms for blacksmith (247 results), 26 ms for Smith (2,907) and 552 ms for New York (168,333). The corresponding Rails service times were 13, 38 and 564 ms. All 33 comparisons against the exhaustive ranking agreed on identities, scores, order, totals and next pages.
 
+### Deep pagination
+
+The benchmark checks the first, second, middle and last pages against an independent exhaustive ranking. It times the first, middle and last pages in shuffled order. For an even number of pages it uses the earlier of the two middle pages.
+
+Local PostgreSQL 19, 351,184 documents, one anonymous visitor across all localities, seven warm runs per page. Times are median Rails service milliseconds, excluding HTTP and rendering.
+
+| Query | Matches | Last page | First | Middle | Last |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Smith | 2,907 | 146 | 45 | 39 | 39 |
+| Ithaca | 15,156 | 758 | 89 | 93 | 101 |
+| St | 98,380 | 4,919 | 361 | 463 | 433 |
+| New York | 168,333 | 8,417 | 581 | 737 | 788 |
+
+All eleven benchmark queries agreed with the reference. The slowest measured Rails call took 1,169 ms. The two-second database statement timeout remains in effect. These measurements cover one client and do not establish concurrent throughput.
+
 ### Earlier permission checks before exact counts on PostgreSQL 19
 
 First-page Rails service medians in milliseconds, seven shuffled warm runs per query and locality with the query cache off. One local client called `GlobalSearch::Search.call` with settings loaded, excluding HTTP and rendering. The baseline at `b7d8669f` used the same public search for every visitor. Both versions ran on the same isolated database with ten public schedules. The rebuild added 1,360 documents to 349,824 (+0.39%). Measurements below follow index maintenance.
@@ -137,7 +152,7 @@ Run on a quiet local installation with a verified index.
 EXPLAIN=1 bin/rails runner script/benchmark_global_search.rb
 ```
 
-The [benchmark](../script/benchmark_global_search.rb) computes reference counts outside the timed calls. It compares identities, evidence, scores, ordering, totals and pagination on pages 1, 2 and 100 with an exhaustive window query using the same terms and visibility rules. After an exact miss, the benchmark checks eligible name prefixes against an exhaustive ranking of that spelling scope. It follows the selected mode through pagination and sums both ranking queries for the first page. All 30 comparisons agreed. The first-page plans used the vector GIN index with no disk sorts. New York used two parallel workers. These measurements do not establish concurrent throughput.
+The [benchmark](../script/benchmark_global_search.rb) computes reference counts outside the timed calls. It compares identities, evidence, scores, ordering, totals and pagination on the first, second, middle and last pages with an exhaustive window query using the same terms and visibility rules. After an exact miss, the benchmark checks eligible name prefixes against an exhaustive ranking of that spelling scope. It follows the selected mode through pagination and sums both ranking queries for the first page. In the earlier public-only measurements, all 30 comparisons agreed. The first-page plans used the vector GIN index with no disk sorts. New York used two parallel workers. These measurements do not establish concurrent throughput.
 
 ### Relevance checks
 

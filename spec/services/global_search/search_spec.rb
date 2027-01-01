@@ -95,7 +95,7 @@ RSpec.describe GlobalSearch::Search, 'integrity' do
     ['', '! &', "nul\0byte", 'x' * 201, 'word ' * 13].each do |query|
       expect { described_class.call(query) }.to raise_error(GlobalSearch::Terms::Invalid)
     end
-    [0, 101, 1.1, '1'].each do |page|
+    [0, -1, 2**63, 1.1, '1'].each do |page|
       expect { described_class.call('Ada', page:) }.to raise_error(GlobalSearch::Terms::Invalid)
     end
     expect(described_class.call('Nonexistent').hits).to be_empty
