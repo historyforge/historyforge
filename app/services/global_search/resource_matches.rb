@@ -3,7 +3,7 @@
 module GlobalSearch
   # Use live destination fields for criteria and the indexed document for
   # residual words. Deduplicate before pagination, retaining the source ID
-  # for the normal public ownership check and evidence display.
+  # for the normal ownership check and evidence display.
   class ResourceMatches
     NAMES = %w[first_name_cont last_name_cont first_name_or_last_name_cont].freeze
 
@@ -12,12 +12,12 @@ module GlobalSearch
       @type = choice.type
       @filters = choice.filters
       @records = ranking.scope(@type)
-      @documents = ranking.public_documents.where(result_type: @type)
+      @documents = ranking.visible_documents.where(result_type: @type)
     end
 
     # @return [ActiveRecord::Relation<SearchDocument>] Stable destination order.
     def documents
-      matches = matching_keywords(public_evidence)
+      matches = matching_keywords(visible_evidence)
       matches.select('DISTINCT ON (result_id) result_type, result_id, source_type, source_id, NULL::float AS score')
              .order(:result_id, :source_type, :source_id)
     end
@@ -25,7 +25,7 @@ module GlobalSearch
     # A photograph is its own evidence. Fetch the record and evaluate its
     # interval in the same statement so a later edit cannot change the date
     # between selecting the match and rendering the evidence.
-    # @return [ActiveRecord::Relation<Photograph>] Public photographs matching the reading.
+    # @return [ActiveRecord::Relation<Photograph>] Readable photographs matching the reading.
     def photographs
       photos = @records.ransack!(@filters).result
       date = @choice.reading.clauses.find { |clause| clause.field == :photograph_year }
@@ -45,7 +45,7 @@ module GlobalSearch
 
     def keywords = @choice.reading.keywords
 
-    def public_evidence
+    def visible_evidence
       case @type
       when 'person' then people
       when 'building' then buildings

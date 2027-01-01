@@ -1,14 +1,15 @@
 # frozen_string_literal: true
 
 module GlobalSearch
-  # Apply the picker's locality to public destinations, including results
+  # Apply the picker's locality to readable destinations, including results
   # found through a historical address or alternate spelling.
   class LocalityScope
-    def initialize(locality_id)
+    def initialize(locality_id, ability)
+      @ability = ability
       @locality_id = locality_id
     end
 
-    # @param records [ActiveRecord::Relation] Public destinations of one type.
+    # @param records [ActiveRecord::Relation] Readable destinations of one type.
     # @return [ActiveRecord::Relation] Local destinations, without duplicating shared photographs.
     def restrict(records)
       case records.model.name
@@ -20,12 +21,11 @@ module GlobalSearch
 
     private
 
-    # Photographs have no locality of their own. Only public associations
-    # establish a locality, even when the visitor can review drafts.
+    # Photographs have no locality of their own. Only readable
+    # associations establish a locality.
     def photographs(records)
-      guest = Ability.new(nil)
-      people = restrict(Person.accessible_by(guest, :read))
-      buildings = restrict(Building.accessible_by(guest, :read))
+      people = restrict(Person.accessible_by(@ability, :read))
+      buildings = restrict(Building.accessible_by(@ability, :read))
       portraits = Photograph.joins(:people).merge(people).select(:id)
       places = Photograph.joins(:buildings).merge(buildings).select(:id)
       records.where(id: portraits).or(records.where(id: places))

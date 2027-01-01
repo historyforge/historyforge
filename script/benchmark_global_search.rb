@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 # bin/rails runner script/benchmark_global_search.rb
+# Set SEARCH_USER_ID to an existing local account to exercise its permissions.
 # Set EXPLAIN=1 to print PostgreSQL plans. Run on local data without concurrent
 # edits so the reference and the measured service see the same evidence.
 require 'benchmark'
@@ -8,13 +9,14 @@ require 'benchmark'
 # Compare the first page and a deep page with an exhaustive ranking. Count
 # and check results outside the timed runs. Disable the Rails query cache.
 class GlobalSearchBenchmark
-  QUERIES = ['Dai Dra', 'Daisy Drake', 'Drake teachers', '319 E State St', 'School teachers',
+  QUERIES = ['Dai Dra', 'Daisy Drake', 'Drake teachers', '319 E State St', 'School teachers', 'blacksmith',
              'Smith', 'John', 'Ithaca', 'St', 'New York'].freeze
   RUNS = 7
   PAGE_SIZE = GlobalSearch::Search::PAGE_SIZE
   LAST_PAGE = GlobalSearch::Search::MAX_PAGE
 
   def run
+    @user = User.find(Integer(ENV.fetch('SEARCH_USER_ID'), 10)) if ENV.key?('SEARCH_USER_ID')
     Setting.load
     ApplicationRecord.uncached do
       counts = QUERIES.to_h { |text| [text, check(text)] }
@@ -47,7 +49,7 @@ class GlobalSearchBenchmark
     durations = []
     capture = ->(event) { durations << event.duration if event.payload[:sql].start_with?('WITH matches AS') }
     elapsed = ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
-      Benchmark.realtime { GlobalSearch::Search.call(text) }
+      Benchmark.realtime { GlobalSearch::Search.call(text, user: @user) }
     end
     # An exact miss can trigger a second ranking query for partial names.
     raise "No ranking SQL observed for #{text}" if durations.empty?
@@ -56,7 +58,7 @@ class GlobalSearchBenchmark
   end
 
   def explain(text, query, names)
-    statement = GlobalSearch::Ranking.new.winner_sql(query, offset: 0, limit: PAGE_SIZE + 1, names:)
+    statement = GlobalSearch::Ranking.new(user: @user).winner_sql(query, offset: 0, limit: PAGE_SIZE + 1, names:)
     puts names ? "#{text} (partial names)" : text
     puts ApplicationRecord.connection.explain(statement, [], [:analyze, :buffers, 'TIMING OFF'])
   end
@@ -74,7 +76,7 @@ class GlobalSearchBenchmark
   # Only the first page chooses a mode automatically. Follow the same
   # partial-name pagination links that the results page offers.
   def search_page(text, page, partial)
-    result = GlobalSearch::Search.call(text, page:, partial_names: partial && page != 1)
+    result = GlobalSearch::Search.call(text, user: @user, page:, partial_names: partial && page != 1)
     raise "Wrong search mode for #{text} on page #{page}" unless result.partial_names == partial
 
     result
@@ -98,7 +100,7 @@ class GlobalSearchBenchmark
   end
 
   def matches(query, names)
-    GlobalSearch::Ranking.new.candidates(names).where('search_vector @@ ?::tsquery', query)
+    GlobalSearch::Ranking.new(user: @user).candidates(names).where('search_vector @@ ?::tsquery', query)
                          .select('result_type, result_id, source_type, source_id',
                                  Arel.sql('ts_rank_cd(search_vector, ?::tsquery) AS score', query))
   end

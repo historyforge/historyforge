@@ -29,7 +29,8 @@ RSpec.shared_context 'committed buildings' do
   end
 
   def destinations
-    SearchDocument.public_buildings.where(source_type: 'address', source_id: @address.id).pluck(:result_id)
+    documents = GlobalSearch::Ranking.new(filter: 'building').visible_documents
+    documents.where(source_type: 'address', source_id: @address.id).pluck(:result_id)
   end
 end
 

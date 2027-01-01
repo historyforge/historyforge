@@ -13,7 +13,7 @@ module GlobalSearch
 
     attr_reader :definition, :filters, :reading
 
-    # @return [Array<CensusFilters>] Only public schedules within the visitor's filter.
+    # @return [Array<CensusFilters>] Available schedules within the visitor's filter.
     def self.options(readings, ranking)
       schedules = ranking.census_definitions
       return [] if schedules.empty?
@@ -51,10 +51,10 @@ module GlobalSearch
       labels.join(' · ')
     end
 
-    # @param public_records [ActiveRecord::Relation] Schedule rows authorized for the selected locality.
+    # @param authorized_records [ActiveRecord::Relation] Schedule rows authorized for the selected locality.
     # @return [ActiveRecord::Relation] Unpaginated, independent of saved grid state.
-    def records(public_records)
-      scope = public_records.ransack!(filters.deep_dup).result
+    def records(authorized_records)
+      scope = authorized_records.ransack!(filters.deep_dup).result
       return scope if reading.keywords.empty?
 
       scope.where(id: keyword_documents.select(:source_id))

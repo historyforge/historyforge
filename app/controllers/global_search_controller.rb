@@ -8,7 +8,7 @@ class GlobalSearchController < ApplicationController
   # as opening the census grid. Keyword searches remain independent.
   before_action :require_human_check, if: -> { accepts_html? && params.key?(:interpret) }
 
-  # GET /search accepts plain text, a public filter and a one-based page.
+  # GET /search accepts plain text, an available filter and a one-based page.
   # Invalid input, unavailable evidence and timeouts must never look like zero hits.
   def index
     return reject_unsupported_format unless accepts_html?
@@ -30,7 +30,7 @@ class GlobalSearchController < ApplicationController
   def search
     @query = params[:q]
     @filter = params[:filter] unless params[:filter] == ''
-    @results = GlobalSearch::Search.call(@query, **search_options)
+    @results = GlobalSearch::Search.call(@query, user: current_user, **search_options)
     @passages = GlobalSearch::Passages.call(@results.hits, @query)
   rescue GlobalSearch::Terms::Invalid => e
     search_error(e.message, :bad_request)

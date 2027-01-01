@@ -78,13 +78,12 @@ end
 RSpec.describe GlobalSearch::Search, 'integrity' do
   include CensusPublicationSettings
 
-  it 'fails visibly on a stale publication or child destination' do
+  it 'checks live review status and fails visibly on a stale child destination' do
     set_census_publication(1920, public: true)
     row = create(:census1920_record, occupation: 'Bookbinder', reviewed_at: Time.current)
     row.update_columns(reviewed_at: nil)
-    expect do
-      described_class.call('Bookbinder')
-    end.to raise_error(described_class::UnavailableEvidence, /us_federal_1920/)
+    expect(described_class.call('Bookbinder').hits).to be_empty
+    expect(described_class.call('Bookbinder', user: create(:administrator)).hits.sole.record).to eq(row)
     person = create(:person)
     spelling = person.names.create!(first_name: 'Archibald', last_name: 'Frost')
     spelling.update_columns(person_id: create(:person).id)

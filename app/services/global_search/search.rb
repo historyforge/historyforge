@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module GlobalSearch
-  # Public search within the selected locality for anonymous visitors and signed-in users alike.
+  # Search within the selected locality and the visitor’s read permissions.
   class Search
     PAGE_SIZE = 20
     MAX_PAGE = 100
@@ -9,7 +9,7 @@ module GlobalSearch
     # options holds the available interpretations for keyword results.
     # selected is the applied interpretation on a structured page only.
     Page = Data.define(:hits, :page, :next_page, :partial_names, :suggestions, :options, :selected, :photos)
-    # record is the public destination. source is the actual matching row,
+    # record is the authorized destination. source is the actual matching row,
     # which may be a PersonName or Address owned by that destination.
     # Structured rows have no relevance score.
     Hit = Data.define(:result_type, :record, :source_type, :source, :score)
@@ -17,23 +17,24 @@ module GlobalSearch
     class UnavailableEvidence < StandardError; end
 
     # @param text [String] Free text, without operators.
+    # @param user [User, nil] Signed-in visitor, or nil for anonymous access.
     # @param page [Integer] One-based page number.
     # @param filter [String, nil] A key from Ranking#filters, or nil for all destinations.
     # @param partial_names [Boolean] Explicitly search name beginnings, including initials.
-    # @param interpret [String, nil] Named reading for a specific public destination.
+    # @param interpret [String, nil] Named reading for a specific authorized destination.
     # @return [Page] Ordered hits and a next page number, nil at the end or depth limit.
     # @raise [Terms::Invalid] for invalid text or page
     # @raise [TimedOut] if PostgreSQL cancels a statement due to the time limit
-    # @raise [UnavailableEvidence] if a winner disappeared or lost public access
-    def self.call(text, page: 1, filter: nil, partial_names: false, interpret: nil)
-      new(page, filter:).call(text, partial_names:, interpret:)
+    # @raise [UnavailableEvidence] if a winner disappeared or became inaccessible
+    def self.call(text, user: nil, page: 1, filter: nil, partial_names: false, interpret: nil)
+      new(page, user:, filter:).call(text, partial_names:, interpret:)
     end
 
-    def initialize(page, filter: nil)
+    def initialize(page, user:, filter: nil)
       raise Terms::Invalid, "Expected page 1 to #{MAX_PAGE}" unless page.is_a?(Integer) && page.between?(1, MAX_PAGE)
 
       @page = page
-      @ranking = Ranking.new(filter:, locality_id: Current.locality_id)
+      @ranking = Ranking.new(user:, filter:, locality_id: Current.locality_id)
       @filter = filter
     end
 
@@ -80,7 +81,7 @@ module GlobalSearch
     def record_page(choice, records)
       rows = window(records.order(:id))
       matches = rows.take(PAGE_SIZE).map { |row| Hit.new(@filter, row, @filter, row, nil) }
-      Page.new(matches, @page, following(rows), false, [], [], choice, ResultPhotos.call(matches))
+      Page.new(matches, @page, following(rows), false, [], [], choice, ResultPhotos.call(matches, @ranking.ability))
     end
 
     def search(text, terms, partial)
@@ -112,7 +113,8 @@ module GlobalSearch
 
     def build_page(rows, partial, suggestions = [])
       matches = hits(rows.take(PAGE_SIZE))
-      Page.new(matches, @page, following(rows), partial, suggestions, [], nil, ResultPhotos.call(matches))
+      photos = ResultPhotos.call(matches, @ranking.ability)
+      Page.new(matches, @page, following(rows), partial, suggestions, [], nil, photos)
     end
 
     # A savepoint isolates errors inside a caller transaction. Restore its
@@ -152,7 +154,7 @@ module GlobalSearch
       Hit.new(row.result_type, record, row.source_type, source, row.score)
     end
 
-    # Only fetch child evidence belonging to the exact public destination.
+    # Only fetch child evidence belonging to the exact authorized destination.
     def children(rows)
       rows.reject { |row| row.source_type == row.result_type }.group_by(&:source_type).to_h do |type, group|
         model, owner = { 'address' => [Address, :building_id], 'person_name' => [PersonName, :person_id] }.fetch(type)

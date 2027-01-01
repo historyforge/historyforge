@@ -26,8 +26,8 @@ RSpec.describe 'search:verify' do
     other = create(:census1910_record, reviewed_at: Time.current)
     connection.execute("DELETE FROM search_documents WHERE source_type = '#{source}' AND source_id = #{missing.id}")
     changed.update_columns(occupation: 'Diver')
-    extra.update_columns(reviewed_at: nil)
-    other.update_columns(reviewed_at: nil)
+    extra.delete
+    other.delete
 
     expect { run_task(:verify, source) }.to raise_error(SystemExit) { |error| expect(error.status).to eq(1) }
       .and output(/changed: 1 .*ID #{changed.id}.*extra: 1 .*ID #{extra.id}.*missing: 1 .*ID #{missing.id}/m).to_stderr
@@ -47,7 +47,7 @@ RSpec.describe 'search:rebuild' do
   it 'preserves both changed and extra documents if a rebuild write fails' do
     record = create(:census1920_record, reviewed_at: Time.current, occupation: 'Teacher')
     extra = create(:census1920_record, reviewed_at: Time.current)
-    extra.update_columns(reviewed_at: nil)
+    extra.delete
     record.update_columns(occupation: 'Diver')
     connection.execute(<<~SQL)
       ALTER TABLE search_documents ADD CONSTRAINT reject_rebuild

@@ -15,7 +15,7 @@
         <% if @results.options.any? %>
           <p>No keyword matches. Choose a suggested filter above.</p>
         <% else %>
-          <p>No matching public records. Try fewer words or another spelling.</p>
+          <p>No matching <%= 'public ' unless user_signed_in? %>records. Try fewer words or another spelling.</p>
         <% end %>
         <% if @results.suggestions.any? %>
           <p class="public-suggestions">

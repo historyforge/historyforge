@@ -4,6 +4,7 @@ require 'rails_helper'
 
 RSpec.describe 'Global search within a locality', type: :request do
   include CensusPublicationSettings
+  include Devise::Test::IntegrationHelpers
   include_context 'Verified visitor'
 
   let(:locality) { create(:locality, name: 'Lansing') }
@@ -54,18 +55,20 @@ RSpec.describe 'Global search within a locality', type: :request do
     expect(results('immigrated before 1900', filter: 'us_federal_1920', interpret: 'filters')).to eq([polymorphic_path(row)])
   end
 
-  it 'uses public person and building links for photographs, without duplicates' do
+  it 'uses readable person and building links for photographs, without duplicates' do
     person = create(:person, localities: [locality])
     building = create(:building, :reviewed, locality:)
     linked = photo(people: [person], buildings: [building])
     house = photo(buildings: [building])
     portrait = photo(people: [person])
-    photo(buildings: [create(:building, locality:)])
+    draft_link = photo(buildings: [create(:building, locality:)])
     photo(people: [create(:person, localities: [other])])
     photo
     expected = [linked, house, portrait].map { |record| photograph_path(record) }
     expect(results('Market', filter: 'photograph')).to match_array(expected)
     expect(results('photos in 1954', filter: 'photograph', interpret: 'filters')).to match_array(expected)
+    sign_in create(:administrator)
+    expect(results('Market', filter: 'photograph')).to match_array(expected + [photograph_path(draft_link)])
   end
 
   it 'keeps explicit partial-name and structured criteria when expanding a search' do

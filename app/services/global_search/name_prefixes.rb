@@ -28,10 +28,10 @@ module GlobalSearch
 
     # Match the source ID only within its own table. People, spellings and
     # census appearances have independent ID sequences.
-    # @return [ActiveRecord::Relation] Restricts an already public document scope.
+    # @return [ActiveRecord::Relation] Restricts an already authorized document scope.
     def restrict(documents, schedules)
       models = { 'person' => Person, 'person_name' => PersonName }
-      schedules.each { |key, access| models[key] = access.definition.model }
+      schedules.each { |key, definition| models[key] = definition.model }
       source = SearchDocument.arel_table
       match = Arel::Nodes::Case.new(source[:source_type])
       models.each do |key, model|

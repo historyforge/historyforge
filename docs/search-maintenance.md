@@ -1,16 +1,16 @@
 # Maintaining global search documents
 
-Census, Person, PersonName, Building, Address and Photograph saves and deletes synchronize the dedicated PostgreSQL index in the same transaction. A database error rolls back that transaction. For Census records, recorded names, street address components, work, birthplace, identity and review status drive maintenance. Edits to unrelated fields such as notes skip the writer. A schedule participates when it has an approved [projection](../app/services/global_search/documents/census.rb).
+Census, Person, PersonName, Building, Address and Photograph saves and deletes synchronize the dedicated PostgreSQL index in the same transaction. A database error rolls back that transaction. For Census records, recorded names, street address components, work, birthplace and identity drive maintenance. Edits to unrelated fields such as notes skip the writer. A schedule participates when it has an approved [projection](../app/services/global_search/documents/census.rb).
 
 Each public Person contributes the editorial name, birthplace and biography. Private notes are excluded. Each PersonName contributes its own spelling and points to the owning Person. Keep both sources even when the names coincide. The editorial name can be more complete than every saved variant, and legacy rows may have no primary flag. Separate documents prevent a query from combining parts of different spellings. A merge redirects retained names to the survivor. Linked Census appearances keep their own destinations.
 
-A reviewed Building contributes its name. Each Address contributes its house number, prefix, street name, suffix and recorded city as one document pointing to its Building. Match all terms within a single document to avoid combining different addresses. Effective years, postal codes, notes and rich-text descriptions are outside this projection.
+Each Building contributes its name. Each Address contributes its house number, prefix, street name, suffix and recorded city as one document pointing to its Building. Match all terms within a single document to avoid combining different addresses. Effective years, postal codes, notes and rich-text descriptions are outside this projection.
 
-The internal table includes addresses on unreviewed buildings. Use [SearchDocument.public_buildings](../app/models/search_document.rb) for building matches, counts and suggestions. It applies anonymous access to the destination in the same query, so review changes affect every address immediately without rewriting the address history. Moving an address changes its destination in the same transaction.
+The internal table includes unreviewed records. Use [Ranking#visible_documents](../app/services/global_search/ranking.rb) for matches, counts and suggestions. Read permissions apply to the live destination so changes to roles, ownership and review status take effect without rewriting vectors. Moving an address changes its destination in the same transaction.
 
-A reviewed [Photograph](../app/services/global_search/documents/photograph.rb) contributes its caption and public description. The caption preserves exact words and the description uses English stemming. A reviewed photograph without either field has an empty vector. The projection excludes dates, creator, reviewer metadata, linked records and the media search field `searchable_text`, which can include private notes. Link changes alone require no index maintenance.
+Each [Photograph](../app/services/global_search/documents/photograph.rb) contributes its caption and public description. The caption preserves exact words and the description uses English stemming. A photograph without either field has an empty vector. The projection excludes dates, creator, reviewer metadata, linked records and the media search field `searchable_text`, which can include private notes. Link changes alone require no index maintenance.
 
-Reviewed Census rows remain indexed while their schedule is disabled. Search queries must check public schedule access before using the index, including for counts and suggestions. These tasks operate on the internal table. They do not publish records or change review status.
+All Census rows remain indexed while their schedule is disabled. Search queries must check schedule access for the visitor before using the index, including for counts and suggestions. These tasks operate on the internal table. They do not publish records or change review status.
 
 ## Deploy, restore and roll back
 
@@ -25,7 +25,15 @@ bin/rails search:rebuild
 bin/rails search:verify
 ```
 
-### Adding photographs
+### Upgrading from the public-only index
+
+No schema migration is needed. Close search and drain old readers **before** starting any new writers. Earlier versions assumed that census and photograph documents were already reviewed. Keep search closed through a rollback too.
+
+After switching all processes, run `bin/rails search:verify`. Expect missing documents for unreviewed census rows, buildings and photographs. Investigate other differences. Run `bin/rails search:rebuild` and `bin/rails search:verify` before reopening. After a large backfill, run `VACUUM (ANALYZE) search_documents` outside a transaction to clear pending GIN entries and refresh statistics. On the local copy this reduced the median time for the address miss `319 E State St` from 186 to 27 ms.
+
+For rollback, stop the new writers and run the full rebuild and verification under the old code before serving searches. That removes draft vectors the prior release cannot authorize.
+
+### Earlier upgrade to photographs
 
 This release needs no new migration on top of Building and Address. Once all writers have switched, inspect `bin/rails search:verify`. Missing `photograph` rows are expected on first deployment. Concurrent saves may already have indexed some records. Investigate other differences before proceeding.
 

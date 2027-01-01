@@ -55,12 +55,11 @@ RSpec.describe 'Public search result layout', type: :request do
     expect(hit.css('img, band, script')).to be_empty
   end
 
-  it 'shows only the first public gallery image and the photograph itself, even for administrators' do
-    sign_in create(:administrator)
+  it 'uses the first readable gallery image and the photograph itself' do
     person = create(:person, last_name: 'March')
     other = create(:person, last_name: 'March')
     building = create(:building, :reviewed, name: 'March Hall')
-    photo('Private', [person, other], [building], reviewed_at: nil)
+    draft = photo('Private', [person, other], [building], reviewed_at: nil)
     photo('Later', [person], [building], date_year: '1950')
     first = photo('March celebration', [person], [building], date_year: '1910')
 
@@ -72,6 +71,11 @@ RSpec.describe 'Public search result layout', type: :request do
       expect(image['src']).to include(first.file.blob.signed_id)
       expect(image['loading']).to eq('lazy')
     end
+
+    sign_in create(:administrator)
+    get global_search_path(q: 'March')
+    hit = response.parsed_body.css('.public-hit').find { |item| item.at_css('h2 a')['href'] == person_path(other) }
+    expect(hit.css('img').sole['src']).to include(draft.file.blob.signed_id)
   end
 
   def photo(caption, people, buildings, reviewed_at: Time.current, **attributes)

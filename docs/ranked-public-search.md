@@ -1,8 +1,8 @@
 # Ranked public search
 
-[GlobalSearch::Search](../app/services/global_search/search.rb) searches public records using the locality picker, including for signed-in visitors. Open **Data → Search HistoryForge** or place `{{global_search}}` in a CMS homepage template. Run the [backfill and verification](search-maintenance.md) before deploying the public route.
+[GlobalSearch::Search](../app/services/global_search/search.rb) searches records the visitor can read within the selected locality. Open **Data → Search HistoryForge** or place `{{global_search}}` in a CMS homepage template. Run the [backfill and verification](search-maintenance.md) before deploying the public route.
 
-The HTML endpoint `GET /search` accepts `q` for free text, an optional `filter` and a one-based `page`. Search links preserve these values independently of saved grid filters. Changing the locality restarts the search at page one. A new form submission starts at page one. Use `person`, `building`, `photograph`, `census` or a permanent public schedule ID such as `us_federal_1920` to narrow results. Filters apply to destinations before ranking so people and buildings still match their spellings and addresses. A private or unknown filter is invalid.
+The HTML endpoint `GET /search` accepts `q` for free text, an optional `filter` and a one-based `page`. Search links preserve these values independently of saved grid filters. Changing the locality restarts the search at page one. A new form submission starts at page one. Use `person`, `building`, `photograph`, `census` or an available permanent schedule ID such as `us_federal_1920` to narrow results. Filters apply to destinations before ranking so people and buildings still match their spellings and addresses. An unavailable or unknown filter is invalid.
 
 ```ruby
 page = GlobalSearch::Search.call('Drake teachers', page: 1)
@@ -10,7 +10,7 @@ page.hits.map { |hit| [hit.result_type, hit.record.id, hit.source_type, hit.sour
 page.next_page
 ```
 
-With a locality selected, people must belong to that locality. Buildings and census rows use their own locality. Photographs qualify through at least one public person or building in the locality. These checks apply to keyword matches, partial names, spelling suggestions and structured filters. On a first-page miss, **Search all localities** clears the picker and reruns the same query and filters. The selection stays cleared for subsequent searches.
+With a locality selected, people must belong to that locality. Buildings and census rows use their own locality. Photographs qualify through at least one readable person or building in the locality. These checks apply to keyword matches, partial names, spelling suggestions and structured filters. On a first-page miss, **Search all localities** clears the picker and reruns the same query and filters. The selection stays cleared for subsequent searches.
 
 Each hit contains the destination record and the winning source row. A PersonName leads to a Person and an Address leads to a Building. Census appearances remain independent. Use the source to explain a match. Render only public fields, follow the [name display rules](person-name-variants.md), and never serialize whole models to the client.
 
@@ -20,7 +20,7 @@ A page holds up to 20 hits. One extra identity determines whether another page e
 
 [Terms](../app/services/global_search/terms.rb) uses PostgreSQL to tokenize input and quote lexemes. Visitors cannot supply search operators. Each token must match within a single document. Names, captions, addresses and birthplaces use literal lexemes (weights A and C). English stemming applies to work and prose (B and D). English stop words can still match literal fields, including names like Will.
 
-[Ranking](../app/services/global_search/ranking.rb) checks public schedule settings and the anonymous Building scope before ranking. It uses the request's settings snapshot. The crawler flag has no effect. The service reloads winners in batches through anonymous scopes and checks each child ID against its exact owner. Keep the [index verified](search-maintenance.md) before enabling search.
+[Ranking](../app/services/global_search/ranking.rb) uses the same schedule settings as the census grid. Guests see public schedules and signed-in visitors also see schedules enabled for members. Each destination must pass the visitor’s live read scope before ranking. The same rules apply to gallery images. The crawler flag has no effect. The service reloads winners in batches through those same scopes and checks each child ID against its exact owner. Keep the [index verified](search-maintenance.md) before enabling search.
 
 * `GlobalSearch::Terms::Invalid` indicates unacceptable input. A valid search can return an empty page.
 * `GlobalSearch::Search::TimedOut` indicates a PostgreSQL statement timeout. The ceiling is two seconds per statement and respects tighter caller limits. The exception includes page and input length. The underlying database exception remains available as the cause.
@@ -31,10 +31,10 @@ A page holds up to 20 hits. One extra identity determines whether another page e
 These rules use the existing index. They require no rebuild or extra writes.
 
 * Street suffixes and cardinal directions accept short and long forms, including periods. With a number or suffix, an explicit direction binds the street components in order. Omitting the direction lets either side match. This is a text search, so a match alone does not establish an exact street address.
-* On a first-page miss, try name beginnings in People, their recorded spellings and public census appearances. Check first and last in either order, with an optional middle part between them. Each part must start a separate field on one spelling. At least one part needs three letters. The page labels these results and carries `partial=names` through pagination. Choose **Search partial names** to request this mode even when ordinary matches exist.
+* On a first-page miss, try name beginnings in People, their recorded spellings and readable census appearances. Check first and last in either order, with an optional middle part between them. Each part must start a separate field on one spelling. At least one part needs three letters. The page labels these results and carries `partial=names` through pagination. Choose **Search partial names** to request this mode even when ordinary matches exist.
 * If neither search finds a result, offer up to three **Did you mean** links. Only the visitor can choose a correction. For queries of up to four simple words or numbers, try one insertion, deletion, substitution or adjacent transposition in one word of 4–14 ASCII letters. Keep the other terms and the destination filter. Later pages never initiate another search mode.
 
-[Suggestions](../app/services/global_search/suggestions.rb) probes the vector GIN index for each candidate. It checks up to 24 matching public documents per candidate against the original projected fields and current ownership. A stem alone cannot justify a suggestion. Order by supporting documents capped at 12, then edit priority and stable tie breaks. This bounded sample can miss a spelling. A suggested spelling reflects the records, which may themselves contain transcription errors.
+[Suggestions](../app/services/global_search/suggestions.rb) probes the vector GIN index for each candidate. It checks up to 24 matching readable documents per candidate against the original projected fields and current ownership. A stem alone cannot justify a suggestion. Order by supporting documents capped at 12, then edit priority and stable tie breaks. This bounded sample can miss a spelling. A suggested spelling reflects the records, which may themselves contain transcription errors.
 
 ## Suggested filters
 
@@ -67,7 +67,7 @@ On local data, all eleven tested People and Buildings grid handoffs agreed by co
 
 | Visitor text | Suggested reading |
 |---|---|
-| `born in Italy, immigrated before 1900` | Birthplace equals Italy and immigration year is at least 1000 and less than 1900. Available in 1900, 1910, 1920 and 1930 when public. |
+| `born in Italy, immigrated before 1900` | Birthplace equals Italy and immigration year is at least 1000 and less than 1900. Available in 1900, 1910, 1920 and 1930 when available. |
 | `Italian` | Separate choices for birthplace, father's birthplace, mother's birthplace, mother tongue and language spoken, where available. |
 | `1920 census women aged over 30` | Only 1920, recorded sex F and age 31 through 130. |
 | `school teachers` | Occupation contains “school teacher”. On schedules with industry, also accept occupation containing “teacher” and industry containing “school” together. |
@@ -78,9 +78,9 @@ On local data, all eleven tested People and Buildings grid handoffs agreed by co
 
 [CensusVocabulary](../app/services/global_search/census_vocabulary.rb) checks the installation's birthplace and language terms for the longest matching phrase. For example, try `father born in Italy` or `mother tongue Italian`. The initial adjective list covers English, French, German, Irish, Italian and Polish. These offer choices about recorded fields without inferring ethnicity. Missing vocabulary terms cannot supply an interpretation.
 
-[CensusFilters](../app/services/global_search/census_filters.rb) builds the [grid comparisons](search-fields.md) only for public schedules with every required field. It omits conditional supplemental fields. Historical years run from 1000 through the census year, excluding codes such as 998 and 999. Age comparisons use 0 through 130. The browser sends `q`, a permanent schedule ID in `filter` and a named `interpret` choice. Each request regenerates and validates that choice before applying it to anonymously readable census records. Selected results use stable record ID order and show the relevant answers. No index rebuild is needed.
+[CensusFilters](../app/services/global_search/census_filters.rb) builds the [grid comparisons](search-fields.md) only for available schedules with every required field. It omits conditional supplemental fields. Historical years run from 1000 through the census year, excluding codes such as 998 and 999. Age comparisons use 0 through 130. The browser sends `q`, a permanent schedule ID in `filter` and a named `interpret` choice. Each request regenerates and validates that choice before applying it to authorized census records. Selected results use stable record ID order and show the relevant answers. No index rebuild is needed.
 
-All visitors get grid and Forge links when the grid can reproduce every search criterion. The links and the census list return link from the Forge carry the selected locality. Global search stays public. The grid and map apply the visitor’s permissions and may show additional records. Residual keywords need the search vector. The Forge maps matching residents with visible mapped buildings.
+All visitors get grid and Forge links when the grid can reproduce every search criterion. The links and the census list return link from the Forge carry the selected locality. Search, grid and map apply the visitor’s permissions. Residual keywords need the search vector. The Forge maps matching residents with visible mapped buildings.
 
 On local data the Italy and immigration query returned 30, 37, 27 and 23 appearances by year respectively. The 1920 school teacher reading returned 143 appearances. All 80 tested combinations of readings and schedules without residual keywords agreed with the anonymous census grid by complete record ID set.
 
@@ -90,7 +90,26 @@ PostgreSQL cover density rewards weight, proximity and repeated occurrences. Eac
 
 For a page ending at position K including lookahead, take the top K direct matches and the top K distinct child destinations. Each omitted candidate already trails K different destinations in its own branch. Combine both lists, take the best document per destination again, then apply the offset. This makes two index scans possible. It avoids sorting every direct match by destination, which spilled about 9 MiB to disk for New York in the first local plan. Broad queries still score all matching documents.
 
-### Local measurements
+### Permission checks on PostgreSQL 19
+
+First-page Rails service medians in milliseconds, seven shuffled warm runs per query and locality with the query cache off. One local client called `GlobalSearch::Search.call` with settings loaded, excluding HTTP and rendering. The baseline at `b7d8669f` used the same public search for every visitor. Both versions ran on the same isolated database with ten public schedules. The rebuild added 1,360 documents to 349,824 (+0.39%). Measurements below follow index maintenance.
+
+| Locality | Query | Baseline | Guest | Member without roles | Administrator |
+| --- | --- | ---: | ---: | ---: | ---: |
+| All | Daisy Drake | 4.86 | 7.85 | 9.36 | 8.03 |
+| All | blacksmith | 10.97 | 12.44 | 17.47 | 11.55 |
+| All | Smith | 18.77 | 34.81 | 36.11 | 30.81 |
+| All | New York | 199.56 | 344.83 | 371.15 | 382.56 |
+| Ithaca (City) | Daisy Drake | 12.73 | 12.85 | 12.63 | 11.41 |
+| Ithaca (City) | blacksmith | 16.69 | 17.30 | 18.13 | 16.83 |
+| Ithaca (City) | Smith | 64.79 | 63.54 | 68.87 | 61.36 |
+| Ithaca (City) | New York | 381.61 | 342.23 | 349.57 | 346.90 |
+
+All eight guest pages matched the baseline in destination, source, score, order and lookahead. Broad installation-wide queries pay the largest cost because each matching destination now needs a live permission check. Searches within a locality already checked destination rows. The local results do not measure concurrent throughput.
+
+Run `bin/rails runner script/benchmark_global_search.rb` as a guest or set `SEARCH_USER_ID` to a local user ID for the same checks with that account's permissions. The eleven queries agreed with exhaustive ranking on pages 1, 2 and 100 for both a guest and an administrator. For **blacksmith**, the guest could read 247 results and the administrator could read 251, including four additional census records.
+
+### Earlier public-only measurements
 
 On PostgreSQL 19 with 349,824 documents, ten public schedules and one client, the following are first-page medians in milliseconds over seven warm shuffled runs. Rails time includes tokenization, ranking, public record loading and transaction handling. It excludes application startup, settings loading, HTTP and rendering. The Rails query cache was disabled.
 

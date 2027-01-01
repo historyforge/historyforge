@@ -6,7 +6,7 @@ module GlobalSearch
     # includes reviewer metadata and names copied from linked records.
     class Photograph < Projection
       def initialize
-        super(model: ::Photograph, source_type: 'photograph', gates: [:reviewed_at], groups: [
+        super(model: ::Photograph, source_type: 'photograph', groups: [
           ['simple', 'A', [:caption]],
           ['english', 'D', [:description]]
         ])

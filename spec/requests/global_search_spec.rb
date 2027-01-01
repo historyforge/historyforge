@@ -18,8 +18,7 @@ RSpec.describe 'Public search evidence', type: :request do
     expect(result.text).to include('Forest Home, Tompkins, New York', 'Locality: Town of Ithaca', 'Born in Ohio')
   end
 
-  it 'shows the matching public census fields and canonical link, even for an administrator' do
-    sign_in create(:administrator)
+  it 'keeps the same fields when a signed-in visitor gains access to a private schedule' do
     set_census_publication(1920, public: true)
     set_census_publication(1910, public: false, private: true)
     row = create(:census1920_record, first_name: 'Alice', last_name: 'Drake', occupation: 'Teacher',
@@ -36,6 +35,14 @@ RSpec.describe 'Public search evidence', type: :request do
     expect(result.at_css('a')['href']).to eq(census_record_path(**row.census_definition.route_options, id: row.id))
     get global_search_path, params: { q: 'Drake teachers', filter: 'us_federal_1910' }
     expect(response).to have_http_status(:bad_request)
+
+    sign_in create(:administrator)
+    get global_search_path(q: 'Drake teachers', filter: 'census')
+    expect(response.parsed_body.css('#public-filter option').pluck('value')).to include('us_federal_1910')
+    expect(response.parsed_body.css('.public-hit').size).to eq(2)
+    expect(response.body).not_to include('EditorialOnly')
+    get global_search_path(q: 'EditorialOnly')
+    expect(response.parsed_body.css('.public-hit')).to be_empty
   end
 end
 
@@ -160,6 +167,9 @@ RSpec.describe 'Public interpretation links', type: :request do
     get global_search_path, params: { q: 'teachers', filter: 'us_federal_1920', interpret: 'notes_cont' }
     expect(response).to have_http_status(:bad_request)
     set_census_publication(1920, public: false, private: true)
+    get link
+    expect(response).to have_http_status(:ok)
+    set_census_publication(1920, public: false, private: false)
     get link
     expect(response).to have_http_status(:bad_request)
   end

@@ -2,41 +2,39 @@
 
 module GlobalSearch
   module Documents
-    # One eligible source row contributes one weighted document. Names and
+    # Each source row contributes one weighted document. Names and
     # addresses share a destination with their parent, never a text vector.
     class Projection
       # @param groups [Array<Array>] Dictionary, weight and source columns per group.
-      # @param gates [Array<Symbol>] Additional columns affecting eligibility.
       # @param destination [Array(String, Symbol)] Result type and column containing its ID.
-      def initialize(model:, source_type:, groups:, gates: [], destination: [source_type, :id])
+      def initialize(model:, source_type:, groups:, destination: [source_type, :id])
         @model = model
         @table = model.arel_table
         @source_type = source_type
         @groups = groups
-        @gates = gates
         @result_type, @result_key = destination
       end
 
-      # @return [Array<String>] Columns affecting text, eligibility or either identity.
+      # @return [Array<String>] Columns affecting text or either identity.
       def dependencies
-        ([:id, @result_key] + @gates + @groups.flat_map(&:last)).map(&:to_s).uniq
+        ([:id, @result_key] + @groups.flat_map(&:last)).map(&:to_s).uniq
       end
 
       # Check the original spelling for a proposed correction. English
       # lexemes alone may be stems that nobody wrote (e.g. "bridg").
-      # @return [ActiveRecord::Relation] Correlated witness for a public document.
+      # @return [ActiveRecord::Relation] Correlated witness for an already authorized document.
       def spelling_witness
         text = joined_text(@groups.flat_map(&:last))
-        eligible.where(@table[:id].eq(Arel.sql('visible.source_id')))
-                .where(@table[@result_key].eq(Arel.sql('visible.result_id')))
-                .where("to_tsvector('simple', #{text.to_sql}) @@ plainto_tsquery('simple', edits.word)")
-                .select('1')
+        @model.where(@table[:id].eq(Arel.sql('visible.source_id')))
+              .where(@table[@result_key].eq(Arel.sql('visible.result_id')))
+              .where("to_tsvector('simple', #{text.to_sql}) @@ plainto_tsquery('simple', edits.word)")
+              .select('1')
       end
 
       # @return [ActiveRecord::Relation] Projection for INSERT ... SELECT.
       #   Restrict by source IDs with where(id: ids) or use all rows for rebuild.
       def documents
-        eligible.select(
+        @model.select(
           Arel.sql('?::text AS source_type', @source_type), @table[:id].as('source_id'),
           Arel.sql('?::text AS result_type', @result_type), @table[@result_key].as('result_id'),
           search_vector.as('search_vector')
@@ -44,10 +42,6 @@ module GlobalSearch
       end
 
       private
-
-      def eligible
-        @model.accessible_by(Ability.new(nil), :read)
-      end
 
       def search_vector
         vectors = @groups.map { |dictionary, weight, fields| weighted(dictionary, weight, fields) }

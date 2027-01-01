@@ -29,9 +29,9 @@ RSpec.describe 'Local search links', :js, browser_human_check: true do
   let(:local) { create(:locality, name: 'Lansing') }
   let(:other) { create(:locality, name: 'Ithaca') }
 
-  def open_filters(query, filter)
+  def open_filters(query, filter, count: 1)
     visit global_search_path(q: query, filter:, interpret: 'filters', locality_slug: local.slug)
-    expect(page).to have_css('.public-hit', count: 1)
+    expect(page).to have_css('.public-hit', count:)
     expect(page).to have_css('#public-scope', text: local.name)
   end
 
@@ -57,13 +57,14 @@ RSpec.describe 'Local search links', :js, browser_human_check: true do
     expect(page).to have_no_css('.ag-row', text: /Doris|Betty/)
   end
 
-  scenario 'an administrator follows public filters into a grid and map with review access' do
+  scenario 'an administrator follows the same filters into a grid and map with review access' do
     sign_in create(:administrator)
     create(:building, :reviewed, locality: local, name: 'Library', year_earliest: 1880)
     draft = create(:building, locality: local, name: 'Bank', year_earliest: 1880)
     create(:building, :reviewed, locality: other, year_earliest: 1880)
     create(:building, :reviewed, locality: local, year_earliest: 1901)
-    open_filters('buildings built before 1900', 'building')
+    open_filters('buildings built before 1900', 'building', count: 2)
+    expect(page).to have_css('.public-hit', text: 'Bank')
     expect(page).to have_css('.public-hit', text: 'Library')
     map = local_link('Map on the Forge')
     click_link 'Open Buildings grid'

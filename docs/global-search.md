@@ -1,6 +1,6 @@
 # Public search across HistoryForge
 
-Design for [issue #726](https://github.com/historyforge/historyforge/issues/726). A visitor can start with a name, address, employer or occupation on the home page, see why each record matched, and open the evidence or refine the search in the Forge. Everyone, including an administrator, searches the same **published records**. Editorial searches keep their existing permissions.
+Design for [issue #726](https://github.com/historyforge/historyforge/issues/726). A visitor can start with a name, address, employer or occupation on the home page, see why each record matched, and open the evidence or refine the search in the Forge. Search applies the visitor’s read permissions. The searchable fields are the same for every visitor.
 
 ## What a match means
 
@@ -8,14 +8,14 @@ A document represents evidence from one source row. A result is the historical r
 
 | Source | Destination | Initial evidence | Eligibility for storage |
 | --- | --- | --- | --- |
-| Person | Person | Preferred five-part name, public birthplace and description | Publicly readable Person |
-| PersonName | Person | One recorded spelling | Publicly readable parent |
-| Building | Building | Name | Reviewed |
+| Person | Person | Preferred five-part name, public birthplace and description | All people |
+| PersonName | Person | One recorded spelling | Existing parent |
+| Building | Building | Name | All rows |
 | Address | Building | One complete address and city | Existing parent, with review checked at query time |
-| Census appearance | That appearance | Transcribed name and address, occupation, industry where recorded, birthplace | Reviewed |
-| Photograph | Photograph | Caption and public description | Reviewed |
+| Census appearance | That appearance | Transcribed name and address, occupation, industry where recorded, birthplace | All rows |
+| Photograph | Photograph | Caption and public description | All rows |
 
-Use the [editorial name and cross-reference rules](person-name-variants.md) when showing results. A matching name row need not be a distinct alias. In the local data, 44,324 of 86,831 People lacked an exact five-part match in their name rows. Index the preferred name directly. Match full recorded spellings as the public People search does. Show only editorial cross-references and never attribute a spelling to an inferred census source. Load associated evidence only through public scopes. A Building rename should not rewrite a century of transcriptions.
+Use the [editorial name and cross-reference rules](person-name-variants.md) when showing results. A matching name row need not be a distinct alias. In the local data, 44,324 of 86,831 People lacked an exact five-part match in their name rows. Index the preferred name directly. Match full recorded spellings as the public People search does. Show only editorial cross-references and never attribute a spelling to an inferred census source. Load associated evidence only through authorized scopes. A Building rename should not rewrite a century of transcriptions.
 
 A Person birthplace can be an estimate. Attribute it to the public Person page, without claiming access to the underlying transcription. Photograph location and identifier appear in reviewer metadata. Leave them and creator out of the first projection. Building descriptions use Action Text. Defer them until a plain-text projection and its write dependencies cover rich-text changes.
 
@@ -53,11 +53,11 @@ The writer consumes the SELECT with INSERT … SELECT. No model instantiation or
 * Build weighted vectors in PostgreSQL from explicit, qualified fields. Use simple tokenization for identity (A) and places (C), English stemming for occupation and industry (B) and descriptive prose (D). Preserve optional parts with concat_ws. Use separate vector expressions for groups with different tokenization. Normalize abbreviations symmetrically. Keep spelling suggestions separate from exact matches.
 * Use an explicit field set per registered schedule. Fail when a declared field is absent. Check the public representation, including the separately published census street address. Exclude notes, private metadata, hidden supplemental answers and undecoded codes. Extend [PublicFields](../app/services/census_records/public_fields.rb) with shared declarative predicates before indexing conditional answers. Never execute arbitrary Ruby per row in a rebuild.
 * Derive the list of write dependencies from projected fields, ownership keys and eligibility conditions. Skip saves that issued no relevant write. A no-op save may hold no source lock and could overwrite a concurrent update. Test dependency coverage before enabling callbacks. A link-only change to a census record should eventually cost no vector rewrite. Avoid copying linked names or existing media searchable_text, which includes notes.
-* Store no rendered HTML or URLs. Resolve winners in batches by result type, using public permissions. Retain the winning source identity to explain a match. If highlighting is needed, reconstruct the allowlisted evidence for that page only. Escape all text before rendering.
+* Store no rendered HTML or URLs. Resolve winners in batches by result type, using the visitor’s permissions. Retain the winning source identity to explain a match. If highlighting is needed, reconstruct the allowlisted evidence for that page only. Escape all text before rendering.
 
 ## Publication and queries
 
-Apply anonymous read policy to source rows even for signed-in writes. Separate row eligibility from schedule enablement. Keep reviewed census documents current while their schedule is disabled. Before matching, restrict the relation to an allowlist of supported public types using [PublicAccess#public?](../app/services/census_records/public_access.rb) for each schedule. The crawler flag is independent. For address hits, require the destination ID to exist in the anonymous Building read scope using a semi-join. This keeps the review decision on the parent even when review races an address insert. The internal index can contain address terms for hidden buildings, just as it holds reviewed rows from disabled schedules. Never expose raw index access. Apply both restrictions to every query including counts, vocabulary lookups and suggestions. Test disabling and re-enabling without a rebuild. A record failing the final public lookup must never be displayed. Report unexpected index drift.
+Index all rows in supported schedules, including disabled schedules. Apply [schedule settings](../app/services/census_years.rb), [read permissions](../app/services/ability.rb) and the locality picker in the query. A name or address inherits visibility from its destination. Never expose raw index access. These restrictions apply to counts, vocabulary lookups and suggestions too. Recheck winners before display and report unexpected drift.
 
 Start with installation-wide discovery and label that scope. Only promise an equivalent Forge search when locality and permissions agree. For mixed queries such as “Drake teachers”, allow each term its simple or English form and require every term on one document. Restrict stemming to the fields that use it. Combining two whole-query translations can miss a name paired with a plural occupation.
 
@@ -70,7 +70,7 @@ For interpretation, reuse the [filter contracts](search-fields.md) and controlle
 The proposed policy is synchronous maintenance in the source transaction. A failed refresh aborts that transaction, including an editorial save. Validate the policy before attaching callbacks. A later Person estimate correction after commit is its own transaction. It cannot roll back the earlier census edit.
 
 1. Thin after_save and after_destroy callbacks delegate to a writer on the same connection. Project the requested identities from persisted rows. Upsert changes using IS DISTINCT FROM, and delete requested keys missing from the eligible projection. Restrict deletion to that source and those keys. A failed SELECT must abort. Test a second save, deletion and a savepoint rollback in one transaction.
-2. Address saves update the result ID on reassignment. Building review changes the Building document and the live eligibility of all its addresses. No child rewrites are needed. Exercise concurrent moves, merges, review changes and deletes on separate connections before rollout.
+2. Address saves update the result ID on reassignment. Building review changes the live eligibility of the building and all its addresses. No child rewrites are needed. Exercise concurrent moves, merges, review changes and deletes on separate connections before rollout.
 3. [Bulk edits](../app/models/bulk_update.rb) save rows in one transaction. [Bulk review](../app/services/bulk_review.rb) locks and saves each row. [Parallel CSV import](../lib/tasks/import.rake) saves, reviews and may link a row in one transaction with PaperTrail disabled. Preserve dry-run rollback. Use normal maintenance initially. A later batch path must synchronize all affected identities before commit. PaperTrail is incomplete historical evidence and cannot drive maintenance.
 4. Audit callback-free writes against the dependency list. Birth-year recalculation and association nullification do not affect the proposed text. Adding those facts later requires reviewing those write paths. Explicitly synchronize any future direct writes to indexed fields. Include restore and deployment in the operations guide.
 5. Rebuild one source or the entire registry inside a transaction. First test LOCK TABLE search_documents IN SHARE ROW EXCLUSIVE MODE NOWAIT before reading sources at READ COMMITTED. Abort if another writer holds the table. Acquire the normal ROW EXCLUSIVE table lock before any incremental projection, including removal, and use a fresh statement after the lock is granted. Plain readers keep the old committed view. Writers wait before changing documents. Use plain source reads during rebuild to avoid waiting on source row locks held by writers. Measure blocking, WAL and table growth. Set bounded lock waits and abort visibly on failure. Avoid TRUNCATE and test overlapping rebuilds, edits, deletes and failure halfway through. Move to staging only if measurements warrant it.
@@ -89,9 +89,9 @@ Each row is a reviewable PR. Keep the public route closed through the backfill. 
 | 4 | Person and PersonName documents | Preferred and alternate names, nested edits, generation and merges. A repeated spelling yields one result. |
 | 5 | Building and Address documents | Verify review, address history, reassignment, concurrent parent edits, merges and destruction. |
 | 6 | Photograph documents and rollout instructions | Public metadata only. Verify link changes do not copy hidden terms. Rehearse backfill, verification and rollback on an installation-sized database. |
-| 7 | Ranked public search service | Anonymous policy for every viewer, schedule changes, stable grouping and pagination, realistic plans for selective and broad terms. |
+| 7 | Ranked public search service | Visitor read permissions, schedule changes, stable grouping and pagination, realistic plans for selective and broad terms. |
 | 8 | Home-page form and results page | Exercise browser searches with and without a persisted CMS home page. Preserve both autocomplete widgets. Check explanations, links, narrowing, empty results and errors. |
-| 9 | Forgiving text | Address abbreviations, incomplete names and bounded spelling suggestions from public evidence. |
+| 9 | Forgiving text | Address abbreviations, incomplete names and bounded spelling suggestions from readable evidence. |
 | 10 | Structured interpretations | Resolve explicit phrases against real schedule fields. Compare IDs with the grid before offering a Forge link. |
 
 Add narratives, audio, video and new census packs in subsequent source-specific PRs after confirming their public fields. External APIs, generated answers and a separate search cluster are outside the first release.

@@ -49,7 +49,7 @@
 <% end %>
 
 <% if @page %>
-  <% provide_cms_with :global_search do %>
+  <% provide_cms_with :global_search, persist_preview: false do %>
     <%= render 'global_search/form', query: nil, filter: nil %>
   <% end %>
 <% else %>

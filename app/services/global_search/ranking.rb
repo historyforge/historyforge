@@ -7,45 +7,45 @@ module GlobalSearch
     ORDER = 'score DESC, result_type, result_id, source_type, source_id'
     BEST = 'result_type, result_id, score DESC, source_type, source_id'
 
-    # @param filter [String, nil] Public destination key, "census" for every
-    #   public schedule, or nil to search across all record types.
+    # @return [Ability] Read policy shared with locality and gallery lookups.
+    attr_reader :ability
+
+    # @param user [User, nil] Signed-in visitor, or nil for anonymous access.
+    # @param filter [String, nil] Destination key, "census" for all available schedules, or nil for all types.
     # @param locality_id [Integer, nil] Picker selection, or nil for all localities.
-    def initialize(filter: nil, locality_id: nil)
-      @locality = LocalityScope.new(locality_id) if locality_id
+    def initialize(user: nil, filter: nil, locality_id: nil)
+      @ability = Ability.new(user)
+      @locality = LocalityScope.new(locality_id, ability) if locality_id
       @filter = filter
-      @schedules = Documents::Census::WORK_FIELDS.keys.to_h do |type|
-        [type, CensusRecords::PublicAccess.new(CensusRegistry.find(type))]
-      end
+      years = CensusYears.visible_to_user(user)
+      definitions = Documents::Census::WORK_FIELDS.keys.map { |type| CensusRegistry.find(type) }
+      @schedules = definitions.select { |definition| years.include?(definition.year) }.index_by(&:id)
     end
 
-    # @return [Hash{String => String}] Selectable destinations and public labels.
+    # @return [Hash{String => String}] Destinations available to this visitor.
     def filters
       choices = { 'person' => 'People', 'building' => 'Buildings', 'photograph' => 'Photographs' }
-      schedules = public_schedules
-      choices['census'] = 'All census years' if schedules.any?
-      choices.merge(schedules.transform_values { |access| access.definition.name })
+      choices['census'] = 'All census years' if @schedules.any?
+      choices.merge(@schedules.transform_values(&:name))
     end
 
     # @return [Array<CensusDefinition>] Enabled census destinations in this search.
     def census_definitions
-      public_schedules.filter_map do |key, access|
-        access.definition if @filter.nil? || @filter == 'census' || @filter == key
-      end
+      @schedules.values.select { |definition| @filter.nil? || @filter == 'census' || @filter == definition.id }
     end
 
-    # Apply narrowing to destinations so evidence such as historical addresses
-    # and name variants stays eligible before ranking and pagination.
-    # @return [ActiveRecord::Relation] The allowlist for this installation.
-    def public_documents
-      raise Terms::Invalid, 'Choose an available record type.' if @filter && !filters.key?(@filter)
-
-      enabled = public_schedules.keys
-      types = @filter == 'census' ? enabled : @filter
-      return local_documents(Array(types || %w[person building photograph] + enabled)) if @locality
-
-      visible = SearchDocument.where(source_type: %w[person person_name photograph] + enabled)
-                              .or(SearchDocument.public_buildings)
-      @filter ? visible.where(result_type: types) : visible
+    # Authorize each destination in the same statement as the vector match.
+    # CASE probes only the matching table, including for names and addresses.
+    # @return [ActiveRecord::Relation] Readable documents before ranking or pagination.
+    def visible_documents
+      document = SearchDocument.arel_table
+      visible = Arel::Nodes::Case.new(document[:result_type])
+      destination_types.each do |type|
+        records = scope(type)
+        id = records.model.arel_table[:id]
+        visible.when(type).then(records.where(id.eq(document[:result_id])).select(id).arel.exists)
+      end
+      SearchDocument.where(visible.else(false))
     end
 
     # @param query [String] Compiled by Terms.
@@ -61,44 +61,31 @@ module GlobalSearch
       SearchDocument.sanitize_sql_array([statement, { query:, depth: offset + limit, offset:, limit: }])
     end
 
-    # @return [ActiveRecord::Relation] Public scope before scoring. A prefix
+    # @return [ActiveRecord::Relation] Authorized scope before scoring. A prefix
     #   query additionally requires evidence from one recorded spelling.
     def candidates(names)
-      names ? names.restrict(public_documents, public_schedules) : public_documents
+      names ? names.restrict(visible_documents, @schedules) : visible_documents
     end
 
-    # @return [ActiveRecord::Relation] Live public lookup for a winning destination.
+    # @return [ActiveRecord::Relation] Same live access for matching and loading winners.
     def scope(type)
-      records = public_scope(type)
+      model = case type
+              when 'person' then Person
+              when 'building' then Building
+              when 'photograph' then Photograph
+              else @schedules.fetch(type).model
+              end
+      records = model.accessible_by(ability, :read)
       @locality ? @locality.restrict(records) : records
     end
 
     private
 
-    # Check the indexed candidate against its own destination table. Keep
-    # the vector predicate indexable and apply locality before any LIMIT.
-    def local_documents(types)
-      document = SearchDocument.arel_table
-      local = Arel::Nodes::Case.new(document[:result_type])
-      types.each do |type|
-        records = scope(type)
-        id = records.model.arel_table[:id]
-        local.when(type).then(records.where(id.eq(document[:result_id])).select(id).arel.exists)
-      end
-      SearchDocument.where(result_type: types).where(local.else(false))
-    end
+    def destination_types
+      return filters.keys - ['census'] unless @filter
+      raise Terms::Invalid, 'Choose an available record type.' unless filters.key?(@filter)
 
-    def public_scope(type)
-      case type
-      when 'person' then Person.accessible_by(Ability.new(nil), :read)
-      when 'building' then Building.accessible_by(Ability.new(nil), :read)
-      when 'photograph' then Photograph.accessible_by(Ability.new(nil), :read)
-      else @schedules.fetch(type).scope
-      end
-    end
-
-    def public_schedules
-      @schedules.select { |_, access| access.public? }
+      @filter == 'census' ? @schedules.keys : [@filter]
     end
 
     # Each branch contributes its best K distinct destinations. Any discarded

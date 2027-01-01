@@ -7,8 +7,9 @@ RSpec.shared_context 'indexed building' do
   let(:building) { create(:building, name: 'Hawthorn Hall', addresses: [primary], notes: 'Confidential') }
 
   def matches(text)
-    SearchDocument.public_buildings.where('search_vector @@ plainto_tsquery(?, ?)', 'simple', text)
-                  .pluck(:source_type, :source_id, :result_id)
+    documents = GlobalSearch::Ranking.new(filter: 'building').visible_documents
+    documents.where('search_vector @@ plainto_tsquery(?, ?)', 'simple', text)
+             .pluck(:source_type, :source_id, :result_id)
   end
 end
 
@@ -30,7 +31,8 @@ RSpec.describe GlobalSearch::Documents::Building do
     expect(matches('Hawthorn')).to be_empty
     expect(matches('Juniper')).to eq([['building', building.id, building.id]])
     building.update!(reviewed_at: nil)
-    expect(SearchDocument.where(result_type: 'building').pluck(:source_type)).to eq(['address'])
+    expect(SearchDocument.where(result_type: 'building').pluck(:source_type)).to contain_exactly('address', 'building')
+    expect(matches('Juniper')).to be_empty
     expect(matches('Mill')).to be_empty
     expect(stored.pick(Arel.sql('ctid::text'))).to eq(tuple)
   end
@@ -98,7 +100,7 @@ RSpec.describe GlobalSearch::Documents::Address, 'maintenance' do
   it 'repairs address ownership and a missing building independently' do
     building.update!(reviewed_at: Time.current)
     hidden = create(:building)
-    SearchDocument.where(source_type: 'building').delete_all
+    SearchDocument.where(source_type: 'building', source_id: building.id).delete_all
     SearchDocument.where(source_type: 'address', source_id: primary.id).update_all(result_id: hidden.id)
     expect(matches('Mill')).to be_empty
     expect(GlobalSearch::Maintenance.new('address').rebuild).to eq(1)

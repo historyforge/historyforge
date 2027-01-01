@@ -2,7 +2,7 @@
 
 module GlobalSearch
   # Synchronizes only the source keys changed by the caller. The caller owns
-  # the source row locks until commit, including for deletes and unpublishing.
+  # the source row locks until commit, including for deletes.
   class DocumentWriter
     # @param source_type [String] Permanent key accepted by DocumentRegistry.
     # @param ids [Array<Integer>] Persisted source IDs. An empty batch does nothing.

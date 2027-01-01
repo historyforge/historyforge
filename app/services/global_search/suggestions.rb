@@ -2,7 +2,7 @@
 
 module GlobalSearch
   # Probe the existing GIN index for one edit to one word. Each alternative
-  # must occur in a public document matching the rest of the visitor's query.
+  # must occur in a readable document matching the rest of the visitor's query.
   class Suggestions
     LIMIT = 3
     DOCUMENT_LIMIT = 24
@@ -92,7 +92,7 @@ module GlobalSearch
         SELECT idx, word FROM edits
         CROSS JOIN LATERAL (
           SELECT 1 FROM (
-            SELECT source_type, source_id, result_id FROM (#{@ranking.public_documents.to_sql}) AS allowed
+            SELECT source_type, source_id, result_id FROM (#{@ranking.visible_documents.to_sql}) AS allowed
             WHERE search_vector @@ edits.query LIMIT #{DOCUMENT_LIMIT}
           ) AS visible
           WHERE CASE visible.source_type #{witnesses} ELSE false END
