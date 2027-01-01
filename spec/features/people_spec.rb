@@ -268,7 +268,7 @@ RSpec.describe 'people' do
       expect(page).to have_link('Return to search', href: return_to_search_person_path(person))
     end
     expect(page).to have_no_css('.person-actions')
-    expect(page).to have_css('.col-lg-4 .card table[aria-label="Person details"]')
+    expect(page).to have_css('table.person-facts[aria-label="Person details"] + section.person-biography')
     within('section[aria-label="Biography"]') do
       expect(page).to have_text('lived on Coddington Rd')
       expect(page).to have_link('1910 census', href: /#{Regexp.escape(polymorphic_path(public_record))}\z/)
