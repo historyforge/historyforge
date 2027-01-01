@@ -80,7 +80,7 @@ On local data, all eleven tested People and Buildings grid handoffs agreed by co
 
 [CensusFilters](../app/services/global_search/census_filters.rb) builds the [grid comparisons](search-fields.md) only for public schedules with every required field. It omits conditional supplemental fields. Historical years run from 1000 through the census year, excluding codes such as 998 and 999. Age comparisons use 0 through 130. The browser sends `q`, a permanent schedule ID in `filter` and a named `interpret` choice. Each request regenerates and validates that choice before applying it to anonymously readable census records. Selected results use stable record ID order and show the relevant answers. No index rebuild is needed.
 
-Anonymous visitors get grid and Forge links when the entire reading fits the grid. Links include the selected locality slug, including the census list return link from the Forge. A signed-in grid may include additional records. Residual keywords need the search vector. The Forge maps matching residents with visible mapped buildings.
+All visitors get grid and Forge links when the grid can reproduce every search criterion. The links and the census list return link from the Forge carry the selected locality. Global search stays public. The grid and map apply the visitor’s permissions and may show additional records. Residual keywords need the search vector. The Forge maps matching residents with visible mapped buildings.
 
 On local data the Italy and immigration query returned 30, 37, 27 and 23 appearances by year respectively. The 1920 school teacher reading returned 143 appearances. All 80 tested combinations of readings and schedules without residual keywords agreed with the anonymous census grid by complete record ID set.
 

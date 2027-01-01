@@ -57,6 +57,21 @@ RSpec.describe 'Local search links', :js, browser_human_check: true do
     expect(page).to have_no_css('.ag-row', text: /Doris|Betty/)
   end
 
+  scenario 'an administrator follows public filters into a grid and map with review access' do
+    sign_in create(:administrator)
+    create(:building, :reviewed, locality: local, name: 'Library', year_earliest: 1880)
+    draft = create(:building, locality: local, name: 'Bank', year_earliest: 1880)
+    create(:building, :reviewed, locality: other, year_earliest: 1880)
+    create(:building, :reviewed, locality: local, year_earliest: 1901)
+    open_filters('buildings built before 1900', 'building')
+    expect(page).to have_css('.public-hit', text: 'Library')
+    map = local_link('Map on the Forge')
+    click_link 'Open Buildings grid'
+    expect(page).to have_content('2 matching records')
+    expect(page).to have_link(href: %r{#{building_path(draft)}\?})
+    open_map(map, 'Showing 2 buildings.')
+  end
+
   scenario 'the Buildings grid and map keep both restrictions' do
     house = create(:building, :reviewed, locality: local, year_earliest: 1880)
     create(:building, :reviewed, locality: other, year_earliest: 1880)

@@ -137,6 +137,18 @@ RSpec.describe 'Public interpretation links', type: :request do
   include CensusPublicationSettings
   include Devise::Test::IntegrationHelpers
 
+  it 'offers signed-in visitors the People grid only for transferable criteria' do
+    sign_in create(:administrator)
+    get global_search_path(q: 'people born before 1890', filter: 'person', interpret: 'filters')
+    expect(response.parsed_body.at_css('a:contains("Open People grid")')['href']).to eq(
+      people_path(results: 1, s: { birth_year_gteq: '1000', birth_year_lt: '1890' })
+    )
+    set_census_publication(1920, public: true)
+    get global_search_path(q: 'Lake over 30', filter: 'us_federal_1920', interpret: 'filters')
+    expect(response).to have_http_status(:ok)
+    expect(response.body).not_to include('Open census grid', 'Map on the Forge')
+  end
+
   it 'rechecks schedule visibility and rejects unsupported criteria even for administrators' do
     sign_in create(:administrator)
     set_census_publication(1920, public: true)
@@ -144,7 +156,7 @@ RSpec.describe 'Public interpretation links', type: :request do
     link = response.parsed_body.at_css('a[href*="interpret=filters"]')['href']
     get link
     expect(response).to have_http_status(:ok)
-    expect(response.body).not_to include('Open census grid', 'Map on the Forge')
+    expect(response.body).to include('Open census grid', 'Map on the Forge')
     get global_search_path, params: { q: 'teachers', filter: 'us_federal_1920', interpret: 'notes_cont' }
     expect(response).to have_http_status(:bad_request)
     set_census_publication(1920, public: false, private: true)

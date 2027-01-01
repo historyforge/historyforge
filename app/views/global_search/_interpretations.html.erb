@@ -4,7 +4,7 @@
     <p class="mb-1"><%= choice.label %></p>
     <div class="d-flex flex-wrap gap-3">
       <%= link_to 'Search as keywords', global_search_path(q: @query, filter: @filter) %>
-      <% if choice.reading.keywords.empty? && !user_signed_in? %>
+      <% if choice.reading.keywords.empty? %>
         <%= render 'filter_links', choice: choice %>
       <% end %>
     </div>
