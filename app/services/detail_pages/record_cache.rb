@@ -6,7 +6,7 @@ module DetailPages
     HTML_RETENTION = 1.week
 
     # @param id [Integer, String] The ID as accepted by the model primary key type.
-    # @param context [Array] URL origin, mount path, locale, and publication origin.
+    # @param context [Array] URL origin, mount path, locale, publication origin and citation publisher.
     # @param read_only [Boolean] Leave missing generation markers untouched.
     # @return [DetailPages::Cache::Entry, nil] The cache entry if the ID can be bound to the primary key.
     def self.capture(id:, context:, read_only: false)

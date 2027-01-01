@@ -9,7 +9,7 @@ table.person-facts aria-label="Person details"
         td= value
 
 - if has_biography
-  section.person-biography.person-section aria-label="Biography"
+  section.person-biography.mb-2 aria-label="Biography"
     - if summary
       - summary.split("\n\n").each do |paragraph|
         p.mt-0.mb-2= paragraph
@@ -19,6 +19,9 @@ table.person-facts aria-label="Person details"
     - if page.authored_description.present?
       .person-description class=("mt-2" if summary)
         = auto_link(simple_format(page.authored_description), html: { target: '_blank', rel: 'nofollow' })
+
+.person-section
+  = render 'shared/record_citations', kind: 'person', title: page.name, url: page.canonical_url
 
 - if page.census_records.any?
   - show_table_option = page.show_census_table?

@@ -73,7 +73,7 @@ module CensusRecords
 
     # @return [Hash] Website attribution and any declared transcription license.
     def attribution
-      { name: ENV['APP_NAME'].presence || 'HistoryForge', url: @routes.root_url(**@url_options), license_url: }.compact
+      { name: DetailPages::PublicSettings.publisher, url: @routes.root_url(**@url_options), license_url: }.compact
     end
 
     # @return [Hash] Subsequent research context, including public canonical entity references.

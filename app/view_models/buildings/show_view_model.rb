@@ -4,7 +4,7 @@ module Buildings
   # Presents an authorized building's HTML detail using the filtered evidence
   # for the visible page and unfiltered public evidence for discovery metadata.
   class ShowViewModel
-    attr_reader :building, :fields, :title, :canonical_url, :summary, :summary_source_links, :description,
+    attr_reader :building, :fields, :title, :citation_title, :canonical_url, :summary, :summary_source_links, :description,
                 :incoming_history, :outgoing_history, :census_households, :photos, :audios, :videos, :narratives
 
     # @param building [Building] The record already authorized by the controller.
@@ -32,6 +32,8 @@ module Buildings
       @narratives = DetailPageNarratives.call(narratives: evidence.narratives, ability:)
 
       representation = PublicBuildingSerializer.new(building, evidence:, url_options:)
+      # Use the public record name, which identifies even an unnamed building without an address.
+      @citation_title = representation.name
       @canonical_url = representation.canonical_url
       @summary = representation.summary
       @summary_source_links = representation.summary_source_links(local: true) if @summary
