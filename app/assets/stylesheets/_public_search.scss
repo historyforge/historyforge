@@ -79,3 +79,25 @@
   color: inherit;
   padding: 0;
 }
+
+.public-pagination {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: .5rem 1rem;
+
+  [rel="prev"] { justify-self: end; }
+  form { grid-column: 2; }
+  input[type="number"] { width: 5.25rem; }
+
+  @media (max-width: 440px) {
+    grid-template-columns: 1fr 1fr;
+
+    form {
+      grid-area: 1 / 1 / 2 / -1;
+      justify-self: center;
+    }
+
+    [rel="next"] { grid-column: 2; }
+  }
+}

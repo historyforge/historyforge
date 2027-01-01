@@ -3,6 +3,32 @@
 require 'rails_helper'
 
 RSpec.describe 'Search result layout', :js, browser_human_check: true do
+  scenario 'a visitor jumps between pages with Go or Enter and keeps a partial-name search' do
+    Person.insert_all!(Array.new(2_001) { |i| { first_name: "Resident#{i}", last_name: 'Hawthorn' } })
+    GlobalSearch::Maintenance.new('person').rebuild
+    browser = page.driver.browser
+    browser.execute_cdp('Emulation.setDeviceMetricsOverride', width: 390, height: 900, deviceScaleFactor: 1, mobile: true)
+    visit global_search_path(q: 'Hawth', filter: 'person', partial: 'names', page: 2)
+    expect(page).to have_field('Page', with: '2')
+    expect(page.evaluate_script('document.documentElement.scrollWidth')).to be <= 390
+    fill_in 'Page', with: '102'
+    click_button 'Go'
+    expect(page).to have_css('#search-page:invalid')
+    fill_in 'Page', with: '101'
+    click_button 'Go'
+    expect(page).to have_css('.public-hit', text: 'Resident2000', count: 1)
+    expect(Rack::Utils.parse_query(URI(page.current_url).query)).to include(
+      'q' => 'Hawth', 'filter' => 'person', 'partial' => 'names', 'page' => '101'
+    )
+    browser.execute_cdp('Emulation.setDeviceMetricsOverride', width: 1280, height: 900, deviceScaleFactor: 1, mobile: false)
+    fill_in 'Page', with: '3'
+    find_field('Page').send_keys(:enter)
+    expect(page).to have_css('.public-hit', text: 'Resident40 Hawthorn')
+    expect(page).to have_field('Page', with: '3')
+  ensure
+    browser.execute_cdp('Emulation.clearDeviceMetricsOverride')
+  end
+
   scenario 'only results with photographs reserve space on the right at desktop and phone widths' do
     browser = page.driver.browser
     person = create(:person, first_name: 'Frank', last_name: 'Spencer', description: 'Played in local parades.')

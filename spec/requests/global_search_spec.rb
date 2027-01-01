@@ -78,16 +78,23 @@ end
 RSpec.describe 'Public search navigation', type: :request do
   include_context 'Verified visitor'
 
+  def expect_page_number(current, total)
+    nav = response.parsed_body.at_css('nav[aria-label="Search results pages"]')
+    field = nav.at_css('input[type="number"][name="page"]')
+    expect(%w[value min max].map { |key| field[key] }).to eq([current.to_s, '1', total.to_s])
+    expect(nav.at_css('#search-page-count').text).to eq("of #{total}")
+  end
+
   it 'continues past page 100 to the actual last result' do
     Person.insert_all!(Array.new(2_001) { |i| { first_name: "Resident#{i}", last_name: 'Hawthorn' } })
     GlobalSearch::Maintenance.new('person').rebuild
 
     get global_search_path(q: 'Hawthorn', page: 100)
     expect(response.parsed_body.at_css('.public-results h1').text).to eq('2,001 results for “Hawthorn”')
-    expect(response.parsed_body.at_css('.public-results [aria-current="page"]').text).to eq('Page 100 of 101')
+    expect_page_number(100, 101)
     expect(response.parsed_body.css('.public-hit').size).to eq(20)
     get response.parsed_body.at_css('a[rel="next"]')['href']
-    expect(response.parsed_body.at_css('.public-results [aria-current="page"]').text).to eq('Page 101 of 101')
+    expect_page_number(101, 101)
     expect(response.parsed_body.css('.public-hit').sole.text).to include('Resident2000')
     expect(response.parsed_body.at_css('a[rel="next"]')).to be_nil
   end
@@ -125,12 +132,12 @@ RSpec.describe 'Public search navigation', type: :request do
     people = create_list(:person, 21, last_name: 'Marble')
     get global_search_path, params: { q: 'Marble', filter: 'person' }
     expect(response.parsed_body.at_css('.public-results h1').text).to eq('21 results for “Marble”')
-    expect(response.parsed_body.at_css('.public-results [aria-current="page"]').text).to eq('Page 1 of 2')
+    expect_page_number(1, 2)
     links = response.parsed_body.css('.public-hit a').map { |a| a['href'] }
     expect(links).to eq(people.take(20).map { |person| person_path(person) })
     get response.parsed_body.at_css('a[rel="next"]')['href']
     expect(response.parsed_body.at_css('.public-results h1').text).to eq('21 results for “Marble”')
-    expect(response.parsed_body.at_css('.public-results [aria-current="page"]').text).to eq('Page 2 of 2')
+    expect_page_number(2, 2)
     expect(response.parsed_body.css('.public-hit a').sole['href']).to eq(person_path(people.last))
     expect(response.parsed_body.at_css('a[rel="next"]')).to be_nil
     get response.parsed_body.at_css('a[rel="prev"]')['href']
@@ -170,7 +177,10 @@ RSpec.describe 'Census filter handoff', type: :request do
 
   it 'retains the interpretation across pages and shows the actual recorded values' do
     rows = create_list(:census1920_record, 21, year_immigrated: 1894, reviewed_at: Time.current)
-    get global_search_path, params: { q: 'immigrated before 1900', filter: 'us_federal_1920', interpret: 'filters' }
+    criteria = { q: 'immigrated before 1900', filter: 'us_federal_1920', interpret: 'filters' }
+    get global_search_path, params: criteria
+    fields = response.parsed_body.css('.public-pagination input[type="hidden"]')
+    expect(fields.to_h { |field| [field['name'], field['value']] }).to include(criteria.stringify_keys)
     expect(response.parsed_body.css('.public-hit').size).to eq(20)
     get response.parsed_body.at_css('a[rel="next"]')['href']
     expect(response.parsed_body.at_css('.public-results h1').text).to eq('21 results for “immigrated before 1900”')

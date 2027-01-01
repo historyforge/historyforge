@@ -49,11 +49,21 @@
         <%= render partial: 'hit', collection: @results.hits, locals: { passages: @passages, photos: @results.photos, choice: @results.selected } %>
       </ol>
       <% if @results.total_pages > 1 %>
-        <nav aria-label="Search results pages" class="d-flex align-items-center justify-content-center gap-3">
+        <nav aria-label="Search results pages" class="public-pagination">
           <% if @results.page > 1 %>
             <%= link_to 'Previous', global_search_path(**navigation, page: @results.page - 1), rel: 'prev' %>
           <% end %>
-          <span aria-current="page">Page <%= @results.page %> of <%= @results.total_pages %></span>
+          <%= form_with url: global_search_path, method: :get, local: true, class: 'd-flex align-items-center gap-2' do |form| %>
+            <% navigation.each do |key, value| %>
+              <%= form.hidden_field key, value:, id: nil %>
+            <% end %>
+            <%= form.label :page, 'Page', for: 'search-page', class: 'mb-0' %>
+            <%= form.number_field :page, id: 'search-page', class: 'form-control text-center', value: @results.page,
+                                  min: 1, max: @results.total_pages, required: true, inputmode: 'numeric',
+                                  aria: { describedby: 'search-page-count' } %>
+            <span id="search-page-count" class="text-nowrap">of <%= number_with_delimiter(@results.total_pages) %></span>
+            <%= form.button 'Go', type: 'submit', name: nil, class: 'btn btn-outline-primary' %>
+          <% end %>
           <% if @results.next_page %>
             <%= link_to 'Next', global_search_path(**navigation, page: @results.next_page), rel: 'next' %>
           <% end %>
