@@ -16,11 +16,13 @@ Each hit contains the destination record and the winning source row. A PersonNam
 
 A page holds up to 20 hits. One extra identity determines whether another page exists. There is no total count. The service accepts up to 200 characters, 12 PostgreSQL tokens and 100 pages. Hyphenated words can produce multiple tokens. A nil next page means the end of matches or the depth limit. Stable tie breaks keep pages deterministic for unchanged data. Edits between requests can shift page boundaries.
 
+The site excludes `/search` from robots.txt crawling and sends `noindex, nofollow` and `no-store` on search responses. Recognized bots receive a 404. Visitors can read the instructions immediately. When reCAPTCHA is configured, anonymous visitors need the shared human check before running any search. A successful check lasts 24 hours. Signed-in visitors skip it.
+
 ## Matching and permissions
 
 [Terms](../app/services/global_search/terms.rb) uses PostgreSQL to tokenize input and quote lexemes. Visitors cannot supply search operators. Each token must match within a single document. Names, captions, addresses and birthplaces use literal lexemes (weights A and C). English stemming applies to work and prose (B and D). English stop words can still match literal fields, including names like Will.
 
-[Ranking](../app/services/global_search/ranking.rb) uses the same schedule settings as the census grid. Guests see public schedules and signed-in visitors also see schedules enabled for members. Each destination must pass the visitor’s live read scope before ranking. The same rules apply to gallery images. The crawler flag has no effect. The service reloads winners in batches through those same scopes and checks each child ID against its exact owner. Keep the [index verified](search-maintenance.md) before enabling search.
+[Ranking](../app/services/global_search/ranking.rb) uses the same schedule settings as the census grid. Guests see public schedules and signed-in visitors also see schedules enabled for members. Each destination must pass the visitor’s live read scope before ranking. The same rules apply to gallery images. An **Unreviewed** badge identifies a readable, unreviewed census appearance, building or photograph. An address uses the building’s status. People have no review step. The service reloads winners in batches through those same scopes and checks each child ID against its exact owner. Keep the [index verified](search-maintenance.md) before enabling search.
 
 * `GlobalSearch::Terms::Invalid` indicates unacceptable input. A valid search can return an empty page.
 * `GlobalSearch::Search::TimedOut` indicates a PostgreSQL statement timeout. The ceiling is two seconds per statement and respects tighter caller limits. The exception includes page and input length. The underlying database exception remains available as the cause.
@@ -38,7 +40,7 @@ These rules use the existing index. They require no rebuild or extra writes.
 
 ## Suggested filters
 
-The keyword page offers **Try structured filters** alongside the usual results. Select a collection or census year to run one reading. A year link means that schedule can express the criteria. It does not promise any matches. Choosing a reading runs the same human check as opening a census grid.
+The keyword page offers **Try structured filters** alongside the usual results. Select a collection or census year to run one reading. A year link means that schedule can express the criteria. It does not promise any matches.
 
 [Interpretations](../app/services/global_search/interpretations.rb) checks the record type selector and any leading collection word. A query like `women born in Italy` can offer both People and census schedules. Starting it with `people` limits the proposal to People. A request for Buildings never produces an interpretation for People, even if the text starts with `people`.
 

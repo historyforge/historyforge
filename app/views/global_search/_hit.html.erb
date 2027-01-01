@@ -3,6 +3,9 @@
   <div class="flex-grow-1">
     <div class="public-hit-type">
       <%= record.is_a?(CensusRecord) ? record.census_definition.name : record.model_name.human %>
+      <% if record.is_a?(Moderation) && !record.reviewed? %>
+        <span class="badge text-bg-warning ms-1">Unreviewed</span>
+      <% end %>
     </div>
     <h2 class="h5 mb-1"><%= link_to search_hit_title(record), search_hit_path(record) %></h2>
     <% details = search_hit_details(hit, choice:).compact_blank %>

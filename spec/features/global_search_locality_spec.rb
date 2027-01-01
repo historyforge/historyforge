@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-RSpec.describe 'Public search locality picker', :js do
+RSpec.describe 'Public search locality picker', :js, browser_human_check: true do
   scenario 'switching locality restarts the search and Show All preserves the query and type' do
     create(:locality, name: 'Lansing')
     ithaca = create(:locality, name: 'Ithaca')

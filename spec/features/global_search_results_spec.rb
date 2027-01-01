@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-RSpec.describe 'Search result layout', :js do
+RSpec.describe 'Search result layout', :js, browser_human_check: true do
   scenario 'only results with photographs reserve space on the right at desktop and phone widths' do
     browser = page.driver.browser
     person = create(:person, first_name: 'Frank', last_name: 'Spencer', description: 'Played in local parades.')

@@ -3,6 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Public search result layout', type: :request do
+  include_context 'Verified visitor'
   include Devise::Test::IntegrationHelpers
 
   it 'highlights whole search words and their inflections only in the excerpt' do

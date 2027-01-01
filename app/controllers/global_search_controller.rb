@@ -2,26 +2,31 @@
 
 # Public discovery within the visitor's selected locality. Query URLs carry no session search state.
 class GlobalSearchController < ApplicationController
+  include BotDetection
   include HumanCheck
 
-  # Running a structured interpretation has the same verification requirement
-  # as opening the census grid. Keyword searches remain independent.
-  before_action :require_human_check, if: -> { accepts_html? && params.key?(:interpret) }
+  prepend_before_action :protect_search
 
   # GET /search accepts plain text, an available filter and a one-based page.
   # Invalid input, unavailable evidence and timeouts must never look like zero hits.
   def index
     return reject_unsupported_format unless accepts_html?
 
-    response.set_header('X-Robots-Tag', 'noindex')
     inputs = params.slice(:q, :filter, :page, :partial, :interpret)
     return if inputs.empty?
     return head :bad_request unless valid_inputs?(inputs)
 
-    search
+    search if require_human_check
   end
 
   private
+
+  # The instructions need no verification. Keep all search responses out of
+  # shared caches and reject recognized crawlers before running a query.
+  def protect_search
+    protect_human_check_response
+    head :not_found if bot?
+  end
 
   def valid_inputs?(inputs)
     inputs.values.all?(String) && (!inputs.key?(:partial) || inputs[:partial] == 'names')

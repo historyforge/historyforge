@@ -3,6 +3,7 @@
 require 'rails_helper'
 
 RSpec.describe 'Public search evidence', type: :request do
+  include_context 'Verified visitor'
   include CensusPublicationSettings
   include Devise::Test::IntegrationHelpers
 
@@ -47,6 +48,8 @@ RSpec.describe 'Public search evidence', type: :request do
 end
 
 RSpec.describe 'Public address and photograph results', type: :request do
+  include_context 'Verified visitor'
+
   it 'links historical addresses to the public building without mixing in other addresses' do
     building = create(:building, :reviewed, name: 'Opera House')
     building.addresses.create!(house_number: '35', name: 'Lake', year: 1885)
@@ -73,6 +76,8 @@ RSpec.describe 'Public address and photograph results', type: :request do
 end
 
 RSpec.describe 'Public search navigation', type: :request do
+  include_context 'Verified visitor'
+
   it 'keeps the partial name search and filter when following the next link' do
     people = create_list(:person, 21, last_name: 'Hawthorn')
     get global_search_path, params: { q: 'Hawth', filter: 'person' }
@@ -97,6 +102,8 @@ RSpec.describe 'Public search navigation', type: :request do
 end
 
 RSpec.describe 'Public search errors', type: :request do
+  include_context 'Verified visitor'
+
   it 'rejects malformed inputs, unsupported formats and out-of-range pages' do
     [{ q: ['x'] }, { q: 'x', page: '1z' }, { q: 'x', filter: 'address' }, { q: 'x', page: '101' },
      { q: '!!!' }, { q: 'Smith', partial: 'all' }].each do |query|

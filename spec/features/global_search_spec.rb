@@ -2,7 +2,7 @@
 
 require 'rails_helper'
 
-RSpec.describe 'Search instructions', driver: :rack_test do
+RSpec.describe 'Search instructions', :js, browser_human_check: true do
   include CensusPublicationSettings
 
   scenario 'a visitor runs a keyword example and can refine the search' do
@@ -30,7 +30,7 @@ RSpec.describe 'Search instructions', driver: :rack_test do
   end
 end
 
-RSpec.describe 'Public search from home', :js do
+RSpec.describe 'Public search from home', :js, browser_human_check: true do
   scenario 'a visitor finds a person by a cross-reference from the default home page' do
     person = create(:person, first_name: 'Ada', last_name: 'March')
     person.names.create!(first_name: 'Ada', last_name: 'Frost')
@@ -45,7 +45,7 @@ RSpec.describe 'Public search from home', :js do
   end
 end
 
-RSpec.describe 'CMS public search', :js do
+RSpec.describe 'CMS public search', :js, browser_human_check: true do
   scenario 'a visitor reaches search through Data when the template omits the form' do
     Cms::Page.create!(controller: 'HomeController', action: 'index', title: 'History',
                       template: '<h2>Explore our collection</h2>{{content}}')
@@ -83,7 +83,7 @@ RSpec.describe 'CMS public search', :js do
   end
 end
 
-RSpec.describe 'Search recovery', :js do
+RSpec.describe 'Search recovery', :js, browser_human_check: true do
   scenario 'a visitor corrects an invalid query in place' do
     create(:person, first_name: 'Grace', last_name: 'Parker')
     visit root_path
@@ -96,7 +96,7 @@ RSpec.describe 'Search recovery', :js do
   end
 end
 
-RSpec.describe 'Forgiving public search', :js do
+RSpec.describe 'Forgiving public search', :js, browser_human_check: true do
   scenario 'a visitor follows a spelling suggestion and sees partial names clearly labeled' do
     person = create(:person, first_name: 'Daisy', last_name: 'Drake')
     visit root_path
