@@ -23,6 +23,11 @@
             <%= safe_join(@results.suggestions.map { |text| link_to text, global_search_path(q: text, filter: @filter) }, ' or ') %>?
           </p>
         <% end %>
+        <% if Current.locality_id %>
+          <%= button_to 'Search all localities', reset_localities_path, method: :put,
+                        params: { return_to: global_search_path(navigation) },
+                        class: 'btn btn-outline-primary mb-2' %>
+        <% end %>
         <% if @filter %>
           <%= link_to 'Search all records', global_search_path(q: @query) %>
         <% end %>

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module GlobalSearch
-  # Installation-wide search for anonymous visitors and signed-in users alike.
+  # Public search within the selected locality for anonymous visitors and signed-in users alike.
   class Search
     PAGE_SIZE = 20
     MAX_PAGE = 100
@@ -33,7 +33,7 @@ module GlobalSearch
       raise Terms::Invalid, "Expected page 1 to #{MAX_PAGE}" unless page.is_a?(Integer) && page.between?(1, MAX_PAGE)
 
       @page = page
-      @ranking = Ranking.new(filter:)
+      @ranking = Ranking.new(filter:, locality_id: Current.locality_id)
       @filter = filter
     end
 
@@ -66,7 +66,7 @@ module GlobalSearch
     # Filter-only hits have no text relevance score. Stable IDs keep
     # pagination independent of the visitor's saved grid ordering.
     def structured(choice)
-      return record_page(choice, choice.records) if choice.is_a?(CensusFilters)
+      return record_page(choice, choice.records(@ranking.scope(choice.type))) if choice.is_a?(CensusFilters)
 
       matches = ResourceMatches.new(choice, @ranking)
       return record_page(choice, matches.photographs) if choice.type == 'photograph'
@@ -90,18 +90,18 @@ module GlobalSearch
       rows = partial ? winners(names.query, names) : winners(terms.query)
       return build_page(rows, partial) unless rows.empty? && @page == 1
 
-      broaden(text, terms, partial ? nil : names)
+      broaden(text, terms, names, partial)
     end
 
     # Only broaden a genuine first-page miss. A failed query or an exhausted
     # page is never a reason to change the meaning of the search.
-    def broaden(text, terms, names)
-      if names
+    def broaden(text, terms, names, partial)
+      if names && !partial
         rows = winners(names.query, names)
         return build_page(rows, true) if rows.any?
       end
 
-      build_page([], false, Suggestions.new(@ranking).call(text, terms))
+      build_page([], partial, Suggestions.new(@ranking).call(text, terms))
     end
 
     def winners(query, names = nil)

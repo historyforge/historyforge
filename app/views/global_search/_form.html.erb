@@ -1,7 +1,7 @@
 <%= form_with url: global_search_path, method: :get, role: 'search', class: 'public-search', local: true do |form| %>
   <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-1 mb-2">
     <%= form.label :q, 'Search HistoryForge', for: 'public-query', class: 'h4 mb-0' %>
-    <span class="small" id="public-scope">Public records across all localities</span>
+    <span class="small" id="public-scope"><%= Current.locality ? "Public records in #{Current.locality.short_name}" : "Public records across all localities" %></span>
   </div>
   <div class="public-search-fields">
     <%= form.search_field :q, id: 'public-query', value: query, required: true,

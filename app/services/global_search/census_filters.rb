@@ -51,9 +51,10 @@ module GlobalSearch
       labels.join(' · ')
     end
 
+    # @param public_records [ActiveRecord::Relation] Schedule rows authorized for the selected locality.
     # @return [ActiveRecord::Relation] Unpaginated, independent of saved grid state.
-    def records
-      scope = CensusRecords::PublicAccess.new(definition).scope.ransack!(filters.deep_dup).result
+    def records(public_records)
+      scope = public_records.ransack!(filters.deep_dup).result
       return scope if reading.keywords.empty?
 
       scope.where(id: keyword_documents.select(:source_id))

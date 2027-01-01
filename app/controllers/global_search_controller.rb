@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Public, installation-wide discovery. Query URLs carry no session search state.
+# Public discovery within the visitor's selected locality. Query URLs carry no session search state.
 class GlobalSearchController < ApplicationController
   include HumanCheck
 

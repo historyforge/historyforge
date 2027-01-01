@@ -1,14 +1,16 @@
 # Ranked public search
 
-[GlobalSearch::Search](../app/services/global_search/search.rb) searches the whole installation under anonymous permissions. The home page renders the form before any CMS content, including stored templates without a `{{content}}` slot. No CMS changes are required. Run the [backfill and verification](search-maintenance.md) before deploying the public route.
+[GlobalSearch::Search](../app/services/global_search/search.rb) searches public records using the locality picker, including for signed-in visitors. Open **Data → Search HistoryForge** or place `{{global_search}}` in a CMS homepage template. Run the [backfill and verification](search-maintenance.md) before deploying the public route.
 
-The HTML endpoint `GET /search` accepts `q` for free text, an optional `filter` and a one-based `page`. Search links preserve these values independently of the visitor’s grid and locality settings. A new form submission starts at page one. Use `person`, `building`, `photograph`, `census` or a permanent public schedule ID such as `us_federal_1920` to narrow results. Filters apply to destinations before ranking so people and buildings still match their spellings and addresses. A private or unknown filter is invalid.
+The HTML endpoint `GET /search` accepts `q` for free text, an optional `filter` and a one-based `page`. Search links preserve these values independently of saved grid filters. Changing the locality restarts the search at page one. A new form submission starts at page one. Use `person`, `building`, `photograph`, `census` or a permanent public schedule ID such as `us_federal_1920` to narrow results. Filters apply to destinations before ranking so people and buildings still match their spellings and addresses. A private or unknown filter is invalid.
 
 ```ruby
 page = GlobalSearch::Search.call('Drake teachers', page: 1)
 page.hits.map { |hit| [hit.result_type, hit.record.id, hit.source_type, hit.source.id, hit.score] }
 page.next_page
 ```
+
+With a locality selected, people must belong to that locality. Buildings and census rows use their own locality. Photographs qualify through at least one public person or building in the locality. These checks apply to keyword matches, partial names, spelling suggestions and structured filters. On a first-page miss, **Search all localities** clears the picker and reruns the same query and filters. The selection stays cleared for subsequent searches.
 
 Each hit contains the destination record and the winning source row. A PersonName leads to a Person and an Address leads to a Building. Census appearances remain independent. Use the source to explain a match. Render only public fields, follow the [name display rules](person-name-variants.md), and never serialize whole models to the client.
 

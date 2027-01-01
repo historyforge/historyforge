@@ -9,7 +9,9 @@ module GlobalSearch
 
     # @param filter [String, nil] Public destination key, "census" for every
     #   public schedule, or nil to search across all record types.
-    def initialize(filter: nil)
+    # @param locality_id [Integer, nil] Picker selection, or nil for all localities.
+    def initialize(filter: nil, locality_id: nil)
+      @locality = LocalityScope.new(locality_id) if locality_id
       @filter = filter
       @schedules = Documents::Census::WORK_FIELDS.keys.to_h do |type|
         [type, CensusRecords::PublicAccess.new(CensusRegistry.find(type))]
@@ -35,13 +37,15 @@ module GlobalSearch
     # and name variants stays eligible before ranking and pagination.
     # @return [ActiveRecord::Relation] The allowlist for this installation.
     def public_documents
+      raise Terms::Invalid, 'Choose an available record type.' if @filter && !filters.key?(@filter)
+
       enabled = public_schedules.keys
+      types = @filter == 'census' ? enabled : @filter
+      return local_documents(Array(types || %w[person building photograph] + enabled)) if @locality
+
       visible = SearchDocument.where(source_type: %w[person person_name photograph] + enabled)
                               .or(SearchDocument.public_buildings)
-      return visible if @filter.nil?
-      raise Terms::Invalid, 'Choose an available record type.' unless filters.key?(@filter)
-
-      visible.where(result_type: @filter == 'census' ? enabled : @filter)
+      @filter ? visible.where(result_type: types) : visible
     end
 
     # @param query [String] Compiled by Terms.
@@ -65,6 +69,26 @@ module GlobalSearch
 
     # @return [ActiveRecord::Relation] Live public lookup for a winning destination.
     def scope(type)
+      records = public_scope(type)
+      @locality ? @locality.restrict(records) : records
+    end
+
+    private
+
+    # Check the indexed candidate against its own destination table. Keep
+    # the vector predicate indexable and apply locality before any LIMIT.
+    def local_documents(types)
+      document = SearchDocument.arel_table
+      local = Arel::Nodes::Case.new(document[:result_type])
+      types.each do |type|
+        records = scope(type)
+        id = records.model.arel_table[:id]
+        local.when(type).then(records.where(id.eq(document[:result_id])).select(id).arel.exists)
+      end
+      SearchDocument.where(result_type: types).where(local.else(false))
+    end
+
+    def public_scope(type)
       case type
       when 'person' then Person.accessible_by(Ability.new(nil), :read)
       when 'building' then Building.accessible_by(Ability.new(nil), :read)
@@ -72,8 +96,6 @@ module GlobalSearch
       else @schedules.fetch(type).scope
       end
     end
-
-    private
 
     def public_schedules
       @schedules.select { |_, access| access.public? }
