@@ -5,6 +5,24 @@ require 'rails_helper'
 RSpec.describe 'Public search result layout', type: :request do
   include Devise::Test::IntegrationHelpers
 
+  it 'keeps complete words and numbers at both edges of a match' do
+    before = ['neighborhood'] * 20
+    after = ['12,345,678'] * 20
+    create(:person, description: [*before, 'parades', *after].join(' '))
+
+    get global_search_path(q: 'parades')
+    passage = response.parsed_body.css('.public-hit .text-secondary').sole.text
+    expect(passage).to match(/\A…(?:neighborhood )+parades(?: 12,345,678)+…\z/)
+  end
+
+  it 'ends the opening passage on a whole word when only the name matches' do
+    create(:person, last_name: 'Spencer', description: 'neighborhood ' * 40)
+
+    get global_search_path(q: 'Spencer')
+    passage = response.parsed_body.css('.public-hit .text-secondary').sole.text
+    expect(passage).to match(/\Aneighborhood(?: neighborhood)+…\z/)
+  end
+
   it 'keeps the type with the title and renders readable, escaped text without a photo' do
     create(:person, first_name: 'Frank', last_name: 'Spencer', birth_year: 1891, is_birth_year_estimated: true,
                     pob: 'New York', is_pob_estimated: true,

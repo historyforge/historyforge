@@ -36,8 +36,13 @@ module GlobalSearchHelper
     return if source.description.blank?
 
     text = CGI.unescapeHTML(strip_tags(source.description)).squish
+    return text if text.length <= 180
+
+    # With a separator, Rails measures the radius in whole words.
     term = matching_word(text, query)
-    term ? excerpt(text, term, radius: 90) : truncate(text, length: 180)
+    return text.truncate_words(30, omission: '…') unless term
+
+    excerpt(text, term, separator: ' ', radius: 15, omission: '…')
   end
 
   private
