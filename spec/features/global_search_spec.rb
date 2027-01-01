@@ -2,6 +2,34 @@
 
 require 'rails_helper'
 
+RSpec.describe 'Search instructions', driver: :rack_test do
+  include CensusPublicationSettings
+
+  scenario 'a visitor runs a keyword example and can refine the search' do
+    set_census_publication(1920, public: true)
+    create(:census1920_record, last_name: 'Smith', occupation: 'Blacksmith', reviewed_at: Time.current)
+    visit global_search_path
+    expect(page).to have_css('h1', text: 'How to search')
+    click_link 'Smith blacksmith'
+    expect(page).to have_css('.public-hit', text: 'Smith')
+    visit global_search_path
+    click_link 'blacksmith'
+    expect(page).to have_field('Search HistoryForge', with: 'blacksmith')
+    expect(page).to have_css('.public-hit', text: 'Blacksmith')
+    expect(page).to have_no_text('How to search')
+  end
+
+  scenario 'the date examples offer the advertised filters' do
+    { 'people born before 1890' => 'People', 'buildings built before 1900' => 'Buildings',
+      'photos of parades in 1954' => 'Photographs' }.each do |example, collection|
+      visit global_search_path
+      click_link example
+      within('[aria-label="Suggested filters"]') { expect(page).to have_link(collection) }
+      expect(page).to have_no_text('How to search')
+    end
+  end
+end
+
 RSpec.describe 'Public search from home', :js do
   scenario 'a visitor finds a person by a cross-reference from the default home page' do
     person = create(:person, first_name: 'Ada', last_name: 'March')
