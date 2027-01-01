@@ -1,19 +1,21 @@
 <% record = hit.record %>
 <li class="public-hit">
-  <div class="flex-grow-1">
-    <div class="public-hit-type">
-      <%= record.is_a?(CensusRecord) ? record.census_definition.name : record.model_name.human %>
-      <% if record.is_a?(Moderation) && !record.reviewed? %>
-        <span class="badge text-bg-warning ms-1">Unreviewed</span>
-      <% end %>
+  <div class="public-hit-content">
+    <div class="public-hit-heading">
+      <h2 class="h5 m-0"><%= link_to search_hit_title(record), search_hit_path(record) %></h2>
+      <span class="public-hit-type">
+        <%= record.is_a?(CensusRecord) ? record.census_definition.name : record.model_name.human %>
+        <% if record.is_a?(Moderation) && !record.reviewed? %>
+          <span class="badge text-bg-warning ms-1">Unreviewed</span>
+        <% end %>
+      </span>
     </div>
-    <h2 class="h5 mb-1"><%= link_to search_hit_title(record), search_hit_path(record) %></h2>
     <% details = search_hit_details(hit, choice:).compact_blank %>
     <% if details.any? %>
-      <p class="mb-1"><%= details.join(' · ') %></p>
+      <p><%= details.join(' · ') %></p>
     <% end %>
     <% if (passage = passages[hit.source]) %>
-      <p class="public-hit-passage mb-0 text-secondary"><%= search_passage(passage) %></p>
+      <p class="public-hit-passage text-secondary"><%= search_passage(passage) %></p>
     <% end %>
   </div>
   <% if (photo = photos[record]) %>

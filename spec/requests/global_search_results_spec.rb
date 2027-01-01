@@ -50,7 +50,8 @@ RSpec.describe 'Public search result layout', type: :request do
 
     get global_search_path(q: 'parades')
     hit = response.parsed_body.css('.public-hit').sole
-    expect(hit.at_css('.public-hit-type + h2 a').text).to eq('Frank Spencer')
+    expect(hit.at_css('.public-hit-heading h2 a').text).to eq('Frank Spencer')
+    expect(hit.at_css('h2 + .public-hit-type').text.strip).to eq('Person')
     expect(hit.text).to include('Born about 1891 in New York', %q{At the "parades" it was Frank's <band>.})
     expect(hit.text).not_to include('estimated birthplace')
     expect(hit.css('img, band, script')).to be_empty

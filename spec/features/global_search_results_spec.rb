@@ -6,7 +6,9 @@ RSpec.describe 'Search result layout', :js, browser_human_check: true do
   scenario 'only results with photographs reserve space on the right at desktop and phone widths' do
     browser = page.driver.browser
     person = create(:person, first_name: 'Frank', last_name: 'Spencer', description: 'Played in local parades.')
-    create(:person, first_name: 'James', last_name: 'Robinson', description: 'Organized local parades.')
+    description = 'Vice Commander of Tompkins County American Legion, and was organizer of the 1974 Veterans Day ' \
+                  'parade. A member of Forest City Lodge of Elks he was also Past Director.'
+    create(:person, first_name: 'James', last_name: 'Robinson', birth_year: 1921, pob: 'New York', description:)
     Rails.root.join('public/favicon-32x32.png').open('rb') do |file|
       Photograph.create!(people: [person], caption: 'Band', reviewed_at: Time.current, created_by: create(:user),
                          file: { io: file, filename: 'band.png', content_type: 'image/png' })
@@ -18,8 +20,18 @@ RSpec.describe 'Search result layout', :js, browser_human_check: true do
       illustrated = find('.public-hit', text: 'Frank Spencer')
       plain = find('.public-hit', text: 'James Robinson')
       image = illustrated.find('img') { |img| img[:naturalWidth].to_i.positive? }
-      expect(image.rect.x).to be >= illustrated.find('h2').rect.x + illustrated.find('h2').rect.width
-      expect(plain.find('h2').rect.width).to eq(plain.rect.width)
+      expect(image.rect.height).to be <= 90
+      heading = illustrated.find('.public-hit-heading').rect
+      expect(image.rect.x).to be >= heading.x + heading.width
+      expect(plain.find('.public-hit-heading').rect.width).to eq(plain.rect.width)
+      title = plain.find('h2').rect
+      label = plain.find('.public-hit-type').rect
+      expect(label.x).to be >= title.x + title.width
+      expect(label.y).to be < title.y + title.height
+      details = plain.find('p', text: 'Born').rect
+      excerpt = plain.find('.public-hit-passage').rect
+      expect(details.y - title.y - title.height).to be_between(0, 6)
+      expect(excerpt.y - details.y - details.height).to be_between(0, 6)
       expect(plain.find('h2').rect.x).to eq(illustrated.find('h2').rect.x)
       expect(page.evaluate_script('document.documentElement.scrollWidth')).to be <= width
     end
