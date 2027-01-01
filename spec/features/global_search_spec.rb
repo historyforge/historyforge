@@ -18,9 +18,21 @@ RSpec.describe 'Public search from home', :js do
 end
 
 RSpec.describe 'CMS public search', :js do
+  scenario 'a visitor reaches search through Data when the template omits the form' do
+    Cms::Page.create!(controller: 'HomeController', action: 'index', title: 'History',
+                      template: '<h2>Explore our collection</h2>{{content}}')
+    visit root_path
+    expect(page).to have_text('Explore our collection')
+    expect(page).to have_no_css('#public-query')
+    click_link 'Data'
+    click_link 'Search HistoryForge'
+    expect(page).to have_current_path(global_search_path)
+    expect(page).to have_field('Search HistoryForge')
+  end
+
   scenario 'a stored template without a content slot supports narrowing and a new search' do
     Cms::Page.create!(controller: 'HomeController', action: 'index', title: 'History',
-                      template: '<h2>Explore our collection</h2>{{person_finder}}{{home_finder}}')
+                      template: '<h2>Explore our collection</h2>{{person_finder}}{{home_finder}}<section id="explore">{{global_search}}</section>')
     create(:person, last_name: 'Foundry')
     building = create(:building, :reviewed, name: 'Foundry Hall')
     visit root_path
@@ -28,6 +40,7 @@ RSpec.describe 'CMS public search', :js do
     expect(page).to have_css('#search-people-input[role="combobox"]')
     expect(page).to have_css('#search-buildings-input[role="combobox"]')
     expect(page).to have_css('#public-query', count: 1)
+    expect(page).to have_css('#explore #public-query')
     fill_in 'Search HistoryForge', with: 'Foundry'
     select 'Buildings', from: 'Record type'
     click_button 'Search'

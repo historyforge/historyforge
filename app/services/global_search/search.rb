@@ -38,7 +38,12 @@ module GlobalSearch
     end
 
     def call(text, partial_names: false, interpret: nil)
-      with_timeout { resolve(text, partial_names, interpret) }
+      with_timeout do
+        page = resolve(text, partial_names, interpret)
+        census = page.hits.map(&:record).grep(CensusRecord)
+        ActiveRecord::Associations::Preloader.new(records: census, associations: :locality).call
+        page
+      end
     rescue ActiveRecord::QueryCanceled => e
       raise unless e.cause.is_a?(PG::QueryCanceled) && e.cause.message.include?('statement timeout')
 

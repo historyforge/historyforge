@@ -6,6 +6,18 @@ RSpec.describe 'Public search evidence', type: :request do
   include CensusPublicationSettings
   include Devise::Test::IntegrationHelpers
 
+  it 'distinguishes the enumerated place from the HistoryForge locality and birthplace' do
+    set_census_publication(1920, public: true)
+    create(:census1920_record, occupation: 'Blacksmith', city: 'Forest Home', county: 'Tompkins',
+                               state: 'New York', locality: create(:locality, name: 'Town of Ithaca'),
+                               pob: 'Ohio', reviewed_at: Time.current)
+
+    get global_search_path, params: { q: 'blacksmith' }
+
+    result = response.parsed_body.css('.public-hit').sole
+    expect(result.text).to include('Forest Home, Tompkins, New York', 'Locality: Town of Ithaca', 'Born in Ohio')
+  end
+
   it 'shows the matching public census fields and canonical link, even for an administrator' do
     sign_in create(:administrator)
     set_census_publication(1920, public: true)

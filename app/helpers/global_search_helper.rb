@@ -64,12 +64,23 @@ module GlobalSearchHelper
   # Include the recorded answers for any additional selected criteria.
   def census_details(record, choice)
     fields = CensusRecords::PublicFields.new(record)
-    details = [record.street_address, fields.value(:occupation), fields.value(:industry),
-               birthplace(fields.value(:pob))]
+    details = census_location(record, fields) +
+              [fields.value(:occupation), fields.value(:industry), birthplace(fields.value(:pob))]
     return details unless choice
 
     extra = choice.reading.clauses.map(&:field) - %i[first_name last_name street_name occupation industry pob]
     details + extra.map { |key| "#{GlobalSearch::CensusFilters::LABELS.fetch(key)} #{fields.value(key)}" }
+  end
+
+  # @return [Array<String>] Recorded address and, when distinct from the
+  #   recorded municipality, the site's potentially modern locality name.
+  def census_location(record, fields)
+    place = fields.source_values(%i[state county city])
+    address = [record.street_address, *place.values.reverse].compact_blank.join(', ')
+    locality = record.locality&.short_name
+    details = [address]
+    details << "Locality: #{locality}" if locality.present? && !locality.casecmp?(place[:city].to_s)
+    details
   end
 
   def building_details(building, source, choice)

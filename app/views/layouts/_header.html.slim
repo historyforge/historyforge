@@ -62,6 +62,7 @@ header data-turbo-permanent="true" id="main-header"
                   - years.each do |year|
                     = link_to "#{year} US Census", census_records_path(year: year), class: 'dropdown-item'
                 .col
+                  = link_to 'Search HistoryForge', global_search_path, class: 'dropdown-item'
                   = link_to 'Buildings', buildings_path, class: 'dropdown-item'
                   = link_to 'All People', people_path, class: 'dropdown-item'
                   = link_to document_title, documents_path, class: 'dropdown-item'
