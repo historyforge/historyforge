@@ -72,17 +72,30 @@ export default class AdvancedSearch {
       groupStorage.append(group)
     }
 
+    // Each comparison is a separate scalar search parameter. A second
+    // condition can use the same field, but never the same parameter.
+    const comparisons = () => [...conditions.querySelectorAll('select.scope')]
     const updateChoices = () => {
       const fields = [...conditions.querySelectorAll('select.attribute')]
       const selected = new Set(fields.map(field => field.value).filter(Boolean))
-      addButton.hidden = selected.size === 0
-      for (const field of fields) {
-        for (const option of field.options) {
-          option.disabled = option.value !== field.value && selected.has(option.value)
+      const scopes = comparisons()
+      const used = new Set(scopes.map(scope => scope.value))
+      const available = key => !selected.has(key) ||
+        (filters[key]?.repeatable && Object.keys(filters[key].scopes).some(key => !used.has(key)))
+
+      for (const scope of scopes) {
+        for (const option of scope.options) {
+          option.disabled = option.value !== scope.value && used.has(option.value)
         }
       }
+      for (const field of fields) {
+        for (const option of field.options) {
+          option.disabled = option.value !== field.value && !available(option.value)
+        }
+      }
+      addButton.hidden = selected.size === 0
       addButton.disabled = fields.some(field => !field.value) ||
-        selected.size === fields[0]?.options.length - 1
+        ![...fields[0].options].some(option => option.value && available(option.value))
     }
 
     const addCondition = () => {
@@ -111,8 +124,12 @@ export default class AdvancedSearch {
         groupSlot.hidden = !group
         if (group) groupSlot.append(group)
         removeButton.hidden = !field.value
-        selectAttribute(condition, filters[field.value])
+        const used = new Set(comparisons().map(scope => scope.value))
+        selectAttribute(condition, filters[field.value], used)
         updateChoices()
+      }, options)
+      condition.addEventListener('change', event => {
+        if (event.target.matches('select.scope')) updateChoices()
       }, options)
       removeButton.addEventListener('click', () => {
         returnGroup(groupSlot.firstElementChild)
@@ -138,7 +155,7 @@ export default class AdvancedSearch {
       row.dataset.editScope = scope
       const comparison = row.querySelector('select.scope')
       comparison.value = filters[key].scopes[scope] ? scope : scope.replace(/_eq$/, '_in')
-      comparison.dispatchEvent(new Event('change'))
+      comparison.dispatchEvent(new Event('change', { bubbles: true }))
       const box = row.querySelector('.value-input-container')
       const values = choiceValues(value)
       if (filters[key].type === 'checkboxes') {

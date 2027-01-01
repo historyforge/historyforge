@@ -15,7 +15,7 @@ json.filters do
   end
 
   PersonSearch::NAME_PART_FILTERS.each do |field, query_name|
-    AttributeBuilder.text json, field.to_sym, query_name:
+    AttributeBuilder.text json, field.to_sym, query_name:, repeatable: true
   end
 
   localities = Locality.all.map { |item| [item.name, item.id] }
