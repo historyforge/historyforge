@@ -35,7 +35,7 @@ module GlobalSearchHelper
     return unless source.is_a?(Person) || source.is_a?(Photograph)
     return if source.description.blank?
 
-    text = strip_tags(source.description).squish
+    text = CGI.unescapeHTML(strip_tags(source.description)).squish
     term = matching_word(text, query)
     term ? excerpt(text, term, radius: 90) : truncate(text, length: 180)
   end
@@ -99,7 +99,7 @@ module GlobalSearchHelper
     details = []
     details << name_evidence(source, person) if source.is_a?(PersonName)
     year = "#{'about ' if person.is_birth_year_estimated?}#{person.birth_year}" if person.birth_year
-    details << birthplace(person.pob, year:, estimated: person.is_pob_estimated?)
+    details << birthplace(person.pob, year:)
     return details unless choice
 
     details + person_facts(person)
@@ -124,10 +124,10 @@ module GlobalSearchHelper
     "Also recorded as #{source.short_name}"
   end
 
-  def birthplace(place, year: nil, estimated: false)
+  def birthplace(place, year: nil)
     return unless year || place.present?
 
-    location = "in #{place}#{' (estimated birthplace)' if estimated}" if place.present?
+    location = "in #{place}" if place.present?
     ['Born', year, location].compact.join(' ')
   end
 end

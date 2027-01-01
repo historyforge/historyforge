@@ -41,7 +41,7 @@
         </p>
       <% end %>
       <ol class="list-unstyled">
-        <%= render partial: 'hit', collection: @results.hits, locals: { query: @query, choice: @results.selected } %>
+        <%= render partial: 'hit', collection: @results.hits, locals: { query: @query, photos: @results.photos, choice: @results.selected } %>
       </ol>
       <nav aria-label="Search results pages" class="d-flex align-items-center justify-content-center gap-3">
         <% if @results.page > 1 %>

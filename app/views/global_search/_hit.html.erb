@@ -1,9 +1,9 @@
 <% record = hit.record %>
 <li class="public-hit">
-  <div class="public-hit-type">
-    <%= record.is_a?(CensusRecord) ? record.census_definition.name : record.model_name.human %>
-  </div>
-  <div>
+  <div class="flex-grow-1">
+    <div class="public-hit-type">
+      <%= record.is_a?(CensusRecord) ? record.census_definition.name : record.model_name.human %>
+    </div>
     <h2 class="h5 mb-1"><%= link_to search_hit_title(record), search_hit_path(record) %></h2>
     <% details = search_hit_details(hit, choice:).compact_blank %>
     <% if details.any? %>
@@ -13,4 +13,7 @@
       <p class="mb-0 text-secondary"><%= passage %></p>
     <% end %>
   </div>
+  <% if (photo = photos[record]) %>
+    <%= image_tag photo.file.variant(resize_to_limit: [320, 240]), class: 'public-hit-photo', alt: '', loading: 'lazy' %>
+  <% end %>
 </li>

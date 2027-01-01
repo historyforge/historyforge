@@ -39,11 +39,17 @@
   border-top: 1px solid #d3dfdf;
   padding-block: 1rem;
 
-  @media (min-width: 768px) {
-    display: grid;
-    grid-template-columns: 12rem minmax(0, 1fr);
-    gap: 1rem;
-  }
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.public-hit-photo {
+  flex: none;
+  width: clamp(5rem, 22%, 10rem);
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  object-position: right top;
 }
 
 .public-hit-type {

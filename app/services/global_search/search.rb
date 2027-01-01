@@ -8,7 +8,7 @@ module GlobalSearch
     TIMEOUT_MS = 2000
     # options holds the available interpretations for keyword results.
     # selected is the applied interpretation on a structured page only.
-    Page = Data.define(:hits, :page, :next_page, :partial_names, :suggestions, :options, :selected)
+    Page = Data.define(:hits, :page, :next_page, :partial_names, :suggestions, :options, :selected, :photos)
     # record is the public destination. source is the actual matching row,
     # which may be a PersonName or Address owned by that destination.
     # Structured rows have no relevance score.
@@ -80,7 +80,7 @@ module GlobalSearch
     def record_page(choice, records)
       rows = window(records.order(:id))
       matches = rows.take(PAGE_SIZE).map { |row| Hit.new(@filter, row, @filter, row, nil) }
-      Page.new(matches, @page, following(rows), false, [], [], choice)
+      Page.new(matches, @page, following(rows), false, [], [], choice, ResultPhotos.call(matches))
     end
 
     def search(text, terms, partial)
@@ -111,7 +111,8 @@ module GlobalSearch
     def following(rows) = (@page + 1 if rows.size > PAGE_SIZE && @page < MAX_PAGE)
 
     def build_page(rows, partial, suggestions = [])
-      Page.new(hits(rows.take(PAGE_SIZE)), @page, following(rows), partial, suggestions, [], nil)
+      matches = hits(rows.take(PAGE_SIZE))
+      Page.new(matches, @page, following(rows), partial, suggestions, [], nil, ResultPhotos.call(matches))
     end
 
     # A savepoint isolates errors inside a caller transaction. Restore its
