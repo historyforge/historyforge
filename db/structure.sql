@@ -5148,6 +5148,27 @@ CREATE INDEX index_people_videos_on_video_id ON public.people_videos USING btree
 
 
 --
+-- Name: index_person_names_on_first_name_prefix; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_person_names_on_first_name_prefix ON public.person_names USING btree (lower((first_name)::text) text_pattern_ops, first_name);
+
+
+--
+-- Name: index_person_names_on_last_name_prefix; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_person_names_on_last_name_prefix ON public.person_names USING btree (lower((last_name)::text) text_pattern_ops, last_name);
+
+
+--
+-- Name: index_person_names_on_middle_name_prefix; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_person_names_on_middle_name_prefix ON public.person_names USING btree (lower((middle_name)::text) text_pattern_ops, middle_name);
+
+
+--
 -- Name: index_person_names_on_person_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -6220,6 +6241,7 @@ ALTER TABLE ONLY public.buildings
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261230000000'),
 ('20261229000007'),
 ('20261229000006'),
 ('20261229000005'),

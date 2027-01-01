@@ -1,75 +1,53 @@
 # frozen_string_literal: true
 
+# The date selectors edit the stored interval. The separate date_text label
+# can describe uncertainty and never determines either endpoint.
 module MediaDateBehavior
   extend ActiveSupport::Concern
-  included do
-    attr_writer :date_year, :date_month, :date_day, :date_year_end, :date_month_end, :date_day_end
 
+  included do
     enum :date_type, { year: 0, month: 1, day: 2, years: 3, months: 4, days: 5 }
 
-    before_validation :set_dates
+    before_validation :set_dates, if: -> { @submitted_date_parts.present? }
+    after_save :reset_date_parts
 
     scope :in_chronological_order, -> { order(arel_table[:date_start].asc.nulls_last, :id) }
   end
 
-  def date_year
-    @date_year ||= date_start&.year
+  # Reading a selector for display must not register an edit. A submitted
+  # blank, unlike an omitted selector, explicitly clears its value.
+  { date_start: '', date_end: '_end' }.each do |column, suffix|
+    %i[year month day].each do |part|
+      field = :"date_#{part}#{suffix}"
+      define_method(field) do
+        return @submitted_date_parts[field] if @submitted_date_parts&.key?(field)
+
+        self[column]&.public_send(part)
+      end
+
+      define_method("#{field}=") do |value|
+        @submitted_date_parts ||= {}
+        @submitted_date_parts[field] = value
+      end
+    end
   end
 
-  def date_month
-    @date_month ||= date_start&.month
-  end
-
-  def date_day
-    @date_day ||= date_start&.day
-  end
-
-  def date_year_end
-    @date_year_end ||= date_end&.year
-  end
-
-  def date_month_end
-    @date_month_end ||= date_end&.month
-  end
-
-  def date_day_end
-    @date_day_end ||= date_end&.day
-  end
-
-  def set_dates
-    set_date_from_years if year? || years?
-    set_date_from_months if month? || months?
-    set_date_from_days if day? || days?
+  # Discard unsaved selector edits along with the persisted attributes.
+  # @return [self]
+  def reload(...)
+    super.tap { reset_date_parts }
   end
 
   private
 
-  def set_date_from_days
-    self.date_start = nil
-    self.date_end = nil
-    if date_year.present? && date_month.present? && date_day.present?
-      self.date_start = Date.parse("#{date_year}-#{date_month.rjust(2, '0')}-#{date_day.rjust(2, '0')}")
-    end
-    return unless days? && date_year_end.present? && date_month_end.present? && date_day_end.present?
+  def set_dates
+    return unless date_type
 
-    self.date_end = Date.parse("#{date_year_end}-#{date_month_end.rjust(2, '0')}-#{date_day_end.rjust(2, '0')}")
+    self.date_start = MediaDate.endpoint(date_type, date_year, date_month, date_day)
+    self.date_end = MediaDate.endpoint(date_type, date_year_end, date_month_end, date_day_end, ending: true)
   end
 
-  def set_date_from_months
-    self.date_start = nil
-    self.date_end = nil
-    if date_year.present? && date_month.present?
-      self.date_start = Date.parse("#{date_year}-#{date_month.rjust(2, '0')}-01")
-    end
-    return unless months? && date_year_end.present? && date_month_end.present?
-
-    self.date_end = Date.parse("#{date_year_end}-#{date_month_end.rjust(2, '0')}-01").end_of_month
-  end
-
-  def set_date_from_years
-    self.date_start = nil
-    self.date_end = nil
-    self.date_start = Date.parse("#{date_year}-01-01") if date_year.present?
-    self.date_end = Date.parse("#{date_year_end}-12-31") if years? && date_year_end.present?
+  def reset_date_parts
+    @submitted_date_parts = nil
   end
 end

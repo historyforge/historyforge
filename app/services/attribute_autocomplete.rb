@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# When filling in the census form, the text fields that accept a proper string - such as names and relation to head -
-# have an autocomplete feature that offers choices based on what has been entered that year for that attribute.
+# Census transcription suggestions use the shared name index, authorized
+# addresses, controlled vocabularies or readable values from the schedule.
 class AttributeAutocomplete
   STREET_COLUMNS = { 'street_name' => :name, 'street_house_number' => :house_number }.freeze
   NAME_COLUMNS = { 'first_name' => :first_name, 'middle_name' => :middle_name, 'last_name' => :last_name }.freeze
@@ -18,7 +18,9 @@ class AttributeAutocomplete
 
   attr_reader :attribute, :term, :year, :resource_class
 
-  # @return [Array<String>] Distinct suggestions, or none for an unsupported field.
+  # @return [Array<String>] Up to 15 distinct suggestions, or none for an unsupported field.
+  #   Name prefixes match case-insensitively and sort by the original spelling
+  #   before limiting, so the query plan cannot change which names are offered.
   def perform
     return [] unless attribute.is_a?(String)
 
@@ -27,7 +29,8 @@ class AttributeAutocomplete
               elsif attribute == 'street_address'
                 search_address
               elsif NAME_COLUMNS.key?(attribute)
-                suggestions(PersonName, NAME_COLUMNS.fetch(attribute))
+                column = NAME_COLUMNS.fetch(attribute)
+                suggestions(PersonName.order(column), column)
               else
                 search_term || search_attribute
               end
