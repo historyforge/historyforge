@@ -46,7 +46,7 @@ module GlobalSearch
     end
 
     def call(text, partial_names: false, interpret: nil)
-      with_timeout do
+      with_search_settings do
         page = resolve(text, partial_names, interpret)
         census = page.hits.map(&:record).grep(CensusRecord)
         ActiveRecord::Associations::Preloader.new(records: census, associations: :locality).call
@@ -124,17 +124,21 @@ module GlobalSearch
       Page.new(matches, total, @page, following, partial, [], [], nil, photos)
     end
 
-    # A savepoint isolates errors inside a caller transaction. Restore its
-    # original setting on success too, since RELEASE retains SET LOCAL.
-    def with_timeout
+    # Compiling the many conditional access checks for spelling probes can
+    # exhaust the statement budget before PostgreSQL examines a single match.
+    # Rollback restores local settings on error. Restore them explicitly on
+    # success too, since releasing a savepoint retains SET LOCAL.
+    def with_search_settings
       ApplicationRecord.transaction(requires_new: true) do
         connection = ApplicationRecord.connection
-        sql = "SELECT setting::int FROM pg_settings WHERE name = 'statement_timeout'"
-        previous = connection.exec_query(sql).rows.sole.sole
-        change = previous.zero? || previous > TIMEOUT_MS
-        set_local_timeout(connection, TIMEOUT_MS) if change
+        sql = "SELECT setting::int, current_setting('jit')::boolean FROM pg_settings WHERE name = 'statement_timeout'"
+        timeout, jit = connection.exec_query(sql).rows.sole
+        cap_timeout = timeout.zero? || timeout > TIMEOUT_MS
+        set_local_timeout(connection, TIMEOUT_MS) if cap_timeout
+        connection.execute('SET LOCAL jit = off') if jit
         result = yield
-        set_local_timeout(connection, previous) if change
+        connection.execute('SET LOCAL jit = on') if jit
+        set_local_timeout(connection, timeout) if cap_timeout
         result
       end
     end

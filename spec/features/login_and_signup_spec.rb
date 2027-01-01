@@ -9,6 +9,7 @@ RSpec.describe 'Password login and signup' do
     fill_in 'Email', with: 'foo@bar.com'
     fill_in 'Password', with: 'big_sekrit'
     click_on 'Log In'
+    expect(page).to have_css('#alerts .alert-danger', text: 'Invalid email or password.')
     expect(page).to have_content('Email')
     expect(page).to have_content('Password')
     expect(page).to have_content('Volunteer Log In')

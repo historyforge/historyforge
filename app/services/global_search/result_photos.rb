@@ -3,6 +3,12 @@
 module GlobalSearch
   # Select readable thumbnails only for the current page.
   module ResultPhotos
+    GALLERY_COLUMNS = {
+      people: 'DISTINCT ON (people.id) people.id AS owner_id, photographs.id',
+      buildings: 'DISTINCT ON (buildings.id) buildings.id AS owner_id, photographs.id'
+    }.freeze
+    private_constant :GALLERY_COLUMNS
+
     # @param hits [Array<Search::Hit>] Authorized search results.
     # @param ability [Ability] Same permissions used for photograph hits.
     # @return [Hash{ApplicationRecord => Photograph}] Records with a readable image.
@@ -20,11 +26,10 @@ module GlobalSearch
       return if owners.empty?
 
       by_id = owners.index_by(&:id)
-      key = "#{association}.id"
       Photograph.accessible_by(ability, :read)
                 .joins(association, :file_attachment).where(association => { id: by_id.keys })
-                .select("DISTINCT ON (#{key}) #{key} AS owner_id, photographs.id")
-                .order(key).in_chronological_order.each do |photo|
+                .select(GALLERY_COLUMNS.fetch(association))
+                .order(association => { id: :asc }).in_chronological_order.each do |photo|
         photos[by_id.fetch(photo.owner_id)] = photo
       end
     end

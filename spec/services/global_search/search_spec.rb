@@ -163,6 +163,24 @@ RSpec.describe GlobalSearch::Search, 'active statement timeout' do
     observed.sole
   end
 
+  it 'runs spelling probes without JIT and restores the surrounding transaction setting' do
+    connection = ApplicationRecord.connection
+    observed = []
+    capture = lambda do |event|
+      next unless event.payload[:name] == 'Public spelling suggestions'
+
+      observed << event.payload.fetch(:connection).select_value('SHOW jit')
+    end
+    ApplicationRecord.transaction do
+      connection.execute('SET LOCAL jit = on')
+      ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
+        expect(described_class.call('Quarry').hits).to be_empty
+      end
+      expect(observed).to eq(['off'])
+      expect(connection.select_value('SHOW jit')).to eq('on')
+    end
+  end
+
   it 'caps long and unlimited timeouts and respects tighter limits during the search' do
     ApplicationRecord.transaction do
       connection = ApplicationRecord.connection
