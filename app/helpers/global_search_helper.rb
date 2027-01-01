@@ -29,20 +29,12 @@ module GlobalSearchHelper
     end
   end
 
-  # @return [String, nil] Short plain-text passage, centered on a literal
-  #   query word when possible. A stemmed match can lack a literal occurrence.
-  def search_passage(source, query)
-    return unless source.is_a?(Person) || source.is_a?(Photograph)
-    return if source.description.blank?
-
-    text = CGI.unescapeHTML(strip_tags(source.description)).squish
-    return text if text.length <= 180
-
-    # With a separator, Rails measures the radius in whole words.
-    term = matching_word(text, query)
-    return text.truncate_words(30, omission: '…') unless term
-
-    excerpt(text, term, separator: ' ', radius: 15, omission: '…')
+  # @param passage [GlobalSearch::Passages::Passage] Unescaped plain text and matching spellings.
+  # @return [ActiveSupport::SafeBuffer] Escaped excerpt with only matched words marked.
+  def search_passage(passage)
+    safe_join(passage.text.split(/(#{GlobalSearch::Passages::WORD})/).map do |part|
+      passage.matches.include?(part) ? tag.mark(part) : part
+    end)
   end
 
   private
@@ -115,12 +107,6 @@ module GlobalSearchHelper
     details << "Died #{'about ' if person.is_death_year_estimated?}#{person.death_year}" if person.death_year
     details << Translator.option(:sex, person.sex) if person.sex.present?
     details
-  end
-
-  def matching_word(text, query)
-    words = query.scan(/[[:alnum:]]+/).sort_by { |word| -word.length }
-    folded = text.downcase
-    words.find { |word| folded.include?(word.downcase) }
   end
 
   def name_evidence(source, person)

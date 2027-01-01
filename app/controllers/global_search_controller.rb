@@ -31,6 +31,7 @@ class GlobalSearchController < ApplicationController
     @query = params[:q]
     @filter = params[:filter] unless params[:filter] == ''
     @results = GlobalSearch::Search.call(@query, **search_options)
+    @passages = GlobalSearch::Passages.call(@results.hits, @query)
   rescue GlobalSearch::Terms::Invalid => e
     search_error(e.message, :bad_request)
   rescue GlobalSearch::Search::TimedOut => e

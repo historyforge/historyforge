@@ -5,6 +5,25 @@ require 'rails_helper'
 RSpec.describe 'Public search result layout', type: :request do
   include Devise::Test::IntegrationHelpers
 
+  it 'highlights whole search words and their inflections only in the excerpt' do
+    create(:person, last_name: 'March', pob: 'March',
+                    description: 'March bands played at parades. A PARADE of bands passed the bandstand. &lt;em&gt;')
+    get global_search_path(q: 'march parade band')
+    hit = response.parsed_body.css('.public-hit').sole
+    expect(hit.css('mark').map(&:text)).to eq(%w[March bands parades PARADE bands])
+    expect(hit.css('h2 mark, .mb-1 mark, em')).to be_empty
+    expect(hit.at_css('.text-secondary').text).to end_with('bandstand. <em>')
+  end
+
+  it 'centers a photograph excerpt on a stemmed match beyond the opening words' do
+    photo = photo('Skate', [], [], description: "#{'Winter sports. ' * 40}Skating on the lake.")
+    get global_search_path(q: 'skate')
+    hit = response.parsed_body.css('.public-hit').sole
+    expect(hit.at_css('h2 a')['href']).to eq(photograph_path(photo))
+    expect(hit.css('mark').sole.text).to eq('Skating')
+    expect(hit.at_css('.text-secondary').text).to end_with('Skating on the lake.')
+  end
+
   it 'keeps complete words and numbers at both edges of a match' do
     before = ['neighborhood'] * 20
     after = ['12,345,678'] * 20

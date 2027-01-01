@@ -9,8 +9,8 @@
     <% if details.any? %>
       <p class="mb-1"><%= details.join(' · ') %></p>
     <% end %>
-    <% if (passage = search_passage(hit.source, query)) %>
-      <p class="mb-0 text-secondary"><%= passage %></p>
+    <% if (passage = passages[hit.source]) %>
+      <p class="public-hit-passage mb-0 text-secondary"><%= search_passage(passage) %></p>
     <% end %>
   </div>
   <% if (photo = photos[record]) %>
