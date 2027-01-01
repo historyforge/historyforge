@@ -1,26 +1,24 @@
 - person = page.person
 - summary = page.summary
 - has_biography = summary || page.authored_description.present?
-.row.person-section
-  - if has_biography
-    section.person-biography.col-lg-8.mb-3.mb-lg-0 aria-label="Biography"
-      - if summary
-        - summary.split("\n\n").each do |paragraph|
-          p.mt-0.mb-2= paragraph
-        p.small.mt-0.mb-0
-          ' Census sources:
-          = safe_join(page.summary_source_links.map { |source| link_to(source[:label], source[:url]) }, ', ')
-      - if page.authored_description.present?
-        .person-description class=("mt-2" if summary)
-          = auto_link(simple_format(page.authored_description), html: { target: '_blank', rel: 'nofollow' })
-  .col-lg-4
-    .card.p-2
-      table.table.table-sm.table-borderless.mb-0 aria-label="Person details"
-        tbody
-          - page.detail_rows.each do |label, value|
-            tr
-              th scope="row"= label
-              td= value
+table.person-facts aria-label="Person details"
+  tbody
+    - page.detail_rows.each do |label, value|
+      tr
+        th scope="row"= label
+        td= value
+
+- if has_biography
+  section.person-biography.person-section aria-label="Biography"
+    - if summary
+      - summary.split("\n\n").each do |paragraph|
+        p.mt-0.mb-2= paragraph
+      p.small.mt-0.mb-0
+        ' Census sources:
+        = safe_join(page.summary_source_links.map { |source| link_to(source[:label], source[:url]) }, ', ')
+    - if page.authored_description.present?
+      .person-description class=("mt-2" if summary)
+        = auto_link(simple_format(page.authored_description), html: { target: '_blank', rel: 'nofollow' })
 
 - if page.census_records.any?
   - show_table_option = page.show_census_table?
