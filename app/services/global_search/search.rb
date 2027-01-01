@@ -8,7 +8,7 @@ module GlobalSearch
     TIMEOUT_MS = 2000
     # options holds the available interpretations for keyword results.
     # selected is the applied interpretation on a structured page only.
-    Page = Data.define(:hits, :page, :next_page, :partial_names, :suggestions, :options, :selected, :photos)
+    Page = Data.define(:hits, :total, :page, :next_page, :partial_names, :suggestions, :options, :selected, :photos)
     # record is the authorized destination. source is the actual matching row,
     # which may be a PersonName or Address owned by that destination.
     # Structured rows have no relevance score.
@@ -22,7 +22,7 @@ module GlobalSearch
     # @param filter [String, nil] A key from Ranking#filters, or nil for all destinations.
     # @param partial_names [Boolean] Explicitly search name beginnings, including initials.
     # @param interpret [String, nil] Named reading for a specific authorized destination.
-    # @return [Page] Ordered hits and a next page number, nil at the end or depth limit.
+    # @return [Page] Ordered hits, exact destination count and a next page number, nil at the end or depth limit.
     # @raise [Terms::Invalid] for invalid text or page
     # @raise [TimedOut] if PostgreSQL cancels a statement due to the time limit
     # @raise [UnavailableEvidence] if a winner disappeared or became inaccessible
@@ -72,24 +72,22 @@ module GlobalSearch
       matches = ResourceMatches.new(choice, @ranking)
       return record_page(choice, matches.photographs) if choice.type == 'photograph'
 
-      rows = window(matches.documents)
-      build_page(rows, false).with(selected: choice)
+      build_page(ResultWindow.new(matches.documents, @page), false).with(selected: choice)
     end
 
-    def window(relation) = relation.offset((@page - 1) * PAGE_SIZE).limit(PAGE_SIZE + 1).to_a
-
+    # Direct census and photograph rows are their own evidence.
     def record_page(choice, records)
-      rows = window(records.order(:id))
-      matches = rows.take(PAGE_SIZE).map { |row| Hit.new(@filter, row, @filter, row, nil) }
-      Page.new(matches, @page, following(rows), false, [], [], choice, ResultPhotos.call(matches, @ranking.ability))
+      window = ResultWindow.new(records.order(:id), @page)
+      matches = window.rows.map { |row| Hit.new(@filter, row, @filter, row, nil) }
+      page(matches, window.total, false).with(selected: choice)
     end
 
     def search(text, terms, partial)
       names = NamePrefixes.parse(text, filter: @filter)
       raise Terms::Invalid, 'Enter a name with at least one part of three letters.' if partial && !names
 
-      rows = partial ? winners(names.query, names) : winners(terms.query)
-      return build_page(rows, partial) unless rows.empty? && @page == 1
+      window = partial ? winners(names.query, names) : winners(terms.query)
+      return build_page(window, partial) unless @page == 1 && window.rows.empty?
 
       broaden(text, terms, names, partial)
     end
@@ -98,23 +96,25 @@ module GlobalSearch
     # page is never a reason to change the meaning of the search.
     def broaden(text, terms, names, partial)
       if names && !partial
-        rows = winners(names.query, names)
-        return build_page(rows, true) if rows.any?
+        window = winners(names.query, names)
+        return build_page(window, true) if window.rows.any?
       end
 
-      build_page([], partial, Suggestions.new(@ranking).call(text, terms))
+      page([], 0, partial).with(suggestions: Suggestions.new(@ranking).call(text, terms))
     end
 
     def winners(query, names = nil)
-      @ranking.winners(query, offset: (@page - 1) * PAGE_SIZE, limit: PAGE_SIZE + 1, names:)
+      ResultWindow.new(@ranking.winners(query, names:), @page)
     end
 
-    def following(rows) = (@page + 1 if rows.size > PAGE_SIZE && @page < MAX_PAGE)
+    def build_page(window, partial)
+      page(hits(window.rows), window.total, partial)
+    end
 
-    def build_page(rows, partial, suggestions = [])
-      matches = hits(rows.take(PAGE_SIZE))
+    def page(matches, total, partial)
+      following = @page + 1 if total > @page * PAGE_SIZE && @page < MAX_PAGE
       photos = ResultPhotos.call(matches, @ranking.ability)
-      Page.new(matches, @page, following(rows), partial, suggestions, [], nil, photos)
+      Page.new(matches, total, @page, following, partial, [], [], nil, photos)
     end
 
     # A savepoint isolates errors inside a caller transaction. Restore its

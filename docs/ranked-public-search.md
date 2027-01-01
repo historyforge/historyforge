@@ -7,6 +7,7 @@ The HTML endpoint `GET /search` accepts `q` for free text, an optional `filter` 
 ```ruby
 page = GlobalSearch::Search.call('Drake teachers', page: 1)
 page.hits.map { |hit| [hit.result_type, hit.record.id, hit.source_type, hit.source.id, hit.score] }
+page.total
 page.next_page
 ```
 
@@ -14,7 +15,7 @@ With a locality selected, people must belong to that locality. Buildings and cen
 
 Each hit contains the destination record and the winning source row. A PersonName leads to a Person and an Address leads to a Building. Census appearances remain independent. Use the source to explain a match. Render only public fields, follow the [name display rules](person-name-variants.md), and never serialize whole models to the client.
 
-A page holds up to 20 hits. One extra identity determines whether another page exists. There is no total count. The service accepts up to 200 characters, 12 PostgreSQL tokens and 100 pages. Hyphenated words can produce multiple tokens. A nil next page means the end of matches or the depth limit. Stable tie breaks keep pages deterministic for unchanged data. Edits between requests can shift page boundaries.
+A page holds up to 20 hits. The heading shows the exact number of distinct readable destinations, including matches beyond the page limit. The same total determines whether another page exists. The service accepts up to 200 characters, 12 PostgreSQL tokens and 100 pages. Hyphenated words can produce multiple tokens. A nil next page means the end of matches or the depth limit. Stable tie breaks keep pages deterministic for unchanged data. Edits between requests can shift page boundaries.
 
 The site excludes `/search` from robots.txt crawling and sends `noindex, nofollow` and `no-store` on search responses. Recognized bots receive a 404. Visitors can read the instructions immediately. When reCAPTCHA is configured, anonymous visitors need the shared human check before running any search. A successful check lasts 24 hours. Signed-in visitors skip it.
 
@@ -90,9 +91,11 @@ On local data the Italy and immigration query returned 30, 37, 27 and 23 appeara
 
 PostgreSQL cover density rewards weight, proximity and repeated occurrences. Each destination keeps its highest scoring document. Equal scores sort by destination type and ID, then source type and ID. Extra spellings cannot add votes to the score.
 
-For a page ending at position K including lookahead, take the top K direct matches and the top K distinct child destinations. Each omitted candidate already trails K different destinations in its own branch. Combine both lists, take the best document per destination again, then apply the offset. This makes two index scans possible. It avoids sorting every direct match by destination, which spilled about 9 MiB to disk for New York in the first local plan. Broad queries still score all matching documents.
+The ranking query keeps direct and child matches in separate branches so PostgreSQL can plan each scan independently. It applies `DISTINCT ON` to their union to choose one source per destination. [ResultWindow](../app/services/global_search/result_window.rb) counts these winners with `COUNT(*) OVER ()` before pagination. Structured searches use the same window after their filters and deduplication. Only an empty page after page one needs a second count, since no row carries the total.
 
-### Permission checks on PostgreSQL 19
+On local PostgreSQL 19 with 351,184 documents, seven warm runs with exact totals gave median guest ranking times of 3 ms for blacksmith (247 results), 26 ms for Smith (2,907) and 552 ms for New York (168,333). The corresponding Rails service times were 13, 38 and 564 ms. All 33 comparisons against the exhaustive ranking agreed on identities, scores, order, totals and next pages.
+
+### Earlier permission checks before exact counts on PostgreSQL 19
 
 First-page Rails service medians in milliseconds, seven shuffled warm runs per query and locality with the query cache off. One local client called `GlobalSearch::Search.call` with settings loaded, excluding HTTP and rendering. The baseline at `b7d8669f` used the same public search for every visitor. Both versions ran on the same isolated database with ten public schedules. The rebuild added 1,360 documents to 349,824 (+0.39%). Measurements below follow index maintenance.
 
@@ -134,7 +137,7 @@ Run on a quiet local installation with a verified index.
 EXPLAIN=1 bin/rails runner script/benchmark_global_search.rb
 ```
 
-The [benchmark](../script/benchmark_global_search.rb) computes counts outside the timed calls. It compares identities, evidence, scores, ordering and lookahead on pages 1, 2 and 100 with an exhaustive window query using the same terms and visibility rules. After an exact miss, the benchmark checks eligible name prefixes against an exhaustive ranking of that spelling scope. It follows the selected mode through pagination and sums both ranking queries for the first page. All 30 comparisons agreed. The first-page plans used the vector GIN index with no disk sorts. New York used two parallel workers. These measurements do not establish concurrent throughput.
+The [benchmark](../script/benchmark_global_search.rb) computes reference counts outside the timed calls. It compares identities, evidence, scores, ordering, totals and pagination on pages 1, 2 and 100 with an exhaustive window query using the same terms and visibility rules. After an exact miss, the benchmark checks eligible name prefixes against an exhaustive ranking of that spelling scope. It follows the selected mode through pagination and sums both ranking queries for the first page. All 30 comparisons agreed. The first-page plans used the vector GIN index with no disk sorts. New York used two parallel workers. These measurements do not establish concurrent throughput.
 
 ### Relevance checks
 

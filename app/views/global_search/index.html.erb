@@ -4,7 +4,7 @@
   <% if @error %>
     <div role="alert" class="alert alert-warning"><%= @error %></div>
   <% elsif @results %>
-    <h1 class="h3">Results for “<%= @query %>”</h1>
+    <h1 class="h3"><%= pluralize(number_with_delimiter(@results.total), 'result') %> for “<%= @query %>”</h1>
     <% navigation = { q: @query, filter: @filter, partial: ('names' if @results.partial_names),
                       interpret: @results.selected&.reading&.key }.compact %>
     <%= render 'interpretations', results: @results %>

@@ -78,19 +78,41 @@ end
 RSpec.describe 'Public search navigation', type: :request do
   include_context 'Verified visitor'
 
+  it 'formats the full count even when pagination stops at the page limit' do
+    Person.insert_all!(Array.new(2_001) { |i| { first_name: "Resident#{i}", last_name: 'Hawthorn' } })
+    GlobalSearch::Maintenance.new('person').rebuild
+
+    get global_search_path(q: 'Hawthorn', page: 100)
+    expect(response.parsed_body.at_css('.public-results h1').text).to eq('2,001 results for “Hawthorn”')
+    expect(response.parsed_body.css('.public-hit').size).to eq(20)
+    expect(response.parsed_body.at_css('a[rel="next"]')).to be_nil
+  end
+
   it 'omits pagination when the results fit on one page' do
     create(:person, last_name: 'Hawthorn')
     get global_search_path(q: 'Hawthorn')
+    expect(response.parsed_body.at_css('.public-results h1').text).to eq('1 result for “Hawthorn”')
     expect(response.parsed_body.css('.public-hit').size).to eq(1)
     expect(response.parsed_body.css('nav[aria-label="Search results pages"]')).to be_empty
+  end
+
+  it 'distinguishes no matches from an offset beyond the last match' do
+    create(:person, last_name: 'Hawthorn')
+    get global_search_path(q: 'Hawthorn', page: 2)
+    expect(response.parsed_body.at_css('.public-results h1').text).to eq('1 result for “Hawthorn”')
+    expect(response.body).to include('No more results')
+    get global_search_path(q: 'Quarry')
+    expect(response.parsed_body.at_css('.public-results h1').text).to eq('0 results for “Quarry”')
   end
 
   it 'keeps the partial name search and filter when following the next link' do
     people = create_list(:person, 21, last_name: 'Hawthorn')
     get global_search_path, params: { q: 'Hawth', filter: 'person' }
+    expect(response.parsed_body.at_css('.public-results h1').text).to eq('21 results for “Hawth”')
     link = response.parsed_body.at_css('a[rel="next"]')['href']
     expect(Rack::Utils.parse_query(URI(link).query)).to include('partial' => 'names', 'filter' => 'person')
     get link
+    expect(response.parsed_body.at_css('.public-results h1').text).to eq('21 results for “Hawth”')
     expect(response.parsed_body.css('.public-hit a').sole['href']).to eq(person_path(people.last))
   end
 
@@ -98,10 +120,12 @@ RSpec.describe 'Public search navigation', type: :request do
     create_list(:building, 21, :reviewed, name: 'Marble Hall')
     people = create_list(:person, 21, last_name: 'Marble')
     get global_search_path, params: { q: 'Marble', filter: 'person' }
+    expect(response.parsed_body.at_css('.public-results h1').text).to eq('21 results for “Marble”')
     expect(response.parsed_body.at_css('.public-results [aria-current="page"]').text).to eq('Page 1')
     links = response.parsed_body.css('.public-hit a').map { |a| a['href'] }
     expect(links).to eq(people.take(20).map { |person| person_path(person) })
     get response.parsed_body.at_css('a[rel="next"]')['href']
+    expect(response.parsed_body.at_css('.public-results h1').text).to eq('21 results for “Marble”')
     expect(response.parsed_body.at_css('.public-results [aria-current="page"]').text).to eq('Page 2')
     expect(response.parsed_body.css('.public-hit a').sole['href']).to eq(person_path(people.last))
     expect(response.parsed_body.at_css('a[rel="next"]')).to be_nil
@@ -144,6 +168,7 @@ RSpec.describe 'Census filter handoff', type: :request do
     get global_search_path, params: { q: 'immigrated before 1900', filter: 'us_federal_1920', interpret: 'filters' }
     expect(response.parsed_body.css('.public-hit').size).to eq(20)
     get response.parsed_body.at_css('a[rel="next"]')['href']
+    expect(response.parsed_body.at_css('.public-results h1').text).to eq('21 results for “immigrated before 1900”')
     result = response.parsed_body.css('.public-hit').sole
     expect(result.text).to include('Immigration year 1894', rows.last.last_name)
   end
@@ -207,6 +232,7 @@ RSpec.describe 'Photograph date evidence', type: :request do
     dated_photo(caption: 'Parade', date_text: '1954?', date_year: '1954')
 
     get global_search_path, params: { q: 'photos in 1954', filter: 'photograph', interpret: 'filters' }
+    expect(response.parsed_body.at_css('.public-results h1').text).to eq('3 results for “photos in 1954”')
     details = response.parsed_body.css('.public-hit').map { |hit| hit.css('p').text.strip }
     expect(details).to contain_exactly('Indexed under 1954 · Original label “9154”', 'Indexed under 1951–1956', '1954?')
   end

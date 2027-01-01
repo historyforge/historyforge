@@ -30,14 +30,17 @@ RSpec.describe GlobalSearch::Search, 'read permissions' do
     expect(described_class.call('Drake', user: other).hits.sole.record).to eq(row)
   end
 
-  it 'excludes unreadable drafts before lookahead and grants census takers access to other authors' do
+  it 'excludes unreadable drafts before counting and grants census takers access to other authors' do
     create_list(:census1920_record, 21, last_name: 'Drake', created_by: other)
     readable = create(:census1920_record, last_name: 'Drake', reviewed_at: Time.current)
     page = described_class.call('Drake', user: owner, filter: schedule)
     expect(page.hits.map(&:record)).to eq([readable])
+    expect(page.total).to eq(1)
     expect(page.next_page).to be_nil
     taker = create(:census_taker)
-    expect(described_class.call('Drake', filter: schedule, user: taker).next_page).to eq(2)
+    authorized = described_class.call('Drake', filter: schedule, user: taker)
+    expect(authorized.total).to eq(22)
+    expect(authorized.next_page).to eq(2)
     expect(described_class.call('Drake', filter: schedule, user: taker, page: 2).hits.size).to eq(2)
   end
 

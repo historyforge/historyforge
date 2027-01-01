@@ -54,6 +54,7 @@ RSpec.describe GlobalSearch::Search, 'structured Buildings' do
     expect(described_class.call('street Lake 52', **args).hits.sole.source).to eq(address)
     expect(described_class.call('street Lake 99', **args).hits).to be_empty
     page = described_class.call('street Lake built before 1900', **args)
+    expect(page.total).to eq(1)
     expect(page.hits.map(&:record)).to eq([building])
     expect(described_class.call('public buildings 2 stories built in 1892', **args).hits.sole.record).to eq(building)
   end

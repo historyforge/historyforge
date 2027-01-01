@@ -49,16 +49,11 @@ module GlobalSearch
     end
 
     # @param query [String] Compiled by Terms.
-    # @return [Array<SearchDocument>] Winning identities and scores including lookahead.
-    def winners(query, offset:, limit:, names: nil)
-      SearchDocument.find_by_sql(winner_sql(query, offset:, limit:, names:))
-    end
-
-    # @param names [NamePrefixes, nil] Restrict partial matches before ranking and pagination.
-    # @return [String] Quoted statement shared by live search and the benchmark's EXPLAIN.
-    def winner_sql(query, offset:, limit:, names: nil)
-      statement = sql(candidates(names))
-      SearchDocument.sanitize_sql_array([statement, { query:, depth: offset + limit, offset:, limit: }])
+    # @param names [NamePrefixes, nil] Restrict partial matches before ranking.
+    # @return [ActiveRecord::Relation<SearchDocument>] One winning source per destination.
+    def winners(query, names: nil)
+      statement = SearchDocument.sanitize_sql_array([sql(candidates(names)), { query: }])
+      SearchDocument.from("(#{statement}) AS search_documents").order(Arel.sql(ORDER))
     end
 
     # @return [ActiveRecord::Relation] Authorized scope before scoring. A prefix
@@ -88,10 +83,8 @@ module GlobalSearch
       @filter == 'census' ? @schedules.keys : [@filter]
     end
 
-    # Each branch contributes its best K distinct destinations. Any discarded
-    # destination already trails K different results in its own branch. Merge
-    # duplicates again before OFFSET. Inlining lets PostgreSQL filter before
-    # scoring and use a bounded sort for broad matches on direct documents.
+    # Separate direct and child scans let PostgreSQL choose plans for each
+    # branch. Deduplicate their union before the outer window counts results.
     def sql(documents)
       <<~SQL
         WITH matches AS NOT MATERIALIZED (
@@ -99,17 +92,12 @@ module GlobalSearch
                  ts_rank_cd(search_vector, :query::tsquery) AS score
           FROM (#{documents.to_sql}) AS visible
           WHERE search_vector @@ :query::tsquery
-        ), children AS (
-          SELECT DISTINCT ON (result_type, result_id) *
-          FROM matches WHERE source_type <> result_type ORDER BY #{BEST}
         ), candidates AS (
-          (SELECT * FROM matches WHERE source_type = result_type ORDER BY #{ORDER} LIMIT :depth)
+          SELECT * FROM matches WHERE source_type = result_type
           UNION ALL
-          (SELECT * FROM children ORDER BY #{ORDER} LIMIT :depth)
-        ), winners AS (
-          SELECT DISTINCT ON (result_type, result_id) * FROM candidates ORDER BY #{BEST}
+          SELECT * FROM matches WHERE source_type <> result_type
         )
-        SELECT * FROM winners ORDER BY #{ORDER} LIMIT :limit OFFSET :offset
+        SELECT DISTINCT ON (result_type, result_id) * FROM candidates ORDER BY #{BEST}
       SQL
     end
   end

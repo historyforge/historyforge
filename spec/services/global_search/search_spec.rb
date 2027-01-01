@@ -66,6 +66,7 @@ RSpec.describe GlobalSearch::Search, 'ranking' do
     people = create_list(:person, 21, last_name: 'Frost')
     23.times { |i| people.first.names.create!(first_name: "Alias#{i}", last_name: 'Frost') }
     first = described_class.call('Frost')
+    expect(first.total).to eq(21)
     expect(first.next_page).to eq(2)
     second = described_class.call('Frost', page: first.next_page)
     expect(second.next_page).to be_nil
@@ -108,6 +109,7 @@ RSpec.describe GlobalSearch::Search, 'child-only matches' do
     23.times { buildings.first.addresses.create!(name: 'Willowbank') }
     first = described_class.call('Willowbank')
     expect(first.hits.map(&:record)).to eq(buildings.take(20))
+    expect(first.total).to eq(21)
     expect(first.next_page).to eq(2)
     expect(described_class.call('Willowbank', page: 2).hits.sole.record).to eq(buildings.last)
   end

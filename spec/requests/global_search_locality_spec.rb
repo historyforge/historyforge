@@ -33,6 +33,7 @@ RSpec.describe 'Global search within a locality', type: :request do
     create(:census1920_record, last_name: 'Hawthorn', locality: other, reviewed_at: Time.current)
     people = [person_path(person), person_path(resident)]
     expect(results('Hawthorn')).to match_array([*people, building_path(building), polymorphic_path(row)])
+    expect(response.parsed_body.at_css('.public-results h1').text).to eq('4 results for “Hawthorn”')
     expect(response.body).not_to include('Search all localities')
     expect(results('Hawth', filter: 'person', partial: 'names')).to match_array(people)
   end

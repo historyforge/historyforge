@@ -47,7 +47,7 @@ class GlobalSearchBenchmark
 
   def timings(text)
     durations = []
-    capture = ->(event) { durations << event.duration if event.payload[:sql].start_with?('WITH matches AS') }
+    capture = ->(event) { durations << event.duration if event.payload[:sql].include?('WITH matches AS NOT MATERIALIZED') }
     elapsed = ActiveSupport::Notifications.subscribed(capture, 'sql.active_record') do
       Benchmark.realtime { GlobalSearch::Search.call(text, user: @user) }
     end
@@ -58,7 +58,8 @@ class GlobalSearchBenchmark
   end
 
   def explain(text, query, names)
-    statement = GlobalSearch::Ranking.new(user: @user).winner_sql(query, offset: 0, limit: PAGE_SIZE + 1, names:)
+    winners = GlobalSearch::Ranking.new(user: @user).winners(query, names:)
+    statement = GlobalSearch::ResultWindow.new(winners, 1).relation.to_sql
     puts names ? "#{text} (partial names)" : text
     puts ApplicationRecord.connection.explain(statement, [], [:analyze, :buffers, 'TIMING OFF'])
   end
@@ -87,8 +88,11 @@ class GlobalSearchBenchmark
     actual = result.hits.map { |hit| identity_and_score(hit) }
     raise "Ranking differs for #{text} on page #{page}" unless actual == reference_page(rows, page)
 
-    following = page + 1 if rows.size > page * PAGE_SIZE
-    raise "Lookahead differs for #{text} on page #{page}" unless result.next_page == following
+    total = rows.empty? ? 0 : rows.first.last
+    raise "Total differs for #{text} on page #{page}" unless result.total == total
+
+    following = page + 1 if total > page * PAGE_SIZE && page < LAST_PAGE
+    raise "Next page differs for #{text} on page #{page}" unless result.next_page == following
   end
 
   def reference_page(rows, page)
@@ -106,7 +110,7 @@ class GlobalSearchBenchmark
   end
 
   # Score and group the entire visible set in one window, independent of
-  # the branch limits used in the service. Only transfer the first 100 pages.
+  # the service’s DISTINCT ON query. Only transfer the first 100 pages.
   def reference(text, names = nil)
     query = names ? names.query : GlobalSearch::Terms.compile(text)
     explain(text, query, names) if ENV['EXPLAIN'] == '1'

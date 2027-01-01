@@ -18,8 +18,9 @@ module GlobalSearch
     # @return [ActiveRecord::Relation<SearchDocument>] Stable destination order.
     def documents
       matches = matching_keywords(visible_evidence)
-      matches.select('DISTINCT ON (result_id) result_type, result_id, source_type, source_id, NULL::float AS score')
-             .order(:result_id, :source_type, :source_id)
+      fields = 'DISTINCT ON (result_id) result_type, result_id, source_type, source_id, NULL::float AS score'
+      winners = matches.select(fields).order(:result_id, :source_type, :source_id)
+      SearchDocument.from(winners, :search_documents).order(:result_id)
     end
 
     # A photograph is its own evidence. Fetch the record and evaluate its
