@@ -84,6 +84,8 @@ RSpec.describe 'Public search navigation', type: :request do
 
     get global_search_path(q: 'Hawthorn', page: 100)
     expect(response.parsed_body.at_css('.public-results h1').text).to eq('2,001 results for “Hawthorn”')
+    expect(response.parsed_body.at_css('.public-results [aria-current="page"]').text).to eq('Page 100 of 100')
+    expect(response.body).to include('You’ve reached the page limit')
     expect(response.parsed_body.css('.public-hit').size).to eq(20)
     expect(response.parsed_body.at_css('a[rel="next"]')).to be_nil
   end
@@ -121,12 +123,12 @@ RSpec.describe 'Public search navigation', type: :request do
     people = create_list(:person, 21, last_name: 'Marble')
     get global_search_path, params: { q: 'Marble', filter: 'person' }
     expect(response.parsed_body.at_css('.public-results h1').text).to eq('21 results for “Marble”')
-    expect(response.parsed_body.at_css('.public-results [aria-current="page"]').text).to eq('Page 1')
+    expect(response.parsed_body.at_css('.public-results [aria-current="page"]').text).to eq('Page 1 of 2')
     links = response.parsed_body.css('.public-hit a').map { |a| a['href'] }
     expect(links).to eq(people.take(20).map { |person| person_path(person) })
     get response.parsed_body.at_css('a[rel="next"]')['href']
     expect(response.parsed_body.at_css('.public-results h1').text).to eq('21 results for “Marble”')
-    expect(response.parsed_body.at_css('.public-results [aria-current="page"]').text).to eq('Page 2')
+    expect(response.parsed_body.at_css('.public-results [aria-current="page"]').text).to eq('Page 2 of 2')
     expect(response.parsed_body.css('.public-hit a').sole['href']).to eq(person_path(people.last))
     expect(response.parsed_body.at_css('a[rel="next"]')).to be_nil
     get response.parsed_body.at_css('a[rel="prev"]')['href']

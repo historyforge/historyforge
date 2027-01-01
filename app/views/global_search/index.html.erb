@@ -48,18 +48,18 @@
       <ol class="list-unstyled">
         <%= render partial: 'hit', collection: @results.hits, locals: { passages: @passages, photos: @results.photos, choice: @results.selected } %>
       </ol>
-      <% if @results.page > 1 || @results.next_page %>
+      <% if @results.total_pages > 1 %>
         <nav aria-label="Search results pages" class="d-flex align-items-center justify-content-center gap-3">
           <% if @results.page > 1 %>
             <%= link_to 'Previous', global_search_path(**navigation, page: @results.page - 1), rel: 'prev' %>
           <% end %>
-          <span aria-current="page">Page <%= @results.page %></span>
+          <span aria-current="page">Page <%= @results.page %> of <%= @results.total_pages %></span>
           <% if @results.next_page %>
             <%= link_to 'Next', global_search_path(**navigation, page: @results.next_page), rel: 'next' %>
           <% end %>
         </nav>
       <% end %>
-      <% if @results.page == GlobalSearch::Search::MAX_PAGE %>
+      <% if @results.page_limit_reached? %>
         <p class="text-center mt-2">You’ve reached the page limit. Narrow your search to explore more records.</p>
       <% end %>
     <% end %>

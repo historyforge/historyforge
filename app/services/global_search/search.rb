@@ -8,7 +8,13 @@ module GlobalSearch
     TIMEOUT_MS = 2000
     # options holds the available interpretations for keyword results.
     # selected is the applied interpretation on a structured page only.
-    Page = Data.define(:hits, :total, :page, :next_page, :partial_names, :suggestions, :options, :selected, :photos)
+    Page = Data.define(:hits, :total, :page, :next_page, :partial_names, :suggestions, :options, :selected, :photos) do
+      # @return [Integer] Number of pages the visitor can open, subject to the browsing limit.
+      def total_pages = [total.ceildiv(PAGE_SIZE), MAX_PAGE].min
+
+      def page_limit_reached? = page == MAX_PAGE && total > MAX_PAGE * PAGE_SIZE
+    end
+
     # record is the authorized destination. source is the actual matching row,
     # which may be a PersonName or Address owned by that destination.
     # Structured rows have no relevance score.
