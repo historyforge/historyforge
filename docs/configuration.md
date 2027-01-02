@@ -39,6 +39,8 @@ Facebook authentication is optional; configure its enabled
 setting and startup credentials together if used. External service account setup
 and pricing belong in those providers' current documentation.
 
+For historical layers, see [Publish a map or mosaic from HFMaps](historical-overlays.md).
+
 ## Protect searches, downloads and forms with reCAPTCHA
 
 We recommend setting up **reCAPTCHA v3 before opening a site to the public**.

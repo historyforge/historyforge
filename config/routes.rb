@@ -11,6 +11,12 @@ Rails.application.routes.draw do
 
   get '/check.txt', to: proc {[200, {}, ['simple_check']]}
 
+  if Rails.env.test?
+    get '/mosaics/tile/185/:z/:x/:y.png', to: ->(_env) {
+      [200, { 'content-type' => 'image/png' }, [Rails.root.join('spec/fixtures/files/wms-tile.png').binread]]
+    }
+  end
+
   if Rails.env.development?
     redirector = lambda { |params, _req|
       ApplicationController.helpers.asset_path(params[:name].split('-').first + '.map')

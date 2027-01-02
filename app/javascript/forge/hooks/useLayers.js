@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useSelector } from "react-redux";
-import loadWMS from "../wms";
+import loadHistoricalLayer from "../historicalLayer";
 
 export function useLayers(map) {
   const layeredAt = useSelector(state => state.layers.layeredAt);
@@ -34,9 +34,9 @@ function syncLayers(map, layers, activeLayers) {
 
   selectedLayers.forEach(layer => {
     if (!activeLayers.current[layer.id]) {
-      const wmsLayer = loadWMS(map, layer);
-      wmsLayer.addTo(map);
-      activeLayers.current[layer.id] = wmsLayer;
+      const historicalLayer = loadHistoricalLayer(map, layer);
+      historicalLayer.addTo(map);
+      activeLayers.current[layer.id] = historicalLayer;
     }
   });
 }

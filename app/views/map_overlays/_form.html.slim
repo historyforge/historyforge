@@ -2,8 +2,8 @@
 
   = form.input :name
   = form.input :year_depicted
-  = form.input :url, label: 'WMS Base URL'
-  = form.input :layers_param, label: 'Layers Param', hint: 'Use this if your map server requires a LAYERS param. Otherwise leave it blank.'
+  = form.input :url, label: 'WMS base URL or XYZ tile template', hint: 'For finished HFMaps imagery, copy Versioned XYZ for HistoryForge from Export. Keep the placeholders and ?v= revision. Replace this URL after edits.', as: :string
+  = form.input :layers_param, label: 'Layers Param', hint: 'WMS only. Leave blank for XYZ tiles.'
   = form.input :active, inline_label: "Active and visible in the list of map layers"
   = form.input :locality_ids, as: :check_boxes, collection: Locality.all
   .form-actions
