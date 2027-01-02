@@ -6,6 +6,21 @@ RSpec.describe 'Census transcription autocomplete', type: :request do
   include Devise::Test::IntegrationHelpers
   include CensusPublicationSettings
 
+  it 'returns the first 15 distinct names in alphabetical order for each name field' do
+    set_census_publication(1920, public: true, private: false)
+    suffixes = ('a'..'q').to_a
+    (suffixes.reverse + ['a']).each do |suffix|
+      create(:person, first_name: "Ada#{suffix}", middle_name: "Ben#{suffix}", last_name: "Cole#{suffix}")
+    end
+
+    { first_name: 'Ada', middle_name: 'Ben', last_name: 'Cole' }.each do |attribute, prefix|
+      get autocomplete_census_records_path(year: 1920), params: { attribute:, term: prefix.downcase }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to eq(suffixes.first(15).map { |suffix| "#{prefix}#{suffix}" })
+    end
+  end
+
   it 'ignores internal columns and non-scalar field names before querying recorded values' do
     path = autocomplete_census_records_path(year: 1920)
     expect(Census1920Record).not_to receive(:ransack)

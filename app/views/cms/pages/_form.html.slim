@@ -78,9 +78,11 @@
             | Learn more about Liquid.
           p
             | Available tokens:
-            code = "{{content}}"
-            - @page.widgets.each do |item|
-              code<> = "{{#{item.name}}}"
+            - tokens = %w[content]
+            - if @page.controller == 'HomeController' && @page.action == 'index'
+              - tokens.concat(%w[global_search person_finder home_finder sponsors])
+            - (tokens | @page.widgets.map(&:name)).each do |name|
+              code<> = "{{#{name}}}"
 
         = form.text_area :template, class: 'codemirror', data: { mode: 'htmlmixed' }
         br

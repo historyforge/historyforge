@@ -3,8 +3,7 @@
 module GlobalSearch
   # Keeps the projection in the transaction that owns the changed source row.
   module DocumentChange
-    # Re-read publication from the database even if the in-memory record was
-    # loaded before another editor reviewed it. No-op saves hold no row lock.
+    # Review and ownership changes need no rewrite. Ranking checks live permissions.
     # @param record [CensusRecord, Person, PersonName, Building, Address, Photograph] Just saved, before commit.
     def self.saved(record)
       type = DocumentRegistry.source_for(record)

@@ -1,0 +1,14 @@
+<% criteria = { s: choice.filters, locality_slug: Current.locality&.slug }.compact %>
+<% if choice.is_a?(GlobalSearch::CensusFilters) %>
+  <% grid = census_search_path(**choice.definition.route_options, results: 1, **criteria) %>
+  <%= link_to 'Open census grid', grid %>
+  <%= link_to 'Map on the Forge', forge_path(census: choice.type, people: choice.definition.year,
+                                            **criteria, census_return: grid) %>
+<% elsif choice.grid? %>
+  <% if choice.type == 'person' %>
+    <%= link_to 'Open People grid', people_path(results: 1, **criteria) %>
+  <% else %>
+    <%= link_to 'Open Buildings grid', buildings_path(results: 1, **criteria) %>
+    <%= link_to 'Map on the Forge', forge_path(buildings: 1, **criteria) %>
+  <% end %>
+<% end %>

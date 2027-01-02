@@ -9,12 +9,6 @@ module GlobalSearch
         super(model: ::PersonName, source_type: 'person_name', destination: ['person', :person_id],
               groups: [['simple', 'A', ::Person::PRIMARY_NAME_ATTRIBUTES]])
       end
-
-      private
-
-      def eligible
-        ::PersonName.where(person_id: ::Person.accessible_by(Ability.new(nil), :read).select(:id))
-      end
     end
   end
 end

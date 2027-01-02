@@ -2,7 +2,7 @@
 
 module GlobalSearch
   module Documents
-    # Projects one document per reviewed transcription. A census appearance
+    # Projects one document per transcription. A census appearance
     # remains its own destination even when linked to a Person or Building.
     class Census < Projection
       NAME = %i[name_prefix first_name middle_name last_name name_suffix].freeze
@@ -25,9 +25,9 @@ module GlobalSearch
       # @param definition [CensusDefinition] Registered schedule with an explicit field selection.
       # @raise [KeyError] if the schedule has no approved projection
       def initialize(definition)
-        # Keep reviewed rows current even while the schedule is disabled.
+        # Keep all rows current even while the schedule is disabled.
         # Schedule visibility is enforced when searching.
-        super(model: definition.model, source_type: definition.id, gates: [:reviewed_at], groups: [
+        super(model: definition.model, source_type: definition.id, groups: [
           ['simple', 'A', NAME],
           ['simple', 'A', ADDRESS],
           ['english', 'B', WORK_FIELDS.fetch(definition.id)],

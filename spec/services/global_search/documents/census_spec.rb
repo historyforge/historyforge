@@ -13,7 +13,7 @@ RSpec.describe GlobalSearch::Documents::Census do
     connection.select_all(relation).to_a
   end
 
-  it 'projects the same reviewed evidence for a disabled schedule, a batch and a single edit' do
+  it 'projects the same evidence regardless of review for a disabled schedule, a batch and a single edit' do
     set_census_publication(1920, public: false)
     first = create(:census1920_record, reviewed_at: Time.current)
     second = create(:census1920_record, reviewed_at: Time.current)
@@ -21,10 +21,11 @@ RSpec.describe GlobalSearch::Documents::Census do
 
     expect(CensusRecords::PublicAccess.new(definition).scope).to be_empty
     all = rows(documents).index_by { |row| row.fetch('source_id') }
-    expect(all.keys).to contain_exactly(first.id, second.id)
+    expect(all.keys).to contain_exactly(first.id, second.id, hidden.id)
     expect(all.fetch(first.id)).to include('source_type' => 'us_federal_1920',
                                            'result_type' => 'us_federal_1920', 'result_id' => first.id)
-    expect(rows(documents.where(id: [second.id, hidden.id]))).to eq([all.fetch(second.id)])
+    batch = rows(documents.where(id: [second.id, hidden.id]))
+    expect(batch).to contain_exactly(all.fetch(second.id), all.fetch(hidden.id))
     expect(rows(documents.where(id: first.id))).to eq([all.fetch(first.id)])
     expect(rows(documents.where(id: []))).to be_empty
   end

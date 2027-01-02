@@ -1,0 +1,76 @@
+<% set_browser_title(@query.present? ? "Search results for #{@query}" : 'Search') %>
+<main class="public-results">
+  <%= render 'form', query: @query, filter: @filter %>
+  <% if @error %>
+    <div role="alert" class="alert alert-warning"><%= @error %></div>
+  <% elsif @results %>
+    <h1 class="h3"><%= pluralize(number_with_delimiter(@results.total), 'result') %> for “<%= @query %>”</h1>
+    <% navigation = { q: @query, filter: @filter, partial: ('names' if @results.partial_names),
+                      interpret: @results.selected&.reading&.key }.compact %>
+    <%= render 'interpretations', results: @results %>
+    <% if @results.hits.empty? %>
+      <% if @results.page > 1 %>
+        <p>No more results. <%= link_to 'Return to the first page', global_search_path(navigation) %></p>
+      <% else %>
+        <% if @results.options.any? %>
+          <p>No keyword matches. Choose a suggested filter above.</p>
+        <% else %>
+          <p>No matching <%= 'public ' unless user_signed_in? %>records. Try fewer words or another spelling.</p>
+        <% end %>
+        <% if @results.suggestions.any? %>
+          <p class="public-suggestions">
+            Did you mean
+            <%= safe_join(@results.suggestions.map { |text| link_to text, global_search_path(q: text, filter: @filter) }, ' or ') %>?
+          </p>
+        <% end %>
+        <% if Current.locality_id %>
+          <%= button_to 'Search all localities', reset_localities_path, method: :put,
+                        params: { return_to: global_search_path(navigation) },
+                        class: 'btn btn-outline-primary mb-2' %>
+        <% end %>
+        <% if @filter %>
+          <%= link_to 'Search all records', global_search_path(q: @query) %>
+        <% end %>
+      <% end %>
+    <% else %>
+      <% if @results.selected %>
+        <p class="text-secondary">Matching records in record number order.</p>
+      <% elsif @results.partial_names %>
+        <p class="text-secondary">Showing names that start with the letters you entered.</p>
+      <% else %>
+        <p class="text-secondary">
+          Ranked by relevance. Words can match different fields in the same record.
+          <% if GlobalSearch::NamePrefixes.parse(@query, filter: @filter) %>
+            <%= link_to 'Search partial names', global_search_path(q: @query, filter: @filter, partial: 'names') %>
+          <% end %>
+        </p>
+      <% end %>
+      <ol class="list-unstyled">
+        <%= render partial: 'hit', collection: @results.hits, locals: { passages: @passages, photos: @results.photos, choice: @results.selected } %>
+      </ol>
+      <% if @results.total_pages > 1 %>
+        <nav aria-label="Search results pages" class="public-pagination">
+          <% if @results.page > 1 %>
+            <%= link_to 'Previous', global_search_path(**navigation, page: @results.page - 1), rel: 'prev' %>
+          <% end %>
+          <%= form_with url: global_search_path, method: :get, local: true, class: 'd-flex align-items-center gap-2' do |form| %>
+            <% navigation.each do |key, value| %>
+              <%= form.hidden_field key, value:, id: nil %>
+            <% end %>
+            <%= form.label :page, 'Page', for: 'search-page', class: 'mb-0' %>
+            <%= form.number_field :page, id: 'search-page', class: 'form-control text-center', value: @results.page,
+                                  min: 1, max: @results.total_pages, required: true, inputmode: 'numeric',
+                                  aria: { describedby: 'search-page-count' } %>
+            <span id="search-page-count" class="text-nowrap">of <%= number_with_delimiter(@results.total_pages) %></span>
+            <%= form.button 'Go', type: 'submit', name: nil, class: 'btn btn-outline-primary' %>
+          <% end %>
+          <% if @results.next_page %>
+            <%= link_to 'Next', global_search_path(**navigation, page: @results.next_page), rel: 'next' %>
+          <% end %>
+        </nav>
+      <% end %>
+    <% end %>
+  <% else %>
+    <%= render 'instructions' %>
+  <% end %>
+</main>

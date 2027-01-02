@@ -15,7 +15,7 @@ json.filters do
   end
 
   PersonSearch::NAME_PART_FILTERS.each do |field, query_name|
-    AttributeBuilder.text json, field.to_sym, query_name:
+    AttributeBuilder.text json, field.to_sym, query_name:, repeatable: true
   end
 
   localities = Locality.all.map { |item| [item.name, item.id] }
@@ -26,6 +26,8 @@ json.filters do
   race_choices += [['Left blank', 'blank'], %w[Unknown unknown], ['Other', RaceWriteInFilter::RACE_WRITE_IN_FILTER]]
   AttributeBuilder.collection json, :race, klass: Person, collection: race_choices, columns: 2, sortable: true
 
+  AttributeBuilder.number json, :birth_year, klass: Person
+  AttributeBuilder.number json, :death_year, klass: Person
   AttributeBuilder.text json, :pob, query_name: 'pob'
 
   AttributeBuilder.text json, :description

@@ -89,18 +89,18 @@ module People
 
     private
 
-    # @return [Array<Array>] Label and display value pairs, in page order.
+    # @return [Array<Array>] Label and value pairs in display order. Variable-length name lists follow the short facts.
     def build_detail_rows
       names = @representation.alternate_names
       race = person.race_label
       [
-        (['Also recorded as', names.join(', ')] if names.any?),
         (['Born', display_year(person.birth_year, estimated: person.is_birth_year_estimated?)] if person.birth_year),
         (['Died', display_year(person.death_year, estimated: person.is_death_year_estimated?)] if person.death_year),
         (['Place of birth', person.pob] if person.pob.present?),
         (['Race', race] if race),
         (['Sex', Translator.option(:sex, person.sex)] if person.sex.present? && person.sex != 'on'),
-        ['Person ID', person.id]
+        ['Person ID', person.id],
+        (['Also recorded as', names.join(', ')] if names.any?)
       ].compact
     end
 

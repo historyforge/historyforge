@@ -6,6 +6,11 @@ module DetailPages
     KEYS = (CensusYears::YEARS.map { |year| "enabled_public_#{year}" } +
       %w[document_page_title google_analytics]).freeze
 
+    # @return [String] Installation name used for record citations and census attribution.
+    def self.publisher
+      ENV['APP_NAME'].presence || 'HistoryForge'
+    end
+
     # Identifies the request settings used to authorize and render the HTML.
     # @return [String] The version used for a cache read or write.
     def self.version

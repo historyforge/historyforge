@@ -112,6 +112,7 @@ RSpec.describe 'Public Person pages', type: :request do
       winner.nil? || winner.last == 'Allow'
     end
     blocked = [
+      '/search', '/search?q=Smith', '/search/?q=Smith', '/search.html?q=Smith',
       '/forge', '/locality/forge', '/people.csv?f%5B%5D=name', '/people/download.csv',
       '/buildings.csv', '/buildings/download.csv', '/localities/census_coverage_template',
       '/vocabularies/12/terms.csv', '/vocabularies/12/terms/download.csv',

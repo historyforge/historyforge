@@ -48,8 +48,13 @@
   </div>
 <% end %>
 
-<% unless @page %>
+<% if @page %>
+  <% provide_cms_with :global_search, persist_preview: false do %>
+    <%= render 'global_search/form', query: nil, filter: nil %>
+  <% end %>
+<% else %>
   <% content_for :content do %>
     <h2>Welcome to HistoryForge. You are up and running.</h2>
+    <%= render 'global_search/form', query: nil, filter: nil %>
   <% end %>
 <% end %>

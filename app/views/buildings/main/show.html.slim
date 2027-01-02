@@ -113,6 +113,9 @@ div.mb-3.clearfix.d-flex.justify-content-between
               - sources = page.summary_source_links
               = safe_join(sources.map { |source| link_to(source[:label], source[:url]) }, ', ')
 
+    .mb-3
+      = render 'shared/record_citations', kind: 'building', title: page.citation_title, url: page.canonical_url
+
     - if building.annotations_legacy.present?
       .card.mb-1
         .card-header

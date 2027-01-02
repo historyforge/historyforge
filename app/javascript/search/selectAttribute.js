@@ -1,6 +1,6 @@
 import isValuelessPredicate from './isValuelessPredicate'
 
-export default function selectAttribute(condition, config) {
+export default function selectAttribute(condition, config, used) {
   const scopeContainer = condition.querySelector('.scope-selection-container')
   const valueBox = condition.querySelector('.value-input-container')
   scopeContainer.replaceChildren()
@@ -12,6 +12,7 @@ export default function selectAttribute(condition, config) {
   selector.className = 'scope form-control'
   selector.setAttribute('aria-label', 'Filter comparison')
   scopes.forEach(([value, label]) => selector.add(new Option(label, value)))
+  if (config.repeatable) selector.value = scopes.find(([value]) => !used.has(value))[0]
   if (scopes.length === 1) {
     selector.hidden = true
     scopeContainer.append(scopes[0][1])

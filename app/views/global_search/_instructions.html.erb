@@ -1,0 +1,32 @@
+<h1 class="h3">How to search</h1>
+<p>
+  Start with a name, address or occupation. Leave <strong>All records</strong> selected
+  to search across collections, or choose a record type or census year to narrow your search.
+</p>
+
+<div class="row gy-3 mt-1">
+  <section class="col-md-6">
+    <h2 class="h5">Try a keyword search</h2>
+    <p>Choose an example to run it. You can edit the words in the search box and search again.</p>
+    <ul class="list-unstyled">
+      <% ['Mary Smith', '12 Main Street', 'blacksmith'].each do |query| %>
+        <li class="mb-2"><%= link_to query, global_search_path(q: query) %></li>
+      <% end %>
+    </ul>
+  </section>
+  <section class="col-md-6">
+    <h2 class="h5">Search by date</h2>
+    <p>Choose an example, then follow the link under <strong>Try structured filters</strong> to apply the date.</p>
+    <ul class="list-unstyled">
+      <% ['people born before 1890', 'buildings built before 1900', 'photos of parades in 1954'].each do |query| %>
+        <li class="mb-2"><%= link_to query, global_search_path(q: query) %></li>
+      <% end %>
+    </ul>
+  </section>
+</div>
+
+<p class="border-top pt-3">
+  <strong>Too many matches?</strong> Add another detail. For example,
+  <%= link_to 'Smith blacksmith', global_search_path(q: 'Smith blacksmith') %>
+  can match a surname and an occupation in the same census record.
+</p>

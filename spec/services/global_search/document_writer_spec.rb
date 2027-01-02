@@ -17,7 +17,7 @@ RSpec.shared_context 'census search document writes' do
   def matches?(term)
     connection.select_value(<<~SQL)
       SELECT search_vector @@ plainto_tsquery('english', #{connection.quote(term)})
-      FROM search_documents WHERE source_type = '#{source}'
+      FROM search_documents WHERE source_type = '#{source}' AND source_id = #{record.id}
     SQL
   end
 end
@@ -25,14 +25,14 @@ end
 RSpec.describe GlobalSearch::DocumentWriter, 'document contents' do
   include_context 'census search document writes'
 
-  it 'inserts reviewed rows, updates changed terms and leaves identical tuples alone' do
+  it 'inserts reviewed and draft rows, updates changed terms and leaves identical tuples alone' do
     hidden = create(:census1920_record, reviewed_at: nil)
     # Simulate callback-free edits so this exercises the writer itself.
     connection.execute("DELETE FROM search_documents WHERE source_type = '#{source}' AND source_id = #{record.id}")
     described_class.refresh(source, ids: [record.id, hidden.id, record.id])
-    expect(documents).to eq([[source, record.id, source, record.id]])
+    expect(documents).to contain_exactly([source, record.id, source, record.id], [source, hidden.id, source, hidden.id])
     expect(matches?('teachers')).to be(true)
-    tuple = "SELECT ctid::text FROM search_documents WHERE source_type = '#{source}'"
+    tuple = "SELECT ctid::text FROM search_documents WHERE source_type = '#{source}' AND source_id = #{record.id}"
     expect { described_class.refresh(source, ids: [record.id]) }.not_to(change { connection.select_value(tuple) })
 
     record.update_columns(occupation: 'Blacksmith')
@@ -45,7 +45,7 @@ end
 RSpec.describe GlobalSearch::DocumentWriter, 'publication changes' do
   include_context 'census search document writes'
 
-  it 'removes only requested unpublished or destroyed rows, even when schedule IDs overlap' do
+  it 'retains unpublished rows and removes destroyed rows, even when schedule IDs overlap' do
     earlier = create(:census1850_record, id: record.id, locality: record.locality, page_number: 1, line_number: 1,
                                          county: 'Tompkins', state: 'New York', first_name: 'Mary', last_name: 'Doe',
                                          family_id: '1', occupation: 'Tailor', reviewed_at: Time.current)
@@ -60,7 +60,7 @@ RSpec.describe GlobalSearch::DocumentWriter, 'publication changes' do
     deleted.delete
     described_class.refresh(source, ids: [record.id, deleted.id])
     expect(documents).to contain_exactly([old_source, earlier.id, old_source, earlier.id],
-                                         [source, other.id, source, other.id])
+                                         [source, other.id, source, other.id], [source, record.id, source, record.id])
     record.review!(create(:user))
     described_class.refresh(source, ids: [record.id])
     expect(documents).to include([source, record.id, source, record.id])

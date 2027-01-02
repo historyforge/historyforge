@@ -151,7 +151,10 @@ class LocalitiesController < ApplicationController
 
     destination = URI.parse(path)
     query = URI.decode_www_form(destination.query.to_s)
-    if query.reject! { |key, _| %w[locality_slug navigation[locality_slug]].include?(key) }
+    removed = %w[locality_slug navigation[locality_slug]]
+    # A different locality can have fewer pages for the same search.
+    removed << 'page' if destination.path == global_search_path
+    if query.reject! { |key, _| removed.include?(key) }
       destination.query = URI.encode_www_form(query).presence
       path = destination.to_s
     end

@@ -80,7 +80,7 @@ module CachesDetailPage
   end
 
   def capture_detail_cache(read_only:)
-    context = [request.base_url, request.script_name, I18n.locale, ENV['BASE_URL']]
+    context = [request.base_url, request.script_name, I18n.locale, ENV['BASE_URL'], DetailPages::PublicSettings.publisher]
     @detail_cache_family.capture(id: request.path_parameters[:id], context:, read_only:)
   end
 

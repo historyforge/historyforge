@@ -22,12 +22,29 @@ RSpec.describe 'Photograph publication in global search', type: :request do
   include Devise::Test::IntegrationHelpers
   include_context 'photograph evidence'
 
-  it 'indexes public text on review and follows corrections, withdrawal and destruction' do
+  def visible
+    GlobalSearch::Ranking.new(filter: 'photograph').visible_documents.pluck(:result_id)
+  end
+
+  it 'checks the creator and reviewer on the live photograph even when its text is unchanged' do
+    owner = create(:active_user)
+    photo = photograph(caption: 'Quarry', created_by: owner)
+    expect(GlobalSearch::Search.call('Quarry', user: owner).hits.sole.record).to eq(photo)
+    expect(GlobalSearch::Search.call('Quarry', user: create(:active_user)).hits).to be_empty
+    photo.review!(editor)
+    photo.update!(reviewed_at: nil)
+    expect(GlobalSearch::Search.call('Quarry', user: owner).hits).to be_empty
+    expect(GlobalSearch::Search.call('Quarry', user: editor).hits.sole.record).to eq(photo)
+  end
+
+  it 'indexes caption and description before review and follows corrections, withdrawal and destruction' do
     sign_in editor
     photo = photograph(caption: 'Mill Street', description: 'Workers building bridges')
-    expect(documents).to be_empty
+    expect(matches('mill:A & street:A & bridg:D')).to eq([[photo.id, 'photograph', photo.id]])
+    expect(visible).to be_empty
     put review_photograph_path(photo)
     expect(response).to redirect_to(photograph_path(photo))
+    expect(visible).to eq([photo.id])
     expect(matches('mill:A & street:A & bridg:D')).to eq([[photo.id, 'photograph', photo.id]])
     patch photograph_path(photo), params: { photograph: { caption: 'Quarry' } }
     expect(response).to have_http_status(:redirect)
@@ -37,9 +54,9 @@ RSpec.describe 'Photograph publication in global search', type: :request do
     expect(matches('bridg')).to be_empty
     expect(matches('carriag:D')).to eq([[photo.id, 'photograph', photo.id]])
     photo.update!(reviewed_at: nil)
-    expect(documents).to be_empty
+    expect(visible).to be_empty
     photo.review!(editor)
-    expect(documents.count).to eq(1)
+    expect(visible).to eq([photo.id])
     photo.destroy!
     expect(documents).to be_empty
   end
@@ -77,7 +94,7 @@ RSpec.describe GlobalSearch::Documents::Photograph, 'maintenance' do
   it 'refreshes only the selected IDs and repairs the remaining drift through a scoped rebuild' do
     first, second, third = Array.new(3) { photograph(reviewed_at: Time.current, caption: 'Canal') }
     first.update_columns(caption: 'Harbor')
-    second.update_columns(reviewed_at: nil)
+    second.delete
     third.update_columns(description: 'Sailboats')
     maintenance = GlobalSearch::Maintenance.new('photograph')
     expect(maintenance.verify.pluck('problem', 'count')).to eq([['changed', 2], ['extra', 1]])
@@ -94,14 +111,13 @@ end
 RSpec.describe GlobalSearch::Documents::Photograph, 'index failure' do
   include_context 'photograph evidence'
 
-  it 'aborts publication when the index rejects the document' do
-    photo = photograph(caption: 'Canal')
+  it 'aborts creation when the index rejects the document' do
     ApplicationRecord.connection.execute('ALTER TABLE search_documents ADD CONSTRAINT reject_photo ' \
                                          "CHECK (source_type <> 'photograph')")
     expect do
-      Photograph.transaction(requires_new: true) { photo.review!(editor) }
+      Photograph.transaction(requires_new: true) { photograph(caption: 'Canal') }
     end.to raise_error(ActiveRecord::StatementInvalid, /reject_photo/)
-    expect(photo.reload).not_to be_reviewed
+    expect(Photograph.where(caption: 'Canal')).to be_empty
     expect(documents).to be_empty
   end
 end

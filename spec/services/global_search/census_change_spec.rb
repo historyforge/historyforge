@@ -18,11 +18,19 @@ end
 
 RSpec.describe GlobalSearch::DocumentChange, 'publication' do
   include_context 'Census document edits'
+  include CensusPublicationSettings
+
+  def public_matches(term)
+    GlobalSearch::Search.call(term, filter: 'us_federal_1920').hits.map(&:record)
+  end
 
   it 'follows review, bulk correction, unpublication, republication and destruction' do
+    set_census_publication(1920, public: true)
     expect(record).not_to be_reviewed
-    expect(matching_ids('teacher')).to be_empty
+    expect(matching_ids('teacher')).to eq([record.id])
+    expect(public_matches('teacher')).to be_empty
     BulkReview.call([record], reviewer:)
+    expect(public_matches('teacher')).to eq([record])
     expect(matching_ids('teacher')).to eq([record.id])
     update = BulkUpdate.create!(user: reviewer, year: 1920, field: 'occupation', value_from: 'Teacher',
                                 value_to: 'Smith')
@@ -30,8 +38,9 @@ RSpec.describe GlobalSearch::DocumentChange, 'publication' do
     expect(matching_ids('teacher')).to be_empty
     expect(matching_ids('smith')).to eq([record.id])
     record.update!(reviewed_at: nil)
-    expect(matching_ids('smith')).to be_empty
+    expect(public_matches('smith')).to be_empty
     record.review!(reviewer)
+    expect(public_matches('smith')).to eq([record])
     expect(matching_ids('smith')).to eq([record.id])
     record.destroy!
     expect(matching_ids('smith')).to be_empty
@@ -53,6 +62,7 @@ RSpec.describe GlobalSearch::DocumentChange, 'dirty tracking' do
     queries = []
     observe = ->(event) { queries << event.payload[:sql] if event.payload[:sql].include?('search_documents') }
     ActiveSupport::Notifications.subscribed(observe, 'sql.active_record') do
+      record.update!(reviewed_at: nil)
       record.save!
       record.update!(notes: 'Editorial note')
     end

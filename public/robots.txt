@@ -2,6 +2,10 @@
 
 User-agent: *
 Disallow: /human-check
+Disallow: /search$
+Disallow: /search?
+Disallow: /search/
+Disallow: /search.
 # The Forge is an interactive map; person, building, and census record pages
 # provide the standalone content useful in search results and remain crawlable.
 Disallow: /forge

@@ -1,0 +1,28 @@
+<% if (choice = results.selected) %>
+  <section class="border-start border-primary border-3 ps-3 my-3" aria-label="Applied filters">
+    <h2 class="h5"><%= choice.title %></h2>
+    <p class="mb-1"><%= choice.label %></p>
+    <div class="d-flex flex-wrap gap-3">
+      <%= link_to 'Search as keywords', global_search_path(q: @query, filter: @filter) %>
+      <% if choice.reading.keywords.empty? %>
+        <%= render 'filter_links', choice: choice %>
+      <% end %>
+    </div>
+  </section>
+<% elsif results.options.any? %>
+  <section class="border-start border-primary border-3 ps-3 my-3" aria-label="Suggested filters">
+    <h2 class="h5">Try structured filters</h2>
+    <% results.options.group_by(&:label).each do |label, choices| %>
+      <div class="mb-2">
+        <div><%= label %></div>
+        <div class="d-flex flex-wrap gap-2">
+          <% choices.each do |option| %>
+            <%= link_to option.link_label,
+                        global_search_path(q: @query, filter: option.type, interpret: option.reading.key),
+                        aria: { label: "#{option.link_label} · #{label}" } %>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  </section>
+<% end %>
