@@ -160,6 +160,16 @@ RSpec.describe "buildings" do
     end
   end
 
+  scenario "MiniForge restores the published XYZ revision on reload", :js do
+    building = create(:building, :reviewed)
+    overlay = MapOverlay.create!(name: "Published atlas", year_depicted: 1888, active: true, url: xyz_template)
+    visit building_path(building)
+    find("#miniforge-controls select").select(overlay.name)
+    expect_xyz_tile("#miniforge .leaflet-historicalMaps-pane")
+    page.refresh
+    expect_xyz_tile("#miniforge .leaflet-historicalMaps-pane")
+  end
+
   scenario "clearing a historical MiniForge overlay keeps the street map and building marker", :js do
     building = create(:building, :reviewed)
     overlay = MapOverlay.create!(name: "1888 Sanborn Atlas", year_depicted: 1888, active: true,

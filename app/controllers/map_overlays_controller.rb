@@ -1,8 +1,7 @@
 # frozen_string_literal: true
 
-# Map overlays are the historical map layers that show on top of the base map. They are generally maintained
-# on a MapWarper installation at maps.historyforge.net. Here we just get their WMS url and some metadata that
-# helps us use them in context.
+# Administrators manage historical layers shared by the Forge and MiniForge.
+# Store the complete XYZ template (including the publication revision) or WMS URL.
 class MapOverlaysController < ApplicationController
   before_action :check_administrator_role
 

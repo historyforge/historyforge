@@ -2,7 +2,7 @@ import React, { useRef, useState, useEffect } from 'react'
 import L from 'leaflet'
 import { createStreetLayer } from '../forge/streetLayer'
 import { createSatelliteLayer } from '../forge/satelliteLayer'
-import loadWMS from '../forge/wms'
+import loadHistoricalLayer from '../forge/historicalLayer'
 import { getMainIcon, generateMarkers } from '../forge/mapFunctions'
 import { moveBuilding, highlight } from '../forge/actions'
 import { addFullscreenControl } from './fullscreenControl'
@@ -27,7 +27,7 @@ export const Map = () => {
   const [markers, setMarkers] = useState(null);
   const [marker, setMarker] = useState(null);
   const [currentHighlight, setCurrentHighlight] = useState(null);
-  const wmsLayerRef = useRef(null);
+  const historicalLayerRef = useRef(null);
 
   useEffect(() => {
     if (!map && mapDivRef.current) {
@@ -58,7 +58,7 @@ export const Map = () => {
 
       return () => {
         leafletMap.remove();
-        wmsLayerRef.current = null;
+        historicalLayerRef.current = null;
       };
     }
   }, []);
@@ -110,10 +110,10 @@ export const Map = () => {
   useEffect(() => {
     if (!map) return
 
-    wmsLayerRef.current?.remove()
-    wmsLayerRef.current = null
+    historicalLayerRef.current?.remove()
+    historicalLayerRef.current = null
     if (layer) {
-      wmsLayerRef.current = loadWMS(map, layer).addTo(map)
+      historicalLayerRef.current = loadHistoricalLayer(map, layer).addTo(map)
       window.localStorage.setItem(historicalLayerKey, layer.id)
     } else {
       window.localStorage.removeItem(historicalLayerKey)
@@ -121,7 +121,7 @@ export const Map = () => {
   }, [map, layer]);
 
   useEffect(() => {
-    wmsLayerRef.current?.setOpacity(Number(opacity ?? 100) / 100)
+    historicalLayerRef.current?.setOpacity(Number(opacity ?? 100) / 100)
   }, [map, layer, opacity]);
 
   return <div id="map" ref={mapDivRef} />;

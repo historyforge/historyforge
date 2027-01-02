@@ -281,6 +281,23 @@ RSpec.describe "The Forge" do
     end
   end
 
+  scenario "requests a published XYZ overlay with its revision", :js do
+    sign_in create(:administrator)
+    visit new_map_overlay_path
+    fill_in "map_overlay_name", with: "Published atlas"
+    fill_in "map_overlay_year_depicted", with: "1888"
+    fill_in "WMS base URL or XYZ tile template", with: xyz_template
+    check "map_overlay_active"
+    click_button "Save", exact: true
+    expect(page).to have_current_path(map_overlays_path)
+    overlay = MapOverlay.find_by!(name: "Published atlas")
+    expect(overlay.url).to eq(xyz_template)
+    visit forge_path
+    find("#forge-sidebar-left-toggle", wait: 10).click
+    check overlay.name
+    expect_xyz_tile("#map .leaflet-historicalMaps-pane")
+  end
+
   scenario "toggles the Ithaca Sanborn overlay and changes its Leaflet opacity", :js do
     name = "1888 Sanborn Fire Insurance Atlas of Ithaca"
     MapOverlay.create!(name: name, year_depicted: 1888, active: true,
